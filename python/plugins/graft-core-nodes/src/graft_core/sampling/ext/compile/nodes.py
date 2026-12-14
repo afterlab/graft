@@ -1,0 +1,36 @@
+"""Compile model (X5): choose torch.compile for one model."""
+
+from __future__ import annotations
+
+import graft as g
+from graft import In, Out
+
+from graft_core.family import descriptor as d
+from graft_core.sampling.ext.compile.regional import MODES
+
+
+@g.node(
+    id="CompileModel",
+    version="1.0",
+    title="Compile model",
+    category="sampling/advanced",
+    keywords=["compile", "torch.compile", "inductor", "triton", "speed", "regional"],
+    description="Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per "
+                "block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk "
+                "afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. "
+                "Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+    type_params={"A": g.arch()},
+    inputs=[
+        In("model", "Model<A>"),
+        In("mode", "String", default="blocks", choices=list(MODES)),
+        In("dynamic", "Bool", default=True, advanced=True,
+           description="Compile for any size and frame count, so a new size does not recompile."),
+    ],
+    outputs=[Out("model", "Model<A>")],
+    device="cpu",
+    models=["model"],
+)
+def compile_model(ctx: g.Context, *, model: g.ModelHandle, mode: str, dynamic: bool = True) -> dict:
+    if mode not in MODES:
+        raise g.UserError(f"mode must be one of {list(MODES)}, got {mode!r}")
+    return {"model": d.derive(model, compile={"mode": mode, "dynamic": bool(dynamic)})}

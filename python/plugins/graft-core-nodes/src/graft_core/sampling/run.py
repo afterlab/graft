@@ -22,11 +22,18 @@ noise, inpaint blending, previews and the sampler itself under the model manager
   (joint audio-video) goes to `graft_core.sampling.state.sample_parts` (the parts sampler).
 - CFG batch: with the family's `activation` estimate, the entries per call (4) are halved until 1.5x the estimate fits
   the free VRAM. The sampled latent is returned on the CPU.
+- CFG modes, truncation, normalization, the unconditional layer skip and output heads come from `GuidanceSpec`
+  (`guidance.py`); hooks and extensions may define `entry_weights` (the entry-combine hook) and `guide` (guiders).
+- Two-expert (MoE) models: with the family's or descriptor's `experts` and a second model (`model_2`), each step runs
+  the expert of its model time (high noise first, `until_t` boundaries) with its CFG (`cfg`, `cfg_2`); the samplers'
+  history carries over the hand-off. The expert in use is placed through its own `use_model`, the previous one's use is
+  left first (extensions are restored and installed again on the new network).
 """
 
 from __future__ import annotations
 
 import hashlib
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,13 +41,15 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
+from graft_core.components import attention
 from graft_core.family.latent import token_count
 from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
 from graft_core.loras.engine import use_model
 from graft_core.sampling import extensions
+from graft_core.sampling.ext.compile import regional as regional_compile
 from graft_core.sampling.extensions import Region, SampleInfo
-from graft_core.sampling.guidance import Guided
+from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from graft_core.sampling.models import adapter_for, compute_dtype
 from graft_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
@@ -62,6 +71,7 @@ class Request:
     end_step: int | None = None
     return_leftover_noise: bool = False
     sigmas: list[float] | None = None  # a wired schedule (replaces the scheduler's)
+    cfg_2: float | None = None  # the second expert's CFG (two-expert models); None: cfg
 
 
 def noise_hash(t: torch.Tensor) -> str:
@@ -125,6 +135,44 @@ class Inpaint:
     def __call__(self, x: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
         given = x * self.m + self.original * (1.0 - self.m) if self.per_token else self.blend(x, sigma)
         return self.inner(given, sigma) * self.m + self.original * (1.0 - self.m)
+
+
+class Experts:
+    """`Guided.on_sigma` for two-expert models: the expert of each step's model time (the first whose `until_t` it has
+    not passed; high noise first), placed by `place(i)` (returns the network adapter) when it changes."""
+
+    def __init__(self, bounds: list[float], cfgs: list[float], place: Any):
+        self.bounds, self.cfgs, self.place = bounds, cfgs, place
+        self.current: int | None = None
+        self.switches: list[tuple[float, int]] = []
+
+    def index(self, t: float) -> int:
+        for i, bound in enumerate(self.bounds[:-1]):
+            if t >= bound - 1e-9:
+                return i
+        return len(self.bounds) - 1
+
+    def __call__(self, guided: Guided, sigma: torch.Tensor) -> None:
+        i = self.index(time_fraction(guided.ms, sigma))
+        if i != self.current:
+            if self.current is not None:
+                guided.model = self.place(i)
+            guided.cfg = self.cfgs[i]
+            self.current = i
+            self.switches.append((float(sigma), i))
+
+
+def _experts(guidance: GuidanceSpec, model: g.ModelHandle, model_2: g.ModelHandle | None, req: Request) -> tuple[list, list, list]:
+    """(models, until_t bounds, cfgs) of the run: one model, or the two experts."""
+    if model_2 is None:
+        return [model], [0.0], [req.cfg]
+    experts = guidance.experts
+    if not experts:
+        raise g.UserError(f"a second model was given, but a {model.arch} model has no expert boundary (sampling experts)")
+    if len(experts) != 2:
+        raise g.UserError(f"a {model.arch} model has {len(experts)} experts; the Sampler takes two")
+    cfg_2 = req.cfg if req.cfg_2 is None else float(req.cfg_2)
+    return [model, model_2], [float(experts[0].get("until_t", 0.0)), 0.0], [req.cfg, cfg_2]
 
 
 def _entries(cond: Any, side: str) -> list[Any] | None:
@@ -205,7 +253,7 @@ def _parts_sampler():
 
 
 def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any, latent: g.LatentValue, req: Request,
-           region: Region | None = None) -> g.LatentValue:
+           region: Region | None = None, model_2: g.ModelHandle | None = None) -> g.LatentValue:
     if req.sampler not in SAMPLERS:
         raise g.UserError(f"sampler must be one of {list(SAMPLERS)}, got {req.sampler!r}")
     if req.scheduler not in SCHEDULERS:
@@ -255,30 +303,56 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
                  float(sigmas[0]), float(sigmas[-1]), req.cfg, noise_hash(noise))
     step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
     joined = [e for ext in exts for e in (ext.entries() if hasattr(ext, "entries") else [])]
-    with use_model(ctx, model, joined=joined) as entry:
-        installed: list[Any] = []
-        try:
-            if info is not None:
-                info.network = entry.module
-            for ext in exts:
-                if hasattr(ext, "install"):
-                    ext.install()
-                installed.append(ext)
-            network = adapter_for(spec.kind, entry.module, device, model.descriptor, guidance=spec.guidance)
-            max_batch = cfg_batch(family, shape, model.descriptor, device)
-            if max_batch < 4:
-                ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
-            guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,
-                            extensions=[e for e in exts if hasattr(e, "kwargs")],
-                            wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device)
-            denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)
-            out = SAMPLERS[req.sampler](denoise, x, sigmas, noise=NoiseSource(req.seed, x, sigmas),
-                                        callback=lambda i, _x, x0: step(i, x0), space=ms.space)
-            if isinstance(denoise, Inpaint):
-                out = denoise.blend(out, sigmas[-1])
-        finally:
-            for ext in reversed(installed):
-                if hasattr(ext, "restore"):
-                    ext.restore()
+    guidance = GuidanceSpec.of(model.descriptor, model.arch)
+    models, bounds, cfgs = _experts(guidance, model, model_2, req)
+    installed: list[Any] = []
+    held = ExitStack()
+
+    def place(i: int) -> Any:
+        """Leave the previous expert's use (extensions restored), enter expert i's, install the extensions on it."""
+        nonlocal held
+        for ext in reversed(installed):
+            if hasattr(ext, "restore"):
+                ext.restore()
+        installed.clear()
+        held.close()
+        held = ExitStack()
+        handle = models[i]
+        held.enter_context(attention.using(handle.descriptor.get("attention")))
+        entry = held.enter_context(use_model(ctx, handle, joined=joined))
+        held.enter_context(regional_compile.using(entry.module, handle.descriptor))
+        if info is not None:
+            info.network = entry.module
+        for ext in exts:
+            if hasattr(ext, "install"):
+                ext.install()
+            installed.append(ext)
+        if len(models) > 1:
+            ctx.log.info("expert %d of %d (%s) from sigma %.4g", i + 1, len(models), handle.descriptor.get("name") or handle.key,
+                         float(sigmas[0]) if i == 0 else float(bounds[i - 1]))
+        return adapter_for(spec.kind, entry.module, device, handle.descriptor, guidance=spec.guidance)
+
+    try:
+        network = place(0)
+        max_batch = cfg_batch(family, shape, model.descriptor, device)
+        if max_batch < 4:
+            ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
+        guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,
+                        extensions=[e for e in exts if hasattr(e, "kwargs")],
+                        wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device, guidance=guidance,
+                        combiners=[e for e in exts if callable(getattr(e, "entry_weights", None))],
+                        guiders=[e for e in exts if callable(getattr(e, "guide", None))])
+        if len(models) > 1:
+            guided.on_sigma = Experts(bounds, cfgs, place)
+        denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)
+        out = SAMPLERS[req.sampler](denoise, x, sigmas, noise=NoiseSource(req.seed, x, sigmas),
+                                    callback=lambda i, _x, x0: step(i, x0), space=ms.space)
+        if isinstance(denoise, Inpaint):
+            out = denoise.blend(out, sigmas[-1])
+    finally:
+        for ext in reversed(installed):
+            if hasattr(ext, "restore"):
+                ext.restore()
+        held.close()
     return g.LatentValue(samples=out.float().cpu(), arch=latent.arch, noise_mask=latent.noise_mask, batch_index=latent.batch_index,
                          fps=getattr(latent, "fps", None), sample_rate=getattr(latent, "sample_rate", None))

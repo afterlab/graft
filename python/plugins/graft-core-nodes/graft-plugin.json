@@ -48,6 +48,11 @@
       "title": "FLUX.1 schnell"
     },
     {
+      "id": "flux1.krea",
+      "parent": "flux1",
+      "title": "FLUX.1 Krea dev"
+    },
+    {
       "id": "flux1.fill",
       "parent": "flux1",
       "title": "FLUX.1 Fill"
@@ -66,6 +71,14 @@
       "id": "flux1.kontext",
       "parent": "flux1",
       "title": "FLUX.1 Kontext"
+    },
+    {
+      "id": "qwen_image",
+      "title": "Qwen-Image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
     },
     {
       "id": "sd15",
@@ -514,6 +527,91 @@
       }
     },
     {
+      "id": "CompileModel",
+      "version": "1.0",
+      "title": "Compile model",
+      "category": "sampling/advanced",
+      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "off",
+              "blocks"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "blocks"
+        },
+        {
+          "name": "dynamic",
+          "ty": "Bool",
+          "description": "Compile for any size and frame count, so a new size does not recompile.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.compile.nodes:compile_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compile",
+        "inductor",
+        "regional",
+        "speed",
+        "torch.compile",
+        "triton"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
       "id": "ConditioningCombine",
       "version": "1.0",
       "title": "Combine conditioning",
@@ -737,6 +835,213 @@
       }
     },
     {
+      "id": "CustomSigmas",
+      "version": "1.0",
+      "title": "Custom sigmas",
+      "category": "sampling/sigmas",
+      "description": "A sigma list from text: numbers separated by commas, spaces or new lines, falling and ending in 0 (for a flow model, t values from 1 down to 0).",
+      "inputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "14.6, 6.5, 2.7, 1.0, 0.3, 0.0"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:custom_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom",
+        "manual",
+        "schedule",
+        "sigmas"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "DetailDaemon",
+      "version": "1.0",
+      "title": "Detail Daemon",
+      "category": "sampling/sigmas",
+      "description": "Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "detail_amount",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "bias",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "exponent",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_offset",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_offset",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fade",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "smooth",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "curve",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:detail_daemon",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "detail",
+        "detail daemon",
+        "more detail",
+        "schedule",
+        "sharpness",
+        "sigma"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "EmptyLatent",
       "version": "1.0",
       "title": "Empty latent",
@@ -750,6 +1055,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "qwen_image",
               "sd15",
               "sdxl",
               "flux1"
@@ -945,6 +1251,121 @@
         "distilled guidance",
         "FluxGuidance",
         "guidance scale"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
+      "id": "FluxKontextImageScale",
+      "version": "1.0",
+      "title": "Scale image for Kontext",
+      "category": "image/transform",
+      "description": "Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the reference encodes at a size the model knows.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.flux.kontext:flux_kontext_image_scale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FluxKontextImageScale",
+        "inputs": {},
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "FluxKontextImageScale",
+        "kontext preferred size",
+        "kontext resolution"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "FluxKontextReference",
+      "version": "1.0",
+      "title": "Kontext reference",
+      "category": "conditioning/guidance",
+      "description": "Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<flux1>",
+          "description": "The encoded reference image (VAE Encode).",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.flux.kontext:flux_kontext_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ReferenceLatent",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "edit reference",
+        "FluxKontextMultiReferenceLatentMethod",
+        "kontext reference",
+        "ReferenceLatent"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -1161,9 +1582,15 @@
         {
           "name": "x",
           "ty": "Int",
+          "description": "Left edge of the box (its centre with from center); the draw button beside it sets x, y, width and height on the image.",
           "constraints": {
             "min": 0,
             "max": 16384
+          },
+          "widget": {
+            "crop": {
+              "image_port": "image"
+            }
           },
           "default": 0
         },
@@ -1846,7 +2273,8 @@
               "nearest",
               "bilinear",
               "bicubic",
-              "area"
+              "area",
+              "bislerp"
             ]
           },
           "widget": {
@@ -2156,7 +2584,7 @@
       "version": "1.0",
       "title": "Load diffusion model",
       "category": "loaders/diffusion-model",
-      "description": "Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
+      "description": "Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
       "inputs": [
         {
           "name": "file",
@@ -2437,10 +2865,10 @@
     },
     {
       "id": "LoadImage",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load image",
       "category": "image/io",
-      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency.",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency. AVIF, TIFF and 16-bit grayscale files load too (16-bit colour PNG and TIFF are read at 8 bits).",
       "inputs": [
         {
           "name": "file",
@@ -2460,6 +2888,22 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "description": "convert to sRGB: a file with an embedded colour profile (AdobeRGB, Display P3, CMYK, ...) is converted so it looks the same as in other viewers. ignore: use the stored values as they are.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
         },
         {
           "name": "mask_from",
@@ -2663,7 +3107,7 @@
       "version": "1.0",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -2824,6 +3268,158 @@
       }
     },
     {
+      "id": "LoadQwenImage",
+      "version": "1.0",
+      "title": "Load Qwen-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Qwen-Image or Qwen-Image 2512 transformer (20B) from a single file: bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's resolution shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "qwen_image"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Only names the model in logs and the model list (both sample the same way); auto reads 2512 from the file name.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "base",
+              "2512"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:load_qwen_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "20b",
+        "diffusion model loader",
+        "gguf",
+        "load unet",
+        "qwen image",
+        "qwen image 2512",
+        "qwen-image",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadTextEncoder",
       "version": "1.0",
       "title": "Load text encoder",
@@ -2846,8 +3442,15 @@
           "ty": "String",
           "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
           "const_only": true,
-          "constraints": {},
-          "default": ""
+          "constraints": {
+            "choices": [
+              "qwen_image"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "qwen_image"
         },
         {
           "name": "mmproj",
@@ -3404,6 +4007,144 @@
       }
     },
     {
+      "id": "ModelAttention",
+      "version": "1.0",
+      "title": "Model attention",
+      "category": "sampling/advanced",
+      "description": "Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. A call the backend cannot take (mask, fp32, head size, CPU) runs on sdpa. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "backend",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "sdpa",
+              "sage",
+              "flash"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.attention.nodes:model_attention",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "attention",
+        "backend",
+        "flash",
+        "flash-attn",
+        "sage",
+        "sageattention",
+        "sdpa",
+        "speed"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
+      "id": "MultiplySigmas",
+      "version": "1.0",
+      "title": "Multiply sigmas",
+      "category": "sampling/sigmas",
+      "description": "Scale every sigma by a factor (the final 0 stays 0): above 1 starts from more noise, below 1 from less.",
+      "inputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "constraints": {}
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:multiply_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "multiply",
+        "noise level",
+        "scale",
+        "sigmas"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "Premultiply",
       "version": "1.0",
       "title": "Premultiply alpha",
@@ -3546,6 +4287,12 @@
           "ty": "String",
           "description": "The part of the reference meant: x0, y0, x1, y1 in 0..1.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -3554,6 +4301,12 @@
           "ty": "String",
           "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
           "constraints": {},
           "default": ""
         }
@@ -3606,10 +4359,10 @@
     },
     {
       "id": "Sampler",
-      "version": "1.2",
+      "version": "1.3",
       "title": "Sampler",
       "category": "sampling",
-      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
+      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model).",
       "inputs": [
         {
           "name": "model",
@@ -3682,7 +4435,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -3746,6 +4501,28 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         }
       ],
       "outputs": [
@@ -3775,7 +4552,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -3818,7 +4596,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.2",
+      "version": "1.3",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -3894,7 +4672,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -3958,6 +4738,28 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         },
         {
           "name": "add_noise",
@@ -4025,7 +4827,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -4074,10 +4877,10 @@
     },
     {
       "id": "SaveImage",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Save image",
       "category": "image/io",
-      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it.",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel (bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; tiff and avif are also available (avif needs a Pillow build with AVIF).",
       "inputs": [
         {
           "name": "images",
@@ -4098,7 +4901,9 @@
             "choices": [
               "png",
               "webp",
-              "jpeg"
+              "jpeg",
+              "tiff",
+              "avif"
             ]
           },
           "widget": {
@@ -4109,13 +4914,56 @@
         {
           "name": "quality",
           "ty": "Int",
-          "description": "webp and jpeg quality (100 = lossless webp).",
+          "description": "webp, jpeg and avif quality (100 = lossless webp).",
           "advanced": true,
           "constraints": {
             "min": 1,
             "max": 100
           },
           "default": 95
+        },
+        {
+          "name": "bit_depth",
+          "ty": "String",
+          "description": "Bits per channel. 16 is for png and tiff; other formats stay at 8.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "8",
+              "16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "8"
+        },
+        {
+          "name": "dpi",
+          "ty": "Int",
+          "description": "Print resolution stored in the file; 0 stores none.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 3200
+          },
+          "default": 0
+        },
+        {
+          "name": "icc_profile",
+          "ty": "String",
+          "description": "srgb: embed an sRGB colour profile so other viewers show the same colours. none: no profile (viewers assume sRGB).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "none",
+              "srgb"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
         },
         {
           "name": "alpha",
@@ -4228,6 +5076,131 @@
       "category_labels": {
         "image": "Image",
         "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "SchedulerSigmas",
+      "version": "1.0",
+      "title": "Scheduler sigmas",
+      "category": "sampling/sigmas",
+      "description": "The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 28
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:scheduler_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom sampling",
+        "schedule",
+        "scheduler",
+        "sigmas",
+        "timesteps"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -4411,6 +5384,66 @@
       }
     },
     {
+      "id": "SplitSigmas",
+      "version": "1.0",
+      "title": "Split sigmas",
+      "category": "sampling/sigmas",
+      "description": "Cut a sigma list at a step: `high` holds the first steps up to and including the split value, `low` the rest from that value on (both share it), so two samplers can run the two halves.",
+      "inputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "constraints": {}
+        },
+        {
+          "name": "step",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "high",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "low",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:split_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hand off",
+        "sigmas",
+        "split",
+        "two stage"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "StitchCrops",
       "version": "1.0",
       "title": "Stitch crops",
@@ -4524,7 +5557,7 @@
         {
           "name": "guidance",
           "ty": "Float",
-          "description": "Distilled guidance (FLUX dev).",
+          "description": "Distilled guidance (FLUX dev 3.5, Krea dev 4.5, Kontext dev 2.5).",
           "constraints": {
             "min": 0.0,
             "max": 100.0,
@@ -4597,6 +5630,82 @@
         "CLIPTextEncodeFlux",
         "flux prompt",
         "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeQwenImage",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Qwen-Image with its Qwen2.5-VL-7B text encoder (the release's template and layer, up to 1024 tokens). Plain text: weight markup is removed. Qwen-Image samples with true CFG, so the negative prompt is read (an empty one is the release's single space).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:text_encode_qwen_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen image",
+        "qwen2.5-vl"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -5035,7 +6144,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -5958,6 +7069,194 @@
       "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "qwen_image",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.txt_mod.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        }
+      ],
+      "description": "Qwen-Image transformer"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "gemma3_12b",
+      "prefixes": [
+        "model.",
+        "model.language_model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            262208,
+            3840
+          ]
+        },
+        {
+          "name": "layers.47.pre_feedforward_layernorm.weight"
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight",
+          "shape": [
+            256
+          ]
+        }
+      ],
+      "description": "Gemma 3 12B text encoder (LTX-2)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "gemma4u_12b",
+      "prefixes": [
+        "model.",
+        "model.language_model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            262144,
+            3840
+          ]
+        },
+        {
+          "name": "layers.47.layer_scalar"
+        }
+      ],
+      "description": "Gemma 4 12B text encoder (LTX-2.5)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "mistral3_24b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        "language_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            131072,
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.k_proj.weight"
+        },
+        {
+          "name": "layers.0.post_attention_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        }
+      ],
+      "description": "Mistral-Small-3 24B text encoder (FLUX.2 dev)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "umt5_xxl",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared.weight",
+          "shape": [
+            256384,
+            4096
+          ]
+        },
+        {
+          "name": "encoder.block.1.layer.0.SelfAttention.relative_attention_bias.weight",
+          "shape": [
+            32,
+            64
+          ]
+        }
+      ],
+      "description": "umT5-XXL text encoder (Wan)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "t5gemma_b",
+      "prefixes": [
+        "model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "encoder.embed_tokens.weight",
+          "shape": [
+            256000,
+            768
+          ]
+        },
+        {
+          "name": "encoder.layers.0.pre_self_attn_layernorm.weight",
+          "shape": [
+            768
+          ]
+        }
+      ],
+      "description": "T5Gemma b-b encoder (Stable Audio 3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "byt5_small",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared.weight",
+          "shape": [
+            null,
+            1472
+          ]
+        },
+        {
+          "name": "encoder.block.0.layer.0.SelfAttention.relative_attention_bias.weight",
+          "shape": [
+            32,
+            6
+          ]
+        },
+        {
+          "name": "encoder.block.11.layer.1.DenseReluDense.wo.weight",
+          "shape": [
+            1472,
+            3584
+          ]
+        }
+      ],
+      "description": "byT5-small text encoder (HunyuanVideo 1.5 glyphs)"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "qwen3vl_32b",
       "prefixes": [
@@ -6846,6 +8145,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "16842ffdba44c5725f3a81b64d6833089d932f4711ae77cde539092c20047bad",
-  "code_hash": "b0699847f46a4c4e587af9f6c54e84817e10cfccecbaae979e1b672fd8290db6"
+  "manifest_hash": "c09dd0aba46431724d5d194f6bfa198471f162a812f9d95b2c2f3fabe5b72da5",
+  "code_hash": "d8def26264780caa4fab3a07d5857003d8c57cb786a09c195432f695e3696f58"
 }

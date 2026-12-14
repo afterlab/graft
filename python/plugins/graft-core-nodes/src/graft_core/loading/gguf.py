@@ -1,6 +1,7 @@
 """GGUF weight files: the tensor table without data, and the tensors as torch values.
 
-Quantised tensors come back as diffusers' `GGUFParameter` (raw blocks as `uint8` rows plus the quant
+Tensors are views of the copy-on-write file mapping (file pages, not anonymous memory, so a GGUF model in the `cpu`
+tier costs page cache only). Quantised tensors come back as diffusers' `GGUFParameter` (raw blocks as `uint8` rows plus the quant
 type), the representation its GGUF linear layer dequantises on the fly, so quantised weights stay
 quantised in memory. F32 / F16 / BF16 tensors come back as plain tensors in torch dimension order (GGUF
 stores dimensions innermost-first; the reader already returns numpy arrays in torch order).
@@ -20,9 +21,11 @@ PLAIN_TYPES = ("F32", "F16", "BF16")
 
 
 def _reader(path: str | Path):
+    """The file mapped copy-on-write: tensors are views of the page cache (no anonymous copy of the weights), and an
+    in-place write lands in private pages, never in the file."""
     from gguf import GGUFReader
 
-    return GGUFReader(str(path))
+    return GGUFReader(str(path), "c")
 
 
 def torch_shape(tensor) -> tuple[int, ...]:
@@ -67,7 +70,7 @@ def open_gguf(
         if wanted is not None and not tensor.name.startswith(wanted):
             continue
         kind = tensor.tensor_type
-        raw = torch.from_numpy(tensor.data.copy())
+        raw = torch.from_numpy(tensor.data)  # a view of the mapping: file pages until written
         if kind.name in PLAIN_TYPES:
             if kind.name == "BF16":
                 raw = raw.view(torch.bfloat16).reshape(torch_shape(tensor))

@@ -193,9 +193,11 @@ impl Render for InterfaceDialog {
             );
         let panel = div()
             .id("interface-dialog")
+            .role(Role::Dialog)
+            .aria_label("Interface")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
-            .w(px(tk::dock::DIALOG_WIDTH))
+            .w(theme::scaled(tk::dock::DIALOG_WIDTH))
             .max_h_full()
             .occlude()
             .flex()

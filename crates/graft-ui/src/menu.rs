@@ -415,8 +415,17 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
                 .into_any_element()
         })
     };
+    let role = match spec.mark {
+        Mark::Check(_) => Role::MenuItemCheckBox,
+        _ => Role::MenuItem,
+    };
     div()
         .id(id)
+        .role(role)
+        .aria_label(spec.label.clone())
+        .when_some(spec.shortcut.clone(), |d, s| d.aria_keyshortcuts(s))
+        .when_some(match spec.mark { Mark::Check(on) => Some(on), _ => None }, |d, on| d.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+        .when(spec.submenu, |d| d.aria_expanded(false))
         .h(px_size(Size::Control))
         .px(px_space(Space::MenuItemX))
         .flex()
@@ -442,6 +451,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
 pub fn body<T>(id: ElementId, level: &Level<T>) -> Stateful<Div> {
     div()
         .id(id)
+        .role(Role::Menu)
         .occlude()
         .w(level.size.width)
         .max_h(level.size.height)

@@ -45,6 +45,11 @@ per part of an av layout; `frames_to_latents` / `latents_to_frames` (an `an+b` r
 `register_vae(id, detect=, load=, encode=, decode=, layout=)`. `LoadVAE` asks every registered `detect(shapes)` (VAE
 prefix stripped) for descriptor fields; the first match wins and its `load` id rebuilds the module. `VAEEncode` /
 `VAEDecode` call the `encode` / `decode` of the descriptor's `"vae"` (default `"kl"`, the SD / FLUX KL autoencoder).
+Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
+detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
+32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
+--plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
 
@@ -136,6 +141,22 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
+- **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
+  `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
+  channels × the adapter's `token_patch`, Qwen-Image), cond_anchored (c + s(c − u), Krea 2 / Z-Image), none (one
+  pass); `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
+  `cfg_truncation` p runs one pass once 1 − t > p; `uncond_skip_layers` gives the unconditional side its own call
+  with `extra["skip_layers"]`; `output_heads` (descending sigmas) gives every call `extra["output_head"]`. Adapters
+  that opt into these read the extras. `experts` (high noise first, `until_t`) with the Sampler's `model_2`: each
+  step runs the expert of its model time (flow: σ) with `cfg` / `cfg_2`, the samplers' history carried over; each
+  expert is placed in its own model use. Hooks and extensions may define `entry_weights(entries, like, sigma)`
+  (per-entry weights of one CFG side; default: the entries' strength / mask / area extras, equal for plain entries)
+  and `guide(step)` (`GuideStep`: replace the guided x0; `step.predict(entries, extra)` runs one more pass).
+- **LoRA mapping helpers.** `FamilySpec.lora` builds the indexes; `targets.split_into_fused(index, "qkv",
+  ("to_q", "to_k", "to_v"), rows=None)` adds split names that land in their rows of a fused module (`Target.into`;
+  merge, side path and bias in those rows only; DoRA there is refused). File keys may carry PEFT's
+  `base_model.model.` wrapper and `lora_A.default` names. A clip handle's towers are found under CLIP-L / CLIP-G /
+  T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes.
 - **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,

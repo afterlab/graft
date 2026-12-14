@@ -95,6 +95,15 @@ pub enum WidgetKind {
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
     Curve { rgb: bool },
+    /// OpenPose keypoint JSON, edited in the pose editor over the image the node's `image_port` input holds.
+    Pose { image_port: Option<SharedString> },
+    /// Boxes (`x0,y0,x1,y1; …` in 0..1) drawn over the image `image_port` holds; `single` keeps one.
+    Bbox { image_port: Option<SharedString>, single: bool },
+    /// Points (`x,y; …` in 0..1) clicked on the image `image_port` holds.
+    Points { image_port: Option<SharedString> },
+    /// The `x` of a crop rectangle (with the node's `y`, `width`, `height`) drawn over the image
+    /// `image_port` holds; `min`/`max`/`step` are `x`'s own bounds.
+    Crop { image_port: Option<SharedString>, min: f64, max: f64, step: f64 },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
@@ -116,6 +125,10 @@ impl WidgetKind {
             WidgetKind::File { .. } => "file",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
+            WidgetKind::Pose { .. } => "pose",
+            WidgetKind::Bbox { .. } => "bbox",
+            WidgetKind::Points { .. } => "points",
+            WidgetKind::Crop { .. } => "crop",
             WidgetKind::Model { .. } => "model",
         }
     }

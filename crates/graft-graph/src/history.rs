@@ -136,6 +136,14 @@ fn absorb(last: &mut EditOp, next: &EditOp) -> bool {
             },
             E::UpdateFrame { scope, id, frame },
         ) if s == scope && i == id => *f = frame.clone(),
+        (
+            E::UpdateNote {
+                scope: s,
+                id: i,
+                note: n,
+            },
+            E::UpdateNote { scope, id, note },
+        ) if s == scope && i == id => *n = note.clone(),
         _ => return false,
     }
     true

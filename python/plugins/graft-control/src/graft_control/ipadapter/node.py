@@ -20,9 +20,9 @@ from graft import In, Out
 from graft_control.ipadapter import extension
 from graft_control.ipadapter import reference as ref
 from graft_control.ipadapter.records import IpAdapter, with_adapter_all
-from graft_control.ipadapter.weights import FLUX_WEIGHT_TYPES, WEIGHT_TYPES
+from graft_control.ipadapter.weights import FLUX_WEIGHT_TYPES, SD15_WEIGHT_TYPES, WEIGHT_TYPES
 from graft_control.loaders.clip_vision import clip_vision_descriptor
-from graft_control.loaders.ipadapter import FLUX_XLABS, SDXL_PLUS, ipadapter_descriptors
+from graft_control.loaders.ipadapter import FLUX_XLABS, SD15_FAMILIES, ipadapter_descriptors
 from graft_core.image.tensors import mask_of, rgb_of
 
 
@@ -39,7 +39,8 @@ def _check_encoder(proj: dict, vision: dict) -> None:
     need = proj["config"]["embed_dim"]
     if have != need:
         what = "hidden size" if plus else "image embedding width"
-        release = "ViT-L/14 for the FLUX release" if proj["family"] == FLUX_XLABS else "ViT-H for the SDXL releases"
+        release = ("ViT-L/14 for the FLUX release" if proj["family"] == FLUX_XLABS
+                   else "ViT-H for the SD 1.x and SDXL releases (ViT-bigG for the vit-G ones)")
         raise g.UserError(f"clip_vision: this {proj['family']} IP-Adapter needs a CLIP vision encoder with {what} {need} ({release}); "
                            f"{vision['name']} is {vision['subtype']} with {what} {have}")
 
@@ -60,7 +61,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
                        "(a stronger effect)."),
         In("ipadapter", "ModelFile<ipadapter>", label="IP-Adapter", widget=g.w.model("ipadapter")),
         In("clip_vision", "ModelFile<clip_vision>", label="CLIP Vision", widget=g.w.model("clip_vision"),
-           description="The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter."),
+           description="The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter."),
         In("images", "Image", description="One or more reference images (a batch)."),
         In("image_weights", "String", default="", advanced=True,
            description="Comma-separated weight per reference image; empty = all 1."),
@@ -69,7 +70,8 @@ def _check_encoder(proj: dict, vision: dict) -> None:
         In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider()),
         In("weight_type", "String", default="linear", choices=list(WEIGHT_TYPES),
            description="Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
-                       "style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks."),
+                       "style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased "
+                       "types along its 19 double blocks."),
         In("weight_composition", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, advanced=True,
            description="The composition weight of style_and_composition."),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01,
@@ -106,13 +108,15 @@ def apply_ipadapter(ctx: g.Context, *, positive, negative, ipadapter: g.ModelFil
         raise g.UserError(f"an {layers_d['arch']} IP-Adapter cannot guide {positive.arch} conditioning")
     if flux and weight_type not in FLUX_WEIGHT_TYPES:
         raise g.UserError(f"weight_type {weight_type!r} is an SDXL block selection; the FLUX adapter takes {list(FLUX_WEIGHT_TYPES)}")
+    if layers_d["family"] in SD15_FAMILIES and weight_type not in SD15_WEIGHT_TYPES:
+        raise g.UserError(f"weight_type {weight_type!r} selects SDXL's InstantStyle blocks; an SD 1.x adapter takes {list(SD15_WEIGHT_TYPES)}")
     cv_path = ctx.resolve_model(clip_vision)
     vision_d = g.with_residency(clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name),
                                  residency)
     _check_encoder(proj_d, vision_d)
     frames = rgb_of(images).detach().to("cpu", torch.float32)
     weights = ref.parse_weights(image_weights, frames.shape[0])
-    size, plus = int(vision_d["config"]["image_size"]), proj_d["family"] == SDXL_PLUS
+    size, plus = int(vision_d["config"]["image_size"]), proj_d["kind"] == "plus"
     pixels = ref.prepare(frames, size, crop).to(device)
     models = ctx.models
     encoder = models.materialize(g.ModelHandle(descriptor=vision_d, key=vision_d["key"], arch=vision_d["arch"]))

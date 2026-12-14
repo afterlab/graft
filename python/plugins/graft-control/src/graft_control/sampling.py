@@ -14,7 +14,7 @@ without this plugin. Otherwise the run's state is:
 - `kwargs()`: batch-aligned residuals for the rows of one network call (zeros for rows without an active
   control; an empty dict when nothing is active, so the network call is unchanged), each control windowed by
   `percent_to_sigma`: SDXL `down_block_additional_residuals` / `mid_block_additional_residual`
-  (`sdxl_control`), FLUX `controlnet_block_samples` / `controlnet_single_block_samples` expanded to the
+  (`sdxl_control`), SD 1.x the same plus the T2I-Adapter features in `down_intrablock_additional_residuals` (`sd15_control`), FLUX `controlnet_block_samples` / `controlnet_single_block_samples` expanded to the
   transformer's block counts (`flux_control`; diffusers-layout hints are VAE-encoded when the run is built);
 - `restore()`: logs what ran and drops the per-run state (no module is changed, nothing outlives the run).
 
@@ -34,6 +34,7 @@ from graft_control.controls import KEY, controls_of
 from graft_control.flux_control import FluxControls, encode_latent_hints
 from graft_control.loaders import compute_of
 from graft_control.loaders.flux_controlnet import FLUX_FAMILIES
+from graft_control.sd15_control import SD15_FAMILIES, Sd15Controls
 from graft_control.sdxl_control import SDXL_FAMILIES, SdxlControls
 
 REGISTERED = False
@@ -59,7 +60,8 @@ class ControlExtension:
         self.latents = encode_latent_hints(info.ctx, rows or [], info.latent_shape, info.region) if self.flux else {}
         models = info.ctx.models
         self._entries = [models.materialize(g.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
-        self.controls: SdxlControls | FluxControls | None = None
+        self.sd15 = info.arch == "sd15"
+        self.controls: SdxlControls | Sd15Controls | FluxControls | None = None
         self.calls = 0
 
     def entries(self) -> list[Any]:
@@ -73,7 +75,8 @@ class ControlExtension:
             self.controls = FluxControls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype,
                                          latents=self.latents)
         else:
-            self.controls = SdxlControls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype)
+            cls = Sd15Controls if self.sd15 else SdxlControls
+            self.controls = cls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype)
         names = ", ".join(f"{d.get('name', d['key'][:12])} ({d['dtype']})" for d in self.descriptors)
         info.ctx.log.info("control: %d ControlNet(s) on %s: %s", len(self.descriptors), hints.describe(info.region), names)
 
@@ -97,7 +100,7 @@ def control_factory(info: Any, entries: list[g.CondEntry]) -> ControlExtension |
     if not descriptors:
         return None
     families = {d["family"] for d in descriptors}
-    allowed = FLUX_FAMILIES if info.arch.startswith("flux1") else SDXL_FAMILIES if info.arch == "sdxl" else ()
+    allowed = FLUX_FAMILIES if info.arch.startswith("flux1") else SDXL_FAMILIES if info.arch == "sdxl" else SD15_FAMILIES if info.arch == "sd15" else ()
     if not families <= set(allowed):
         raise g.Unsupported(f"{', '.join(sorted(families))} ControlNets cannot drive a {info.arch} model")
     return ControlExtension(info, descriptors, entries)
