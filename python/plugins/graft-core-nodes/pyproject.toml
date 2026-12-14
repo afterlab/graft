@@ -52,6 +52,7 @@ archs = [
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
+    { kind = "graft.core.frame_guides", title = "Frame guides" },
 ]
 
 [tool.graft.category_labels]
@@ -86,6 +87,7 @@ opaque_types = [
 "sampling" = "Sampling"
 "sampling/advanced" = "Advanced"
 "sampling/schedulers" = "Schedulers and Sigmas"
+"video" = "Video"
 
 [build-system]
 requires = ["hatchling>=1.27"]
