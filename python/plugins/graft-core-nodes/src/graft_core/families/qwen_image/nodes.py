@@ -169,6 +169,7 @@ def _encode_rgb(ctx: g.Context, vae: g.ModelHandle, pixels: torch.Tensor) -> tor
     models=["clip", "vae"],
     cache="disk",
 )
+@schedulable("text")
 def text_encode_qwen_image_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image_1: g.ImageValue | None = None,
                                 image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None,
                                 vae: g.ModelHandle | None = None) -> dict:
