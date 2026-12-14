@@ -97,9 +97,14 @@ impl Uv {
             cmd.env_remove(var);
         }
         cmd.envs(self.vars.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        // Windows: no console window flashing up for every uv step (the app is a windowed program).
+        graft_types::process::hide_console(cmd.as_std_mut());
         let mut child = cmd.spawn().map_err(|e| UvFailure {
             tail: format!("cannot start uv: {e}"),
         })?;
+        if let Err(e) = crate::platform::adopt_tokio(&child) {
+            tracing::warn!("uv is not in the worker job (it may outlive Graft): {e}");
+        }
         let tail = std::sync::Mutex::new(VecDeque::with_capacity(TAIL_LINES));
         let record = |line: &str| {
             on_line(line);

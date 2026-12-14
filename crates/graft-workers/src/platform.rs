@@ -138,6 +138,24 @@ pub(crate) fn adopt(child: &Child) -> io::Result<()> {
     }
 }
 
+/// [`adopt`] for a tokio child (uv). Windows: uv and whatever it starts (a build backend, Python
+/// compiling bytecode) join the host's kill-on-close job, so they end with the host instead of running
+/// on, holding files in the environment, after Graft has closed or crashed.
+pub(crate) fn adopt_tokio(child: &tokio::process::Child) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        match child.raw_handle() {
+            Some(handle) => windows_job::assign_handle(handle),
+            None => Ok(()),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = child;
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 mod windows_job {
     use std::{ffi::c_void, io, os::windows::io::AsRawHandle, process::Child, sync::OnceLock};
@@ -177,12 +195,14 @@ mod windows_job {
     }
 
     pub(super) fn assign(child: &Child) -> io::Result<()> {
+        assign_handle(child.as_raw_handle())
+    }
+
+    pub(super) fn assign_handle(process: std::os::windows::io::RawHandle) -> io::Result<()> {
         let job = job()?;
-        // SAFETY: `job` is a live job handle owned by this process; the child handle is valid while
-        // `child` is borrowed.
-        let ok = unsafe {
-            AssignProcessToJobObject(job as *mut c_void, child.as_raw_handle() as *mut c_void)
-        };
+        // SAFETY: `job` is a live job handle owned by this process; `process` is a live process handle
+        // the caller borrows for the duration of the call.
+        let ok = unsafe { AssignProcessToJobObject(job as *mut c_void, process as *mut c_void) };
         if ok == 0 {
             Err(io::Error::last_os_error())
         } else {

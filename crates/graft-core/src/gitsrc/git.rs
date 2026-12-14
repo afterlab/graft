@@ -56,6 +56,8 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Windows: no console window over the app for each git call.
+    graft_types::process::hide_console(&mut cmd);
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     }

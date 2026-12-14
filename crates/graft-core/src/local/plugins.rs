@@ -391,6 +391,8 @@ async fn build_manifest(python: &Path, root: &Path, out: Option<&Path>) -> Resul
     cmd.env("PYTHONDONTWRITEBYTECODE", "1")
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
+    // Windows: python.exe is a console program; started from the windowed app it would open a console.
+    graft_types::process::hide_console(cmd.as_std_mut());
     let out = tokio::time::timeout(REGENERATE_TIMEOUT, cmd.output())
         .await
         .map_err(|_| other("timed out"))?
