@@ -118,6 +118,10 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
             };
             super::controls::abc::height(&text, node_width)
         }
+        WidgetKind::Lyrics { .. } => {
+            super::controls::lyrics::height(&value.display(None), node_width)
+        }
+        WidgetKind::Caption => super::controls::caption::height(&value.display(None), node_width),
         _ => tk::size(Size::NodeControl),
     }
 }
