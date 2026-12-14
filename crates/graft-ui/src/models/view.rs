@@ -148,6 +148,11 @@ impl Row {
                 .join(" ")
         )
         .to_lowercase();
+        // Z2: a LoRA is also found by its trigger words and base model (sidecars, cached per file).
+        let search = format!(
+            "{search} {}",
+            super::picker::lora::search_words(&kind, &entry.path)
+        );
         Self {
             kind,
             folder,

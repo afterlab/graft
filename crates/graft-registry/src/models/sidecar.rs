@@ -284,6 +284,57 @@ pub fn read(model: &Path) -> ModelInfo {
     info
 }
 
+/// What `read_cached` compares to decide whether a cached read is still current: the size and
+/// modification time of the model and of every sidecar it may have (absent files count too).
+type Stamp = Vec<Option<(u64, std::time::SystemTime)>>;
+
+fn stamp(model: &Path) -> Stamp {
+    let preview = [".preview.", "."].iter().flat_map(|mid| {
+        PREVIEW_EXTENSIONS
+            .iter()
+            .map(move |ext| sidecar_path(model, &format!("{mid}{ext}")))
+    });
+    std::iter::once(model.to_path_buf())
+        .chain([
+            user_sidecar(model),
+            civitai_sidecar(model),
+            sidecar_path(model, ".metadata.json"),
+        ])
+        .chain(preview)
+        .map(|p| {
+            fs::metadata(&p)
+                .ok()
+                .and_then(|m| Some((m.len(), m.modified().ok()?)))
+        })
+        .collect()
+}
+
+type Cache =
+    std::sync::Mutex<std::collections::HashMap<PathBuf, (Stamp, std::sync::Arc<ModelInfo>)>>;
+
+fn cache() -> &'static Cache {
+    static CACHE: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// [`read`], kept per model while the model file and its sidecars are unchanged (size and
+/// modification time), so lists that show many models (the LoRA picker) read each one once: a
+/// cached entry costs a few `stat` calls. Saving, a Civitai lookup or another tool writing a
+/// sidecar changes its stamp, and the next call reads again.
+pub fn read_cached(model: &Path) -> std::sync::Arc<ModelInfo> {
+    let now = stamp(model);
+    if let Some((s, info)) = cache().lock().ok().and_then(|c| c.get(model).cloned())
+        && s == now
+    {
+        return info;
+    }
+    let info = std::sync::Arc::new(read(model));
+    if let Ok(mut c) = cache().lock() {
+        c.insert(model.to_path_buf(), (now, info.clone()));
+    }
+    info
+}
+
 /// Only the per-model defaults (one small file read): what the picker applies.
 pub fn read_defaults(model: &Path) -> ModelDefaults {
     read_object(&user_sidecar(model))

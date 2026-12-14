@@ -8,6 +8,11 @@ stores dimensions innermost-first; the reader already returns numpy arrays in to
 
 diffusers' optional hub-fetched GGUF CUDA kernels stay off (`graft_core.loading` sets
 `DIFFUSERS_GGUF_CUDA_KERNELS=false` unless the caller chose otherwise); dequantisation runs in torch.
+
+Every type gguf-py can decode is supported (legacy, K-quants, IQ1/2/3/4, TQ1/2, MXFP4, NVFP4): the decoders are
+`graft_core.components.quant.ggml`, which also replaces diffusers' own table so its GGUF linear handles them. A file
+needs no `general.*` metadata (the tensor table is what is read), and tensors of any rank are kept (Wan's 5-D F32
+`patch_embedding`).
 """
 
 from __future__ import annotations
@@ -62,8 +67,11 @@ def open_gguf(
 
     Plain floating tensors are cast to `dtype` when given; quantised tensors are never dequantised here.
     """
-    from diffusers.quantizers.gguf.utils import SUPPORTED_GGUF_QUANT_TYPES, GGUFParameter
+    from diffusers.quantizers.gguf.utils import GGUFParameter
 
+    from graft_core.components.quant.ggml import DEQUANTIZERS, register_with_diffusers
+
+    register_with_diffusers()
     wanted = tuple(prefixes) if prefixes is not None else None
     out: dict[str, torch.Tensor] = {}
     for tensor in _reader(path).tensors:
@@ -76,7 +84,7 @@ def open_gguf(
                 raw = raw.view(torch.bfloat16).reshape(torch_shape(tensor))
             value = raw.to(device=device, dtype=dtype if dtype is not None else raw.dtype)
         else:
-            if kind not in SUPPORTED_GGUF_QUANT_TYPES:
+            if kind.name not in DEQUANTIZERS:
                 raise ValueError(f"{tensor.name}: GGML type {kind.name} has no dequantiser")
             value = GGUFParameter(raw, quant_type=kind).to(device)
         out[tensor.name] = value
@@ -101,5 +109,8 @@ def dequantize(tensor: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
     if is_quantized(tensor):
         from diffusers.quantizers.gguf.utils import dequantize_gguf_tensor
 
+        from graft_core.components.quant.ggml import register_with_diffusers
+
+        register_with_diffusers()
         return dequantize_gguf_tensor(tensor).to(dtype)
     return tensor.to(dtype)

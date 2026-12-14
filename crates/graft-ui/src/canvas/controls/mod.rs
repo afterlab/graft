@@ -14,6 +14,7 @@ pub mod crop;
 pub mod kit;
 pub mod pose;
 pub mod rem;
+pub mod repeat_rows;
 pub mod rich;
 
 use gpui_kit::component::input::{InputState, TextareaState};
@@ -99,6 +100,10 @@ pub enum RowAct {
     Pose(Key, pose::PoseAct),
     /// The box, point or crop editor of a `bbox`, `points` or `crop` input.
     Region(Key, bbox::RegionAct),
+    /// Open the model picker for row `n` of a repeat-rows input (`n` = the row count adds a row).
+    PickRow(Key, usize),
+    /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
+    Refresh,
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
@@ -141,7 +146,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Crop { .. }
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
     }
 }
 
@@ -360,6 +365,9 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
     }
     if let WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Crop { .. } = row.kind {
         return bbox::control(set, row, window, cx);
+    }
+    if matches!(row.kind, WidgetKind::Rows { .. }) {
+        return repeat_rows::control(&row);
     }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),

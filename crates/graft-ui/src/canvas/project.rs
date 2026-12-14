@@ -77,6 +77,10 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         Some(spec) => {
             inputs.extend(body_rows(spec, node, doc));
             for p in &spec.inputs {
+                // A repeat-rows widget keeps its `files` input in step itself (Z2): it has no row of its own.
+                if spec.inputs.iter().any(|q| matches!(&q.widget, Some(WidgetHint::RepeatRows { files: Some(f), .. }) if f == &p.name)) {
+                    continue;
+                }
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());

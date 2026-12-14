@@ -61,6 +61,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Points { .. } => (json!({"points": {}}), json!({})),
         WidgetKind::Crop { min, max, step, .. } => (json!({"crop": {}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Model { kind, .. } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
+        WidgetKind::Rows { .. } => (json!({"repeat_rows": {"columns": []}}), json!({})),
     }
 }
 

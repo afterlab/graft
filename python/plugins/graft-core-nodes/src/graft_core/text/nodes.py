@@ -124,7 +124,7 @@ def _bytes(path: Path, info: EncoderInfo, layers: int, storage: str) -> int:
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],
     description="Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. "
-                "Only the layers the family's conditioning reads are built; the vision tower and lm_head are not loaded. "
+                "Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. "
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
     type_params={"A": g.arch(from_input="family")},
     inputs=[
@@ -187,4 +187,5 @@ def build_text_encoder(descriptor: dict[str, Any]) -> TextTowers:
 
     info = inspect(descriptor["path"], prefer=descriptor.get("encoder"))
     encoder = build(info, descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=STORAGES[descriptor.get("storage", "auto")])
+    encoder.vision_policy = descriptor.get("vision", "auto")  # auto: the VL tower is attached on the first picture
     return TextTowers(descriptor.get("slot", "text"), encoder)

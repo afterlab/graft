@@ -207,7 +207,7 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
 | EDM v-prediction | `edm_vpred.sigma_max` (recorded; not supported) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
-| weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, …) |
+| weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, `IQ2_XS`, `TQ1_0`, `MXFP4`, `NVFP4`, …). A safetensors file whose raw dtype is `I8`, `U8` or `F8_*` carries a quantisation badge instead (`int8_convrot`, `int8`, `w4a8`, `w6a8`, `nvfp4`, `mxfp8`, `fp8_scaled`, or `a+b` for a mixed file, most layers first), read from the per-layer `comfy_quant` configs (a few small reads), the `_quantization_metadata` header entry, the legacy `scaled_fp8` marker, or the scale tensors' names |
 | SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]` (prefixes `first_stage_model.` / `vae.` optional); capability `decoder`, and `encoder` when `encoder.*` exists and either `quant_conv.*` exists or the file has no `post_quant_conv.*` (the quant conv mixes the encoder's moments: a file with the post quant conv but without the quant conv would encode through random weights) |
 | FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` by the same rule (this autoencoder has no quant convs at all, so `encoder.*` suffices; the registry and the core pack's loader use one rule). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
 | CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768; subtype `clip_l` (other hidden sizes are listed unsupported) |
@@ -234,7 +234,7 @@ Two cases that community model folders present and the rules must handle:
   encode is a compile-time error (`vae.no_encoder`) instead of random encoder weights.
 
 Detection details. The dominant dtype is the one holding most parameters; a GGUF `general.file_type`
-only refines a K-quant name (`Q4_K` → `Q4_K_S`) when the tensors agree. The header decides the kind;
+only refines a K-quant name (`Q4_K` → `Q4_K_S`) when the tensors agree. A GGUF file with no `general.*` metadata is read from its tensor table alone. The header decides the kind;
 the folder hint (ComfyUI layout: `checkpoints`, `diffusion_models`/`unet`, `vae`, `loras`, `clip`/`text_encoders`,
 `upscale_models`, `sams`, `ultralytics/bbox|segm`, `luts`, `controlnet`, `ipadapter`, `clip_vision`,
 `annotators` → `annotator`) decides it for pickles, `.cube` files and files no

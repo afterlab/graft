@@ -37,6 +37,7 @@ import functools
 import importlib.util
 import logging
 import os
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -337,6 +338,22 @@ def _(q, k, v, causal, scale):
     return torch.empty_like(q)
 
 
+_local = threading.local()
+
+
+def set_hook(hook):
+    """Install the call-site hook (guiders, `sampling/ext/guiders`) for this thread (None removes it); returns the previous one.
+    Every call goes through `hook(q, k, v, mask=, causal=, scale=, run=)` with the tensors in `[B, H, S, D]`, `run(q, k, v, mask,
+    causal, scale)` the sdpa call; it returns the output in `[B, H, Sq, D]`. Without a hook the call is dispatched as below."""
+    previous = getattr(_local, "hook", None)
+    _local.hook = hook
+    return previous
+
+
+def _hook_run(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Tensor | None, causal: bool, scale: float | None) -> torch.Tensor:
+    return _sdpa_call(q, k, v, mask, causal, scale, None)
+
+
 def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.Tensor | None = None, causal: bool = False,
               scale: float | None = None, layout: Literal["bhsd", "bshd"] = "bhsd", kv_heads: int | None = None,
               exact: bool = False, hint: str | list[str] | tuple[str, ...] | None = None) -> torch.Tensor:
@@ -350,6 +367,10 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.
         raise ValueError(f"kv_heads={kv_heads} but K carries {got} heads")
     if heads % got:
         raise ValueError(f"{heads} query heads are not a multiple of {got} key/value heads")
+    hook = getattr(_local, "hook", None)
+    if hook is not None:
+        out = hook(q, k, v, mask=mask, causal=causal, scale=scale, run=_hook_run)
+        return out.transpose(1, 2) if layout == "bshd" else out
     hints = (hint,) if isinstance(hint, str) else tuple(hint or ())
     choice = choice_for()
     out = None
