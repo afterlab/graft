@@ -17,7 +17,7 @@ from graft_core.sdxl.descriptors import file_identity
     category="loaders/lora",
     keywords=["LoraLoader", "LoraLoaderModelOnly", "lora loader"],
     description="Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff "
-                "and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip "
+                "and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip "
                 "strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with "
                 "CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails "
                 "with a report.",
