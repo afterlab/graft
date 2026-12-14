@@ -180,7 +180,7 @@ checker see ordinary typed ports.
 
 | Node | props | ports | semantics |
 |---|---|---|---|
-| `Map` | `body`, `over: [port…]` | body inputs, `over` ports become `List<T>`; outputs `List<U>` | runs the body per element (zip, length-1 broadcast); elements are independent tasks |
+| `Map` | `body`, `over: [port…]` | `continue_on_error: Bool` (default off) + body inputs, `over` ports become `List<T>`; outputs `List<U>` | runs the body per element (zip, length-1 broadcast); elements are independent tasks. With `continue_on_error` a failed element is logged and left out of the result lists and the others finish; cancellation still stops the Map |
 | `Loop` | `body` | `count: Int` + body inputs; body ports named `state_*` are carried (output `state_x` feeds input `state_x` of the next iteration); outputs `collect_*` are gathered | sequential fold; outputs the final `state_*` and `List<…>` of each `collect_*` |
 | `If` | `then`, `else` | `cond: Bool` + the shared interface of both bodies | only the chosen body and its exclusive upstream are evaluated |
 | `Retry` | `body`, `on_exhausted: fail \| last` | `max_attempts: Int`, `seed: Seed` + body inputs; the body has inputs `attempt: Int`, `seed: Seed` and output `accept: Bool` | attempt k runs with seed + k; stops at the first `accept = true`; outputs the accepted attempt's outputs plus `attempts: Int`; side-effect nodes in the body run only for the accepted attempt ([core-api.md §8](core-api.md)) |

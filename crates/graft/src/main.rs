@@ -3,6 +3,7 @@
 //! Exit codes: 0 success, 1 run failed, 2 validation errors, 3 cancelled, 4 usage error.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod batch;
 mod cli;
 mod console;
 mod diag;
