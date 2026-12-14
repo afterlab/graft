@@ -14,6 +14,12 @@ plus `patch_embedding_mask` of the driving mask. RoPE positions per group (`repl
 The head reads the clip's tokens. CLIP vision tokens of the reference picture go through `img_emb` as in Wan 2.1 I2V.
 The conditioning comes from the entries' extras (`KEY`, set by SCAIL-2 animate), so the shared Wan adapter calls the
 network unchanged (`concat_channels` 0; CLIP features from `wan_clip`).
+
+Optional (SCAIL-2 `generate`): `extra`, more reference pictures (one latent frame each, ones in the mask channels, plus
+`patch_embedding_mask` of their colour-coded masks) before the reference, at RoPE frames 0..k-1 (rows +120 when
+replacing), the reference then at frame k and the clip and pose k frames later; `history`, the clean latent of the
+previous segment's last frames, written over the clip's first latent frames with ones in their mask channels (the
+sampler keeps those frames on the history through the latent's noise mask).
 """
 
 from __future__ import annotations
@@ -29,7 +35,9 @@ from graft_core.families.wan import config as C
 from graft_core.families.wan.network import BLOCKS, POST, PRE, WanConfig, WanModel, _dtype_for, _lin, sinusoidal, unpatchify
 from graft_core.patches import PatchContext, point, run_blocks
 
-KEY = "wan_scail"  # entry extras: {"ref" [1,16,1,h,w], "ref_mask" [1,28,1,h,w], "pose" [1,16,T,h/2,w/2], "pose_mask" [1,28,T,h/2,w/2], "replace" bool}
+KEY = "wan_scail"  # entry extras: {"ref" [1,16,1,h,w], "ref_mask" [1,28,1,h,w], "pose" [1,16,T,h/2,w/2], "pose_mask" [1,28,T,h/2,w/2], "replace" bool,
+#                    optional "extra" [1,16,k,h,w] + "extra_mask" [1,28,k,h,w], "history" [1,16,n,h,w]}
+TENSORS = ("ref", "ref_mask", "pose", "pose_mask", "extra", "extra_mask", "history")
 MASK = 4  # the 4 frame-mask channels appended to every latent (ones: given, zeros: to generate)
 SHIFT = 120  # RoPE offset that moves the reference (replacement) or the pose tokens off the clip's rows / columns
 THETA = 10000.0
@@ -57,14 +65,16 @@ def _angles(head_dim: int, grid: tuple[int, int, int], start: tuple[int, int, in
     return torch.cat(out, dim=-1)
 
 
-def rope(head_dim: int, frames: int, rows: int, cols: int, replace: bool, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-    """cos / sin `[N, head_dim / 2]` over [reference | clip | pose] tokens (the module docstring's offsets)."""
-    t0 = 0 if replace else 1
-    ref = _angles(head_dim, (1, rows, cols), (0, SHIFT if replace else 0, 0), device)
-    clip = _angles(head_dim, (frames, rows, cols), (t0, 0, 0), device)
+def rope(head_dim: int, frames: int, rows: int, cols: int, replace: bool, device: torch.device, extra: int = 0) -> tuple[torch.Tensor, torch.Tensor]:
+    """cos / sin `[N, head_dim / 2]` over [extra references | reference | clip | pose] tokens (the module docstring's
+    offsets; `extra` reference frames)."""
+    t0 = (0 if replace else 1) + extra
+    row0 = SHIFT if replace else 0
+    groups = [_angles(head_dim, (extra, rows, cols), (0, row0, 0), device)] if extra else []
+    groups += [_angles(head_dim, (1, rows, cols), (extra, row0, 0), device), _angles(head_dim, (frames, rows, cols), (t0, 0, 0), device)]
     pose = _angles(head_dim, (frames, rows, cols), (t0, 0, SHIFT), device)
     cos, sin = [], []
-    for a in (ref, clip):
+    for a in groups:
         a = a.reshape(-1, a.shape[-1])
         cos.append(a.cos())
         sin.append(a.sin())
@@ -83,7 +93,9 @@ def _batched(entries: list[Any], nb: int, given: dict | None) -> dict[str, Any]:
         return {}
     b = nb // max(1, len(entries))
     out: dict[str, Any] = {"replace": bool(first.get("replace", False))}
-    for name in ("ref", "ref_mask", "pose", "pose_mask"):
+    for name in TENSORS:
+        if first.get(name) is None:
+            continue
         rows = []
         for p in per:
             v = torch.as_tensor((p if p is not None else first)[name])
@@ -103,13 +115,13 @@ class ScailModel(WanModel):
         self.patch_embedding_mask = nn.Conv3d(cfg.mask_dim, cfg.dim, kernel_size=cfg.patch, stride=cfg.patch)
         self._scail_rope: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
 
-    def _scail_freqs(self, frames: int, rows: int, cols: int, replace: bool, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-        key = (frames, rows, cols, replace, str(device))
+    def _scail_freqs(self, frames: int, rows: int, cols: int, replace: bool, device: torch.device, extra: int = 0) -> tuple[torch.Tensor, torch.Tensor]:
+        key = (frames, rows, cols, replace, extra, str(device))
         hit = self._scail_rope.get(key)
         if hit is None:
             if len(self._scail_rope) > 4:
                 self._scail_rope.clear()
-            hit = self._scail_rope[key] = rope(self.config.dim // self.config.num_heads, frames, rows, cols, replace, device)
+            hit = self._scail_rope[key] = rope(self.config.dim // self.config.num_heads, frames, rows, cols, replace, device, extra)
         return hit
 
     def _embed(self, conv: nn.Conv3d, x: torch.Tensor, dt: torch.dtype) -> torch.Tensor:
@@ -132,6 +144,11 @@ class ScailModel(WanModel):
             return torch.cat([v, torch.ones(v.shape[0], MASK, *v.shape[2:], device=dev)], dim=1)
 
         clip_in = torch.cat([x.float(), torch.zeros(nb, MASK, frames, h, w, device=dev)], dim=1)
+        if cond.get("history") is not None:  # clean history frames, ones in their mask channels (SCAIL-2 apply_clean_history)
+            hist = cond["history"].to(dev, torch.float32)
+            n = min(int(hist.shape[2]), frames)
+            clip_in[:, :_c, :n] = hist[:, :, :n]
+            clip_in[:, _c:, :n] = 1.0
         video = torch.cat([ones(cond["ref"]), clip_in], dim=2)  # [B, 20, 1 + T, h, w]
         ref_mask = cond["ref_mask"].to(dev, torch.float32)
         masks = torch.cat([ref_mask, torch.zeros(nb, ref_mask.shape[1], frames, h, w, device=dev)], dim=2)
@@ -141,9 +158,18 @@ class ScailModel(WanModel):
         rows, cols = int(tok.shape[3]), int(tok.shape[4])
         if tuple(pose.shape[2:]) != (frames, rows // 2, cols // 2):
             raise ValueError(f"the pose latent gives a {tuple(pose.shape[2:])} token grid, the clip needs {(frames, rows // 2, cols // 2)}")
-        ref_len, clip_len = rows * cols, frames * rows * cols
-        tokens = torch.cat([tok.flatten(2).transpose(1, 2), pose.flatten(2).transpose(1, 2)], dim=1)  # [B, N, dim]
-        freqs = self._scail_freqs(frames, rows, cols, replace, tokens.device)
+        groups = [tok.flatten(2).transpose(1, 2), pose.flatten(2).transpose(1, 2)]
+        extra = 0
+        if cond.get("extra") is not None:
+            if cond.get("extra_mask") is None:
+                raise ValueError("SCAIL-2 extra references need their masks")
+            ex = self._embed(self.patch_embedding, ones(cond["extra"]), dt) + \
+                self._embed(self.patch_embedding_mask, cond["extra_mask"].to(dev, torch.float32), dt)
+            extra = int(ex.shape[2])
+            groups.insert(0, ex.flatten(2).transpose(1, 2))
+        ref_len, clip_len = (1 + extra) * rows * cols, frames * rows * cols  # ref_len: every token before the clip's
+        tokens = torch.cat(groups, dim=1)  # [B, N, dim]
+        freqs = self._scail_freqs(frames, rows, cols, replace, tokens.device, extra)
 
         t = torch.as_tensor(t, device=tokens.device).float()
         emb = sinusoidal(cfg.freq_dim, t.reshape(-1)[:1].expand(nb) if t.numel() == 1 else t.reshape(nb))
