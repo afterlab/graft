@@ -7,7 +7,7 @@ a plain render runs exactly as without this plugin. Otherwise:
 - `entries()`: one model-manager entry per distinct adapter (its per-layer key/value projections), joined to the
   sampler's `use` scope so they are resident with the UNet and follow its memory mode;
 - `install()`: checks that each adapter fits the network, then swaps the decoupled-attention processors onto every
-  cross-attention layer of an SDXL UNet (`attention`; InstantID and PuLID-SDXL records ride on the same processors) or
+  cross-attention layer of an SDXL or SD 1.x UNet (`attention`; InstantID and PuLID-SDXL records ride on the same processors) or
   every double block of a FLUX.1 transformer (`flux_attention`, plus the regional composite hooks that make an attention
   mask confine the reference); PuLID-FLUX records get their own forward hooks on the blocks (`pulid.flux`); on any
   failure the originals are back before it raises;
@@ -27,11 +27,12 @@ from graft_control import hint as hints
 from graft_control.ipadapter import attention, flux_attention, flux_regional
 from graft_control.ipadapter.records import INSTANTID, KEY, PULID_FLUX, PULID_SDXL, adapters_of
 from graft_control.ipadapter.weights import flux_blocks
-from graft_control.loaders.ipadapter import FLUX_XLABS, SDXL_FAMILIES
+from graft_control.loaders.ipadapter import FLUX_XLABS, SD15_FAMILIES, SDXL_FAMILIES
 from graft_control.pulid import flux as pulid_flux
 
 SDXL_ALL = (*SDXL_FAMILIES, INSTANTID, PULID_SDXL)  # all ride on the UNet's cross-attention layers
 FLUX_ALL = (FLUX_XLABS, PULID_FLUX)
+SD15_ALL = SD15_FAMILIES  # plain decoupled attention on the SD 1.x UNet's 16 cross-attention layers
 
 REGISTERED = False
 
@@ -138,7 +139,8 @@ def ip_adapter_factory(info: Any, entries: list[g.CondEntry]) -> IpAdapterExtens
     if not descriptors:
         return None
     families = {d["family"] for d in descriptors}
-    allowed = set(FLUX_ALL) if info.arch.startswith("flux1") else set(SDXL_ALL) if info.arch == "sdxl" else set()
+    allowed = (set(FLUX_ALL) if info.arch.startswith("flux1") else set(SDXL_ALL) if info.arch == "sdxl"
+               else set(SD15_ALL) if info.arch == "sd15" else set())
     if not families <= allowed:
         raise g.Unsupported(f"{', '.join(sorted(families))} IP-Adapters cannot drive a {info.arch} model in this build")
     return IpAdapterExtension(info, descriptors)

@@ -2,6 +2,7 @@
 the sampler extension."""
 
 from graft_control import apply, loaders, sampling  # noqa: F401  (ApplyControlNet, the ControlNet loader, the extension)
+from graft_control.loaders import rules  # noqa: F401  (header rules of the SD 1.x control files)
 from graft_control.ipadapter import extension, node  # noqa: F401  (ApplyIPAdapter and the ip_adapter extension)
 from graft_control.preprocess import (  # noqa: F401
     anime, canny, depth, depth3, lineart, mlsd, normal, openpose, scribble, seg, softedge, switch, tile,
