@@ -127,6 +127,32 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,
   `index` i+1, `flux2` 10+10i, `qwen` frame i+1), and read layouts with `layout(refs)` (`{id, desc, src_bbox, tgt_bbox}`).
 
+## 6a. Video pipeline (`CN/video`)
+
+- **Frame counts.** `video.frames` reads both rule forms, `an+b` (Wan, Hunyuan `4n+1`, LTX `8n+1`) and
+  `an+b->cn+d` (H3 `17n+5->5n+2`): `valid_frames(layout, n, down|up|nearest)`, `latent_frames`, `pixel_frames`,
+  `valid_latents`, `latent_index(layout, frame)` and `frames_for_seconds`. Node `VideoLength`.
+- **Video values.** `VideoFromFrames(images, fps, audio?)`, `VideoFrames(video) -> images, fps, frame_count, audio,
+  has_audio` (silence when the clip has none), `ResampleFps` (drop / repeat, duration kept). Audio is fitted to the
+  frames by sample count, `round(frames * rate / fps)` at its own rate (`nodes.fit_audio`); graft.media saves it.
+- **Video VAE nodes.** `VAEEncodeVideo` / `VAEDecodeVideo` pass `[1, 3, F, H, W]` to the VAE registry's
+  `encode` / `decode` (frames cut to the VAE layout's rule, sides to its multiple; the latent keeps the clip's fps).
+  `memory_mode` and `chunk` (latent frames per time chunk) are passed to VAEs whose functions take them.
+  `tiling.temporal_run(fn, total, tile=, overlap=, span_frames=)` is the overlapping temporal tile runner for VAEs that
+  carry no state between chunks (outputs blended along time); causal VAEs use `causal_chunks` / `causal_run`.
+- **Frame guides.** `FrameGuide` builds `Opaque<graft.core.frame_guides>` (`guides.FrameGuides`: media, frame index,
+  negative from the end, strength, role keyframe | reference | control). A family maps them with
+  `guides.register_guide_mapper(family, fn(mapped, layout, frames, **kw))`; `map_guides(arch, guides, frames)` resolves
+  indexes to `MappedGuide` (pixel frame, latent frame, latent frames covered) and returns the family's result, else a
+  `GuideMap`.
+- **Context windows.** Node `ContextWindows` adds the sampler hook `context_windows` (window and overlap in pixel
+  frames, uniform or looped, pyramid / linear / flat fuse, optional causal anchor). Per window the hook slices the
+  latent, per-token time, 5-D extras whose third dim is the latent's frame count, and any extras value with a
+  `window(indices)` method; the weighted sum lives on the CPU and returns to the device once per call.
+- **Chained segments.** `segments.plan_segments(total, length, carry, layout)`, `register_segment_hook(id, factory)`
+  and `run_segments(plan, hook, blend=)`: a family's generator gets each segment and the previous segment's last
+  `carry` frames; the driver stitches (carried frames dropped or cross-faded).
+
 ## 7. Checks (`graft_core_dev`, dev only)
 
 `python -m graft_core_dev.check_family <family>` (docs/porting-a-model.md §11): tiny writers (safetensors, fp8, GGUF
