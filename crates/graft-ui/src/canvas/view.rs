@@ -618,6 +618,8 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &actions::ClearSelection, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &actions::GroupNodes, _, cx| this.group(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::ShowNodeHelp, _, cx| this.node_help(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::PublishSubgraph, _, cx| this.publish_subgraph(cx)))
             .on_action(cx.listener(|this, _: &actions::UngroupNodes, _, cx| this.ungroup(cx)))
             .on_action(cx.listener(|this, _: &actions::FrameSelection, _, cx| this.frame_selection(cx)))
             .on_action(cx.listener(|this, _: &actions::BypassNodes, _, cx| this.toggle_mode(NodeMode::Bypass, cx)))

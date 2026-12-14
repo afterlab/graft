@@ -155,6 +155,11 @@ impl Catalog {
     }
 
     /// Every addable node type (newest version), by title.
+    /// The registry the catalog types against (plugin folders, for help pages).
+    pub fn registry(&self) -> &Arc<NodeRegistry> {
+        &self.registry
+    }
+
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }

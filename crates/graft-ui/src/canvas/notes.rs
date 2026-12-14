@@ -419,7 +419,7 @@ impl CanvasView {
 }
 
 /// The note's text as stacked lines: headings, bullets and quotes by their first characters.
-fn markdown(text: &str, font: Pixels) -> AnyElement {
+pub(crate) fn markdown(text: &str, font: Pixels) -> AnyElement {
     if text.trim().is_empty() {
         return div()
             .text_color(theme::color(ColorRole::Faint))
