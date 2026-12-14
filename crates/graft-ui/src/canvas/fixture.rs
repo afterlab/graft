@@ -316,7 +316,7 @@ fn frames(nodes: &[CanvasNode], grid: &[[u32; ROWS]]) -> Vec<Frame> {
             let top = geometry::title_band() + pad;
             let rect = Bounds::from_corners(point(b.origin.x - pad, b.origin.y - top), point(b.right() + pad, b.bottom() + pad));
             let label = ((bx + by) % 8 + 1) as u8;
-            out.push(Frame { id: format!("f_{:02}", out.len()).into(), bounds: rect, title: format!("Stage {} · block {}", bx + 1, by + 1).into(), label, locked: false, grown: 0.0 });
+            out.push(Frame { id: format!("f_{:02}", out.len()).into(), bounds: rect, title: format!("Stage {} · block {}", bx + 1, by + 1).into(), label, locked: false, mode: Default::default(), grown: 0.0 });
         }
     }
     out

@@ -405,6 +405,8 @@ pub struct Frame {
     pub label: u8,
     /// A locked frame does not move or resize.
     pub locked: bool,
+    /// Bypass or mute applied to the nodes inside (shown in the title band).
+    pub mode: graft_graph::FrameMode,
     /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
     /// `bounds`), so a grown node it holds stays inside.
     pub grown: f32,
