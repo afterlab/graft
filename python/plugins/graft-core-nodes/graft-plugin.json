@@ -89,8 +89,25 @@
       }
     },
     {
+      "id": "moss",
+      "title": "MOSS-Image",
+      "latent": {
+        "channels": 128,
+        "downscale": 16
+      }
+    },
+    {
       "id": "qwen_image",
       "title": "Qwen-Image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "qwen_image.layered",
+      "title": "Qwen-Image-Layered",
+      "parent": "qwen_image",
       "latent": {
         "channels": 16,
         "downscale": 8
@@ -3032,6 +3049,7 @@
             "choices": [
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "sd15",
@@ -6406,11 +6424,144 @@
       }
     },
     {
+      "id": "LoadMossModel",
+      "version": "1.0",
+      "title": "Load MOSS-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a MOSS-Image diffusion model (Base, SFT or a fine-tune such as Kromoss; bf16, fp8 or int8 / ConvRot safetensors), kept in its storage format. Pair it with Load text encoder (family moss, Qwen3.5-9B) and Load VAE (family moss, the FLUX.2 VAE). Defaults: Euler, 50 steps, CFG 3, sigma shift 5, the negative side skipping block 22; a DMD speed LoRA samples in 8 steps at CFG 1.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "moss"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "uncond_skip_layer",
+          "ty": "Int",
+          "description": "The block (0-based) the unconditional (negative) side of CFG skips, as the release does (22); -1 turns skipping off (plain CFG).",
+          "advanced": true,
+          "constraints": {
+            "min": -1,
+            "max": 63
+          },
+          "default": 22
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; int8 / ConvRot files stay quantised). Compute is bf16 on a GPU, float32 on a CPU-only worker.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "moss"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.moss.nodes:load_moss_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "kromoss",
+        "moss",
+        "moss image",
+        "moss-image",
+        "openmoss",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadQwenImage",
       "version": "1.0",
       "title": "Load Qwen-Image model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Qwen-Image or Qwen-Image 2512 transformer (20B) from a single file: bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's resolution shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
+      "description": "Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or the Layered RGBA VAE for Layered). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
       "inputs": [
         {
           "name": "file",
@@ -6426,12 +6577,15 @@
         {
           "name": "variant",
           "ty": "String",
-          "description": "Only names the model in logs and the model list (both sample the same way); auto reads 2512 from the file name.",
+          "description": "Which release the file is. Edit and text-to-image files have the same weights: auto reads layered (and a 2511 marker some conversions carry) from the file, then edit_2511 / edit_2509 (a name with edit and no 2511) and 2512 from the file name. edit_2511 modulates the edit pictures at t = 0; base and 2512 sample the same way.",
           "constraints": {
             "choices": [
               "auto",
               "base",
-              "2512"
+              "2512",
+              "edit_2509",
+              "edit_2511",
+              "layered"
             ]
           },
           "widget": {
@@ -6544,11 +6698,15 @@
       "comfy": null,
       "keywords": [
         "20b",
+        "2509",
+        "2511",
         "diffusion model loader",
         "gguf",
         "load unet",
         "qwen image",
         "qwen image 2512",
+        "qwen image edit",
+        "qwen image layered",
         "qwen-image",
         "UNETLoader"
       ],
@@ -6729,6 +6887,7 @@
             "choices": [
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "zimage"
@@ -6995,6 +7154,7 @@
               "sd15",
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "zimage"
@@ -8456,6 +8616,200 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "QwenImageLayeredDecode",
+      "version": "1.0",
+      "title": "Qwen-Image-Layered decode",
+      "category": "latent/vae",
+      "description": "Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:qwen_image_layered_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode layers",
+        "qwen image layered",
+        "rgba layers",
+        "transparent layers"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "QwenImageLayeredInput",
+      "version": "1.0",
+      "title": "Qwen-Image-Layered input",
+      "category": "conditioning/image",
+      "description": "Prepare a picture for Qwen-Image-Layered: it is resized to the release's bucket (about 640x640 or 1024x1024 in its aspect), encoded with the Layered RGBA VAE and attached to both prompts as the picture to split; the latent holds the recomposed picture and the layers to sample (one batch row each). Caption the picture in the positive prompt (the release captions it itself when the prompt is empty; here write the caption, or generate one with a describe node).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The Qwen-Image-Layered RGBA VAE.",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "1 = opaque (resized to the image); without one the picture is opaque.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "layers",
+          "ty": "Int",
+          "description": "RGBA layers to split the picture into.",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 4
+        },
+        {
+          "name": "resolution",
+          "ty": "String",
+          "description": "The release's bucket (640 is recommended for this version).",
+          "constraints": {
+            "choices": [
+              "640",
+              "1024"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "640"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:qwen_image_layered_input",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layer decomposition",
+        "psd layers",
+        "qwen image layered",
+        "rgba layers",
+        "split into layers"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "image": "Image"
       }
     },
     {
@@ -10813,6 +11167,73 @@
       }
     },
     {
+      "id": "TextEncodeMoss",
+      "version": "1.0",
+      "title": "Text encode (MOSS-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for MOSS-Image with its Qwen3.5-9B text encoder (Load text encoder, family moss): the chat template with thinking on, the final hidden states, up to 4096 tokens, no padding. Natural language, tag lists and the model's JSON layout prompts (boxes in pixels from the image centre) are passed through unchanged; English works best, Chinese works. A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<moss>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<moss>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.moss.nodes:text_encode_moss",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "kromoss",
+        "layout prompt",
+        "moss prompt",
+        "moss-image",
+        "negative prompt",
+        "qwen3.5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImage",
       "version": "1.0",
       "title": "Text encode (Qwen-Image)",
@@ -10958,6 +11379,112 @@
         "prompt",
         "qwen image 2.1",
         "qwen3-vl"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeQwenImageEdit",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image-Edit)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an edit instruction for Qwen-Image-Edit 2509 / 2511 with up to three pictures: the text encoder reads each picture (at about 384x384) as \"Picture 1\", \"Picture 2\" ... before the instruction, and with a VAE connected each picture is also encoded (at about 1024x1024) as a reference the model edits from. Encode the negative prompt with this node and the same pictures too (an empty negative is the release's single space). Set the output size with Empty latent (about 1024x1024 in the last picture's aspect is the release's default).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image_1",
+          "ty": "Image",
+          "label": "Picture 1",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "Picture 2",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_3",
+          "ty": "Image",
+          "label": "Picture 3",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The Qwen-Image VAE: the pictures also become reference latents (leave unset to add them with Reference latent).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:text_encode_qwen_image_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2509",
+        "2511",
+        "edit prompt",
+        "multi image edit",
+        "qwen image edit",
+        "reference image",
+        "TextEncodeQwenImageEditPlus"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -12689,6 +13216,142 @@
     },
     {
       "kind": "diffusion_model",
+      "arch": "moss",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared_block_modulation.weight"
+        },
+        {
+          "name": "video_head_modulation.weight"
+        },
+        {
+          "name": "video_embedder.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "layers.0.proj.qkv.*"
+        }
+      ],
+      "description": "MOSS-Image DiT (5B single stream, Comfy-Org layout)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "moss",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared_block_modulation.weight"
+        },
+        {
+          "name": "video_head_modulation.weight"
+        },
+        {
+          "name": "video_embedder.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "layers.0.proj.q.weight"
+        }
+      ],
+      "description": "MOSS-Image DiT (vendor names, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.proj.q.*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.proj.qkv.*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (fused qkv)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_proj_*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (kohya names)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image.layered",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.txt_mod.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "time_text_embed.addition_t_embedding.weight",
+          "shape": [
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered transformer"
+    },
+    {
+      "kind": "diffusion_model",
       "arch": "qwen_image",
       "prefixes": [
         "",
@@ -14095,6 +14758,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "12ac038d3305686e43925cd950a034d19e02339b4168200b39d7be8eb0de2dc7",
-  "code_hash": "6e07535da1523f6141974321f6f6a71f4eee94794096838ca364bfd3c7ce99a1"
+  "manifest_hash": "cd5c9c31a07e421c47d4801450b4a75b1b338f8f45432532941f548e95140781",
+  "code_hash": "909f5b815975f53913a73eb21cf5e35fe1b447f19c9ff11640c0cebe5c6a2ba2"
 }
