@@ -65,43 +65,6 @@ impl CanvasView {
         cx.notify();
     }
 
-    /// A ComfyUI document ('source' names it): its prompt and settings open as a new workflow when it has them,
-    /// else what it is and which of its nodes Graft has.
-    pub(super) fn open_comfy(
-        &mut self,
-        doc: &import::comfy::ComfyDoc,
-        source: &str,
-        cx: &mut Context<Self>,
-    ) {
-        if doc.settings.is_some() {
-            self.open_comfy_settings(doc, source, cx);
-        } else {
-            let msg = import::explain_comfy(source, doc, self.editor.catalog());
-            self.notice(msg);
-        }
-    }
-
-    /// The prompt and settings of a ComfyUI document's sampler through the A1111 import (the graph itself is not
-    /// converted).
-    pub(super) fn open_comfy_settings(
-        &mut self,
-        doc: &import::comfy::ComfyDoc,
-        source: &str,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(p) = &doc.settings {
-            let format = if doc.api_format {
-                "API file"
-            } else {
-                "workflow"
-            };
-            let lead = format!(
-                "{source} holds a ComfyUI {format}; Graft does not convert ComfyUI graphs yet, so its prompt and sampler settings"
-            );
-            self.import_settings_as(p, source, Some(lead), cx);
-        }
-    }
-
     /// Imported settings as a new workflow tab, with what was not carried over in the notice.
     pub(super) fn open_settings(
         &mut self,
