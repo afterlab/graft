@@ -130,6 +130,8 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Seed
         | WidgetKind::Prompt
         | WidgetKind::Abc
+        | WidgetKind::Lyrics { .. }
+        | WidgetKind::Caption
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
@@ -159,7 +161,7 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
         }
-        WidgetKind::Prompt | WidgetKind::Abc => {
+        WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption => {
             let text = input_text(value, kind);
             WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }

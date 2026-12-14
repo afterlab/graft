@@ -61,6 +61,8 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
         WidgetHint::TextFile { extensions: ext } => WidgetKind::File { kind: FileKind::Text, extensions: extensions(ext) },
         WidgetHint::AbcScore {} => WidgetKind::Abc,
+        WidgetHint::Lyrics { max_chars, max_tokens } => WidgetKind::Lyrics { max_chars: *max_chars, max_tokens: *max_tokens },
+        WidgetHint::StructuredCaption {} => WidgetKind::Caption,
     });
     if by_hint.is_some() {
         return by_hint;
@@ -100,7 +102,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
+        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

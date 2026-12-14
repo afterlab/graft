@@ -2176,6 +2176,52 @@
           "required": [
             "abc_score"
           ]
+        },
+        {
+          "description": "On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings\nfor unknown tags and tags not on their own line, an outline, an insert-section menu, and the\ncharacter and line counts (and an estimated token count) against the model's limits.",
+          "type": "object",
+          "properties": {
+            "lyrics": {
+              "type": "object",
+              "properties": {
+                "max_chars": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                },
+                "max_tokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lyrics"
+          ]
+        },
+        {
+          "description": "On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,\nvocals, timbre, instruments, arrangement, mood, language, duration) whose value is the\ncomposed caption, one `Label: value` line per filled field (control-media.md §6).",
+          "type": "object",
+          "properties": {
+            "structured_caption": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "structured_caption"
+          ]
         }
       ]
     }
