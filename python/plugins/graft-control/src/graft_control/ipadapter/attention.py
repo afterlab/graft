@@ -8,7 +8,20 @@ runs unchanged (bit for bit), then for every active adapter of the current netwo
 where `q` is the layer's query of the hidden states, `k_ip` / `v_ip` the adapter's per-layer projections of the
 image tokens, `w_layer` the adapter weight for this layer's block (`weights`) and `mask` the adapter's attention
 mask resized to the layer's token grid (cut to the sampler's region first). Adding through `to_out` is the
-reference formula (`to_out(attn_text + w * attn_image)`) because `to_out` is linear.
+reference formula (`to_out(attn_text + w * attn_image)`) because `to_out` is linear. InstantID's image tokens (from a
+face embedding) take this same path.
+
+PuLID adapters (`method` ortho_v2 or ortho) add their identity attention orthogonally to the text attention, before
+`to_out` (the PuLID formula; its tokens carry the release's zero padding): with `h` the text attention and `i` the
+identity attention of the same query (per row, sums over the sequence),
+
+    p = (sum(h * i) / sum(h * h)) * h
+    ortho_v2: h += w * (i + (a - 1) * p),  a = the share of the query's softmax over the first 5 identity tokens
+    ortho:    h += w * (i - p)
+
+On a layer where such an adapter is live the processor computes the text attention itself (the same projections and
+`attention()` call as the layer's processor), adds the plain adapters and the identity terms, then applies `to_out`.
+Every attention here goes through `graft_core.components.attention.attention` (seam SM17).
 
 Layers are matched in the reference releases' order: the UNet's attention processors in registration order, and
 the file's layer numbers in ascending order (one per cross-attention layer). `IpRun` holds the per-run state:
@@ -27,16 +40,17 @@ from typing import Any
 
 import graft as g
 import torch
-import torch.nn.functional as F
 
 from graft_control import hint as hints
 from graft_control.control_base import ident
-from graft_control.ipadapter.records import IpAdapter, adapters_of
+from graft_control.ipadapter.records import ORTHO_V2, IpAdapter, adapters_of
 from graft_control.ipadapter.weights import Block, blocks_of, layer_weights
 from graft_control.window import Window
+from graft_core.components.attention import attention
 from graft_core.sampling.model_sampling import ModelSampling
 
 CROSS = "attn2.processor"
+ID_TOKENS = 5  # PuLID's ortho_v2 weighs the projection by the query's attention share on the first identity tokens
 
 
 def cross_attention_names(network: torch.nn.Module) -> list[str]:
@@ -55,14 +69,16 @@ class Part:
     masks: list[torch.Tensor | None]  # per member (b rows each), frame space [1, H, W]
     b: int
     grids: dict[int, torch.Tensor | None] = field(default_factory=dict)  # sequence length -> [R, L, 1]
+    method: str = ""  # "" plain decoupled attention; ORTHO / ORTHO_V2 the PuLID identity terms
 
 
 class IpRun:
     """Per-run IP-Adapter state (module docstring); `modules` maps layers descriptor keys to live `IpLayers`."""
 
     def __init__(self, modules: Mapping[str, Any], ms: ModelSampling, device: torch.device, names: list[str],
-                 region: hints.RegionLike | None = None, blocks: list[Block] | None = None):
+                 region: hints.RegionLike | None = None, blocks: list[Block] | None = None, families: set[str] | None = None):
         self.modules, self.ms, self.device, self.region = dict(modules), ms, torch.device(device), region
+        self.families = families  # None: every adapter of the entries; else only these families (another run takes the rest)
         self.names = names
         self.blocks: list[Block] = blocks if blocks is not None else blocks_of(names)
         self.parts: list[Part] = []
@@ -80,7 +96,10 @@ class IpRun:
     def _adapters(self, entry: g.CondEntry) -> list[IpAdapter]:
         hit = self._parsed.get(id(entry))
         if hit is None or hit[0] is not entry:
-            hit = self._parsed[id(entry)] = (entry, adapters_of(entry))
+            found = adapters_of(entry)
+            if self.families is not None:
+                found = [a for a in found if a.family in self.families]
+            hit = self._parsed[id(entry)] = (entry, found)
         return hit[1]
 
     def _layer_weights(self, a: IpAdapter) -> torch.Tensor:
@@ -116,15 +135,16 @@ class IpRun:
                 if key not in self.modules:
                     raise g.ModelLoadError(f"IP-Adapter {a.model.get('name', key[:12])} is not loaded for this run")
                 if self._active(a, sigma) and bool(self._layer_weights(a).any()):
-                    slots.setdefault((key, j, a.tokens.shape[1]), []).append((r, a))
+                    slots.setdefault((key, j, a.tokens.shape[1], a.method), []).append((r, a))
         parts = []
-        for (key, _, _), members in slots.items():
+        for (key, _, _, method), members in slots.items():
             layers = self.modules[key]
             dt = next(layers.parameters()).dtype
             idx = torch.cat([torch.arange(r * b, (r + 1) * b) for r, _ in members]).to(self.device)
             tokens = torch.cat([self._device_tokens(a, dt).expand(b, -1, -1) for _, a in members])
             scales = torch.stack([self._layer_weights(a) for _, a in members], dim=1).repeat_interleave(b, dim=1)
-            parts.append(Part(layers, idx, tokens, scales, (scales != 0).any(dim=1).tolist(), [a.mask for _, a in members], b))
+            parts.append(Part(layers, idx, tokens, scales, (scales != 0).any(dim=1).tolist(), [a.mask for _, a in members], b,
+                              method=method))
         self.parts = parts
         self.active_calls += bool(parts)
 
@@ -164,7 +184,7 @@ class IpRun:
         only when some adapter is live there."""
         acc = q = None
         for part in self.parts:
-            if not part.live[index]:
+            if not part.live[index] or part.method:
                 continue
             if q is None:
                 q = query()
@@ -172,7 +192,7 @@ class IpRun:
             k, v = part.layers.layers[index](part.tokens)
             qp = q.index_select(0, part.rows).view(n, length, heads, -1).transpose(1, 2)
             kp, vp = (t.to(q.dtype).view(n, -1, heads, inner // heads).transpose(1, 2) for t in (k, v))
-            o = F.scaled_dot_product_attention(qp, kp, vp).transpose(1, 2).reshape(n, length, inner)
+            o = attention(qp, kp, vp).transpose(1, 2).reshape(n, length, inner)
             o = (o * part.scales[index].view(-1, 1, 1)).to(q.dtype)  # weight applied in float32, as the references do
             mask = self._mask_grid(part, length)
             if mask is not None:
@@ -194,6 +214,49 @@ class IpRun:
             out = out - proj.bias.to(out.device, out.dtype)
         return out / attn.rescale_output_factor
 
+    def ortho_live(self, index: int) -> bool:
+        return any(p.live[index] and p.method for p in self.parts)
+
+    def cross_with_identity(self, index: int, attn: Any, hidden: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
+        """Layer `index`'s whole cross attention with the plain adapters and the PuLID identity terms (module docstring)."""
+        q, k, v = attn.to_q(hidden), attn.to_k(context), attn.to_v(context)
+        n, length, inner = q.shape
+        heads = attn.heads
+        head = inner // heads
+        qh = q.view(n, -1, heads, head).transpose(1, 2)
+        kh, vh = (t.view(n, -1, heads, head).transpose(1, 2) for t in (k, v))
+        text = attention(qh, kh, vh).transpose(1, 2).reshape(n, length, inner).to(q.dtype)
+        total = text.clone()
+        plain = self.attend(index, heads, lambda: q)
+        if plain is not None:
+            total = total + plain
+        for part in self.parts:
+            if not part.live[index] or not part.method:
+                continue
+            rows = part.rows
+            r = rows.numel()
+            kid, vid = part.layers.layers[index](part.tokens)
+            kp, vp = (t.to(q.dtype).view(r, -1, heads, head).transpose(1, 2) for t in (kid, vid))
+            qp = qh.index_select(0, rows)
+            ident_h = attention(qp, kp, vp).transpose(1, 2).reshape(r, length, inner).float()
+            base = text.index_select(0, rows).float()
+            proj = (base * ident_h).sum(-2, keepdim=True) / (base * base).sum(-2, keepdim=True) * base
+            if part.method == ORTHO_V2:
+                share = torch.softmax(qp.float() @ kp.float().transpose(-2, -1), dim=-1).mean(1)[:, :, :ID_TOKENS].sum(-1, keepdim=True)
+                add = ident_h + (share - 1.0) * proj
+            else:
+                add = ident_h - proj
+            add = add * part.scales[index].view(-1, 1, 1)
+            mask = self._mask_grid(part, length)
+            if mask is not None:
+                add = add * mask
+            total.index_add_(0, rows, add.to(total.dtype))
+            self.applied += 1
+        out = attn.to_out[1](attn.to_out[0](total))
+        if getattr(attn, "residual_connection", False):
+            out = out + hidden
+        return out / attn.rescale_output_factor
+
 
 class IpProcessor:
     """The layer's own processor plus the decoupled image attention of the current plan."""
@@ -203,6 +266,11 @@ class IpProcessor:
 
     def __call__(self, attn: Any, hidden_states: torch.Tensor, encoder_hidden_states: torch.Tensor | None = None,
                  attention_mask: torch.Tensor | None = None, temb: torch.Tensor | None = None, *args: Any, **kwargs: Any) -> torch.Tensor:
+        run = self.run
+        if run.parts and encoder_hidden_states is not None and run.ortho_live(self.index):
+            if attention_mask is not None:
+                raise g.Unsupported("PuLID on a cross-attention layer with an attention mask is not supported")
+            return run.cross_with_identity(self.index, attn, hidden_states, encoder_hidden_states)
         out = self.original(attn, hidden_states, encoder_hidden_states, attention_mask, temb, *args, **kwargs)
         if not self.run.parts:
             return out
