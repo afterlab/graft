@@ -9,6 +9,7 @@ from graft import In, Out
 
 from graft_media import audio_io, common, sinks
 from graft_media import ffmpeg as ff
+from graft_media import lazy_video as lv
 from graft_media import video_formats as vf
 from graft_media import video_io as vio
 
@@ -17,14 +18,16 @@ SILENT_RATE = 44100
 
 @g.node(
     id="LoadVideo",
-    version="1.0",
+    version="1.1",
     title="Load video",
     category="video",
     keywords=["VHS_LoadVideo", "load video", "video file", "movie", "mp4"],
     description="Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied "
                 "while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range "
                 "as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory "
-                "budget is refused with a message naming every_nth, frame_count and resize.",
+                "budget is refused with a message naming every_nth, frame_count and resize. The video output is the same range as a "
+                "Video value that stays in the file (Split video into chunks processes a long clip with it); with load_frames off "
+                "only the first frame is decoded into frames, so a clip of any length loads.",
     inputs=[
         In("file", "File<video/*>", widget=g.w.video()),
         In("start_frame", "Int", default=0, min=0, step=1, description="First source frame to keep."),
@@ -34,17 +37,31 @@ SILENT_RATE = 44100
         In("width", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1, description="Target width for to_width / to_size (0 on to_size keeps the aspect)."),
         In("height", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1, description="Target height for to_height / to_size."),
         In("force_fps", "Float", label="Force FPS", default=0.0, min=0.0, max=1000.0, advanced=True, description="Resample to this frame rate before the range is cut; 0 = the source rate."),
+        In("load_frames", "Bool", default=True, description="Decode the frames output; off = only the first frame (use the video output for a long clip)."),
     ],
     outputs=[Out("frames", "Image"), Out("fps", "Float", label="FPS"), Out("frame_count", "Int"), Out("width", "Int"), Out("height", "Int"),
-             Out("duration", "Float"), Out("audio", "File<audio/*>"), Out("has_audio", "Bool"), Out("source", "File<video/*>")],
+             Out("duration", "Float"), Out("audio", "File<audio/*>"), Out("has_audio", "Bool"), Out("source", "File<video/*>"),
+             Out("video", "Video")],
     device="cpu",
 )
-def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps) -> dict:
+def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps, load_frames=True) -> dict:
     src = Path(file.path)
     info = ff.probe(src)
     req = vio.DecodeRequest(int(start_frame), int(frame_count), int(every_nth), resize, int(width), int(height), float(force_fps))
-    frames, fps = vio.decode(ctx, info, req)
-    n, h, w, _ = frames.shape
+    lazy = lv.open_clip(src, info, req)
+    if load_frames or lazy is None:
+        frames, fps = vio.decode(ctx, info, req)
+        if lazy is not None:
+            lazy.frames = frames  # the video output shares the decoded frames
+        video = lazy if lazy is not None else g.VideoValue(frames=frames, fps=float(fps))
+        n, h, w, _ = frames.shape
+    else:
+        reader = lazy.stream(ctx)
+        try:
+            frames = reader[0:1]
+        finally:
+            reader.close()
+        video, fps, n, h, w = lazy, lazy.fps, lazy.frame_count, lazy.height, lazy.width
     fps_src = req.force_fps or info.fps or 24.0
     span = n * req.nth / fps_src  # seconds of source the kept frames stand for
     start_s = req.start / fps_src
@@ -60,6 +77,7 @@ def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, res
         "frames": g.ImageValue(frames), "fps": float(fps), "frame_count": int(n), "width": int(w), "height": int(h), "duration": float(span),
         "audio": ctx.emit_file(audio_path, "audio/flac", meta=audio_meta), "has_audio": bool(info.has_audio),
         "source": ctx.emit_file(src, common.video_mime(info), meta=ff.file_meta(info, common.video_mime(info))),
+        "video": video,
     }
 
 
