@@ -1,0 +1,13 @@
+# Defaults for a BS-RoFormer checkpoint whose own config is not at hand. Sizes are read from the checkpoint's tensor shapes.
+# A file next to the weights with the same name and a .yaml suffix (Music-Source-Separation-Training format) overrides these.
+audio:
+  chunk_size: 485100
+  n_fft: 2048
+  hop_length: 441
+  win_length: 2048
+  sample_rate: 44100
+inference:
+  num_overlap: 2
+model:
+  dim_head: 64
+  zero_dc: true

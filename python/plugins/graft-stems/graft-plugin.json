@@ -1,0 +1,529 @@
+{
+  "manifest_version": 1,
+  "name": "graft.stems",
+  "version": "0.1.0",
+  "title": "Graft stems",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "bs_roformer",
+      "title": "BS-RoFormer"
+    },
+    {
+      "id": "mel_band_roformer",
+      "title": "Mel-Band RoFormer"
+    },
+    {
+      "id": "roformer",
+      "title": "RoFormer stem separator"
+    },
+    {
+      "id": "demucs",
+      "title": "Demucs v4"
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "DemucsStems",
+      "version": "1.0",
+      "title": "Separate stems (Demucs)",
+      "category": "audio/stems",
+      "description": "Split a track into drums, bass, other and vocals with Demucs v4 (htdemucs; htdemucs_ft when its four files sit in one folder), or into six with htdemucs_6s, which also fills guitar and piano. With a four-source model guitar and piano are silent. Outputs are 44.1 kHz stereo. Checkpoints are read without importing the demucs package. Runs offline.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<stems>",
+          "widget": {
+            "model": {
+              "kind": "stems",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "shifts",
+          "ty": "Int",
+          "description": "Random time shifts averaged per segment; 0 is faster, more is slightly better.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 10
+          },
+          "default": 1
+        },
+        {
+          "name": "overlap",
+          "ty": "Float",
+          "description": "Overlap between segments.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.9,
+            "step": 0.05
+          },
+          "default": 0.25
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Draws the time shifts.",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "drums",
+          "ty": "Audio"
+        },
+        {
+          "name": "bass",
+          "ty": "Audio"
+        },
+        {
+          "name": "other",
+          "ty": "Audio"
+        },
+        {
+          "name": "vocals",
+          "ty": "Audio"
+        },
+        {
+          "name": "guitar",
+          "ty": "Audio"
+        },
+        {
+          "name": "piano",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_stems.nodes:demucs_stems",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bass",
+        "demucs",
+        "drums",
+        "guitar",
+        "htdemucs",
+        "other",
+        "piano",
+        "separate",
+        "stems",
+        "vocals"
+      ],
+      "category_labels": {
+        "audio/stems": "Stems"
+      }
+    },
+    {
+      "id": "Recombine",
+      "version": "1.0",
+      "title": "Recombine stems",
+      "category": "audio/stems",
+      "description": "Mix separated stems back together, each with its own gain in dB (-96 mutes it). Stems that are not connected are left out. With prevent clip a sum above full scale is scaled down as a whole.",
+      "inputs": [
+        {
+          "name": "drums",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "bass",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "other",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vocals",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "guitar",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "piano",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "drums_gain",
+          "ty": "Float",
+          "label": "Drums gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "bass_gain",
+          "ty": "Float",
+          "label": "Bass gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "other_gain",
+          "ty": "Float",
+          "label": "Other gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "vocals_gain",
+          "ty": "Float",
+          "label": "Vocals gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "guitar_gain",
+          "ty": "Float",
+          "label": "Guitar gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "piano_gain",
+          "ty": "Float",
+          "label": "Piano gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "prevent_clip",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_stems.nodes:recombine",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "karaoke",
+        "mixdown",
+        "mute",
+        "remix",
+        "solo",
+        "stem gain",
+        "stems together"
+      ],
+      "category_labels": {
+        "audio/stems": "Stems"
+      }
+    },
+    {
+      "id": "SeparateStems",
+      "version": "1.0",
+      "title": "Separate stems (RoFormer)",
+      "category": "audio/stems",
+      "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<stems>",
+          "widget": {
+            "model": {
+              "kind": "stems",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "chunk_size",
+          "ty": "Int",
+          "description": "Samples per chunk at 44.1 kHz; 0 uses the checkpoint's default (352,800 for Mel-Band RoFormer).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4000000
+          },
+          "default": 0
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Chunks overlapping each sample; 0 uses the default (2).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "precision",
+          "ty": "String",
+          "description": "fp32 matches the reference; fp16 and bf16 are faster and use less memory.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "fp32",
+              "fp16",
+              "bf16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp32"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stem",
+          "ty": "Audio"
+        },
+        {
+          "name": "remainder",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_stems.nodes:separate_stems",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bs-roformer",
+        "instrumental",
+        "isolate",
+        "karaoke",
+        "mel-band roformer",
+        "separate",
+        "stems",
+        "vocals"
+      ],
+      "category_labels": {
+        "audio/stems": "Stems"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "audio/stems": "Stems"
+  },
+  "model_rules": [
+    {
+      "kind": "stems",
+      "arch": "bs_roformer",
+      "tensors": [
+        {
+          "name": "band_split.to_features.0.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "final_norm.gamma",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "mask_estimators.0.to_freqs.0.0.0.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "BS-RoFormer stem separation checkpoint"
+    },
+    {
+      "kind": "stems",
+      "arch": "mel_band_roformer",
+      "tensors": [
+        {
+          "name": "band_split.to_features.0.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "layers.0.0.norm.gamma",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "mask_estimators.0.to_freqs.0.0.0.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Mel-Band RoFormer stem separation checkpoint"
+    }
+  ],
+  "manifest_hash": "42dc5cba5adf2ed48aef4353ec4cffd386b7e4329e5c3d1bbe74fddc2b7b72c0",
+  "code_hash": "e39f18d5000cb080d385236f57c02acb2534f9b52c6b4511a35922d87f55cb18"
+}
