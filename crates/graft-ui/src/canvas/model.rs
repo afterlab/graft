@@ -23,6 +23,8 @@ pub enum MediaSpec {
     /// `NodeSpec.view = AudioRange`: the sound of output `source` with a region kept in the inputs
     /// `start` and `end` (row indices).
     AudioRange { source: SharedString, start: usize, end: usize },
+    /// `NodeView::Stems`: the sounds of these output ports as lanes with solo, mute and gain.
+    Stems { sources: Vec<SharedString> },
 }
 
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.

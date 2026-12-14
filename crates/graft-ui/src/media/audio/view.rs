@@ -18,7 +18,7 @@ use crate::media::widgets::{button, label, timecode};
 use crate::theme::{self, StyledExt};
 
 /// Design height of one transport row with its padding.
-fn row_height() -> f32 {
+pub(super) fn row_height() -> f32 {
     tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0
 }
 
@@ -45,7 +45,7 @@ impl AudioPlayer {
             .map(|(i, t)| Lane {
                 summary: t.summary.clone(),
                 pcm: t.pcm.clone(),
-                strong: i == self.active,
+                strong: self.lane_heard(i),
             })
             .collect();
         WaveView {
@@ -235,7 +235,7 @@ impl AudioPlayer {
         button(id, on).child(icon_rem(icon, tk::Size::IconSmall, ink))
     }
 
-    fn text_button(id: &'static str, text: &'static str, on: bool) -> Stateful<Div> {
+    pub(super) fn text_button(id: &'static str, text: &'static str, on: bool) -> Stateful<Div> {
         let ink = if on {
             tk::ColorRole::OnAccent
         } else {
@@ -376,14 +376,14 @@ impl AudioPlayer {
                 Self::icon_button("fit", Icon::Fit, false)
                     .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.fit(cx))),
             )
-            .child(
+            .children((!self.is_stems()).then(|| {
                 Self::icon_button("spectrum", Icon::Grid, self.spectrogram).on_click(cx.listener(
                     |p, _: &ClickEvent, _, cx| {
                         let on = !p.spectrogram;
                         p.set_spectrogram(on, cx);
                     },
-                )),
-            )
+                ))
+            }))
             .child(
                 div()
                     .flex_1()
@@ -422,6 +422,7 @@ impl Render for AudioPlayer {
             .bg(theme::color(tk::ColorRole::SurfaceSunken))
             .child(self.ruler_row(cx))
             .child(self.wave(cx))
+            .children(self.is_stems().then(|| self.stem_rows(cx)))
             .child(
                 div()
                     .w_full()

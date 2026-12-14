@@ -1,0 +1,179 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a21",
+  "meta": {
+    "title": "ACE-Step 1.5 song",
+    "description": "A song from a structured caption and lyrics with ACE-Step 1.5 turbo (8 steps), saved as FLAC.",
+    "tags": [
+      "ace_step",
+      "music",
+      "audio"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_caption": {
+      "type": "graft.music@1.0/MusicCaption",
+      "title": "Style",
+      "inputs": {
+        "caption": {
+          "value": "Genre: pop\nSubgenre: synth-pop\nBPM: 120\nKey: A minor\nTime signature: 4/4\nVocals: female, airy\nInstruments: synthesizer, drum machine, bass\nMood: bright, nostalgic\nLanguage: English\nDuration: 30 s"
+        },
+        "target": {
+          "value": "ace_step"
+        }
+      }
+    },
+    "n_lyrics": {
+      "type": "graft.music@1.0/FormatLyrics",
+      "title": "Lyrics",
+      "inputs": {
+        "lyrics": {
+          "value": "[Verse]\nCity lights are humming low\nEvery window tells me so\n\n[Chorus]\nHold on, hold on tonight\nWe are running out of light\n\n[Outro]\nHold on"
+        },
+        "target": {
+          "value": "ace_step"
+        }
+      }
+    },
+    "n_dit": {
+      "type": "graft.music@1.0/LoadAceStep",
+      "title": "ACE-Step 1.5",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "ace_step"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadAceStepTextEncoder",
+      "inputs": {
+        "encoder": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "ace_step",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadAceStepVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "ace_step"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/AceStepGenerate",
+      "title": "Generate",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "task": {
+          "value": "text2music"
+        },
+        "caption": {
+          "from": "n_caption:caption"
+        },
+        "lyrics": {
+          "from": "n_lyrics:lyrics"
+        },
+        "bpm": {
+          "from": "n_caption:bpm"
+        },
+        "keyscale": {
+          "from": "n_caption:keyscale"
+        },
+        "time_signature": {
+          "from": "n_caption:time_signature"
+        },
+        "language": {
+          "from": "n_caption:language"
+        },
+        "duration": {
+          "from": "n_caption:duration"
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "shift": {
+          "value": 3
+        },
+        "guidance": {
+          "value": 7
+        }
+      }
+    },
+    "n_save_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_gen:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-step"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  }
+}

@@ -211,6 +211,11 @@ class views:
         `end`: dragging on the waveform writes both in one edit."""
         return {"audio_range": {"source": source, "start": start, "end": end}}
 
+    @staticmethod
+    def stems(sources: list[str]) -> dict[str, Any]:
+        """The audio outputs `sources` as stacked lanes on one clock with solo, mute and gain."""
+        return {"stems": {"sources": list(sources)}}
+
 
 def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None) -> dict[str, Any]:
     """An architecture type parameter, optionally bound from a constant input or a model file."""
