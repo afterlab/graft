@@ -49,6 +49,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan21-video-vae-tiling` | Encode 49 frames with the Wan 2.1 VAE, decode with the default plan and one latent frame per chunk in tiles (needs graft.media) |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B text to video: 33 frames at 832x480, 20 UniPC steps, CFG 6 (shift 8), saved as mp4 (needs graft.media) |
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B: `input/source.png` as the first frame of a 41-frame 1280x704 clip, 20 steps, CFG 5 (needs graft.media) |
+| `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: a depth video made from `input/source.png` (Depth Anything 3 + parallax) drives a 33-frame 832x480 clip, the still as reference (needs graft.control, graft.utils, graft.media) |
+| `wan21-scail2-animate` | SCAIL-2: the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480 (needs graft.control, graft.detect, graft.media) |
 | `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
