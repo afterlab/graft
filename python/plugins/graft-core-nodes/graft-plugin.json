@@ -13042,6 +13042,188 @@
       }
     },
     {
+      "id": "VideoToVideoLatent",
+      "version": "1.0",
+      "title": "Video to video latent",
+      "category": "latent/vae",
+      "description": "Prepare a clip for video to video and encode it with a video VAE: set its frame rate, take a range of frames, fit it to a size (centre crop or stretch), cut it to the family's frames rule, then encode. Feed the latent to the Sampler at a denoise below 1 (about 0.5 to 0.7): the clip's motion and layout stay, the prompt changes the look. A joint audio-video family (LTX) gets a zero audio part to generate; set the video part's denoise with Audio-video part sampling and leave the Sampler's at 1. Outputs the prepared clip too.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "0 = the clip's width.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "0 = the clip's height.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "fit",
+          "ty": "String",
+          "description": "How a clip of another shape fills the size.",
+          "constraints": {
+            "choices": [
+              "crop",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "crop"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "0 = the clip's rate; else frames are dropped or repeated to this rate (the duration stays).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0,
+            "step": 0.001
+          },
+          "default": 0.0
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "description": "First frame taken (after the frame rate change).",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "max_frames",
+          "ty": "Int",
+          "description": "0 = to the end; cut down to the frames rule either way.",
+          "constraints": {
+            "min": 0,
+            "max": 100000
+          },
+          "default": 0
+        },
+        {
+          "name": "tiled",
+          "ty": "Bool",
+          "description": "Encode in overlapping spatial tiles.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "Tile side in pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 128,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 512
+        },
+        {
+          "name": "temporal_chunk",
+          "ty": "Int",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.video.v2v.nodes:video_to_video_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "restyle video",
+        "v2v",
+        "vid2vid",
+        "video denoise",
+        "video img2img",
+        "video to video"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
       "id": "WanFunCamera",
       "version": "1.0",
       "title": "Wan Fun camera",
@@ -16627,6 +16809,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "aa1ff393b4cd33c3f9869e2c87510ae29db4893cc5a92043271e4eb4fdc87202",
-  "code_hash": "006728306fd1e4ecb0e98a6345abe0fbc85ef8a8a4fd0166873e42d88aee6919"
+  "manifest_hash": "dfb4abbecdf8d872b630fc2ef384025f76bcf83c95475e91578e8730fcc2d0cd",
+  "code_hash": "20db33ab21832a9ce26c36869b515e30cdb0975dac6f22d9553bfa80acc12d57"
 }

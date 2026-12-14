@@ -1,0 +1,590 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "545be201-8621-41df-8227-d874df88752a",
+  "meta": {
+    "title": "HunyuanVideo 1.5 video to video",
+    "description": "Restyle a clip with HunyuanVideo 1.5 (480p T2V): the clip is encoded with the HunyuanVideo 1.5 VAE and sampled from denoise 0.6, so its motion and layout stay and the prompt changes the look.",
+    "tags": [
+      "hunyuan",
+      "video",
+      "video-to-video"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1",
+      "graft.hunyuan_video": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15Model",
+      "title": "HunyuanVideo 1.5 model (480p T2V)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*480p*t2v*",
+            "kind": "diffusion_model",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*qwen*2.5*vl*7b*",
+            "kind": "text_encoder"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_glyph": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15GlyphEncoder",
+      "title": "Glyph encoder (byT5)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*byt5*",
+            "kind": "text_encoder"
+          }
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (HunyuanVideo 1.5)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "family": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "glyph": {
+          "from": "n_glyph:glyph"
+        },
+        "text": {
+          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_v2v:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "hunyuan-video15-t2v"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_v2v": {
+      "type": "graft.core@1.0/VideoToVideoLatent",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "video": {
+          "from": "n_clip:video"
+        },
+        "width": {
+          "value": 848
+        },
+        "height": {
+          "value": 480
+        },
+        "fit": {
+          "value": "crop"
+        },
+        "fps": {
+          "value": 24
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "max_frames": {
+          "value": 49
+        },
+        "tiled": {
+          "value": false
+        },
+        "tile_size": {
+          "value": 512
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "File<video/*>",
+        "label": "Source clip",
+        "group": "Input",
+        "bind": [
+          "n_clip:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\".",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "",
+        "widget": {
+          "prompt": {}
+        },
+        "advanced": true
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_v2v:width"
+        ],
+        "default": 848,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_v2v:height"
+        ],
+        "default": 480,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames to use (4n+1)",
+        "group": "Video",
+        "bind": [
+          "n_v2v:max_frames"
+        ],
+        "default": 49,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 5,
+          "max": 241,
+          "step": 4
+        }
+      },
+      {
+        "name": "denoise",
+        "type": "Float",
+        "label": "Denoise",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:denoise"
+        ],
+        "default": 0.6,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "guidance",
+        "type": "Float",
+        "label": "Guidance",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:cfg"
+        ],
+        "default": 1,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "HunyuanVideo 1.5 model (480p T2V)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "hunyuan_video15"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (Qwen2.5-VL-7B)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "glyph_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Glyph encoder (byT5)",
+        "group": "Models",
+        "bind": [
+          "n_glyph:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE (HunyuanVideo 1.5)",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "hunyuan_video15"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_decode:video",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_glyph": {
+          "pos": [
+            700,
+            0
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1050,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            0,
+            280
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            280
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            1050,
+            280
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            0,
+            560
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            350,
+            560
+          ]
+        },
+        "n_save": {
+          "pos": [
+            700,
+            560
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            700,
+            560
+          ]
+        },
+        "n_v2v": {
+          "pos": [
+            700,
+            280
+          ]
+        }
+      }
+    }
+  }
+}
