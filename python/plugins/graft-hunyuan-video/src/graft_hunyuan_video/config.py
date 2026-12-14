@@ -11,9 +11,12 @@ SCHEDULER_CONFIGS and GUIDANCE_CONFIGS): flow matching with a static sigma shift
 | 720p I2V | 7 | 6 | 50 |
 | 720p I2V cfg-distilled | 7 | 1 | 50 |
 | 480p I2V step-distilled (MeanFlow) | 7 | 1 | 8 (8-12) |
+| 720p super-resolution, distilled (MeanFlow) | 2 | 1 | 6 |
+| 1080p super-resolution, distilled (MeanFlow) | 2 | 1 | 8 |
 
 The 480p and 720p files have the same tensors; the variant comes from the file's `model_type` metadata
-(`hunyuanvideo1.5_480p_t2v_distilled`, ...) or its name, else the loader's choice.
+(`hunyuanvideo1.5_480p_t2v_distilled`, ...) or its name, else the loader's choice. The super-resolution transformers
+(`hunyuanvideo1.5_720p_sr_distilled`, `..._1080p_sr_distilled`) have the same blocks and a 98-channel input (`sr.py`).
 """
 
 from __future__ import annotations
@@ -42,6 +45,8 @@ VARIANTS: dict[str, tuple[str, float, float, int]] = {
     "720p_t2v_distilled": ("720p text to video, cfg-distilled", 9.0, 1.0, 50),
     "720p_i2v": ("720p image to video", 7.0, 6.0, 50),
     "720p_i2v_distilled": ("720p image to video, cfg-distilled", 7.0, 1.0, 50),
+    "720p_sr_distilled": ("720p super-resolution, distilled", 2.0, 1.0, 6),
+    "1080p_sr_distilled": ("1080p super-resolution, distilled", 2.0, 1.0, 8),
 }
 
 # The system turn of diffusers' HunyuanVideo15Pipeline (its source writes it with line continuations, so each item is
@@ -62,13 +67,16 @@ VISION_TOKENS = 729  # SigLIP so400m-patch14-384 tokens
 GLYPH_PATTERN = re.compile('"(.*?)"|' + chr(0x201C) + "(.*?)" + chr(0x201D))
 
 
-def variant_of(name: str, metadata: Mapping[str, Any] | None = None, *, meanflow: bool = False) -> str:
+def variant_of(name: str, metadata: Mapping[str, Any] | None = None, *, meanflow: bool = False, sr: bool = False) -> str:
     """The release variant from the file's `model_type` metadata or its name (`480p` unless it says 720p; `i2v`,
-    `distilled` / `step_distilled` as written); a MeanFlow file (time_r_in) is the 480p I2V step-distilled one."""
-    if meanflow:
-        return "480p_i2v_step_distilled"
+    `distilled` / `step_distilled` as written). A super-resolution file (98-channel input) is the 1080p one when it says
+    so, else the 720p one; another MeanFlow file (time_r_in) is the 480p I2V step-distilled one."""
     texts = [str((metadata or {}).get("model_type") or ""), Path(name).stem]
     low = " ".join(texts).lower().replace("-", "_")
+    if sr:
+        return "1080p_sr_distilled" if "1080p" in low else "720p_sr_distilled"
+    if meanflow:
+        return "480p_i2v_step_distilled"
     if "step_distill" in low:
         return "480p_i2v_step_distilled"
     res = "720p" if "720p" in low else "480p"

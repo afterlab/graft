@@ -65,6 +65,11 @@ class HV15Config:
         return self.hidden // self.heads
 
     @property
+    def super_resolution(self) -> bool:
+        """The super-resolution layout: noisy latent, condition latent + mask, low-resolution latent + mask (98 channels)."""
+        return self.in_channels == 3 * self.out_channels + 2
+
+    @property
     def rope_axes(self) -> tuple[int, int, int]:
         """(16, 56, 56) for 128-wide heads; other widths keep the same split (an eighth on time, the rest halved)."""
         t = self.head_dim // 8
@@ -454,7 +459,7 @@ def inspect(path: str | Path) -> HV15FileInfo:
                       if k.startswith(prefix + "double_blocks.") and k.endswith(".weight") and len(info.shape) == 2)
     storage = weights.most_common(1)[0][0] if weights else "unknown"
     meta = dict(metadata or {})
-    return HV15FileInfo(cfg, prefix, layout, storage, variant_of(Path(path).name, meta, meanflow=cfg.meanflow), meta)
+    return HV15FileInfo(cfg, prefix, layout, storage, variant_of(Path(path).name, meta, meanflow=cfg.meanflow, sr=cfg.super_resolution), meta)
 
 
 def fuse_split(state: dict[str, Any]) -> dict[str, Any]:
