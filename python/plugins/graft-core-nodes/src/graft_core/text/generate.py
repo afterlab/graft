@@ -116,9 +116,9 @@ def _storage(storage: Any) -> torch.dtype | None:
 
 
 def _lm_head(info: Any, path: Path, model: nn.Module, device: Any, storage: torch.dtype | None) -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import load_quantized
     from graft_core.loading.meta import empty_module
-    from graft_core.loading.state_dict import read_header
+    from graft_core.text.gguf import read_header, read_quant_state
 
     header, _meta = read_header(path)
     keys = [k for k in header if k.endswith("lm_head.weight") and not k.startswith("mtp.")]
@@ -177,7 +177,7 @@ def load_llm(path: Any, *, device: Any = "auto", storage: Any = None, mmproj: An
     from graft_core.text.tokenize import tokenizer
 
     if mmproj is not None:
-        raise NotReady("vision projectors (mmproj) belong to GGUF LLMs, which the generation core does not read yet")
+        raise NotReady("picture input to LLM generation (a GGUF mmproj vision file) is not wired into the generation core yet")
     path = Path(path)
     info = inspect(path, prefer=prefer)
     where = "cpu" if device in (None, "auto") else device
