@@ -9,7 +9,7 @@ The source is assets/brand/graft-tile-1024.png, a 1024 x 1024 8-bit RGBA PNG: th
 (tools/brand/render_artwork makes it). It gives:
 
     assets/icon.ico                                    16 to 256 pixels: graft.exe and the Windows Setup.exe
-    assets/icon.png                                    512 pixels: the Linux AppImage and the window icon
+    assets/icon.png                                    512 pixels: the AppImage's root icon and .DirIcon (packaging/appdir.sh)
     assets/brand/linux/hicolor/<size>x<size>/apps/graft.png
                                                        16 to 512 pixels: the hicolor theme sizes of the
                                                        desktop entry's Icon=graft

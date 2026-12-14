@@ -53,7 +53,7 @@ jobs:
             runtime: linux-x64
             exe: graft
             icon: assets/icon.png
-            # Graft's own AppDir (packaging/appdir.sh): its desktop entry and the hicolor icon sizes.
+            # Graft's own AppDir (packaging/appdir.sh): its desktop entry, the hicolor icon sizes and its file type.
             packdir: dist/graft.AppDir
     runs-on: ${{ matrix.os }}
     defaults:
@@ -162,9 +162,9 @@ jobs:
           if [ "${{ runner.os }}" = Windows ]; then
             # The Setup.exe splash: the lockup on Graft's dark surface, the progress bar in the Volt lime.
             extra+=(--shortcuts StartMenuRoot --splashImage assets/brand/graft-setup-splash.png --splashProgressColor "#dafb27")
-          else
-            extra+=(--categories Graphics)
           fi
+          # On Linux the category (Graphics) comes from assets/graft.desktop, which packaging/appdir.sh puts in the
+          # AppDir; vpk packs a .AppDir as it is, so --categories would do nothing.
           vpk pack --packId "$PACK_ID" --packTitle Graft --packAuthors "Graft contributors" \
             --packVersion "${{ steps.version.outputs.version }}" --channel "${{ matrix.channel }}" \
             --runtime "${{ matrix.runtime }}" --packDir "${{ matrix.packdir }}" --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \

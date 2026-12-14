@@ -112,7 +112,8 @@ vpk pack --packId graft-app --packTitle Graft --packVersion 0.1.0-alpha.1 --runt
 ```
 
 `packaging/appdir.sh` puts the staged folder in an AppDir with Graft's desktop entry (`assets/graft.desktop`,
-`Icon=graft`) and the icon in every hicolor size from 16 to 512 pixels; vpk packs a folder whose name ends in
+`Icon=graft`), the icon in every hicolor size from 16 to 512 pixels and the `application/x-graft` file type
+(`assets/graft-mime.xml` as `usr/share/mime/packages/graft.xml`); vpk packs a folder whose name ends in
 `.AppDir` as it is. On Windows, pack `dist/graft` with `--runtime win-x64 --mainExe graft.exe --icon assets/icon.ico
 --splashImage assets/brand/graft-setup-splash.png --splashProgressColor "#dafb27"` to make
 `graft-app-win-Setup.exe`, a portable zip and the full package; on Linux the command above makes

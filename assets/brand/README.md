@@ -11,9 +11,10 @@ Graft. Everything here is project-licensed.
 - **The black mark on light surfaces.** `graft-mark-black.svg` and `graft-lockup-on-light.svg` are for white
   or light backgrounds. Never put the colour mark on white.
 - **The white glyph in the UI.** The app draws `../icons/graft-icon.svg` tinted with the theme's text colour
-  (`Icon::Brand`: title bar, About, start and setup screens). It is made from `graft-mark-white.svg` by
-  `tools/brand/make_ui_glyph`, which thins each curve by 12 units of the 512 grid (gaps 24 units wider) so
-  the three curves stay apart at 16 px. Use `graft-mark-white.svg` itself at larger sizes.
+  (`Icon::Brand`: title bar, About, start and setup screens, empty canvas). It is made from
+  `graft-mark-white.svg` by `tools/brand/make_ui_glyph`, which thins each curve by 12 units of the 512 grid
+  (gaps 24 units wider) so the three curves stay apart at 16 px. The app uses this one glyph at every size;
+  `graft-mark-white.svg` is for artwork outside the app.
 - Do not recolour, outline, rotate or stretch the mark, add effects to the flat marks, or set the wordmark in
   another typeface. Keep clear space of at least a quarter of the mark's width around it.
 
