@@ -2663,7 +2663,7 @@
       "version": "1.0",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -3606,10 +3606,10 @@
     },
     {
       "id": "Sampler",
-      "version": "1.2",
+      "version": "1.3",
       "title": "Sampler",
       "category": "sampling",
-      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
+      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model).",
       "inputs": [
         {
           "name": "model",
@@ -3682,7 +3682,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -3746,6 +3748,28 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         }
       ],
       "outputs": [
@@ -3775,7 +3799,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -3818,7 +3843,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.2",
+      "version": "1.3",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -3894,7 +3919,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -3958,6 +3985,28 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         },
         {
           "name": "add_noise",
@@ -4025,7 +4074,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -5035,7 +5085,9 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde"
             ]
           },
           "widget": {
@@ -6846,6 +6898,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "16842ffdba44c5725f3a81b64d6833089d932f4711ae77cde539092c20047bad",
-  "code_hash": "b0699847f46a4c4e587af9f6c54e84817e10cfccecbaae979e1b672fd8290db6"
+  "manifest_hash": "d580e7830cc32e568fcdf7160a4af6c3de18d114ff359e6431a7caacddd9c84b",
+  "code_hash": "a2049c4b01fa29d68e40a898d2160cdcc6f7bb51c60372317c000b816d4f3cde"
 }

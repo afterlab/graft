@@ -8,9 +8,12 @@ LoRA files name their target modules in several schemes. Every key is split into
 | kohya / LyCORIS | `lora_unet_input_blocks_4_1_proj_in.lora_down.weight`, `lora_te1_text_model_..._q_proj.hada_w1_a` | underscored |
 | diffusers / PEFT, ai-toolkit | `transformer.transformer_blocks.0.attn.to_q.lora_A.weight`, `unet.down_blocks...lora_B.weight` | dotted |
 | reference names with PEFT suffixes | `diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight` | dotted |
+| PEFT state dicts | `base_model.model.layers.0.attention.to_q.lora_A.default.weight` | dotted, wrapper and adapter name dropped |
 | XLabs (FLUX) | `double_blocks.0.processor.qkv_lora1.down.weight` | dotted, translated by `targets` |
 
-Suffixes become one vocabulary: `lora_A`/`down` -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
+A PEFT `base_model.model.` wrapper is dropped first; what follows is read as above, a bare module path being the
+model's. Suffixes become one vocabulary: `lora_A`/`down` (also PEFT's `lora_A.<adapter>.weight` with the adapter
+name `default`) -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
 PEFT's `lora_magnitude_vector` -> `dora_scale`; LyCORIS names (`hada_*`, `lokr_*`, `lora_mid`, `diff`,
 `diff_b`, `alpha`, `dora_scale`) stay as they are.
 """
@@ -28,11 +31,13 @@ _DOTTED = {"transformer.": "model", "unet.": "model", "model.diffusion_model.": 
            "text_encoder.": "te1", "text_encoder_2.": "te2"}
 # Reference-name roots that may appear without a prefix (FLUX double / single blocks, XLabs).
 _BARE_MODEL = ("double_blocks.", "single_blocks.", "transformer_blocks.", "single_transformer_blocks.")
+PEFT_WRAPPER = "base_model.model."
 
 # Normalised suffix vocabulary. Longer forms first so that `lora_down.weight` wins over `down.weight`.
 _SUFFIXES = {
     "lora_down.weight": "lora_down.weight", "lora_up.weight": "lora_up.weight", "lora_mid.weight": "lora_mid.weight",
     "lora_A.weight": "lora_down.weight", "lora_B.weight": "lora_up.weight",
+    "lora_A.default.weight": "lora_down.weight", "lora_B.default.weight": "lora_up.weight",
     "lora_magnitude_vector.weight": "dora_scale", "lora_magnitude_vector": "dora_scale",
     "down.weight": "lora_down.weight", "up.weight": "lora_up.weight",
     "hada_w1_a": "hada_w1_a", "hada_w1_b": "hada_w1_b", "hada_w2_a": "hada_w2_a", "hada_w2_b": "hada_w2_b",
@@ -78,10 +83,13 @@ def locate(key: str) -> Located | None:
     if m is None:
         return None
     module, suffix = key[: m.start()], _SUFFIXES[m.group(1)]
+    peft = module.startswith(PEFT_WRAPPER)
+    if peft:
+        module = module[len(PEFT_WRAPPER):]
     for prefix, ns in _DOTTED.items():
         if module.startswith(prefix):
             return Located(ns, module[len(prefix):], False, suffix)
-    if module.startswith(_BARE_MODEL):
+    if peft or module.startswith(_BARE_MODEL):
         return Located("model", module, False, suffix)
     return None
 
@@ -152,6 +160,8 @@ def file_format(groups: Mapping[str, Group], metadata: Mapping[str, object]) -> 
     if any(".processor." in g.path for g in groups.values()):
         return "xlabs"
     keys = [k for g in groups.values() for k in g.keys.values()]
+    if any(k.startswith(PEFT_WRAPPER) for k in keys):
+        return "peft"
     if any(k.startswith(("transformer.", "unet.", "text_encoder")) for k in keys):
         return "diffusers / peft"
     return "reference names (peft suffixes)"
