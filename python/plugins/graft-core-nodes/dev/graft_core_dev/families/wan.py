@@ -2,8 +2,9 @@
 a legacy scaled-fp8 copy under `model.diffusion_model.`, a GGUF Q8_0 copy, I2V with a CLIP image projection, FLF2V with
 its position table, two Wan 2.2 A14B experts named high_noise / low_noise, TI2V 5B on the 48-channel latent), a tiny umT5
 encoder (the bundled umT5 tokenizer), tiny Wan 2.1 and Wan 2.2 VAEs, a tiny CLIP vision tower, a LoRA in the lightx2v /
-ComfyUI layout (`diffusion_model.`, lora_down / lora_up / alpha, `diff_b`), and the chains: text to video, LoRA 0 / 1,
-fp8, GGUF, image to video, first/last frame, the two-expert hand-off, TI2V text to video and image to video.
+ComfyUI layout (`diffusion_model.`, lora_down / lora_up / alpha, `diff_b`, plus the skipped `diff_m` and CLIP-branch
+adapters of lightx2v's A14B files), and the chains: text to video, LoRA 0 / 1, fp8, GGUF, image to video, first/last
+frame, the same as two keyframe guides (equal), the two-expert hand-off, TI2V text to video and image to video.
 
 Offline check beyond check_family (CPU, no weights): `oracle()` compares the network with diffusers'
 WanTransformer3DModel on tiny weights (T2V, I2V with CLIP tokens, FLF2V, TI2V per-token time), the names mapped by
@@ -30,8 +31,8 @@ CLIP_HIDDEN = 64
 CLIP_TOKENS = 5  # 28 px at patch 14: 2 x 2 patches + the class token
 
 _VIDEO = {"decode.video": (FRAMES, SIZE, SIZE, 3)}
-SHAPES = {name: _VIDEO for name in ("t2v", "lora0", "lora1", "fp8", "gguf", "i2v", "flf2v", "experts", "ti2v_t2v", "ti2v_i2v")}
-EQUAL = [("t2v", "decode.video", "lora0", "decode.video")]
+SHAPES = {name: _VIDEO for name in ("t2v", "lora0", "lora1", "fp8", "gguf", "i2v", "flf2v", "guides", "experts", "ti2v_t2v", "ti2v_i2v")}
+EQUAL = [("t2v", "decode.video", "lora0", "decode.video"), ("flf2v", "decode.video", "guides", "decode.video")]
 DIFFERENT = [("t2v", "decode.video", "lora1", "decode.video"), ("t2v", "decode.video", "fp8", "decode.video"),
              ("t2v", "decode.video", "gguf", "decode.video"), ("t2v", "decode.video", "experts", "decode.video"),
              ("i2v", "decode.video", "flf2v", "decode.video"), ("ti2v_t2v", "decode.video", "ti2v_i2v", "decode.video")]
@@ -178,6 +179,10 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         lora[f"diffusion_model.{module}.alpha"] = torch.tensor(4.0)
     lora["diffusion_model.blocks.0.self_attn.q.diff_b"] = torch.randn(256, generator=gen) * 0.1
     lora["diffusion_model.blocks.0.norm3.diff"] = torch.randn(256, generator=gen) * 0.1
+    # what lightx2v's A14B files also carry: modulation offsets and (on a network without it) the CLIP branch; both skipped
+    lora["diffusion_model.blocks.0.diff_m"] = torch.randn(1, 6, 256, generator=gen) * 0.1
+    lora["diffusion_model.blocks.1.cross_attn.k_img.lora_down.weight"] = torch.randn(4, 256, generator=gen) * 0.3
+    lora["diffusion_model.blocks.1.cross_attn.k_img.lora_up.weight"] = torch.randn(256, 4, generator=gen) * 0.3
     files["lora"] = writers.write_safetensors(root / "tiny-wan-lora.safetensors", lora, dtype=torch.bfloat16)
     return files
 
@@ -231,6 +236,17 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": _file(files["lora"], "lora"),
                                                              "strength_model": strength, "strength_clip": 0.0}}
 
+    def keyframes() -> list[dict]:  # FLF2V's two pictures as frame guides at 0 and -1 (= start_image / end_image)
+        return [{"id": "img", "node": "LoadImage", "inputs": {"file": {"path": image}}},
+                {"id": "flip", "node": "ImageScale", "inputs": {"image": {"$from": "img.image"}, "mode": "to_size", "width": 96, "height": 64}},
+                {"id": "g0", "node": "FrameGuide", "inputs": {"image": {"$from": "img.image"}, "frame_index": 0, "strength": 1.0, "role": "keyframe"}},
+                {"id": "g1", "node": "FrameGuide", "inputs": {"guides": {"$from": "g0.guides"}, "image": {"$from": "flip.image"}, "frame_index": -1,
+                                                             "strength": 1.0, "role": "keyframe"}},
+                {"id": "i2v", "node": "WanImageToVideo", "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"},
+                                                                   "vae": {"$from": "vae.vae"}, "guides": {"$from": "g1.guides"},
+                                                                   "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "width": SIZE,
+                                                                   "height": SIZE, "length": FRAMES, "batch": 1}}]
+
     i2v_sample = [sample(latent="i2v.latent", pos="i2v.positive", neg="i2v.negative"), decode()]
     low = {"id": "low", "node": "LoadWan", "inputs": {"file": _file(files["low"], "diffusion_model"), "expert": "auto", "weight_dtype": "auto",
                                                        "memory_mode": "auto"}}
@@ -242,6 +258,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "gguf": [*load("gguf"), empty(), sample(), decode()],
         "i2v": [*load("i2v"), *i2v(), *i2v_sample],
         "flf2v": [*load("flf2v"), *i2v(end=True), *i2v_sample],
+        "guides": [*load("flf2v"), *keyframes(), *i2v_sample],
         "experts": [*load("high"), low, empty(), sample(model_2="low.model"), decode()],
         "ti2v_t2v": [*load("ti2v", "wan22", vae="vae22"), empty("wan22"), sample(), decode()],
         "ti2v_i2v": [*load("ti2v", "wan22", vae="vae22"), *i2v(clip=False), *i2v_sample],
