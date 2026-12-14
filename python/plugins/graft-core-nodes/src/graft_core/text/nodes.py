@@ -76,6 +76,9 @@ def _rules() -> None:
             vision = {"name": "visual.patch_embed.proj.weight"}
             g.model_rule("text_encoder", subtype=subtype, prefixes=["model."], tensors=[*text("language_model."), vision], description=desc)
             g.model_rule("text_encoder", subtype=subtype, prefixes=[""], tensors=[*text("model."), vision], description=desc)
+            # ComfyUI repacks: the language model at model.* and the vision tower at model.visual.*
+            g.model_rule("text_encoder", subtype=subtype, prefixes=[""], tensors=[*text("model."), {"name": "model." + vision["name"]}],
+                         description=desc)
         if fam != "qwen3_vl" or subtype == "qwen3vl_32b_h3":
             g.model_rule("text_encoder", subtype=subtype, prefixes=["model.", "model.language_model.", ""], tensors=text(""),
                          description=desc)
