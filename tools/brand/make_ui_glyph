@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Makes the UI glyph (assets/icons/graft-icon.svg) from the white mark (assets/brand/graft-mark-white.svg).
+
+    python3 tools/brand/make_ui_glyph            writes the glyph
+    python3 tools/brand/make_ui_glyph --check    fails when the glyph is not what the mark gives
+
+The title bar draws the glyph at 16 px (24 px at 150%). At that size the three hairline gaps of the full
+mark blur shut, so the glyph thins every curve by ERODE units of the 512 grid (a 2 x ERODE wider gap
+between the curves) and scales the result back up to the full 512 circle. The arcs are offset exactly;
+each cubic is split into eight and offset by its control polygon (Tiller and Hanson), and every curve is
+cut where it meets the next one. Only the Python standard library is used.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+MARK = ROOT / "assets/brand/graft-mark-white.svg"
+GLYPH = ROOT / "assets/icons/graft-icon.svg"
+ERODE = 12.0
+CENTER = (256.0, 256.0)
+RADIUS = 256.0
+PIECES = 8
+
+
+def lerp(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+
+def split(c, t):
+    """Splits a cubic at t (de Casteljau)."""
+    p01, p12, p23 = lerp(c[0], c[1], t), lerp(c[1], c[2], t), lerp(c[2], c[3], t)
+    p012, p123 = lerp(p01, p12, t), lerp(p12, p23, t)
+    m = lerp(p012, p123, t)
+    return (c[0], p01, p012, m), (m, p123, p23, c[3])
+
+
+def point(c, t):
+    return split(c, t)[0][3] if 0 < t < 1 else (c[0] if t <= 0 else c[3])
+
+
+def pieces(c, n):
+    out = []
+    rest = c
+    for i in range(n, 1, -1):
+        a, rest = split(rest, 1.0 / i)
+        out.append(a)
+    out.append(rest)
+    return out
+
+
+def shift(a, b, d, side):
+    """The line through a and b moved d to one side (side=+1: left of a->b in screen coordinates)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy)
+    nx, ny = dy / n * side, -dx / n * side
+    return (a[0] + nx * d, a[1] + ny * d), (b[0] + nx * d, b[1] + ny * d)
+
+
+def meet(l1, l2):
+    (x1, y1), (x2, y2) = l1
+    (x3, y3), (x4, y4) = l2
+    den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+    if abs(den) < 1e-9:
+        return l1[1]
+    t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den
+    return (x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
+
+
+def offset(c, d, side):
+    """Tiller-Hanson offset of one cubic piece."""
+    legs = [shift(c[i], c[i + 1], d, side) for i in range(3)]
+    return (legs[0][0], meet(legs[0], legs[1]), meet(legs[1], legs[2]), legs[2][1])
+
+
+def blade(d_attr):
+    nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", d_attr)]
+    # M x y A r r 0 0 1 x y C 6 C 6
+    start = (nums[0], nums[1])
+    arc_end = (nums[7], nums[8])
+    c1 = (arc_end, (nums[9], nums[10]), (nums[11], nums[12]), (nums[13], nums[14]))
+    c2 = (c1[3], (nums[15], nums[16]), (nums[17], nums[18]), (nums[19], nums[20]))
+    return start, arc_end, c1, c2
+
+
+def angle(p):
+    return math.atan2(p[1] - CENTER[1], p[0] - CENTER[0])
+
+
+def on_circle(a, r):
+    return (CENTER[0] + r * math.cos(a), CENTER[1] + r * math.sin(a))
+
+
+def eroded(d_attr, e):
+    start, arc_end, c1, c2 = blade(d_attr)
+    r = RADIUS - e
+    # The arc runs clockwise on screen (sweep 1), so the inside of the blade is to the right of travel;
+    # in screen coordinates (y down) that is side=-1 for shift().
+    side = -1
+    curve = [offset(p, e, side) for c in (c1, c2) for p in pieces(c, PIECES)]
+    # The rounded head: the arc and the first cubic meet tangentially, so the offset arc ends where the
+    # offset curve starts (moved onto the smaller circle).
+    head = curve[0][0]
+    # The tip: the offset curve crosses the smaller circle before the corner. Find the crossing on the
+    # last pieces and cut there.
+    def dist(p):
+        return math.hypot(p[0] - CENTER[0], p[1] - CENTER[1]) - r
+    for i in range(len(curve) - 1, -1, -1):
+        c = curve[i]
+        if dist(c[0]) < 0 <= dist(c[3]) or dist(c[0]) <= 0 < dist(c[3]):
+            lo, hi = 0.0, 1.0
+            for _ in range(60):
+                mid = (lo + hi) / 2
+                if (dist(point(c, mid)) < 0) == (dist(c[0]) < 0):
+                    lo = mid
+                else:
+                    hi = mid
+            curve = curve[:i] + [split(c, lo)[0]]
+            break
+    else:
+        raise SystemExit("the offset curve does not reach the circle near the tip")
+    tip = curve[-1][3]
+    return on_circle(angle(tip), r), on_circle(angle(head), r), r, curve
+
+
+def fmt(v):
+    s = f"{v:.2f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def glyph(mark: str, e: float) -> str:
+    paths = re.findall(r'd="([^"]+)"', mark)
+    if len(paths) != 3:
+        raise SystemExit(f"{MARK}: expected three paths, found {len(paths)}")
+    k = RADIUS / (RADIUS - e)
+
+    def sc(p):
+        return f"{fmt(CENTER[0] + (p[0] - CENTER[0]) * k)} {fmt(CENTER[1] + (p[1] - CENTER[1]) * k)}"
+
+    out = []
+    for d_attr in paths:
+        tip, head, r, curve = eroded(d_attr, e)
+        parts = [f"M{sc(tip)}", f"A{fmt(r * k)} {fmt(r * k)} 0 0 1 {sc(head)}"]
+        first = curve[0][0]
+        if math.dist(first, head) > 1e-6:
+            parts.append(f"L{sc(first)}")
+        for c in curve:
+            parts.append(f"C{sc(c[1])} {sc(c[2])} {sc(c[3])}")
+        parts.append("Z")
+        out.append(f'<path d="{"".join(parts)}" fill="white"/>')
+    return ('<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">\n'
+            + "\n".join(out) + "\n</svg>\n")
+
+
+def main() -> int:
+    check = sys.argv[1:] == ["--check"]
+    if sys.argv[1:] and not check:
+        print(__doc__.strip().splitlines()[2], file=sys.stderr)
+        return 2
+    text = glyph(MARK.read_text(), ERODE)
+    if check:
+        if GLYPH.read_text() != text:
+            print(f"{GLYPH.relative_to(ROOT)} is not what {MARK.relative_to(ROOT)} gives: "
+                  "run python3 tools/brand/make_ui_glyph", file=sys.stderr)
+            return 1
+        print(f"ok: {GLYPH.relative_to(ROOT)}")
+        return 0
+    GLYPH.write_text(text)
+    print(f"wrote {GLYPH.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

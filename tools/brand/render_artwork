@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Renders the brand's raster sources from their SVG masters in assets/brand, then the icon files.
+#
+#     tools/brand/render_artwork            renders the tile and the Setup splash, then runs generate_app_icons
+#
+# Needs rsvg-convert and ImageMagick 7 (magick). The 1024 tile is the glass artwork (graft-glass.svg) drawn at
+# 2048 pixels by librsvg and reduced to 922 pixels on a transparent 1024 square (a 51-pixel margin), the size
+# Linux and Windows expect around an application icon.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+brand=assets/brand
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+rsvg-convert -w 2048 -h 2048 "$brand/graft-glass.svg" -o "$scratch/glass.png"
+magick "$scratch/glass.png" -filter Box -resize 922x922 -background none -gravity center -extent 1024x1024 \
+  -strip "PNG32:$brand/graft-tile-1024.png"
+rsvg-convert "$brand/graft-setup-splash.svg" -o "$scratch/splash.png"
+magick "$scratch/splash.png" -strip "PNG24:$brand/graft-setup-splash.png"
+python3 tools/brand/generate_app_icons
+python3 tools/brand/make_ui_glyph

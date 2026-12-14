@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1070" height="192" viewBox="0 0 1070 192"><title>Graft</title>
+<g transform="translate(0 0) scale(1.92)">
+
+<defs>
+<linearGradient id="art-m0" x1="20" y1="6" x2="49" y2="44" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#f9ff9a" stop-opacity="1"/>
+  <stop offset="0.38" stop-color="#dafb27" stop-opacity="1"/>
+  <stop offset="0.65" stop-color="#9cc700" stop-opacity="1"/>
+  <stop offset="1" stop-color="#5d7600" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="art-m1" x1="20" y1="6" x2="49" y2="44" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#dcfb36" stop-opacity="1"/>
+  <stop offset="0.37" stop-color="#aacf00" stop-opacity="1"/>
+  <stop offset="0.87" stop-color="#749500" stop-opacity="1"/>
+  <stop offset="1" stop-color="#394800" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="art-m2" x1="20" y1="6" x2="49" y2="44" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#f2ff79" stop-opacity="1"/>
+  <stop offset="0.28" stop-color="#d8f017" stop-opacity="1"/>
+  <stop offset="0.63" stop-color="#adc900" stop-opacity="1"/>
+  <stop offset="1" stop-color="#6d7f00" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<g transform="rotate(0 50 50)">
+<path d="M0.487 56.959A50 50 0 0 1 49 0C67 -0.36 74 20 62 32C49 45 17 27 0.487 56.959Z" fill-rule="evenodd" fill="url(#art-m0)"/>
+</g>
+<g transform="rotate(120 50 50)">
+<path d="M0.487 56.959A50 50 0 0 1 49 0C67 -0.36 74 20 62 32C49 45 17 27 0.487 56.959Z" fill-rule="evenodd" fill="url(#art-m1)"/>
+</g>
+<g transform="rotate(240 50 50)">
+<path d="M0.487 56.959A50 50 0 0 1 49 0C67 -0.36 74 20 62 32C49 45 17 27 0.487 56.959Z" fill-rule="evenodd" fill="url(#art-m2)"/>
+</g>
+</g><g transform="translate(246 49.152) scale(1)"><g fill="#fff" fill-rule="evenodd">
+<path transform="translate(0 0) scale(1 1)" d="M79.36 93.696 C63.147 93.696 49.067 91.861 37.12 88.192 C25.259 84.437 16.085 79.104 9.6 72.192 C3.2 65.28 0 57.088 0 47.616 V46.08 C0 36.523 3.2 28.331 9.6 21.504 C16.085 14.592 25.259 9.301 37.12 5.632 C49.067 1.877 63.147 0 79.36 0 C125.952 0 153.6 12.16 157.44 33.28 H115.328 C112.256 29.44 99.84 26.112 79.36 26.112 C54.784 26.112 41.472 33.664 41.472 46.08 V47.616 C41.472 60.416 54.784 67.584 79.36 67.584 C102.912 67.584 114.816 64.128 117.248 57.984 H77.312 V42.24 H158.72 V48.64 C158.72 76.8 129.024 93.696 79.36 93.696 Z"/>
+<path transform="translate(169 0) scale(1 1)" d="M0 91.648 V2.048 H125.44 C146.944 2.048 157.44 11.904 157.44 30.464 C157.44 43.648 150.272 52.736 136.96 56.064 V58.624 L162.56 91.648 H114.944 L94.464 63.488 H39.68 V91.648 Z M39.68 40.192 H108.544 C113.152 40.192 115.968 37.888 115.968 33.536 C115.968 29.184 113.152 26.752 108.544 26.752 H39.68Z"/>
+<path transform="translate(336 0) scale(0.92 1)" d="M0 91.648 L55.04 2.048 H122.88 L177.92 91.648 H131.84 L124.16 78.208 H53.76 L46.08 91.648 Z M67.072 54.784 H110.848 L95.744 28.16 H82.176Z"/>
+<path transform="translate(506 0) scale(1 1)" d="M0 91.648 V2.048 H148.48 V29.696 H39.68 V41.216 H138.24 V65.792 H39.68 V91.648Z"/>
+<path transform="translate(664.375 0) scale(1 1)" d="M0 2.048 H158.72 V31.744 H99.2 V91.648 H59.52 V31.744 H0Z"/>
+</g></g>
+</svg>

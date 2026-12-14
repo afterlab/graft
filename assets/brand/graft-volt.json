@@ -1,0 +1,69 @@
+{
+  "name": "Volt",
+  "id": "C14",
+  "gradients": [
+    {
+      "blade": "upperLeft",
+      "stops": [
+        {
+          "offset": 0,
+          "sRGB": "#f9ff9a"
+        },
+        {
+          "offset": 0.38,
+          "sRGB": "#dafb27"
+        },
+        {
+          "offset": 0.65,
+          "sRGB": "#9cc700"
+        },
+        {
+          "offset": 1,
+          "sRGB": "#5d7600"
+        }
+      ]
+    },
+    {
+      "blade": "right",
+      "stops": [
+        {
+          "offset": 0,
+          "sRGB": "#dcfb36"
+        },
+        {
+          "offset": 0.37,
+          "sRGB": "#aacf00"
+        },
+        {
+          "offset": 0.87,
+          "sRGB": "#749500"
+        },
+        {
+          "offset": 1,
+          "sRGB": "#394800"
+        }
+      ]
+    },
+    {
+      "blade": "lowerLeft",
+      "stops": [
+        {
+          "offset": 0,
+          "sRGB": "#f2ff79"
+        },
+        {
+          "offset": 0.28,
+          "sRGB": "#d8f017"
+        },
+        {
+          "offset": 0.63,
+          "sRGB": "#adc900"
+        },
+        {
+          "offset": 1,
+          "sRGB": "#6d7f00"
+        }
+      ]
+    }
+  ]
+}
