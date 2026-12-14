@@ -37,6 +37,8 @@ pub struct Config {
     #[serde(default)]
     pub workers: WorkersSection,
     #[serde(default)]
+    pub preview: PreviewSection,
+    #[serde(default)]
     pub cache: CacheSection,
     #[serde(default)]
     pub recovery: RecoverySection,
@@ -118,6 +120,56 @@ pub struct WorkersSection {
     /// Emulated smaller card (`WorkerSettings.vram_budget_bytes`).
     #[serde(default)]
     pub vram_budget_mb: Option<u64>,
+    /// `auto` | `sdpa` | `sdpa_flash` | `sdpa_efficient` | `sdpa_math` | `sage` | `flash`; workers get it as
+    /// `GRAFT_ATTENTION`.
+    #[serde(default = "default_attention")]
+    pub attention: String,
+    /// `off` | `blocks` | `full` (torch.compile); workers get it as `GRAFT_COMPILE`.
+    #[serde(default = "default_compile")]
+    pub compile: String,
+}
+
+fn default_attention() -> String {
+    "auto".into()
+}
+
+fn default_compile() -> String {
+    "off".into()
+}
+
+/// The variables [`WorkersSection::worker_env`] sets, so a later change of the media programs keeps them.
+pub const WORKER_SETTING_VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
+
+impl WorkersSection {
+    /// The variables a worker gets for the attention backend and torch.compile.
+    pub fn worker_env(&self) -> Vec<(String, String)> {
+        vec![
+            ("GRAFT_ATTENTION".into(), self.attention.clone()),
+            ("GRAFT_COMPILE".into(), self.compile.clone()),
+        ]
+    }
+}
+
+/// `[preview]`: the step previews while a node samples (worker settings; used from the next start).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PreviewSection {
+    /// `latent_rgb` (cheap linear map) | `taesd` (tiny decoder where its weights exist) | `none`.
+    pub method: String,
+    /// The least time between two previews of one node.
+    pub interval_ms: u32,
+    /// The long side of a preview, in pixels.
+    pub size: u32,
+}
+
+impl Default for PreviewSection {
+    fn default() -> Self {
+        Self {
+            method: "latent_rgb".into(),
+            interval_ms: 250,
+            size: 320,
+        }
+    }
 }
 
 impl Default for WorkersSection {
@@ -128,6 +180,8 @@ impl Default for WorkersSection {
             device_index: 0,
             ram_budget_mb: None,
             vram_budget_mb: None,
+            attention: default_attention(),
+            compile: default_compile(),
         }
     }
 }
@@ -251,6 +305,7 @@ impl Config {
             recipes_dir: None,
             uv: None,
             workers: WorkersSection::default(),
+            preview: PreviewSection::default(),
             cache: CacheSection::default(),
             recovery: RecoverySection::default(),
             media: MediaSection::default(),

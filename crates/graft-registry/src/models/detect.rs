@@ -87,8 +87,8 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
             let rule = "pickle: kind from the folder (the file is never parsed)";
             let d = Detected::new(kind.as_str(), rule);
             match kind.as_str() {
-                "detector" | "sam" | "upscale" | "annotator" => d,
-                _ => d.unsupported("pickle file outside the detector, SAM, upscale and annotator folders (never parsed)"),
+                "detector" | "sam" | "upscale" | "annotator" | "face_restore" => d,
+                _ => d.unsupported("pickle file outside the detector, SAM, upscale, annotator and face restore folders (never parsed)"),
             }
         }
         FileFormat::Onnx => {

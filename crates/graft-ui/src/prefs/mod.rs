@@ -9,9 +9,11 @@ mod approvals;
 mod canvas;
 mod general;
 mod keys;
+pub(crate) mod keymap;
 mod media;
 mod models;
 mod pages;
+mod performance;
 mod plugins;
 mod python;
 mod shell;
@@ -39,6 +41,7 @@ pub enum Page {
     General,
     Python,
     Models,
+    Performance,
     Plugins,
     Approvals,
     Agents,
@@ -50,7 +53,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [Page::General, Page::Python, Page::Models, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Keys];
+    pub const ALL: [Page; 10] = [Page::General, Page::Python, Page::Models, Page::Performance, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Keys];
 
     /// The built-in pages, then the registered pages that are enabled.
     pub fn all() -> Vec<Page> {
@@ -62,6 +65,7 @@ impl Page {
             Page::General => "General",
             Page::Python => "Python",
             Page::Models => "Models",
+            Page::Performance => "Performance",
             Page::Plugins => "Plugins",
             Page::Approvals => "Approvals",
             Page::Agents => "Agents (MCP)",
@@ -120,6 +124,8 @@ pub struct PrefsWindow {
     pub(super) ffmpeg: Entity<InputState>,
     pub(super) ffprobe: Entity<InputState>,
     pub(super) media_status: Option<(String, tk::ColorRole)>,
+    /// The worker and preview settings the Performance page shows.
+    pub(super) perf: performance::Performance,
     /// Which Copy button was pressed last (its row shows "Copied").
     pub(super) copied: Option<&'static str>,
     /// The client the Agents page shows the configuration of.
@@ -127,6 +133,8 @@ pub struct PrefsWindow {
     /// The remembered approvals, read when the Approvals page opens (`None` until then).
     pub(super) remembered: Option<Vec<graft_core::RememberedApproval>>,
     pub(super) busy: bool,
+    /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
+    pub(super) key_recording: Option<usize>,
     /// Field texts to set at the next draw.
     pub(super) refill: Vec<(Field, String)>,
 }
@@ -159,10 +167,12 @@ impl PrefsWindow {
             ffmpeg,
             ffprobe,
             media_status: None,
+            perf: performance::Performance::read(engine.as_ref().map(|e| &e.config)),
             copied: None,
             agent_client: agents::Client::default(),
             remembered: None,
             busy: false,
+            key_recording: None,
             refill: Vec::new(),
         };
         this.check_media(cx);
@@ -251,12 +261,13 @@ impl PrefsWindow {
             Page::General => self.general_page(cx).into_any_element(),
             Page::Python => self.python_page(cx).into_any_element(),
             Page::Models => self.models_page(cx).into_any_element(),
+            Page::Performance => self.performance_page(cx).into_any_element(),
             Page::Plugins => self.plugins_page(cx).into_any_element(),
             Page::Approvals => self.approvals_page(cx).into_any_element(),
             Page::Agents => self.agents_page(window, cx).into_any_element(),
             Page::Media => self.media_page(cx).into_any_element(),
             Page::Canvas => self.canvas_page(cx).into_any_element(),
-            Page::Keys => keys::keys_page().into_any_element(),
+            Page::Keys => self.keys_page(cx).into_any_element(),
             Page::Extra(i) => match pages::EXTRA.get(i as usize) {
                 Some(p) => (p.render)(self, window, cx),
                 None => div().into_any_element(),
@@ -299,6 +310,7 @@ impl Render for PrefsWindow {
             .id("prefs-window")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.record_key(e, cx)))
             .w(px(tk::dock::DIALOG_WIDTH * ui::WIDTH_SCALE))
             .max_w_full()
             .h(relative(0.86))

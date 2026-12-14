@@ -22,9 +22,8 @@ SIZE = 64
 SHAPES = {name: {"sample.image": (1, SIZE, SIZE, 3)} for name in ("base", "lora0", "lora1", "fp8", "gguf")}
 EQUAL = [("base", "sample.image", "lora0", "sample.image")]
 DIFFERENT = [("base", "sample.image", "lora1", "sample.image")]
-# Toy files carry the plugin's own rules; until the scan applies plugin rules (--plugins) they must not be claimed by
-# a built-in rule: the network is "unknown", the LoRA only the generic LoRA rule's (no arch).
-SPARSE = {"model": {"kind": "unknown"}, "fp8": {"kind": "unknown"}, "lora": {"kind": "lora", "arch": "-"}}
+# The scan applies the plugin's own rules (--plugins): the network files are the toy denoiser, the LoRA is the toy arch's.
+SPARSE = {"model": {"kind": "toy_denoiser"}, "fp8": {"kind": "toy_denoiser"}, "lora": {"kind": "lora", "arch": "toydiff"}}
 
 
 def _make_weights(repo: Path):

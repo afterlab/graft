@@ -1,0 +1,374 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4c2b-7d10-9e44-6a1b2c3d4e5f",
+  "meta": {
+    "title": "SDXL portrait, degraded and face-restored",
+    "description": "An SDXL portrait scaled down 4x and back up, then run through GFPGAN v1.4 and RestoreFormer++ (Restore faces, YuNet detector) and saved next to the degraded picture for comparison.",
+    "tags": [
+      "restore",
+      "face",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "close-up portrait photograph of a woman with freckles, looking at the camera, soft window light, detailed skin, sharp focus"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_down": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Down 4x",
+      "inputs": {
+        "image": {
+          "from": "n_dec:image"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 0.25
+        },
+        "method": {
+          "value": "area"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back up 4x",
+      "inputs": {
+        "image": {
+          "from": "n_down:image"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 4
+        },
+        "method": {
+          "value": "bicubic"
+        }
+      }
+    },
+    "n_gfp": {
+      "type": "graft.restore@1.0/RestoreFaces",
+      "title": "GFPGAN v1.4",
+      "inputs": {
+        "image": {
+          "from": "n_up:image"
+        },
+        "model": {
+          "value": {
+            "name": "*gfpgan*",
+            "kind": "face_restore"
+          }
+        },
+        "face_detector": {
+          "value": {
+            "name": "*yunet*",
+            "kind": "annotator"
+          }
+        },
+        "fidelity": {
+          "value": 0
+        },
+        "upscale": {
+          "value": 1
+        },
+        "only_center_face": {
+          "value": false
+        },
+        "paste_blend": {
+          "value": 1
+        }
+      }
+    },
+    "n_rf": {
+      "type": "graft.restore@1.0/RestoreFaces",
+      "title": "RestoreFormer++",
+      "inputs": {
+        "image": {
+          "from": "n_up:image"
+        },
+        "model": {
+          "value": {
+            "name": "*restoreformer*",
+            "kind": "face_restore"
+          }
+        },
+        "face_detector": {
+          "value": {
+            "name": "*yunet*",
+            "kind": "annotator"
+          }
+        },
+        "fidelity": {
+          "value": 0
+        },
+        "upscale": {
+          "value": 1
+        },
+        "only_center_face": {
+          "value": false
+        },
+        "paste_blend": {
+          "value": 1
+        }
+      }
+    },
+    "n_s0": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "face-restore-degraded"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_s1": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_gfp:image"
+        },
+        "filename_prefix": {
+          "value": "face-restore-gfpgan"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_s2": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_rf:image"
+        },
+        "filename_prefix": {
+          "value": "face-restore-restoreformer"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 300
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            100
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            1175,
+            100
+          ],
+          "width": 300
+        },
+        "n_down": {
+          "pos": [
+            1500,
+            100
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            1825,
+            100
+          ],
+          "width": 300
+        },
+        "n_gfp": {
+          "pos": [
+            2150,
+            0
+          ],
+          "width": 300
+        },
+        "n_rf": {
+          "pos": [
+            2150,
+            300
+          ],
+          "width": 300
+        },
+        "n_s0": {
+          "pos": [
+            2150,
+            600
+          ],
+          "width": 300
+        },
+        "n_s1": {
+          "pos": [
+            2525,
+            0
+          ],
+          "width": 300
+        },
+        "n_s2": {
+          "pos": [
+            2525,
+            300
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
