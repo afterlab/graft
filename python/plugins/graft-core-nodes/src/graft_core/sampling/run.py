@@ -265,7 +265,8 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         return _parts_sampler()(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region)
     family = find_family(model.arch)
     if family is None:
-        raise g.Unsupported(f"no model family is registered for the {model.arch} architecture")
+        raise g.Unsupported(f"no model family is registered for the {model.arch} architecture in this worker: the pack that "
+                            f"provides it runs in another Python environment (a lock clash splits it off; graft env status names it)")
     spec = SamplingSpec.of(model.descriptor, model.arch)
     layout = family.layout(model.arch)
     samples = latent.samples

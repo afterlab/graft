@@ -89,8 +89,8 @@ class UnetAdapter:
         dev, dt = self.device, self.dtype
         context = context_of(entries, b, self.batch_tokens)[0].to(dev, dt)
         pooled = torch.cat([_expand(e.pooled, b) for e in entries]).to(dev, dt)
-        ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).reshape(-1, 6), b)
-                         for e in entries]).to(dev, dt)
+        ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).to(dev, dt).reshape(-1, 6), b)
+                         for e in entries])
         timestep = t.to(dev).float().expand(x_in.shape[0])
         out = self.unet(x_in.to(dt), timestep, encoder_hidden_states=context,
                         added_cond_kwargs={"text_embeds": pooled, "time_ids": ids}, **(extra or {}))

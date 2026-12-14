@@ -128,7 +128,11 @@ class PromptSchedule:
         if key not in self.cache:
             x, pre = row.extras, f"{KEY}.{n}."
             extras = {k: v for k, v in x.items() if not k.startswith(KEY)}
-            extras.update({k[len(pre) + 2:]: v.to(self.device) for k, v in x.items() if k.startswith(pre + "x.")})
+            for k, v in x.items():
+                if k.startswith(pre + "x."):  # where the row keeps its own copy (SDXL time_ids stay on the CPU), else the card
+                    name = k[len(pre) + 2:]
+                    own = x.get(name)
+                    extras[name] = v.to(own.device, own.dtype) if torch.is_tensor(own) else v.to(self.device)
             pooled = x.get(pre + "pooled", row.pooled)
             self.cache[key] = g.CondEntry(cross_attn=x[pre + "cross_attn"].to(self.device),
                                           pooled=None if pooled is None else pooled.to(self.device), extras=extras)
