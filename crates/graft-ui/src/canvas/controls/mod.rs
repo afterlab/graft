@@ -10,6 +10,7 @@
 //! detail, the live ones at the compact level) and evicted least recently used.
 
 pub mod kit;
+pub mod pose;
 pub mod rem;
 pub mod rich;
 
@@ -88,6 +89,8 @@ pub enum RowAct {
     CurveChannel(Key, usize),
     /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
+    /// The pose editor of a pose input.
+    Pose(Key, pose::PoseAct),
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
@@ -339,6 +342,9 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
 
 /// Build the control for one row in the chosen set.
 pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    if let WidgetKind::Pose { .. } = row.kind {
+        return pose::control(&row, window, cx);
+    }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
         WidgetSet::Rem => rem::control(row, window, cx),
