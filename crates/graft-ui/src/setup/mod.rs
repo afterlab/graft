@@ -40,7 +40,17 @@ pub(crate) struct StepView {
     pub current: Option<String>,
 }
 
+/// The ffmpeg offer's state: the button, the download, how it ended.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FfmpegState {
+    Offered,
+    Downloading,
+    Installed,
+    Failed(String),
+}
+
 pub struct SetupScreen {
+    pub(crate) ffmpeg: FfmpegState,
     pub(crate) bridge: Entity<EngineBridge>,
     pub(crate) plan: Option<SetupPlan>,
     pub(crate) stage: Stage,
@@ -96,6 +106,7 @@ impl SetupScreen {
         }
         let open = engine.as_ref().is_some_and(|e| e.needs_env_setup());
         let mut screen = Self {
+            ffmpeg: FfmpegState::Offered,
             bridge,
             plan: None,
             stage: Stage::Planning,
@@ -208,6 +219,39 @@ impl SetupScreen {
                 }
                 s.refresh_env_lines(cx);
                 s.plan = Some(plan);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The ffmpeg offer's button: download it into Graft's folder, then hand it to the media viewers and
+    /// to workers started from now on.
+    pub(crate) fn install_ffmpeg(&mut self, cx: &mut Context<Self>) {
+        if self.ffmpeg == FfmpegState::Downloading {
+            return;
+        }
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
+        self.ffmpeg = FfmpegState::Downloading;
+        cx.notify();
+        let job = engine.install_ffmpeg();
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            this.update(cx, |s, cx| {
+                s.ffmpeg = match result {
+                    Ok(Ok((ffmpeg, ffprobe))) => {
+                        crate::media::ffmpeg::configure(crate::media::MediaConfig {
+                            ffmpeg: Some(ffmpeg),
+                            ffprobe: Some(ffprobe),
+                        });
+                        FfmpegState::Installed
+                    }
+                    Ok(Err(f)) => FfmpegState::Failed(f.title),
+                    Err(e) => FfmpegState::Failed(e.to_string()),
+                };
                 cx.notify();
             })
             .ok();
@@ -535,3 +579,10 @@ impl SetupScreen {
 pub struct SetupClosed;
 
 impl EventEmitter<SetupClosed> for SetupScreen {}
+
+// Mount points from C0-ui (SM21); lane SET fills them.
+pub(crate) fn install(_cx: &mut App) {}
+
+pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<MenuItem> {
+    Vec::new()
+}

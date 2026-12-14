@@ -10,6 +10,7 @@
 //! detail, the live ones at the compact level) and evicted least recently used.
 
 pub mod kit;
+pub mod pose;
 pub mod rem;
 pub mod rich;
 
@@ -72,6 +73,10 @@ pub enum WidgetState {
 pub enum RowAct {
     /// Open or close a node's "Advanced" fold.
     Fold(u32),
+    /// Collapse a node to its header, or expand it (the header's chevron).
+    Collapse(u32),
+    /// Reset an input to its default (the hover action on a changed row).
+    Reset(Key),
     /// Locate the file or model a node's issue is about (node, issue index).
     Locate(u32, usize),
     /// Download the declared model a node's issue is about (node, issue index).
@@ -88,6 +93,8 @@ pub enum RowAct {
     CurveChannel(Key, usize),
     /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
+    /// The pose editor of a pose input.
+    Pose(Key, pose::PoseAct),
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
@@ -127,7 +134,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } => false,
     }
 }
 
@@ -339,6 +346,9 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
 
 /// Build the control for one row in the chosen set.
 pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    if let WidgetKind::Pose { .. } = row.kind {
+        return pose::control(&row, window, cx);
+    }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
         WidgetSet::Rem => rem::control(row, window, cx),

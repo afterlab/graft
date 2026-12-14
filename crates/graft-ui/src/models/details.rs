@@ -40,7 +40,7 @@ impl ModelsPanel {
         body = body.child(key_value("Why", row.why()));
         body = body.child(key_value(
             "Folder access",
-            "Read only: Graft never writes into a model folder.",
+            "Graft writes only sidecar files beside a model (notes, defaults, Civitai info), when you save them in Model Info.",
         ));
 
         let can_add = request.is_some();

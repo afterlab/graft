@@ -14,10 +14,13 @@ structure but not colour."""
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from graft_worker import taesd
 
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 _LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
@@ -123,7 +126,41 @@ def _to_u8(rgb: np.ndarray) -> bytes:
     return np.ascontiguousarray((np.clip(rgb, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)).tobytes()
 
 
+_METHOD = "latent_rgb"
+
+
+def configure(method: str) -> None:
+    """The worker's preview method: `latent_rgb` (linear map), `taesd` (tiny decoder where its weights exist,
+    else the linear map) or `none` (handled by the caller)."""
+    global _METHOD
+    _METHOD = method
+
+
+def _taesd_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes] | None:
+    name = taesd.weight_name(arch)
+    if name is None or not hasattr(samples, "detach") or samples.ndim != 4:
+        return None
+    try:
+        import torch
+
+        net = taesd.decoder_for(torch, name, samples.device)
+        if net is None or net[1].in_channels != samples.shape[1]:
+            return None
+        rgb = taesd.decode(torch, net, samples, arch).numpy()
+    except Exception as e:  # a bad or mismatched file never breaks a run
+        if name not in taesd._missing:
+            taesd._missing.add(name)
+            logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
+        return None
+    rgb = _pool(rgb, max_side)
+    return rgb.shape[1], rgb.shape[0], _to_u8(rgb)
+
+
 def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+    if _METHOD == "taesd":
+        out = _taesd_rgb(samples, arch, max_side)
+        if out is not None:
+            return out
     layers = _lookup(_LAYERS, arch)
     channels = samples.shape[1]
     if layers is not None and layers[0][0].shape[2] == channels:

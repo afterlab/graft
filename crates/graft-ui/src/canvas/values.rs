@@ -55,6 +55,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Image {} => WidgetKind::File { kind: FileKind::Image, extensions: extensions(&[]) },
         WidgetHint::MaskPainter { image_port } => WidgetKind::Mask { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())) },
         WidgetHint::Curve { channels } => WidgetKind::Curve { rgb: matches!(channels, CurveChannels::Rgb) },
+        WidgetHint::Pose { image_port } => WidgetKind::Pose { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())) },
         WidgetHint::File { extensions: ext } => WidgetKind::File { kind: FileKind::of_extensions(ext), extensions: extensions(ext) },
         WidgetHint::Text {} => WidgetKind::Text,
         WidgetHint::Video {} => WidgetKind::File { kind: FileKind::Video, extensions: extensions(&[]) },
@@ -99,7 +100,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
+        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

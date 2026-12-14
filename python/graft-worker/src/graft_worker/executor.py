@@ -13,7 +13,7 @@ from typing import Any, Callable
 import graft as g
 
 from graft_worker import _protocol as p
-from graft_worker import errors, values
+from graft_worker import errors, preview, values
 from graft_worker.context import TaskContext
 from graft_worker.models import ModelManager
 from graft_worker.plugins import NodeEntry, PluginSet
@@ -75,6 +75,7 @@ class Executor:
         self._store = store
         self._models = models
         self._settings = settings
+        preview.configure(settings.preview_method)
         self._dirs = dirs
         self._torch = torch
 

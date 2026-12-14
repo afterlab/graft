@@ -145,6 +145,17 @@ impl CanvasView {
         self.layout_edit(ids, label, |l| l.collapsed = collapse, cx);
     }
 
+    /// Collapse one node to its header, or expand it (its header's chevron).
+    pub(super) fn toggle_collapse_node(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some((id, collapsed)) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| (NodeId::new(n.id.as_ref()), n.collapsed)) else { return };
+        if super::project::is_fixed(id.as_str()) {
+            return;
+        }
+        let ids = vec![id];
+        let label = format!("{} {}", if collapsed { "Expand" } else { "Collapse" }, self.named(&ids));
+        self.layout_edit(ids, label, |l| l.collapsed = !collapsed, cx);
+    }
+
     /// Lock the selected nodes, or unlock them when all are locked.
     pub(super) fn toggle_lock(&mut self, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();

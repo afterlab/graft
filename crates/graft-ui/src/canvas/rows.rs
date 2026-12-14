@@ -40,6 +40,11 @@ fn title() -> f32 {
     tk::size(Size::NodeTitleBand)
 }
 
+/// Where the body's rows start: under the header and its hairline, after the body's top padding.
+pub fn body_top() -> f32 {
+    title() + tk::canvas::NODE_BODY_PAD
+}
+
 /// Height of the text of one line at the row-label role.
 pub fn line() -> f32 {
     tk::font(tk::canvas::NODE_LABEL_TYPE).line_height
@@ -63,33 +68,45 @@ pub fn prompt_field(text: &str, node_width: f32) -> f32 {
     prompt_lines(text, node_width) as f32 * line() + 2.0 * field_pad()
 }
 
-/// The height of the first line of an input row: the label line, where its socket sits. A prompt
-/// and a curve put a caption line above a full-width control.
+/// The height of the first line of an input row: the label line, where its socket sits. An input
+/// with a control puts a caption line above its full-width control.
 pub fn first_line(row: &InputRow) -> f32 {
     if captioned(row) { tk::size(Size::NodeCaption) } else { self::row() }
 }
 
-/// Whether the control sits under a caption line instead of beside the label.
+/// Whether the row has a control, which sits full width under the label (its caption line). A linked
+/// input shows only its socket and label.
 pub fn captioned(row: &InputRow) -> bool {
-    matches!(row.widget, Some(WidgetKind::Prompt | WidgetKind::Curve { .. })) && !row.linked
+    row.widget.is_some() && !row.linked
 }
 
-/// Height of one input row.
-pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
-    let gap = tk::space(Space::Xs);
-    if row.linked {
-        return self::row();
-    }
-    match &row.widget {
-        Some(WidgetKind::Prompt) => {
-            let text = match &row.value {
+/// Whether the row's label carries the required mark: an input the node cannot run without that a
+/// link or a picked file or model has to fill (inputs with a plain constant always have one).
+pub fn required(row: &InputRow) -> bool {
+    !row.port.optional && (!captioned(row) || matches!(row.widget, Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. })))
+}
+
+/// Height of a control under its caption line, for a widget kind.
+pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 {
+    match kind {
+        WidgetKind::Prompt => {
+            let text = match value {
                 Value::Text(t) => t.as_ref(),
                 _ => "",
             };
-            first_line(row) + prompt_field(text, node_width) + gap
+            prompt_field(text, node_width)
         }
-        Some(WidgetKind::Curve { .. }) => first_line(row) + tk::size(Size::NodeCurveHeight) + gap,
-        _ => self::row(),
+        WidgetKind::Curve { .. } => tk::size(Size::NodeCurveHeight),
+        _ => tk::size(Size::NodeControl),
+    }
+}
+
+/// Height of one input row: the label line, and for an input with a control the control under it
+/// and the gap to the next row.
+pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
+    match row.widget.as_ref().filter(|_| captioned(row)) {
+        Some(kind) => first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs),
+        None => self::row(),
     }
 }
 
@@ -150,7 +167,7 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
         slots.content = title();
         return slots;
     }
-    let mut y = title() + node.outputs.len() as f32 * row();
+    let mut y = body_top() + node.outputs.len() as f32 * row();
     let place = |slots: &mut Slots, y: &mut f32, i: usize| {
         let height = input_height(&node.inputs[i], node.width);
         slots.inputs[i] = Some(Span { top: *y, height });

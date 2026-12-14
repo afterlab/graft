@@ -9,21 +9,36 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
-from graft_core.loading import vae as kl
+from graft_core.components.vae.registry import vae_for
+from graft_core.family.registry import families, find_family
 
-DOWNSCALE = 8
-LATENT_CHANNELS = {"sdxl": 4, "flux1": 16}
+DOWNSCALE = 8  # the KL autoencoder's; other VAEs give theirs through the family's latent layout
+# EmptyLatent's arch choices: the families with an image latent, in registration order (sdxl, flux1, then the rest).
+IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
 METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
+def _layout(arch: str):
+    family = find_family(arch)
+    return None if family is None else family.layout(arch)
+
+
 def pixel_multiple(arch: str) -> int:
-    """Image sides the VAE takes: its downscale, doubled for FLUX whose latents are packed 2x2."""
-    return DOWNSCALE * (2 if arch.startswith("flux1") else 1)
+    """Image sides the VAE takes: the family's pixel multiple (its downscale, doubled for FLUX whose latents are packed
+    2x2); an arch no family registered takes the KL downscale."""
+    layout = _layout(arch)
+    return DOWNSCALE if layout is None else layout.pixel_multiple
+
+
+def _spatial(arch: str) -> int:
+    layout = _layout(arch)
+    return DOWNSCALE if layout is None else layout.spatial
 
 
 def _family(arch: str) -> str:
-    return "flux1" if arch.startswith("flux1") else arch
+    family = find_family(arch)
+    return arch if family is None else family.arch
 
 
 @g.node(
@@ -36,7 +51,7 @@ def _family(arch: str) -> str:
                 "width and height (multiples of 8, of 16 for FLUX).",
     type_params={"A": g.arch(from_input="arch")},
     inputs=[
-        In("arch", "String", default="sdxl", choices=list(LATENT_CHANNELS), const_only=True, advanced=True),
+        In("arch", "String", default="sdxl", choices=IMAGE_ARCHS, const_only=True, advanced=True),
         In("preset", "String", default="1024x1024", choices=PRESETS),
         In("width", "Int", default=1024, min=64, max=16384, step=8, description="Used by the custom preset."),
         In("height", "Int", default=1024, min=64, max=16384, step=8),
@@ -47,14 +62,15 @@ def _family(arch: str) -> str:
     comfy=g.comfy("EmptyLatentImage", inputs={"batch_size": "batch"}, outputs=["latent"], widgets=["width", "height", "batch"]),
 )
 def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: int, batch: int) -> dict:
-    if arch not in LATENT_CHANNELS:
-        raise g.UserError(f"arch must be one of {list(LATENT_CHANNELS)}, got {arch!r}")
+    if arch not in IMAGE_ARCHS:
+        raise g.UserError(f"arch must be one of {IMAGE_ARCHS}, got {arch!r}")
     if preset != "custom":
         width, height = (int(n) for n in preset.split("x"))
     need = pixel_multiple(arch)
     if width % need or height % need:
         raise g.UserError(f"{arch} latents need sides that are multiples of {need}, got {width}x{height}")
-    shape = (batch, LATENT_CHANNELS[arch], height // DOWNSCALE, width // DOWNSCALE)
+    layout = _layout(arch)
+    shape = (batch, layout.channels, height // layout.spatial, width // layout.spatial)
     return {"latent": g.LatentValue(samples=torch.zeros(shape), arch=arch)}
 
 
@@ -94,10 +110,10 @@ def latent_upscale(ctx: g.Context, *, latent: g.LatentValue, method: str, mode: 
     if mode == "by_factor":
         new = (round(h * factor), round(w * factor))
     elif mode == "to_size":
-        new = (height // DOWNSCALE, width // DOWNSCALE)
+        new = (height // _spatial(latent.arch), width // _spatial(latent.arch))
     else:
         raise g.UserError(f"mode must be by_factor or to_size, got {mode!r}")
-    even = 2 if latent.arch.startswith("flux1") else 1
+    even = max(1, pixel_multiple(latent.arch) // _spatial(latent.arch))
     new = tuple(max(even, n // even * even) for n in new)
     samples = _resize(latent.samples.float(), new, method)
     mask = None if latent.noise_mask is None else _resize(latent.noise_mask.float(), new, "bilinear" if method != "nearest" else "nearest")
@@ -160,7 +176,8 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
     nchw = pixels[:, :ch, :cw, :3].permute(0, 3, 1, 2).contiguous()
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
-        samples = kl.encode(entry.module, nchw, tile=tile_size if tiled else None, overlap=tile_size // 4, check=ctx.check_cancelled)
+        samples = vae_for(vae.descriptor).encode(entry.module, nchw, tile=tile_size if tiled else None, overlap=tile_size // 4,
+                                                 check=ctx.check_cancelled)
     _check_vae(vae, samples.shape[1])
     return {"latent": g.LatentValue(samples=samples, arch=vae.arch)}
 
@@ -190,19 +207,21 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     _check_vae(vae, latent.samples.shape[1])
     entry = ctx.models.materialize(vae)
     shape = tuple(int(n) for n in latent.samples.shape)
-    workspace = decode_workspace(shape, DOWNSCALE, entry.module)
+    down = _spatial(vae.arch)
+    workspace = decode_workspace(shape, down, entry.module)
     fits = getattr(ctx.models, "fits", None)
     if not tiled and fits is not None and not fits(workspace, entry):
         # A whole-image decode needs more activation memory than the card has beside the VAE: decode in tiles
         # instead of failing and retrying (the retry would only switch the memory mode, which does not help here).
         tiled = True
         ctx.log.info("decoding %dx%d whole needs about %.1f GB of activations beside the VAE, more than fits: decoding in %d px tiles",
-                     shape[3] * DOWNSCALE, shape[2] * DOWNSCALE, workspace / 1e9, tile_size)
+                     shape[3] * down, shape[2] * down, workspace / 1e9, tile_size)
     if tiled:
-        side = max(1, tile_size // DOWNSCALE)
-        workspace = decode_workspace((1, shape[1], min(side, shape[2]), min(side, shape[3])), DOWNSCALE, entry.module)
+        side = max(1, tile_size // down)
+        workspace = decode_workspace((1, shape[1], min(side, shape[2]), min(side, shape[3])), down, entry.module)
     with ctx.models.use(entry, workspace=workspace):
-        nchw = kl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap, check=ctx.check_cancelled)
+        nchw = vae_for(vae.descriptor).decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
+                                              check=ctx.check_cancelled)
     return {"image": g.ImageValue(tensor=nchw.permute(0, 2, 3, 1).contiguous())}
 
 

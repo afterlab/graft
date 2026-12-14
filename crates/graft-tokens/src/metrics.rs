@@ -229,13 +229,13 @@ pub fn size(s: Size) -> f32 {
         NodeGrid => 25.0,
         NodeCardWidth => 272.0,
         NodeMinWidth => 160.0,
-        NodeTitleBand => 32.0,
-        NodeRow => 28.0,
+        NodeTitleBand => 36.0,
+        NodeRow => 26.0,
         NodePromptMinHeight => 72.0,
         NodeChangedDot => 5.0,
-        NodeSocketDot => 8.0,
-        NodeSocketDotHover => 12.0,
-        NodeSocketHit => 12.0,
+        NodeSocketDot => 12.0,
+        NodeSocketDotHover => 14.0,
+        NodeSocketHit => 16.0,
         NodeRerouteDot => 10.0,
         NodeLinkHit => 12.0,
         NodeColumnGap => 80.0,
@@ -247,7 +247,7 @@ pub fn size(s: Size) -> f32 {
         NodeResizeHandle => 16.0,
         NodeCurveHeight => 84.0,
         NodeColorSwatch => 14.0,
-        NodeCaption => 20.0,
+        NodeCaption => 22.0,
         NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
         SelectionEdge => 2.0,
@@ -307,6 +307,10 @@ pub enum TypeRole {
     Value,
     /// Inter 13/600.
     Title,
+    /// Inter 14/600: a node card's title.
+    NodeTitle,
+    /// Inter 13/500: a node card's row labels.
+    NodeLabel,
 }
 
 pub const FONT_UI: &str = "Inter";
@@ -327,6 +331,8 @@ pub fn font(role: TypeRole) -> Font {
         TypeRole::UiSmallStrong => (FONT_UI, 10.5, 600),
         TypeRole::Value => (FONT_MONO, 11.5, 500),
         TypeRole::Title => (FONT_UI, 13.0, 600),
+        TypeRole::NodeTitle => (FONT_UI, 14.0, 600),
+        TypeRole::NodeLabel => (FONT_UI, 13.0, 500),
     };
     Font {
         family,
@@ -374,16 +380,16 @@ pub fn shadow(e: Elevation) -> Option<Shadow> {
             blur: 48.0,
             color: black.with_alpha(0.55),
         }),
-        // The canvas is near black: a node's shadow needs a strong, offset black to read at scales 1.0 and 1.5.
+        // A soft shadow under each card; a selected card lifts a little more.
         Elevation::Node => Some(Shadow {
-            offset_y: 6.0,
-            blur: 18.0,
-            color: black.with_alpha(0.85),
+            offset_y: 2.0,
+            blur: 10.0,
+            color: black.with_alpha(0.55),
         }),
         Elevation::NodeSelected => Some(Shadow {
-            offset_y: 12.0,
-            blur: 30.0,
-            color: black.with_alpha(1.0),
+            offset_y: 6.0,
+            blur: 20.0,
+            color: black.with_alpha(0.7),
         }),
     }
 }
@@ -466,6 +472,8 @@ pub mod dock {
     pub const BOTTOM_HEIGHT: f32 = 420.0;
     pub const BOTTOM_MIN_HEIGHT: f32 = 220.0;
     pub const BOTTOM_SHARE: f32 = 0.28;
+    /// The left and right sidebar docks' default width.
+    pub const SIDEBAR_WIDTH: f32 = 300.0;
     /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
     pub const TAB_MAX_WIDTH: f32 = 220.0;
     pub const DIRTY_DOT: f32 = 6.0;

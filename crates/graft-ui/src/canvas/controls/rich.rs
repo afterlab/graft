@@ -47,13 +47,55 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         .w_full()
         .h(rem_of(rows::prompt_field(&text, row.width)))
         .flex_none()
-        .rounded(rem_radius(Radius::Small))
+        .rounded(rem_of(tk::canvas::NODE_CONTROL_RADIUS))
         .bg(theme::color(ColorRole::Field))
         .border_1()
         .border_color(theme::color(border))
         .overflow_hidden();
     if is_focused {
+        let live = state.read(cx).value();
+        let counted = !row.row.port.name.as_str().starts_with("t5");
+        let hint = prompt::syntax_hint(&live);
+        let count = counted.then(|| prompt::clip_token_count(&live)).filter(|n| *n > 0);
+        let edit = state.clone();
+        let notes = (hint.is_some() || count.is_some()).then(|| {
+            let ink = |warn: bool| theme::color(if warn { ColorRole::Warn } else { ColorRole::Faint });
+            div()
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .px(rem_space(Space::Xs))
+                .flex()
+                .gap(rem_space(Space::Xs))
+                .type_role_rem(TypeRole::UiSmall)
+                .bg(theme::color(ColorRole::Field))
+                .children(hint.map(|h| div().text_color(ink(true)).child(h)))
+                .children(count.map(|n| {
+                    let over = n > prompt::CLIP_CHUNK;
+                    let text = if over { format!("{n} tokens, {} chunks of {}", n.div_ceil(prompt::CLIP_CHUNK), prompt::CLIP_CHUNK) } else { format!("{n} / {}", prompt::CLIP_CHUNK) };
+                    div().text_color(ink(false)).child(text)
+                }))
+        });
         return frame
+            .relative()
+            .on_key_down(move |e, window, cx| {
+                let up = match e.keystroke.key.as_str() {
+                    "up" => true,
+                    "down" => false,
+                    _ => return,
+                };
+                if !e.keystroke.modifiers.control || e.keystroke.modifiers.alt || e.keystroke.modifiers.shift {
+                    return;
+                }
+                cx.stop_propagation();
+                edit.update(cx, |s, cx| {
+                    let text = s.value();
+                    let Some((replace, with, select)) = prompt::reweight(&text, s.selected_range(), up) else { return };
+                    s.set_selected_range(replace, cx);
+                    s.replace(with, window, cx);
+                    s.set_selected_range(select, cx);
+                });
+            })
             .child(
                 Textarea::new(&state)
                     .appearance(false)
@@ -65,6 +107,7 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
                     .text_size(rem_of(font.size))
                     .line_height(rem_of(font.line_height)),
             )
+            .children(notes)
             .into_any_element();
     }
     let (key, act) = (row.key, row.actions.act.clone());
@@ -280,7 +323,7 @@ fn curve_plot(row: &RowCtx) -> AnyElement {
         .w_full()
         .h(rem_size(Size::NodeCurveHeight))
         .flex_none()
-        .rounded(rem_radius(Radius::Small))
+        .rounded(rem_of(tk::canvas::NODE_CONTROL_RADIUS))
         .bg(theme::color(ColorRole::Field))
         .overflow_hidden()
         .cursor_crosshair()

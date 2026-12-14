@@ -26,12 +26,11 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
         .iter()
         .filter(|p| !p.advanced)
         .map(|p| match values::widget_for(p, p.ty.concrete()) {
-            Some(super::model::WidgetKind::Prompt) => caption + rows::prompt_field("", width),
-            Some(super::model::WidgetKind::Curve { .. }) => caption + tk::size(Size::NodeCurveHeight),
-            _ => rows::row(),
+            Some(kind) => caption + rows::control_height(&kind, &super::model::Value::Text("".into()), width),
+            None => rows::row(),
         })
         .sum();
-    size(width, tk::size(Size::NodeTitleBand) + spec.outputs.len() as f32 * rows::row() + inputs + tk::space(Space::S))
+    size(width, rows::body_top() + spec.outputs.len() as f32 * rows::row() + inputs + tk::space(Space::S))
 }
 
 impl CanvasView {
