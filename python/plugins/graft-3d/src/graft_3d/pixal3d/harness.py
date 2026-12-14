@@ -3,8 +3,9 @@
 Tiny random checkpoints in the release's layouts: one file per stage (the sparse-structure flow on a 4^3 grid, its sibling
 .json says so; a 512 shape flow; the 1024 texture flow) and the repackaged all-stages file, a DINOv3 + NAF encoder file
 (transformers 4.56 names, NAF under `naf.`) and TRELLIS's sparse-structure decoder upsampling 4x. Chains: image prompt ->
-sparse structure -> shape latent -> texture latent -> voxel mesh -> render (twice, seeds 11 and 12), and a two-view
-multi-view prompt through stages read from the all-stages file. `dry` dry-loads the captured headers
+sparse structure -> shape latent -> texture latent -> voxel mesh -> render (twice, seeds 11 and 12), a two-view
+multi-view prompt through stages read from the all-stages file, and the release's 1024 cascade through TRELLIS.2's upsampling
+and decoders (its tiny SC-VAE decoders). `dry` dry-loads the captured headers
 (`$GRAFT_SCRATCH_DIR/headers/pixal3d/`: every release stage, the repackaged files and the encoder).
 """
 
@@ -16,8 +17,8 @@ from pathlib import Path
 
 NAME = "pixal3d"
 PLUGIN = "python/plugins/graft-3d"
-EXAMPLES = ["python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-image-512.graft",
-            "python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-multiview-512.graft"]
+EXAMPLES = ["python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-image-1024.graft",
+            "python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-multiview-1024.graft"]
 MODEL_FOLDER = "mesh_models"
 DRY = ("ss_flow", "shape_512", "tex_1024", "all_stages", "encoder")
 SIZE = 64
@@ -94,6 +95,10 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         "ss_decoder": writers.write_safetensors(root / "ss_dec_conv3d_tiny_fp16.safetensors", _decoder(gen), dtype=torch.float16),
         "encoder": writers.write_safetensors(root / "dino_v3_L_naf_tiny_fp32.safetensors", _encoder(seed), dtype=torch.float32),
     }
+    from graft_3d_dev.families import trellis2 as t2h  # TRELLIS.2's tiny SC-VAE decoders (the cascade and the decoders are its nodes)
+
+    files["shape_decoder"] = writers.write_safetensors(root / "shape_dec_next_dc_tiny_fp16.safetensors", t2h._sc_vae(gen, 7, True), dtype=torch.float16)
+    files["tex_decoder"] = writers.write_safetensors(root / "tex_dec_next_dc_tiny_fp16.safetensors", t2h._sc_vae(gen, 6, False), dtype=torch.float16)
     combined = {}
     for prefix, part in (("structure_model", ss), ("img2shape_512", shape), ("img2shape", shape), ("shape2txt", tex)):
         combined |= {f"model.{prefix}.{k}": v for k, v in part.items()}
@@ -162,7 +167,28 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "prompt", "node": "Pixal3DMultiViewPrompt", "inputs": {"images": images, "masks": masks, "azimuths": "0, 90", "fov": 20.0}},
                 *stages("prompt.prompt", 5, shape="all_shape", tex="all_tex")]
 
-    return {"loaders": [*loads, load("all_ss", "all_stages", "ss_flow")], "full": full(11), "full_seed2": full(12), "multiview": multiview()}
+    def t2(step: str, role: str) -> dict:
+        return {"id": step, "node": "LoadTrellis2Model", "inputs": {"file": _file(files[role], "mesh_model", "trellis2"), "dtype": "auto"}}
+
+    # The release's cascade: 512 shape -> grown cells (TRELLIS.2 upsample) -> 1024 shape and texture -> TRELLIS.2 decoders.
+    image, mask = _images()
+    cascade = [*loads, load("hr_shape", "all_stages_single", "shape_1024"), t2("shape_dec", "shape_decoder"), t2("tex_dec", "tex_decoder"),
+               {"id": "prompt", "node": "Pixal3DImagePrompt", "inputs": {"image": image, "mask": mask}},
+               *stages("prompt.prompt", 11)[:2],
+               {"id": "grow", "node": "Trellis2UpsampleStructure", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"},
+                                                                               "resolution": 1024}},
+               {"id": "shape_hr", "node": "Pixal3DShapeLatent", "inputs": {"flow": {"$from": "hr_shape.model"}, "encoder": {"$from": "enc.encoder"},
+                                                                            "prompt": {"$from": "prompt.prompt"}, "voxels": {"$from": "grow.voxels"}, "seed": 11,
+                                                                            "steps": 2, **up}},
+               {"id": "texture", "node": "Pixal3DTextureLatent", "inputs": {"flow": {"$from": "tex_flow.model"}, "encoder": {"$from": "enc.encoder"},
+                                                                            "prompt": {"$from": "prompt.prompt"}, "shape": {"$from": "shape_hr.latent"},
+                                                                            "seed": 11, "steps": 2, **up}},
+               {"id": "dec_shape", "node": "Trellis2DecodeShape", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape_hr.latent"}}},
+               {"id": "dec_tex", "node": "Trellis2DecodeTexture", "inputs": {"decoder": {"$from": "tex_dec.model"}, "latent": {"$from": "texture.latent"},
+                                                                             "shape": {"$from": "dec_shape.ovoxel"}}}]
+
+    return {"loaders": [*loads, load("all_ss", "all_stages", "ss_flow")], "full": full(11), "full_seed2": full(12), "multiview": multiview(),
+            "cascade": cascade}
 
 
 def dry(header: dict):

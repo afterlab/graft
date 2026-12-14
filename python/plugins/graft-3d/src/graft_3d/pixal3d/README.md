@@ -37,8 +37,10 @@ NAF; shape 512 at 512 px, NAF 512; shape 1024 at 1024 px, NAF 512; texture 1024 
 ## Limits
 
 - No camera estimation (the release uses MoGe-2 when no field of view is given): set the field of view.
-- The 1024 / 1536 cascade needs the TRELLIS.2 shape decoder's upsampling of the 512 shape latent; the texture flow is
-  trained for the cascade's cells (64^3 to 96^3), so a texture on the 512 cells is only a check.
-- Examples: `examples/pixal3d-image-512.graft`, `examples/pixal3d-multiview-512.graft` (the release's example views).
+- The release's 1024 / 1536 cascade: 512 shape latent -> TRELLIS.2 upsample structure (shape decoder) -> 1024 shape latent
+  -> texture latent -> TRELLIS.2 decode shape / decode texture. The texture flow is trained for the cascade's cells (64^3
+  to 96^3); on the 512 cells its latent is only a check.
+- Examples: `examples/pixal3d-image-1024.graft`, `examples/pixal3d-multiview-1024.graft` (the release's example views),
+  both the 1024 cascade to a textured GLB.
 - Checks: `python -m graft_core_dev.check_family pixal3d` (tiny weights, captured headers) and
   `python -m graft_3d.pixal3d.oracle <Pixal3D checkout> <NAF checkout>` (differential against the official code, CPU).
