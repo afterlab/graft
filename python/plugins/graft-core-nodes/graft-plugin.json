@@ -150,6 +150,63 @@
       }
     },
     {
+      "id": "wan21",
+      "title": "Wan 2.1",
+      "latent": {
+        "channels": 16,
+        "downscale": 8,
+        "kind": "video",
+        "temporal": 4,
+        "frames_rule": "4n+1"
+      }
+    },
+    {
+      "id": "wan22",
+      "title": "Wan 2.2 TI2V",
+      "latent": {
+        "channels": 48,
+        "downscale": 16,
+        "kind": "video",
+        "temporal": 4,
+        "frames_rule": "4n+1"
+      }
+    },
+    {
+      "id": "wan21.t2v1_3b",
+      "title": "Wan 2.1 T2V 1.3B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.t2v14b",
+      "title": "Wan 2.1 T2V 14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.i2v14b",
+      "title": "Wan 2.1 I2V 14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.flf2v14b",
+      "title": "Wan 2.1 FLF2V 14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.a14b_t2v",
+      "title": "Wan 2.2 T2V A14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.a14b_i2v",
+      "title": "Wan 2.2 I2V A14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan22.ti2v5b",
+      "title": "Wan 2.2 TI2V 5B",
+      "parent": "wan22"
+    },
+    {
       "id": "zimage",
       "title": "Z-Image",
       "latent": {
@@ -2302,7 +2359,9 @@
               "sd15",
               "zimage",
               "sdxl",
-              "flux1"
+              "flux1",
+              "wan21",
+              "wan22"
             ]
           },
           "widget": {
@@ -6087,6 +6146,8 @@
               "krea2",
               "qwen_image",
               "qwen_image21",
+              "wan21",
+              "wan22",
               "zimage"
             ]
           },
@@ -6191,6 +6252,292 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/vae": "VAE"
+      }
+    },
+    {
+      "id": "LoadWan",
+      "version": "1.0",
+      "title": "Load Wan model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "expert",
+          "ty": "String",
+          "description": "auto: read from the file name (high_noise / low_noise); wan2.1 for a Wan 2.1 14B file.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "wan2.1",
+              "wan2.2_high_noise",
+              "wan2.2_low_noise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.nodes:load_wan",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "a14b",
+        "diffusion model loader",
+        "flf2v",
+        "high noise",
+        "i2v",
+        "load unet",
+        "low noise",
+        "t2v",
+        "ti2v",
+        "UNETLoader",
+        "video model",
+        "wan",
+        "wan 2.1",
+        "wan 2.2",
+        "wan2.1",
+        "wan2.2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanTextEncoder",
+      "version": "1.0",
+      "title": "Load Wan text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent).",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "wan21",
+              "wan22"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "wan21"
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; stream runs it block by block from RAM; cpu never uses the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "family"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.nodes:load_wan_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "t5",
+        "umt5",
+        "umt5-xxl",
+        "umt5_xxl",
+        "wan text encoder"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/text-encoders": "Text Encoders"
       }
     },
     {
@@ -10184,6 +10531,82 @@
       }
     },
     {
+      "id": "TextEncodeWan",
+      "version": "1.0",
+      "title": "Text encode (Wan)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Wan with umT5-XXL (the release recipe: HTML entities decoded, whitespace collapsed, at most 512 tokens, padding zeroed). Plain text: weight markup is removed. The Wan templates use the release's negative prompt.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.nodes:text_encode_wan",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "umt5",
+        "wan"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeZImage",
       "version": "1.0",
       "title": "Text encode (Z-Image)",
@@ -11688,6 +12111,163 @@
       "category_labels": {
         "video": "Video"
       }
+    },
+    {
+      "id": "WanImageToVideo",
+      "version": "1.0",
+      "title": "Wan image to video",
+      "category": "conditioning/video",
+      "description": "Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "start_image",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "end_image",
+          "ty": "Image",
+          "description": "First/last frame to video (Wan 2.1 FLF2V, Wan 2.2 I2V A14B).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h): needed by Wan 2.1 I2V and FLF2V.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.nodes:wan_image_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "end frame",
+        "first last frame",
+        "flf2v",
+        "i2v",
+        "image to video",
+        "start frame",
+        "ti2v",
+        "wan",
+        "WanFirstLastFrameToVideo",
+        "WanImageToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -12474,6 +13054,345 @@
         }
       ],
       "description": "Qwen-Image 2.1 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / 2.2 A14B text-to-video DiT"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / 2.2 A14B image-to-video DiT"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            48,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.2 TI2V 5B DiT"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_down.weight",
+          "shape": [
+            null,
+            1536
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 1536)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_A.weight",
+          "shape": [
+            null,
+            1536
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 1536)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
+          "shape": [
+            null,
+            1536
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 1536)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn1.to_q.lora_A.weight",
+          "shape": [
+            null,
+            1536
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 1536)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_down.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 5120)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_A.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 5120)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 5120)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan21",
+      "prefixes": [
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn1.to_q.lora_A.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 5120)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan22",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_down.weight",
+          "shape": [
+            null,
+            3072
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 3072)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan22",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.q.lora_A.weight",
+          "shape": [
+            null,
+            3072
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 3072)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan22",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
+          "shape": [
+            null,
+            3072
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 3072)"
+    },
+    {
+      "kind": "lora",
+      "arch": "wan22",
+      "prefixes": [
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn1.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3072
+          ]
+        }
+      ],
+      "description": "Wan LoRA (width 3072)"
     },
     {
       "kind": "diffusion_model",
@@ -13689,6 +14608,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "c513e91ac622ca9048e4d62475ada8073e83c324c1c1be96d2e600274ffdf373",
-  "code_hash": "6575cac61d334537280b2ed1618b70f399cb1e463b740b16796887f05fb773eb"
+  "manifest_hash": "75042be2069c37809dcc696e88d0be0dd0b6b02097b55a818557c9e6a1828bb8",
+  "code_hash": "39dbb0035b7b31bf0feddac800526d2b9cfbc042dec4817d38fae5e4c34916d7"
 }
