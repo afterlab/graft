@@ -13,6 +13,7 @@ from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf
 from graft_core.text import encoders
 from graft_core.text.api import encode_with
+from graft_core.text.schedule import schedulable
 
 from graft_flux2 import family, rules  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.loaders import LOADER
@@ -97,6 +98,7 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_length: int = MAX_LENGTH) -> dict:
     n = int(max_length)
     if clip.descriptor.get("encoder") == "mistral":

@@ -16,6 +16,7 @@ from graft_core.families.krea2.inspect import NotKrea2, inspect, variant_of
 from graft_core.families.krea2.text import encode
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -97,6 +98,7 @@ def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dty
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     context = encode(ctx, clip, text)
     ctx.log.info("encoded %d tokens", context.shape[1])
@@ -130,6 +132,7 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_b: g.ImageValue | None = None,
                            grounding_px: int = edit.GROUNDING_PX) -> dict:
     pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_b) if v is not None]

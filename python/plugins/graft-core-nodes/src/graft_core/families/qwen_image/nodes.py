@@ -14,6 +14,7 @@ from graft_core.families.qwen_image.family import ARCH, TITLE
 from graft_core.families.qwen_image.inspect import NotQwenImage, inspect
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -101,6 +102,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_qwen_image(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     context = _text.encode(ctx, clip, text)
     ctx.log.info("encoded %d tokens", context.shape[1])

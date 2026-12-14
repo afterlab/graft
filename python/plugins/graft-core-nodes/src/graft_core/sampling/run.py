@@ -14,7 +14,8 @@ noise, inpaint blending, previews and the sampler itself under the model manager
   `finally` in reverse order; `region` (a tile or a crop in a larger frame) reaches them through `SampleInfo`.
 - Sampler hooks (`extensions.register_hook`): the model descriptor's `sampler_hooks` list, built first; any hook or
   extension may define `sigmas(sigmas, ms)` (post-processes the schedule before the first step) and
-  `model_call(call, ...)` (wraps the per-step network call, `guidance.py`). None defined: the run is unchanged.
+  `model_call(call, ...)` (wraps the per-step network call, `guidance.py`) and `noise(noise, draw)` (replaces the initial
+  noise; `draw(seed)` is another seed's). None defined: the run is unchanged.
 - `sigmas` (the Sampler's optional input): a schedule that replaces the scheduler's (steps and denoise are then
   ignored; start / end step still slice it).
 - N-D latents: the layout's kind fixes the rank (`[B, C, h, w]`, `[B, C, T, h, w]`, `[B, C, L]`); the flow shift sees
@@ -290,7 +291,11 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         sigmas = info.sigmas
         if len(sigmas) < 2:
             return latent
-    noise = initial_noise(ctx, req.seed, shape, latent.batch_index).to(device, torch.float32)
+    noise = initial_noise(ctx, req.seed, shape, latent.batch_index)
+    for e in exts:  # the noise hook (variation seed): draw(seed) gives another seed's noise of the same shape and items
+        if callable(getattr(e, "noise", None)):
+            noise = e.noise(noise, lambda s: initial_noise(ctx, int(s), shape, latent.batch_index))
+    noise = noise.to(device, torch.float32)
     original = samples.to(device, torch.float32)
     if req.sigmas is None:
         full = req.add_noise and req.start_step <= 0 and req.denoise >= 1.0
