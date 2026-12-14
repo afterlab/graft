@@ -614,19 +614,19 @@ def _cost(cfg: WanVaeConfig, *, decode: bool, frames: int, cached: bool, height:
 
 
 def _plan(module: WanVAE, *, decode: bool, frames: int, height: int, width: int, tile, overlap: int,
-          memory_mode: str | None) -> tiling.TilePlan:
+          memory_mode: str | None, chunk: int | None = None) -> tiling.TilePlan:
     """Chunk length and spatial tile for one item: `frames` latent frames (decode) / pixel frames (encode), a latent of
     `height` x `width`; `tile` / `overlap` in pixels (a requested tile caps the tile side)."""
     cfg, param = module.config, _param(module)
     s, t = cfg.spatial, cfg.temporal
     clip = frames > 1
     if decode:
-        steps = (4, 2, 1) if clip else (1,)
+        steps = ((int(chunk),) if chunk else (4, 2, 1)) if clip else (1,)
         def cost(st, th, tw):
             return _cost(cfg, decode=True, frames=st * t if clip else 1, cached=clip, height=th * s, width=tw * s,
                          itemsize=param.element_size())
     else:
-        steps = (4 * t, 2 * t, t) if clip else (1,)
+        steps = ((int(chunk) * t,) if chunk else (4 * t, 2 * t, t)) if clip else (1,)
         def cost(st, th, tw):
             return _cost(cfg, decode=False, frames=st if clip else 1, cached=clip, height=th * s, width=tw * s,
                          itemsize=param.element_size())
@@ -674,12 +674,13 @@ def _match_channels(x: torch.Tensor, want: int) -> torch.Tensor:
 
 
 @torch.inference_mode()
-def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None) -> torch.Tensor:
+def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """Images `[B, C, H, W]` or clips `[B, C, F, H, W]` in 0..1 (C = 3, or 4 with alpha) -> model-space latents
     `(z - mean) / std`, float32 on CPU, 4-D for images and 5-D for clips. Sides are cropped to the VAE's multiple and
     a clip to 1 + k * temporal frames; the latent is the distribution mean, so encoding is deterministic. The pixels
     stay where they are and each chunk moves to the device just in time; `tile` / `overlap` (pixels) cap the spatial
-    tile, `memory_mode` sets the share of free memory the estimate may plan for."""
+    tile, `memory_mode` sets the share of free memory the estimate may plan for; `chunk` fixes the chunk length (latent
+    frames per chunk after the first, i.e. `chunk` x temporal pixel frames; None: by memory)."""
     if module.encoder is None:
         raise g.UserError("vae.no_encoder: this VAE file has no encoder (a decoder-only VAE decodes only)")
     cfg, param = module.config, _param(module)
@@ -696,7 +697,7 @@ def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=
         raise g.UserError(f"the image ({pixels.shape[-1]}x{pixels.shape[-2]}) is smaller than the VAE's {s}-pixel step")
     mean, std = _norm(module, param.device)
     plan = _plan(module, decode=False, frames=keep, height=h // s, width=w // s, tile=tile, overlap=overlap,
-                 memory_mode=memory_mode)
+                 memory_mode=memory_mode, chunk=chunk)
     out = torch.empty(pixels.shape[0], cfg.z_dim, 1 + (keep - 1) // cfg.temporal, h // s, w // s)
     started = time.perf_counter()
 
@@ -732,7 +733,7 @@ def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=
 
 
 @torch.inference_mode()
-def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None) -> torch.Tensor:
+def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """Model-space latents `[B, z, h, w]` / `[B, z, T, h, w]` -> every channel the VAE decodes (RGB, or RGBA) in 0..1,
     `[B, C, H, W]` / `[B, C, F, H, W]` float32 on CPU, written chunk by chunk into one preallocated output (see
     `encode` for `tile`, `overlap` and `memory_mode`)."""
@@ -746,7 +747,7 @@ def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, c
     b, _, t, lh, lw = z_all.shape
     s = cfg.spatial
     mean, std = _norm(module, param.device)
-    plan = _plan(module, decode=True, frames=t, height=lh, width=lw, tile=tile, overlap=overlap, memory_mode=memory_mode)
+    plan = _plan(module, decode=True, frames=t, height=lh, width=lw, tile=tile, overlap=overlap, memory_mode=memory_mode, chunk=chunk)
     out = torch.empty(b, cfg.image_channels, 1 + (t - 1) * cfg.temporal, lh * s, lw * s)
     started = time.perf_counter()
 
@@ -779,9 +780,9 @@ def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, c
     return out if clip else out[:, :, 0]
 
 
-def decode(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None) -> torch.Tensor:
+def decode(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """As `decode_all`, RGB only (an RGBA VAE's alpha is dropped; VAEDecodeAlpha keeps it)."""
-    images = decode_all(module, samples, tile=tile, overlap=overlap, check=check, memory_mode=memory_mode)
+    images = decode_all(module, samples, tile=tile, overlap=overlap, check=check, memory_mode=memory_mode, chunk=chunk)
     return images[:, :3]
 
 

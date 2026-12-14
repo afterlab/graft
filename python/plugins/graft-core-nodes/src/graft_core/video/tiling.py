@@ -14,6 +14,8 @@ blend. Spatial tiles are independent causal runs over the whole clip, blended wh
   a preallocated CPU output (the copy of one chunk overlaps the compute of the next); tiled runs accumulate into the
   output with a one-channel weight on the output's device and divide in place at the end.
 - `device_budget`: the bytes a run may use beside what is resident, by memory mode.
+- `temporal_run`: overlapping temporal tiles for a video VAE that does not carry state between chunks (each tile
+  runs on its own); the tiles' outputs are blended along time with linear ramps over their overlaps.
 """
 
 from __future__ import annotations
@@ -250,3 +252,35 @@ class Canvas:
         if self.weight is not None:
             self.out.div_(self.weight)
         return self.out
+
+
+# --- temporal tiles (no carried state) ---------------------------------------------------------------------------
+
+
+def temporal_run(fn: Callable[[int, int], torch.Tensor], total: int, *, tile: int, overlap: int,
+                 span_frames: Callable[[int, int], tuple[int, int]], check: Callable[[], None] | None = None) -> torch.Tensor:
+    """Run `fn(a, b)` over overlapping spans of `tile` input units (latent frames for a decode, pixel frames for an
+    encode) covering `total`, overlapping by `overlap` (`spans`). `fn` returns `[B, C, f, ...]` on any device;
+    `span_frames(a, b)` says which output frames `[f0, f1)` that result covers (a causal VAE restarted at `a` covers
+    fewer frames than its span). Where spans overlap the outputs are blended with linear ramps along time into one
+    CPU float32 output, landing span by span (so only one span's output is on the device at a time)."""
+    sp = spans(int(total), max(1, int(tile)), int(overlap))
+    where = [span_frames(a, b) for a, b in sp]
+    end = max(f1 for _f0, f1 in where)
+    out: torch.Tensor | None = None
+    weight = torch.zeros(end)
+    for i, ((a, b), (f0, f1)) in enumerate(zip(sp, where)):
+        if check is not None:
+            check()
+        y = fn(a, b)
+        if y.shape[2] != f1 - f0:
+            raise ValueError(f"temporal tile {a}..{b} gave {y.shape[2]} frames, {f1 - f0} were expected")
+        lead = max(0, where[i - 1][1] - f0) if i > 0 else 0
+        trail = max(0, f1 - where[i + 1][0]) if i + 1 < len(sp) else 0
+        w = _ramp(f1 - f0, min(lead, f1 - f0), min(trail, f1 - f0))
+        if out is None:
+            out = torch.zeros(*y.shape[:2], end, *y.shape[3:])
+        out[:, :, f0:f1].add_(y.float().cpu() * w.view(1, 1, -1, *[1] * (y.ndim - 3)))
+        weight[f0:f1] += w
+        del y
+    return out.div_(weight.clamp_min(1e-12).view(1, 1, -1, *[1] * (out.ndim - 3)))
