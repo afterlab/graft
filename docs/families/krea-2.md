@@ -38,7 +38,7 @@ diffusers (Apache-2.0) with the original krea-ai/krea-2 parameter names, which t
   same values without the masked keys); prompts of different lengths share a call padded and masked.
 - Image to image is Load image, VAE encode, Sampler at denoise below 1; hires fix is Upscale latent and a second Sampler.
   Templates: Krea 2 Turbo text to image, Krea 2 Raw text to image, Krea 2 Raw text to image (28 steps), Krea 2 image to image,
-  Krea 2 hires fix. Examples: `examples/krea-2-turbo.graft`, `examples/krea-2-raw-turbo-lora.graft`.
+  Krea 2 hires fix, Krea 2 tiled upscale. Examples: `examples/krea-2-turbo.graft`, `examples/krea-2-raw-turbo-lora.graft`.
 - No watermark: the reference pipeline applies none.
 
 ## Limits

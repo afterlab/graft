@@ -152,7 +152,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `image-scale-letterbox` | Scale Image to a size with letterbox bars |
 | `image-scale-megapixels` | Scale Image to a megapixel count |
 
-Each image family also ships text to image, image to image and hires fix templates (Library sidebar > Templates, or
-the start screen). Family pages with files, nodes, defaults and limits are in [families](families/).
+Each image family also ships text to image, image to image, hires fix and tiled upscale templates (Library sidebar >
+Templates, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

@@ -15,7 +15,8 @@ interface work around models, outputs and workflows.
 - **Image models.** Z-Image (Turbo and Base), Qwen-Image 2.1 (and Turbo, with edit and multi-reference input,
   RGBA output and step LoRAs), Krea 2 (Turbo and Raw), Stable Diffusion 1.5 (with textual-inversion embeddings
   for the CLIP-L and CLIP-G text encoders), and FLUX.1 Krea dev and Kontext dev (reference editing). Each comes
-  with a text to image, image to image and hires fix template, an example and a family page in `docs/families`.
+  with a text to image, image to image, hires fix and tiled upscale template, an example and a family page in
+  `docs/families`. Their LoRA files (the Krea 2 and Qwen-Image 2.1 Turbo LoRAs among them) are recognised by family.
 - **Engine core.** Quantised weights (FP8, INT8, NVFP4, MXFP8 and every GGUF type) decode and run for all
   families, with quantisation badges in the model lists. Large models stream from disk with partial residency
   instead of failing to fit, and large text encoders stream instead of running on the CPU. A decoder-LLM text
@@ -34,7 +35,8 @@ interface work around models, outputs and workflows.
 - **Interface.** Run to Here and Run This Output; gallery and library sidebars (recent outputs with filters,
   open, reveal, drag to canvas and delete; template browser and workflow list); a Frames sidebar with bypass
   and mute modes for the nodes a frame holds; dropping or pasting an image makes a Load Image node; import of
-  A1111, Forge and Civitai settings, with ComfyUI files explained; prompt editing aids (Ctrl+Up/Down weight,
+  A1111, Forge and Civitai settings, and of the prompt and sampler settings of ComfyUI files and images (the
+  ComfyUI graph itself is explained, not converted); prompt editing aids (Ctrl+Up/Down weight,
   syntax hint, CLIP token count); node favourites and recents, run notifications, keep awake, run on change,
   system info and an error report; GPU status from NVML; alpha shown over a checkerboard.
 - **Image nodes.** Alpha end to end (Save and Preview alpha input, Join Image Alpha, Premultiply, Unpremultiply,
@@ -43,7 +45,8 @@ interface work around models, outputs and workflows.
   Folder, info nodes, image concat and grid, and labelled XY grids with sweep recipes.
 - **Presets.** Resolution presets by model family and style presets as data files.
 - **Setup.** The PyTorch build is chosen by GPU architecture, a warning appears when the driver falls back to
-  system memory, and Graft offers to install ffmpeg.
+  system memory, and Graft offers to install ffmpeg. `graft env plan` and `graft env sync` say why the CPU build of
+  PyTorch was chosen.
 
 ### Changed
 
@@ -58,6 +61,8 @@ interface work around models, outputs and workflows.
 ### Fixed
 
 - FLUX.2 klein transformers were labelled as FLUX.1 Depth.
+- Template tags read as family names ("Qwen-Image 2.1", "SD 1.5", "Z-Image"), and imported settings no longer
+  stack cards on top of each other.
 - Latent Info now reads the latent layout of the model family.
 - The node header's phase tag covers the whole category.
 
