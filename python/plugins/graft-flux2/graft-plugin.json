@@ -626,6 +626,113 @@
       ]
     },
     {
+      "id": "LoadFlux2KleinTextEncoder",
+      "version": "1.0",
+      "title": "Load FLUX.2 klein text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the Qwen3 text encoder of FLUX.2 klein: Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux2>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.nodes:load_flux2_klein_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "flux2 klein text encoder",
+        "load clip",
+        "qwen3 4b",
+        "qwen3 8b",
+        "qwen_3_4b",
+        "qwen_3_8b"
+      ]
+    },
+    {
       "id": "LoadFlux2Model",
       "version": "1.0",
       "title": "Load FLUX.2 model",
@@ -747,7 +854,7 @@
       "version": "1.0",
       "title": "Load FLUX.2 text encoder",
       "category": "loaders/text-encoder",
-      "description": "Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load text encoder (family flux2).",
+      "description": "Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
       "inputs": [
         {
           "name": "file",
@@ -1185,7 +1292,7 @@
       "version": "1.0",
       "title": "Text encode (FLUX.2)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load text encoder, family flux2), the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers 10, 20 and 30. A negative prompt (base models) is a second encode.",
+      "description": "Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load FLUX.2 klein text encoder), the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers 10, 20 and 30. A negative prompt (base models) is a second encode.",
       "inputs": [
         {
           "name": "clip",
@@ -1643,6 +1750,6 @@
       "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
-  "manifest_hash": "29ef7ec2f5741e4c98378e5eed10d4a41e03bd05c15c463a2a169f65d37af83d",
-  "code_hash": "4fb573b17f2a0d46e7e552c18950fbe1346d1cc580701c26dc5fa85a7de8438d"
+  "manifest_hash": "e3d63e567e969e9e2c9a40edf9f0a52f1aa29eeade82eb93082725899def1ff6",
+  "code_hash": "a429ce8ea0932113750f04e0eae35b8d9ef15770ecae68496a56dab7e1ced1b8"
 }

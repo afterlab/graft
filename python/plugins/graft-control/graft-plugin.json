@@ -2452,7 +2452,7 @@
       "version": "1.0",
       "title": "Pose Editor",
       "category": "control/pose",
-      "description": "Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through.",
+      "description": "Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through, and after a run the editor opens on them.",
       "inputs": [
         {
           "name": "pose",
@@ -2497,6 +2497,10 @@
         {
           "name": "height",
           "ty": "Int"
+        },
+        {
+          "name": "file",
+          "ty": "File<application/json>"
         }
       ],
       "type_params": [],
@@ -2513,7 +2517,7 @@
       "cache": "memory",
       "pure": false,
       "effect": null,
-      "output_node": false,
+      "output_node": true,
       "deprecated": null,
       "migrations": [],
       "comfy": null,
@@ -3498,6 +3502,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "717ec53b5a72ed2a82badac830756b028037cc86d9d0fbe11cd998f7562f36a7",
-  "code_hash": "58cc9c03eea2163a2f7c4ed6c9c525b1383565a536d49813dcb80ada2c99f6dd"
+  "manifest_hash": "e8ec086172a76cf6e2301b1e5c1a058aa8c241225e407663b9ae0e38a87baa56",
+  "code_hash": "cb81e05329c74ab9ce9f4ae8bfd7741d9f697cbb54ee33d3b0d1929ae4a7c42a"
 }
