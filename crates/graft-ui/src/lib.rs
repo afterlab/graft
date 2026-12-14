@@ -17,31 +17,56 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+#[allow(dead_code)]
+mod awake;
 mod batch;
 mod bridge;
 mod chrome;
 #[cfg(feature = "dev")]
 pub mod dev;
+#[allow(dead_code)]
+mod diagnostics;
 mod display;
 mod docops;
 mod editor;
 mod file_dialog;
+#[allow(dead_code)]
+mod help;
+#[allow(dead_code)]
+mod history;
 mod icons;
+#[allow(dead_code)]
+mod import;
 mod interface;
 mod layout_store;
+#[allow(dead_code)]
+mod library;
 mod logs;
 mod memory;
 mod menu;
 mod menubar;
 mod menus;
 mod models;
+mod mounts;
+#[allow(dead_code)]
+mod notify;
 mod panels;
+#[allow(dead_code)]
+mod pick;
 mod plugins;
+#[allow(dead_code)]
+mod privacy;
+#[allow(dead_code)]
+mod queue;
+#[allow(dead_code)]
+mod recipes;
 mod rt;
 mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+#[allow(dead_code)]
+mod sidebar;
 mod theme_map;
 mod titlebar;
 mod unsaved;
@@ -106,6 +131,7 @@ pub fn run_with(launch: Launch) {
             actions::install(cx);
             menus::install(cx);
             viewer::install_keys(cx);
+            mounts::install(cx);
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {

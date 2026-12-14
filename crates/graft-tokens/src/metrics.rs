@@ -466,6 +466,8 @@ pub mod dock {
     pub const BOTTOM_HEIGHT: f32 = 420.0;
     pub const BOTTOM_MIN_HEIGHT: f32 = 220.0;
     pub const BOTTOM_SHARE: f32 = 0.28;
+    /// The left and right sidebar docks' default width.
+    pub const SIDEBAR_WIDTH: f32 = 300.0;
     /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
     pub const TAB_MAX_WIDTH: f32 = 220.0;
     pub const DIRTY_DOT: f32 = 6.0;

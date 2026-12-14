@@ -72,6 +72,9 @@ impl CanvasView {
     }
 
     pub(super) fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.paste_media(cx) {
+            return;
+        }
         let system = cx.read_from_clipboard().and_then(|c| c.text()).and_then(|t| Fragment::from_json(&t).ok());
         let Some(fragment) = system.or_else(|| self.clipboard.as_deref().and_then(|t| Fragment::from_json(t).ok())) else {
             self.notice("The clipboard holds no Graft nodes");

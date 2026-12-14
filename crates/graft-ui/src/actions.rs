@@ -48,6 +48,8 @@ actions!(
         ValidateGraph,
         // Layout.
         ToggleBottomDock,
+        ToggleLeftSidebar,
+        ToggleRightSidebar,
         ResetLayout,
         ShowGraph,
         ShowOutputs,
