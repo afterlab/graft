@@ -288,7 +288,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
         return None
     cfg = config(shapes)
     return {"arch": "h3", "latent_channels": STEREO * cfg["latent_channels"], "can_encode": True, "sample_rate": SAMPLE_RATE,
-            "label": "MiniMax H3 audio VAE (stereo, 32 kHz)"}
+            "audio_channels": STEREO, "label": "MiniMax H3 audio VAE (stereo, 32 kHz)"}
 
 
 def _stats(module: H3AudioVAE):
