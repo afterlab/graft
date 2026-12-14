@@ -1,6 +1,6 @@
 """Header rules of the FLUX.2 files (`graft.model_rule`): which tensors identify them in the model registry's scan.
 
-Transformers: the shared double-stream modulation (FLUX.1 has none) with the width and text width of each klein size, BFL
+Transformers: the shared double-stream modulation (FLUX.1 has none) with the width and text width of each size (klein 4B, 9B and dev), BFL
 names as ComfyUI and the GGUF repacks store them, bare or under `model.diffusion_model.` / `diffusion_model.`. Distilled
 and base files of one size have the same tensors, so they share an arch (the loader's log and the template say which
 step count and CFG each takes).
@@ -26,7 +26,8 @@ g.model_rule("vae", arch="flux2", prefixes=_PREFIXES, description="FLUX.2 VAE, d
 
 _DIT_PREFIXES = ["model.diffusion_model.", "diffusion_model."]
 for _arch, _title, _width, _text in (("flux2.klein4b", "FLUX.2 klein 4B transformer", 3072, 7680),
-                                     ("flux2.klein9b", "FLUX.2 klein 9B transformer", 4096, 12288)):
+                                     ("flux2.klein9b", "FLUX.2 klein 9B transformer", 4096, 12288),
+                                     ("flux2.dev", "FLUX.2 dev transformer", 6144, 15360)):
     g.model_rule("diffusion_model", arch=_arch, prefixes=_DIT_PREFIXES, description=_title,
                  tensors=[{"name": "double_stream_modulation_img.lin.weight", "shape": [6 * _width, _width]},
                           {"name": "txt_in.weight", "shape": [_width, _text]}])

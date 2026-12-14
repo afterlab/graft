@@ -25,3 +25,18 @@ def klein_recipe(max_length: int = MAX_LENGTH) -> Recipe:
 
 
 RECIPE = register_recipe(klein_recipe())
+
+DEV_RECIPE_ID = "flux2.dev"
+
+
+def dev_recipe(max_length: int = MAX_LENGTH) -> Recipe:
+    """FLUX.2 dev: Mistral-Small-3 (the T3 encoder), the reference system + user turn, taps 10, 20, 30 concatenated (15360
+    wide), right padding to `max_length` with the pads kept."""
+    from dataclasses import replace
+
+    from graft_core.text.encoders.mistral import flux2_recipe
+
+    return replace(flux2_recipe(DEV_RECIPE_ID if max_length == MAX_LENGTH else f"{DEV_RECIPE_ID}.{max_length}"), max_length=max_length)
+
+
+DEV_RECIPE = dev_recipe()
