@@ -198,6 +198,38 @@ _dec_WorkerKind = _enum("WorkerKind", WORKER_KIND_VALUES, "unknown")
 # ---- structs ----
 
 @dataclass(kw_only=True, slots=True)
+class AudioChunk:
+    """A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at
+    `sample_rate`, in order per `port`. The host plays or stores it; a task may send none."""
+
+    channels: int
+    pcm: bytes
+    port: str
+    sample_rate: int
+    task: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> AudioChunk:
+        d = _map_of(d)
+        return cls(
+            channels=_field(d, "channels", _int, "AudioChunk"),
+            pcm=_field(d, "pcm", _bytes, "AudioChunk"),
+            port=_field(d, "port", _str, "AudioChunk"),
+            sample_rate=_field(d, "sample_rate", _int, "AudioChunk"),
+            task=_field(d, "task", _int, "AudioChunk"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "channels": self.channels,
+            "pcm": self.pcm,
+            "port": self.port,
+            "sample_rate": self.sample_rate,
+            "task": self.task,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class Chunk:
     data: bytes
     last: bool
@@ -1964,7 +1996,7 @@ _enc_ValueRepr = _union_enc("ValueRepr", "repr", {
 })
 _TAGS_ValueRepr = {ValueReprInline: "inline", ValueReprResident: "resident", ShmRef: "shm", ValueReprChunked: "chunked", ValueReprFile: "file", ValueReprBytes: "bytes", ValueReprList: "list"}
 
-WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | LogLine | WorkerResult | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
+WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | LogLine | WorkerResult | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
 _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "hello": Hello.from_wire,
     "ready": Ready.from_wire,
@@ -1972,6 +2004,7 @@ _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "started": WorkerStarted.from_wire,
     "progress": Progress.from_wire,
     "preview": Preview.from_wire,
+    "audio_chunk": AudioChunk.from_wire,
     "log": LogLine.from_wire,
     "result": WorkerResult.from_wire,
     "failed": WorkerFailed.from_wire,
@@ -1992,6 +2025,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerStarted: "started",
     Progress: "progress",
     Preview: "preview",
+    AudioChunk: "audio_chunk",
     LogLine: "log",
     WorkerResult: "result",
     WorkerFailed: "failed",
@@ -2005,7 +2039,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerPong: "pong",
     WorkerBye: "bye",
 })
-_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", LogLine: "log", WorkerResult: "result", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
+_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", LogLine: "log", WorkerResult: "result", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
 
 
 def decode_host_msg(d: Any) -> HostMsg:

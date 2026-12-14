@@ -215,6 +215,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             vec![
                 MenuItem::action(run_label(live, count), RunGraph),
                 item("Run Until Cancelled", RunUntilCancelled),
+                item("Run to Selected", RunToSelected),
                 MenuItem::action(cancel, CancelRun),
                 sep(),
                 MenuItem::submenu(run_count_menu(count)),

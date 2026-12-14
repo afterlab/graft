@@ -1,0 +1,568 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-0000-7000-8000-0000000005f6",
+ "meta": {
+  "title": "Text, path, logic and math nodes (graft.std)"
+ },
+ "nodes": {
+  "rep": {
+   "type": "graft.std@1.0/StringReplace",
+   "inputs": {
+    "text": {
+     "value": "IMG_0042 final.PNG"
+    },
+    "pattern": {
+     "value": "(\\w+)_(\\d+)"
+    },
+    "replacement": {
+     "value": "$2-$1"
+    },
+    "regex": {
+     "value": true
+    }
+   }
+  },
+  "s_rep": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "rep:text"
+    }
+   }
+  },
+  "rep_lit": {
+   "type": "graft.std@1.0/StringReplace",
+   "inputs": {
+    "text": {
+     "value": "a.b.c"
+    },
+    "pattern": {
+     "value": "."
+    },
+    "replacement": {
+     "value": "/"
+    },
+    "count": {
+     "value": 1
+    }
+   }
+  },
+  "s_rep_lit": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "rep_lit:text"
+    }
+   }
+  },
+  "match": {
+   "type": "graft.std@1.0/RegexMatch",
+   "inputs": {
+    "text": {
+     "value": "seed-1234-x"
+    },
+    "pattern": {
+     "value": "(\\w+)-(\\d+)"
+    }
+   }
+  },
+  "s_match_ok": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "match:matched"
+    }
+   }
+  },
+  "s_match_groups": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "match:groups"
+    }
+   }
+  },
+  "ext": {
+   "type": "graft.std@1.0/RegexExtract",
+   "inputs": {
+    "text": {
+     "value": "a1 b22 c333"
+    },
+    "pattern": {
+     "value": "[a-z](\\d+)"
+    },
+    "group": {
+     "value": 1
+    }
+   }
+  },
+  "s_ext_first": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "ext:first"
+    }
+   }
+  },
+  "s_ext_all": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "ext:matches"
+    }
+   }
+  },
+  "trim": {
+   "type": "graft.std@1.0/Trim",
+   "inputs": {
+    "text": {
+     "value": "  --hello--  "
+    },
+    "mode": {
+     "value": "both"
+    }
+   }
+  },
+  "trim2": {
+   "type": "graft.std@1.0/Trim",
+   "inputs": {
+    "text": {
+     "from": "trim:text"
+    },
+    "chars": {
+     "value": "-"
+    }
+   }
+  },
+  "s_trim": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "trim2:text"
+    }
+   }
+  },
+  "split": {
+   "type": "graft.std@1.0/Split",
+   "inputs": {
+    "text": {
+     "value": "red, green ,, blue"
+    },
+    "separator": {
+     "value": ","
+    },
+    "trim": {
+     "value": true
+    },
+    "skip_empty": {
+     "value": true
+    }
+   }
+  },
+  "s_split": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "split:list"
+    }
+   }
+  },
+  "join": {
+   "type": "graft.std@1.0/Join",
+   "inputs": {
+    "list": {
+     "from": "split:list"
+    },
+    "separator": {
+     "value": " + "
+    }
+   }
+  },
+  "s_join": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "join:text"
+    }
+   }
+  },
+  "title": {
+   "type": "graft.std@1.0/Case",
+   "inputs": {
+    "text": {
+     "value": "the quick BROWN fox"
+    },
+    "mode": {
+     "value": "title"
+    }
+   }
+  },
+  "sent": {
+   "type": "graft.std@1.0/Case",
+   "inputs": {
+    "text": {
+     "value": "hello there. how ARE you? fine!"
+    },
+    "mode": {
+     "value": "sentence"
+    }
+   }
+  },
+  "s_title": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "title:text"
+    }
+   }
+  },
+  "s_sentence": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "sent:text"
+    }
+   }
+  },
+  "pj": {
+   "type": "graft.std@1.0/PathJoin",
+   "inputs": {
+    "parts.0": {
+     "value": "renders\\2026"
+    },
+    "parts.1": {
+     "value": "portrait.v2.png"
+    }
+   }
+  },
+  "s_path_join": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "pj:path"
+    }
+   }
+  },
+  "p_stem": {
+   "type": "graft.std@1.0/PathStem",
+   "inputs": {
+    "path": {
+     "from": "pj:path"
+    }
+   }
+  },
+  "s_path_stem": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "p_stem:text"
+    }
+   }
+  },
+  "p_name": {
+   "type": "graft.std@1.0/PathName",
+   "inputs": {
+    "path": {
+     "from": "pj:path"
+    }
+   }
+  },
+  "s_path_name": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "p_name:text"
+    }
+   }
+  },
+  "p_parent": {
+   "type": "graft.std@1.0/PathParent",
+   "inputs": {
+    "path": {
+     "from": "pj:path"
+    }
+   }
+  },
+  "s_path_parent": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "p_parent:text"
+    }
+   }
+  },
+  "p_ext": {
+   "type": "graft.std@1.0/PathExtension",
+   "inputs": {
+    "path": {
+     "from": "pj:path"
+    }
+   }
+  },
+  "s_path_ext": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "p_ext:text"
+    }
+   }
+  },
+  "a": {
+   "type": "graft.std@1.0/And",
+   "inputs": {
+    "values.0": {
+     "value": true
+    },
+    "values.1": {
+     "value": false
+    }
+   }
+  },
+  "o": {
+   "type": "graft.std@1.0/Or",
+   "inputs": {
+    "values.0": {
+     "value": true
+    },
+    "values.1": {
+     "value": false
+    },
+    "values.2": {
+     "value": false
+    }
+   }
+  },
+  "n": {
+   "type": "graft.std@1.0/Not",
+   "inputs": {
+    "value": {
+     "from": "a:result"
+    }
+   }
+  },
+  "x": {
+   "type": "graft.std@1.0/Xor",
+   "inputs": {
+    "a": {
+     "value": true
+    },
+    "b": {
+     "value": true
+    }
+   }
+  },
+  "s_and": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "a:result"
+    }
+   }
+  },
+  "s_or": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "o:result"
+    }
+   }
+  },
+  "s_not": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n:result"
+    }
+   }
+  },
+  "s_xor": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "x:result"
+    }
+   }
+  },
+  "sin": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "sin"
+    },
+    "a": {
+     "value": 1.5707963267948966
+    }
+   }
+  },
+  "cos": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "cos"
+    },
+    "a": {
+     "value": 0
+    }
+   }
+  },
+  "tan": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "tan"
+    },
+    "a": {
+     "value": 0.7853981633974483
+    }
+   }
+  },
+  "atan2": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "atan2"
+    },
+    "a": {
+     "value": 1
+    },
+    "b": {
+     "value": 1
+    }
+   }
+  },
+  "sqrt": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "sqrt"
+    },
+    "a": {
+     "value": 2
+    }
+   }
+  },
+  "pow": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "pow"
+    },
+    "a": {
+     "value": 2
+    },
+    "b": {
+     "value": 10
+    }
+   }
+  },
+  "log": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "log"
+    },
+    "a": {
+     "value": 2.718281828459045
+    }
+   }
+  },
+  "abs": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "abs"
+    },
+    "a": {
+     "value": -3.5
+    }
+   }
+  },
+  "clamp": {
+   "type": "graft.std@1.0/Clamp",
+   "inputs": {
+    "value": {
+     "value": 7.5
+    },
+    "min": {
+     "value": 0
+    },
+    "max": {
+     "value": 5
+    }
+   }
+  },
+  "s_math_sin": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "sin:float"
+    }
+   }
+  },
+  "s_math_cos": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "cos:float"
+    }
+   }
+  },
+  "s_math_tan": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "tan:float"
+    }
+   }
+  },
+  "s_math_atan2": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "atan2:float"
+    }
+   }
+  },
+  "s_math_sqrt": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "sqrt:float"
+    }
+   }
+  },
+  "s_math_pow": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "pow:float"
+    }
+   }
+  },
+  "s_math_log": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "log:float"
+    }
+   }
+  },
+  "s_math_abs": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "abs:float"
+    }
+   }
+  },
+  "s_clamp": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "clamp:float"
+    }
+   }
+  }
+ }
+}

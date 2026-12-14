@@ -720,6 +720,402 @@
       }
     },
     {
+      "id": "GLSLShader",
+      "version": "1.0",
+      "title": "GLSL shader",
+      "category": "image/effects",
+      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; shader compile errors are shown on the node. The alpha the shader writes comes out as the mask.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "time",
+          "ty": "Float",
+          "description": "time (seconds) of the first image.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Each next image of the batch is 1/fps seconds later.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "effect",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "GLSLShaderVideo",
+      "version": "1.0",
+      "title": "GLSL shader (video)",
+      "category": "video/effects",
+      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; shader compile errors are shown on the node.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs",
+        "video effect"
+      ],
+      "category_labels": {
+        "video/effects": "Effects"
+      }
+    },
+    {
       "id": "Glare",
       "version": "1.0",
       "title": "Glare",
@@ -904,6 +1300,176 @@
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "ImageConcat",
+      "version": "1.0",
+      "title": "Image concat",
+      "category": "image/transform",
+      "description": "Join a list of images into one, side by side (right) or stacked (down). `resize` scales every image to the first one's height (right) or width (down); `pad` keeps sizes and centres each image on the background. Spacing is the gap in pixels.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "direction",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "right",
+              "down"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "right"
+        },
+        {
+          "name": "match",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "resize",
+              "pad"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "resize"
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "description": "Colour name or hex value.",
+          "constraints": {},
+          "default": "#000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:image_concat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "append",
+        "combine images",
+        "join images",
+        "side by side",
+        "stitch"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "ImageGrid",
+      "version": "1.0",
+      "title": "Image grid",
+      "category": "image/transform",
+      "description": "Lay a list of images out in rows of `columns`, left to right then top to bottom. Every cell has the size of the largest image; smaller ones are centred. The last row may be short (the rest is background).",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "columns",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64,
+            "step": 1
+          },
+          "default": 3
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "description": "Colour name or hex value.",
+          "constraints": {},
+          "default": "#202020"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:image_grid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "contact sheet",
+        "grid",
+        "image grid",
+        "montage",
+        "tile images"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
       }
     },
     {
@@ -1886,6 +2452,113 @@
       }
     },
     {
+      "id": "SweepValues",
+      "version": "1.0",
+      "title": "Sweep values",
+      "category": "image/transform",
+      "description": "Turn two comma-separated lists of numbers (the x and y axis of a sweep) into the lists a Map node needs: one entry per grid cell, row by row (every y with every x). `x`/`y` are the values as decimals, `x int`/`y int` as whole numbers, and the labels (one per axis value) and the column count go to XY grid. Leave y empty for a single row.",
+      "inputs": [
+        {
+          "name": "x_values",
+          "ty": "String",
+          "label": "x values",
+          "description": "Numbers separated by commas.",
+          "constraints": {},
+          "default": "1, 2, 3"
+        },
+        {
+          "name": "y_values",
+          "ty": "String",
+          "label": "y values",
+          "description": "Numbers separated by commas; empty = one row.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "x_name",
+          "ty": "String",
+          "label": "x name",
+          "description": "Put before each x label, for example cfg.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "y_name",
+          "ty": "String",
+          "label": "y name",
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "y",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "x_int",
+          "ty": "List<Int>",
+          "label": "x int"
+        },
+        {
+          "name": "y_int",
+          "ty": "List<Int>",
+          "label": "y int"
+        },
+        {
+          "name": "x_labels",
+          "ty": "List<String>",
+          "label": "x labels"
+        },
+        {
+          "name": "y_labels",
+          "ty": "List<String>",
+          "label": "y labels"
+        },
+        {
+          "name": "columns",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:sweep_values",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "axis values",
+        "parameter sweep",
+        "values list",
+        "xy sweep",
+        "xy values"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
       "id": "TagSelector",
       "version": "1.0",
       "title": "Tag selector",
@@ -2237,9 +2910,149 @@
         "image": "Image",
         "image/effects": "Effects"
       }
+    },
+    {
+      "id": "XYGrid",
+      "version": "1.0",
+      "title": "XY grid",
+      "category": "image/transform",
+      "description": "An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read row by row; the column count is `columns`, or the number of x labels when `columns` is 0. With no y labels there is one label row only. An optional title sits on top.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "x_labels",
+          "ty": "List<String>",
+          "label": "x labels",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "y_labels",
+          "ty": "List<String>",
+          "label": "y labels",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "columns",
+          "ty": "Int",
+          "description": "0 = the number of x labels (or 3 without labels).",
+          "constraints": {
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "font_size",
+          "ty": "Int",
+          "label": "font size",
+          "constraints": {
+            "min": 8,
+            "max": 256,
+            "step": 1
+          },
+          "default": 32
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Optional line above the grid.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#202020"
+        },
+        {
+          "name": "text_colour",
+          "ty": "String",
+          "label": "text colour",
+          "advanced": true,
+          "constraints": {},
+          "default": "#f0f0f0"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:xy_grid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compare",
+        "labelled grid",
+        "parameter comparison",
+        "sweep",
+        "xy grid",
+        "xy plot"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
     }
   ],
-  "subgraph_nodes": [],
+  "subgraph_nodes": [
+    {
+      "id": "XYSeed",
+      "version": "1.0",
+      "file": "subgraphs/xy-seed.graft.json"
+    },
+    {
+      "id": "XYCfg",
+      "version": "1.0",
+      "file": "subgraphs/xy-cfg.graft.json"
+    },
+    {
+      "id": "XYSteps",
+      "version": "1.0",
+      "file": "subgraphs/xy-steps.graft.json"
+    },
+    {
+      "id": "XYLora",
+      "version": "1.0",
+      "file": "subgraphs/xy-lora.graft.json"
+    }
+  ],
   "category_labels": {
     "image": "Image",
     "image/adjust": "Adjust",
@@ -2251,8 +3064,9 @@
     "text": "Text and Prompts",
     "text/combine": "Combine",
     "text/load": "Load",
-    "text/select": "Select and Random"
+    "text/select": "Select and Random",
+    "video/effects": "Effects"
   },
-  "manifest_hash": "480d05fa21bd412db536405c6b896ed39d59d00e55ab73a12bcee02fbbe53592",
-  "code_hash": "ec53a62c79ec754dad1eb6849ba89cbc96ca1a20cfe7be3d14e3ef4bf120ad8e"
+  "manifest_hash": "136f5219f70e8cba3930acef1d1e5f7ba1b7b85e4bba401fc3f7f42a7ef8763c",
+  "code_hash": "1ef668efc47f0333f8173f4d6a83e4a764c2ed85417244ebde64953f6fbce8c5"
 }
