@@ -1,0 +1,343 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "f0915e88-4fc5-4842-bfbf-c75b13dbb811",
+  "meta": {
+    "title": "SCAIL-2 character animation from a pose video",
+    "description": "SCAIL-2 animation: the character of input/character.png (its mask from Remove background) moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, saved as mp4 at 16 fps next to the pose video. Both input paths are placeholders: a full-body picture of a person and a clip of a person moving. Needs graft.control, graft.detect and graft.media, the DWPose ONNX files, a BiRefNet file and CLIP vision H.",
+    "tags": [
+      "wan",
+      "video",
+      "animation",
+      "pose",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadScail",
+      "title": "SCAIL-2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*scail*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a young woman in a red jacket and jeans dances on a plain light studio floor, full body, the camera stays still, her arms swing and her feet step in rhythm, soft even light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Character picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/character.png"
+          }
+        }
+      }
+    },
+    "n_bg": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Character mask",
+      "inputs": {
+        "image": {
+          "from": "n_ref:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "mask"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Driving clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 33
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        }
+      }
+    },
+    "n_pose": {
+      "type": "graft.control@1.0/OpenPose",
+      "title": "Pose video (DWPose)",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "detector": {
+          "value": {
+            "name": "*yolox*",
+            "kind": "annotator"
+          }
+        },
+        "pose": {
+          "value": {
+            "name": "*dw-ll*",
+            "kind": "annotator"
+          }
+        },
+        "body": {
+          "value": true
+        },
+        "hands": {
+          "value": true
+        },
+        "face": {
+          "value": true
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_sc": {
+      "type": "graft.core@1.0/ScailAnimate",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "reference_image": {
+          "from": "n_ref:image"
+        },
+        "pose_video": {
+          "from": "n_pose:map"
+        },
+        "clip_vision": {
+          "value": {
+            "name": "*",
+            "kind": "clip_vision"
+          }
+        },
+        "character_mask": {
+          "from": "n_bg:mask"
+        },
+        "replace": {
+          "value": false
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 33
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_posevid": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_pose:map"
+        },
+        "fps": {
+          "value": 16
+        }
+      }
+    },
+    "n_savepose": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_posevid:video"
+        },
+        "filename_prefix": {
+          "value": "scail2-animate-pose"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_sc:positive"
+        },
+        "negative": {
+          "from": "n_sc:negative"
+        },
+        "latent": {
+          "from": "n_sc:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "scail2-animate"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

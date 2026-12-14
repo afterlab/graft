@@ -1,0 +1,55 @@
+# Wan Fun Control, Fun Control-Camera and SCAIL-2
+
+Controlled Wan video on the Wan family's network (see [wan.md](wan.md)), each with its own loader and conditioning node.
+Text (umT5-XXL, **Text encode (Wan)**), **Load VAE**, **Sampler**, **VAE decode video** and **Load LoRA** are the shared
+nodes.
+
+## Wan 2.2 Fun (aigc-apps/VideoX-Fun, Apache-2.0)
+
+| Network | Input channels | Latent | Extra tensors |
+|---|---|---|---|
+| Fun Control 5B | 148: noisy 48 + control 48 + mask 4 + masked video 48 | Wan 2.2 VAE (`wan22`) | `ref_conv` |
+| Fun Control A14B (high / low noise) | 52: 16 + 16 + 4 + 16 | Wan 2.1 VAE (`wan21`) | `ref_conv` |
+| Fun Control-Camera 5B | 100: 48 + 4 + 48 | `wan22` | `control_adapter` (unshuffle 16) |
+| Fun Control-Camera A14B (high / low noise) | 36: 16 + 4 + 16 | `wan21` | `control_adapter` (unshuffle 8) |
+
+- **Load Wan Fun model** (`LoadWanFun`): the file's layout is read from its shapes. A14B: wire the high-noise expert to
+  the Sampler's `model`, the low-noise one to `model_2` (hand-off at model time 0.9); `expert` overrides the file name.
+- **Wan Fun control** (`WanFunControl`), on both prompts: `control_video` (one control picture per frame: depth, pose,
+  canny, lines ... from the preprocessors; the last is held when there are fewer), `start_image` / `end_image` (the
+  frames the clip starts / ends on; on 5B the start picture is latent frame 0, kept clean), `reference_image` (Fun
+  Control: the look to follow, one more token frame before the clip; a zero latent when absent, as upstream), `camera`
+  (Control-Camera: a trajectory). What the loaded network does not read is ignored.
+- **Wan Fun camera** (`WanFunCamera`): a preset move (pan up / down / left / right, zoom in / out, rotate clockwise /
+  anticlockwise, static), or two at once, reached at the end of the clip at speed 1, as a trajectory (JSON rows of fx fy
+  cx cy 0 0 and a 3 x 4 world-to-camera matrix, the layout VideoX-Fun's camera nodes pass; hand-written trajectories
+  work too). The network turns it into Plücker rays one latent frame at a time.
+- Defaults (VideoX-Fun's Wan 2.2 Fun examples): Euler at shift 5, guidance 6, 40-50 steps; 24 fps (5B), 16 fps (A14B);
+  sides multiples of 32 (5B) or 16 (A14B).
+- Not supported: Fun InP files (first / last frame: use Wan image to video, FLF2V), LoRAs on Fun files (Load LoRA's Wan
+  index does not read them yet).
+
+## SCAIL-2 (zai-org/SCAIL-2, code Apache-2.0)
+
+Character animation and replacement on Wan 2.1 14B: the reference picture is one more frame before the clip, the pose
+video's latent (at half size) is extra tokens, and colour-coded masks tie characters to motions.
+
+- **Load SCAIL-2 model** (`LoadScail`): fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as
+  stored. The DPO and relight LoRAs load with **Load LoRA**.
+- **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_video` (pose pictures of the driving
+  clip, e.g. **OpenPose (DWPose)** on its frames, or SCAIL-2's own pose renders), `clip_vision` (CLIP ViT-H),
+  `character_mask` (the character on the reference picture: drawn blue on white) or `reference_mask` (a colour-coded
+  picture), `driving_mask` (colour-coded frames; default: the drawn pose in blue on black), `replace` (replacement mode:
+  the pose video is the driving clip itself and the driving mask the region to replace).
+- Mask colours (SCAIL-2's README): black = the background there must not show, white = it shows, a colour (red, green,
+  blue, yellow, magenta, cyan) = a character; the same colour in both masks ties a character to a motion.
+- Defaults (SCAIL-2's generate.py): UniPC at shift 3, guidance 5, 40 steps, empty negative prompt, 16 fps; sides
+  multiples of 32 (704 or 512 high recommended).
+- Not ported: the long-clip segments with clean history frames, the experimental extra references.
+
+## Templates and examples
+
+Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`).
+Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`.
+
+No watermark is applied by either upstream pipeline, so Graft adds none.

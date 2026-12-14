@@ -52,6 +52,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan21-i2v-14b-streamed` | Wan 2.1 I2V 14B with a 10 GB VRAM budget (the rest streams): `input/source.png` as the first frame of 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-flf2v-14b` | Wan 2.1 FLF2V 14B: from `input/source.png` to its centre crop in 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan22-i2v-a14b-4-step` | Wan 2.2 I2V A14B with a 4-step LoRA per expert: 33 frames at 832x480, 4 Euler steps at CFG 1, 2 per expert (needs graft.media) |
+| `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: a depth video made from `input/source.png` (Depth Anything 3 + parallax) drives a 33-frame 832x480 clip, the still as reference (needs graft.control, graft.utils, graft.media) |
+| `wan21-scail2-animate` | SCAIL-2: the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480 (needs graft.control, graft.detect, graft.media) |
 | `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
