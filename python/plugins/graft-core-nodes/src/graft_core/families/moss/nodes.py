@@ -16,6 +16,7 @@ from graft_core.families.moss.family import ARCH, UNCOND_SKIP, sampling_block
 from graft_core.families.moss.inspect import NotMoss, inspect_file
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.text.schedule import schedulable
 
 WEIGHT_DTYPES = list(loaders.STORAGE)
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
@@ -111,6 +112,7 @@ def load_moss_model(ctx: g.Context, *, file: g.ModelFileRef, uncond_skip_layer: 
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_moss(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     from graft_core.text.api import encode_with
 

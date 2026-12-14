@@ -14,6 +14,7 @@ from graft_core.families.zimage.loaders import LOADER, STORAGE
 from graft_core.families.zimage.text import RECIPE
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _WIDE = ("bfloat16", "float16", "float32")
@@ -101,6 +102,7 @@ def load_zimage_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, wei
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_zimage(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     from graft_core.text.api import encode_with
 

@@ -7589,6 +7589,83 @@
       }
     },
     {
+      "id": "LoraStrengthSchedule",
+      "version": "1.0",
+      "title": "LoRA strength schedule",
+      "category": "loaders/lora",
+      "description": "Change LoRA strengths during sampling. Keyframes are when: multiplier pairs; when is a step number, or a fraction of the steps when written with a point (0.5); a keyframe applies after that step, and before the first one the multiplier is 1. \"0: 1, 0.5: 0\" uses the LoRAs for the first half only, \"0: 0, 0.3: 1\" leaves them out of the first 30%. lora names one LoRA file (empty: every LoRA on the model). Each change of multiplier re-applies the LoRAs once, so a few keyframes cost little.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "String",
+          "constraints": {},
+          "default": "0: 1, 0.5: 0"
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "description": "LoRA file name (without folder); empty schedules every LoRA.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.schedule.nodes:lora_strength_schedule",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hook keyframes",
+        "lora fade",
+        "lora keyframes",
+        "lora schedule",
+        "lora strength per step",
+        "scheduled lora"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
       "id": "MahiroGuidance",
       "version": "1.0",
       "title": "Mahiro guidance",
@@ -12757,6 +12834,91 @@
       "category_labels": {
         "image": "Image"
       }
+    },
+    {
+      "id": "VariationSeed",
+      "version": "1.0",
+      "title": "Variation seed",
+      "category": "sampling/advanced",
+      "description": "Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "variation_seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.schedule.nodes:variation_seed",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "noise blend",
+        "seed variation",
+        "similar images",
+        "subseed",
+        "variation seed",
+        "variation strength"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -14758,6 +14920,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "cd5c9c31a07e421c47d4801450b4a75b1b338f8f45432532941f548e95140781",
-  "code_hash": "909f5b815975f53913a73eb21cf5e35fe1b447f19c9ff11640c0cebe5c6a2ba2"
+  "manifest_hash": "966469a409a77ce42a62ec75e7192c670423030ac9812a58f606512da31d9084",
+  "code_hash": "e0d5ded56812c1769bcbfb191aff4e177fc29e4075602c3f061ffb0961670fac"
 }

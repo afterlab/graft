@@ -20,6 +20,7 @@ from graft_core.families.qwen_image.inspect import NotQwenImage, inspect
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
 from graft_core.sampling import extensions
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -121,6 +122,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_qwen_image(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     context = _text.encode(ctx, clip, text)
     ctx.log.info("encoded %d tokens", context.shape[1])
@@ -167,6 +169,7 @@ def _encode_rgb(ctx: g.Context, vae: g.ModelHandle, pixels: torch.Tensor) -> tor
     models=["clip", "vae"],
     cache="disk",
 )
+@schedulable("text")
 def text_encode_qwen_image_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image_1: g.ImageValue | None = None,
                                 image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None,
                                 vae: g.ModelHandle | None = None) -> dict:
