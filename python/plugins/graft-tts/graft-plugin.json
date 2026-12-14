@@ -44,6 +44,10 @@
     {
       "id": "chatterbox_multilingual",
       "title": "Chatterbox multilingual"
+    },
+    {
+      "id": "qwen3_tts",
+      "title": "Qwen3-TTS"
     }
   ],
   "opaque_types": [],
@@ -524,6 +528,328 @@
       }
     },
     {
+      "id": "Qwen3TTSSpeak",
+      "version": "1.0",
+      "title": "Qwen3-TTS speak",
+      "category": "audio/speech",
+      "description": "Speak text with Qwen3-TTS (24 kHz, 12.5 Hz speech tokens, 10 languages). The folder decides the mode: Base clones the voice of a reference clip (3 s or more; with reference_text the model continues the clip, with x_vector_only it keeps only the speaker's timbre), CustomVoice speaks as one of 9 built-in speakers (the 1.7B model also takes an instruct line for style and emotion), VoiceDesign invents a voice from the description in instruct. The speech appears in the Audio preview as it is made (stream). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "auto lets the model pick from the text.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "english",
+              "chinese",
+              "german",
+              "italian",
+              "portuguese",
+              "spanish",
+              "japanese",
+              "korean",
+              "french",
+              "russian"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "Base only: the voice to clone, a clean clip of 3 s or more.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_text",
+          "ty": "String",
+          "description": "Base only: what the reference clip says (needed unless x_vector_only is on).",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "x_vector_only",
+          "ty": "Bool",
+          "description": "Base only: keep just the speaker's timbre from the reference, no transcript needed; the voice is less close.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "speaker",
+          "ty": "String",
+          "description": "CustomVoice only: one of the 9 built-in speakers.",
+          "constraints": {
+            "choices": [
+              "",
+              "ryan",
+              "aiden",
+              "vivian",
+              "serena",
+              "uncle_fu",
+              "dylan",
+              "eric",
+              "ono_anna",
+              "sohee"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "instruct",
+          "ty": "String",
+          "description": "CustomVoice (1.7B) and VoiceDesign: how the voice should sound, for example \"a calm older man, slow, warm\".",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.9
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 3000,
+            "step": 1
+          },
+          "default": 50
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "repetition_penalty",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.05
+        },
+        {
+          "name": "subtalker_temperature",
+          "ty": "Float",
+          "description": "Temperature of the fine codebooks (codebooks 1 to 15).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.9
+        },
+        {
+          "name": "subtalker_top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 1
+          },
+          "default": 50
+        },
+        {
+          "name": "subtalker_top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "greedy",
+          "ty": "Bool",
+          "description": "No sampling: always the most likely token.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "Frames of speech, 12.5 per second (4096 is about 5.5 minutes).",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 64
+          },
+          "default": 4096
+        },
+        {
+          "name": "text_mode",
+          "ty": "String",
+          "description": "text first: the whole text goes in before speech starts (CustomVoice and VoiceDesign default); text with speech: the text is fed in step by step (Base default).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "text first",
+              "text with speech"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "stream",
+          "ty": "Bool",
+          "description": "Play the speech in the Audio preview while it is made.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.qwen3tts.nodes:qwen3_tts_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom voice",
+        "narration",
+        "qwen",
+        "qwen3",
+        "speech",
+        "text to speech",
+        "tts",
+        "voice clone",
+        "voice cloning",
+        "voice design"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
       "id": "WhisperTranscribe",
       "version": "1.0",
       "title": "Whisper speech to text",
@@ -862,6 +1188,22 @@
         "meta.json",
         "config.cfg",
         "tagger/model"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "qwen3_tts",
+      "description": "Qwen3-TTS folder (config.json, model.safetensors, tokenizer files, speech_tokenizer/)",
+      "folder": true,
+      "config": {
+        "model_type": "qwen3_tts"
+      },
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "vocab.json",
+        "merges.txt",
+        "speech_tokenizer/model.safetensors"
       ]
     },
     {
@@ -1459,8 +1801,323 @@
         "name": "mit",
         "url": "https://huggingface.co/ResembleAI/chatterbox"
       }
+    },
+    {
+      "id": "qwen3-tts-0.6b-base",
+      "title": "Qwen3-TTS 0.6B Base (voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        "revision": "5d83992436eae1d760afd27aff78a71d676296fc",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4494,
+          "sha256": "2e714c787c8edb98b05432685cddb634add2de4d4e645f653d68251ef72ba011"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1829344272,
+          "sha256": "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 0.6B Base: clones a voice from a reference clip of 3 seconds or more, 10 languages, 24 kHz. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+      }
+    },
+    {
+      "id": "qwen3-tts-0.6b-customvoice",
+      "title": "Qwen3-TTS 0.6B CustomVoice (9 speakers)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4908,
+          "sha256": "81aca2b6fac304944d8acf345272d8a9a727d5fc2e2e66b222ab4729340c7455"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1811626576,
+          "sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 0.6B CustomVoice: nine built-in speakers, 10 languages. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-base",
+      "title": "Qwen3-TTS 1.7B Base (voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4494,
+          "sha256": "b4f01752d15a488abde3e1ab44723ae4f4b9e68a4037257b098b3737893cc1f9"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3857413744,
+          "sha256": "38fc7fc51c5e776e840414b6fd443962e9411b9654888fd7913e4da643cb857c"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B Base: clones a voice from a reference clip of 3 seconds or more; the larger model is closer to the reference. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-customvoice",
+      "title": "Qwen3-TTS 1.7B CustomVoice (9 speakers, style instruction)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4908,
+          "sha256": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3833402552,
+          "sha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B CustomVoice: nine built-in speakers with an instruct line for style and emotion. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-voicedesign",
+      "title": "Qwen3-TTS 1.7B VoiceDesign (voice from a description)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4421,
+          "sha256": "aecd2cc4c1fe9edef1cb7ca7c401685a43879ad43f3f9e883f1c6760b61731e0"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3833402552,
+          "sha256": "391e8db219f292c515297cdceeb43e4eae67cdde35fa57e79a6a8a532fca0522"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B VoiceDesign: invents a voice from a written description. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+      }
     }
   ],
-  "manifest_hash": "2fbae8d5c404265b32b737bf43d3a0aaf4b8a649339709c7709c2cb577a3c8e7",
-  "code_hash": "bf096364a110dd7658c02e346ad23a514aae7e3f2ee5b6d5361056a1ae9ba10a"
+  "manifest_hash": "2ad8bf830727a4a4ef0de3e00460399d5c7096c7067a3568c376ec4e1a444430",
+  "code_hash": "1ed04758dc0d2dc5097d7de6d3e386f8b74883ae89e706de02b64f103dba8bd1"
 }

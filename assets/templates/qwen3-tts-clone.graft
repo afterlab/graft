@@ -1,0 +1,100 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a65",
+  "meta": {
+    "title": "Qwen3-TTS: speak in a cloned voice",
+    "description": "Load a clean reference clip (3 seconds or more) and type what it says and a new line; Qwen3-TTS Base speaks the new line in that voice.",
+    "tags": [
+      "audio",
+      "speech",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Reference voice",
+      "inputs": {}
+    },
+    "n_speak": {
+      "type": "graft.tts@1.0/Qwen3TTSSpeak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*base*",
+            "kind": "tts",
+            "arch": "qwen3_tts"
+          }
+        },
+        "text": {
+          "value": "This is my cloned voice, speaking a brand new sentence."
+        },
+        "reference": {
+          "from": "n_load:audio"
+        },
+        "reference_text": {
+          "value": ""
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "qwen3-tts"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_speak": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            750,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
