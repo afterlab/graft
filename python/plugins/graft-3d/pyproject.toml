@@ -54,6 +54,8 @@ opaque_types = [
     { kind = "graft.mesh3d.hunyuan3d_cond", title = "Hunyuan3D conditioning", description = "DINOv2 tokens of one image prompt." },
     { kind = "graft.mesh3d.hunyuan3d_latent", title = "Hunyuan3D latent", description = "The shape latent: 4096 tokens of 64 channels." },
     { kind = "graft.mesh3d.ovoxel", title = "O-Voxel", description = "Decoded TRELLIS.2 voxels: dual-grid surface cells and, once textured, PBR attributes per cell." },
+    # Pixal3D (graft_3d/pixal3d; its archs, model rules and downloads are declared in pixal3d/nodes.py).
+    { kind = "graft.mesh3d.pixal3d_prompt", title = "Pixal3D prompt", description = "Prepared object views and the cameras Pixal3D projects through." },
 ]
 
 [tool.graft.category_labels]

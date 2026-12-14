@@ -1,0 +1,422 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-9e41-7c25-b8d2-5a1f7e3c4d61",
+  "meta": {
+    "title": "Pixal3D: image to textured mesh (1024 cascade)",
+    "description": "Prepares an object image (a PNG with a transparent background) as the Pixal3D prompt with the default 49.13 degree field of view, then runs the release 1024 cascade: pixel-aligned sparse structure, 512 shape latent, its cells grown by the TRELLIS.2 shape decoder, 1024 shape latent and texture latent from the all-stages Pixal3D file, decoded by the TRELLIS.2 shape and texture decoders and saved as a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
+    "tags": [
+      "3d",
+      "pixal3d",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/object.png"
+          }
+        }
+      }
+    },
+    "n_prompt": {
+      "type": "graft.mesh3d@1.0/Pixal3DImagePrompt",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "mask_is": {
+          "value": "background"
+        },
+        "fov": {
+          "value": 49.13
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*dino_v3_L_naf*",
+            "kind": "image_encoder",
+            "arch": "dinov3"
+          }
+        }
+      }
+    },
+    "n_ss_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "ss_flow"
+        }
+      }
+    },
+    "n_shape_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_512"
+        }
+      }
+    },
+    "n_shape_hr_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_1024"
+        }
+      }
+    },
+    "n_tex_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "tex_1024"
+        }
+      }
+    },
+    "n_ss_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_shape_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*shape_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_tex_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*tex_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss": {
+      "type": "graft.mesh3d@1.0/Pixal3DSparseStructure",
+      "inputs": {
+        "flow": {
+          "from": "n_ss_flow:model"
+        },
+        "decoder": {
+          "from": "n_ss_dec:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "resolution": {
+          "value": 32
+        }
+      }
+    },
+    "n_shape": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_ss:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_grow": {
+      "type": "graft.mesh3d@1.0/Trellis2UpsampleStructure",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape:latent"
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_shape_hr": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_hr_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_grow:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_tex": {
+      "type": "graft.mesh3d@1.0/Pixal3DTextureLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_tex_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "shape": {
+          "from": "n_shape_hr:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_dec_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeShape",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape_hr:latent"
+        }
+      }
+    },
+    "n_dec_tex": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeTexture",
+      "inputs": {
+        "decoder": {
+          "from": "n_tex_dec:model"
+        },
+        "latent": {
+          "from": "n_tex:latent"
+        },
+        "shape": {
+          "from": "n_dec_shape:ovoxel"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_dec_tex:mesh"
+        },
+        "filename_prefix": {
+          "value": "pixal3d/mesh"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_prompt": {
+          "pos": [
+            0,
+            160
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            0,
+            320
+          ]
+        },
+        "n_ss_flow": {
+          "pos": [
+            0,
+            480
+          ]
+        },
+        "n_shape_flow": {
+          "pos": [
+            0,
+            640
+          ]
+        },
+        "n_shape_hr_flow": {
+          "pos": [
+            360,
+            0
+          ]
+        },
+        "n_tex_flow": {
+          "pos": [
+            360,
+            160
+          ]
+        },
+        "n_ss_dec": {
+          "pos": [
+            360,
+            320
+          ]
+        },
+        "n_shape_dec": {
+          "pos": [
+            360,
+            480
+          ]
+        },
+        "n_tex_dec": {
+          "pos": [
+            360,
+            640
+          ]
+        },
+        "n_ss": {
+          "pos": [
+            720,
+            0
+          ]
+        },
+        "n_shape": {
+          "pos": [
+            720,
+            160
+          ]
+        },
+        "n_grow": {
+          "pos": [
+            720,
+            320
+          ]
+        },
+        "n_shape_hr": {
+          "pos": [
+            720,
+            480
+          ]
+        },
+        "n_tex": {
+          "pos": [
+            720,
+            640
+          ]
+        },
+        "n_dec_shape": {
+          "pos": [
+            1080,
+            0
+          ]
+        },
+        "n_dec_tex": {
+          "pos": [
+            1080,
+            160
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1080,
+            320
+          ]
+        }
+      }
+    }
+  }
+}
