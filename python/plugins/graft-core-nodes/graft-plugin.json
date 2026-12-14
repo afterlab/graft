@@ -113,6 +113,10 @@
     {
       "kind": "graft.core.crop",
       "title": "Crop region"
+    },
+    {
+      "kind": "graft.core.llm",
+      "title": "Language model"
     }
   ],
   "nodes": [
@@ -4286,6 +4290,116 @@
       "category_labels": {
         "image": "Image",
         "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "LoadLLM",
+      "version": "1.0",
+      "title": "Load LLM",
+      "category": "loaders/llm",
+      "description": "Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) for text generation. All layers and lm_head are loaded (a file without lm_head uses the input embeddings, as the small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. Text encoder files of the same models load here too.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.nodes:load_llm_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "language model",
+        "llm loader",
+        "prompt enhancer model",
+        "qwen3",
+        "qwen3-vl",
+        "qwen3.5",
+        "text generation"
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
       }
     },
     {
@@ -10956,6 +11070,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "04e850e3b79b7cdf60009f76956e5fe775dbdc10948cd4f66c99604664825478",
-  "code_hash": "ddf33e32ab04f34780954f18d36ec76e24c7b4e962e632a3d19056068957726a"
+  "manifest_hash": "2dbab642ea3095fc8e9d8caaa4cdb554798ad34809a015f85875aa4e13d920e2",
+  "code_hash": "f657f358728208bcc0d218f64da15b56a20ec3497793940c968cf5423b3933b3"
 }
