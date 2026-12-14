@@ -70,6 +70,8 @@ pub enum WorkerMsg {
     },
     Progress(Progress),
     Preview(Preview),
+    /// A piece of audio a node produced while it runs (streamed playback, `ctx.audio_chunk`).
+    AudioChunk(AudioChunk),
     Log(LogLine),
     Result {
         task: TaskId,
@@ -286,6 +288,19 @@ pub struct Preview {
     #[serde(with = "serde_bytes")]
     #[schemars(with = "BinaryData")]
     pub rgb: Vec<u8>,
+}
+
+/// A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at
+/// `sample_rate`, in order per `port`. The host plays or stores it; a task may send none.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AudioChunk {
+    pub task: TaskId,
+    pub port: PortName,
+    pub sample_rate: u32,
+    pub channels: u32,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "BinaryData")]
+    pub pcm: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

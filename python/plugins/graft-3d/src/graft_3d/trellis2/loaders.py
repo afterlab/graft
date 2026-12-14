@@ -1,8 +1,9 @@
 """TRELLIS.2 checkpoints: stage and config from the header (config from shapes), descriptors and the model loader.
 
-A checkpoint is one of four stages: the sparse-structure flow (`ss_flow`, 8 -> 8 channels on a 16^3 grid), the shape and
-texture structured-latent flows (`shape_flow` 32 -> 32, `tex_flow` 64 -> 32), and the sparse-structure decoder
-(`ss_decoder`, 3-D convolutions). Widths, depths, heads (from the q/k RMS-norm gains) and channel counts come from the
+A checkpoint is one of six stages: the sparse-structure flow (`ss_flow`, 8 -> 8 channels on a 16^3 grid), the shape and
+texture structured-latent flows (`shape_flow` 32 -> 32, `tex_flow` 64 -> 32), the sparse-structure decoder
+(`ss_decoder`, 3-D convolutions), and the SC-VAE decoders of the structured latents (`shape_decoder`, 32 -> 7 per cell
+of a 16x finer grid, and `tex_decoder`, 32 -> 6; sparse convolutions). Widths, depths, heads (from the q/k RMS-norm gains) and channel counts come from the
 tensor shapes; the release's sibling `<name>.json` is only read for what shapes cannot give (the sparse-structure grid
 size, default 16) and must agree with the shapes. Weights load on the meta device and are assigned (safetensors only).
 """
@@ -19,6 +20,8 @@ import torch
 import torch.nn as nn
 
 from graft_3d.trellis2.flow import FlowConfig, FlowTransformer, build
+from graft_3d.trellis2.sc_vae import ScVaeConfig, ScVaeDecoder
+from graft_3d.trellis2.sparse import SubMConv3d
 from graft_3d.trellis2.ss_vae import DecoderConfig, SparseStructureDecoder
 from graft_core.family.descriptor import file_identity
 from graft_core.loading.meta import LoadError, assign_weights, empty_module
@@ -26,7 +29,8 @@ from graft_core.loading.state_dict import open_state_dict, read_header
 
 LOADER = "graft_3d.trellis2"
 ARCH = "trellis2"
-STAGES = ("ss_flow", "ss_decoder", "shape_flow", "tex_flow")
+STAGES = ("ss_flow", "ss_decoder", "shape_flow", "tex_flow", "shape_decoder", "tex_decoder")
+SC_VAES = ("shape_decoder", "tex_decoder")
 DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
 _NAMES = {"F32": "fp32", "F16": "fp16", "BF16": "bf16"}
 
@@ -55,6 +59,14 @@ def _sibling(path: Path | None) -> dict[str, Any]:
 
 def stage_of(shapes: dict[str, Any]) -> str | None:
     """Which TRELLIS.2 network a header holds, or None."""
+    if "from_latent.weight" in shapes and "output_layer.weight" in shapes and len(_shape(shapes, "blocks.0.0.conv.weight") or ()) == 5:
+        subdiv = any(k.endswith(".to_subdiv.weight") for k in shapes)
+        out = _shape(shapes, "output_layer.weight")[0]
+        if subdiv and out == 7:
+            return "shape_decoder"
+        if not subdiv and out == 6:
+            return "tex_decoder"
+        return None
     inp = _shape(shapes, "input_layer.weight")
     if inp is None:
         return None
@@ -110,9 +122,41 @@ def decoder_config(shapes: dict[str, Any]) -> DecoderConfig:
     return DecoderConfig(latent_channels=latent, out_channels=out, channels=tuple(channels), num_res_blocks=per_level[0], num_res_blocks_middle=middle)
 
 
+def sc_vae_config(shapes: dict[str, Any], stage: str, sibling: dict[str, Any] | None = None) -> ScVaeConfig:
+    """Levels, widths and block counts of an SC-VAE decoder from its tensors: `blocks.<level>.<j>` are ConvNeXt blocks
+    (`conv`, `mlp`) followed, below the last level, by one channel-to-space block (`conv1`, `conv2`, `to_subdiv`)."""
+    sibling = sibling or {}
+    latent_out, latent = _shape(shapes, "from_latent.weight")
+    channels, blocks, hidden = [latent_out], [], []
+    level = 0
+    while True:
+        n = _count(shapes, f"blocks.{level}.")
+        convnext = [j for j in range(n) if f"blocks.{level}.{j}.mlp.0.weight" in shapes]
+        up = f"blocks.{level}.{len(convnext)}.conv2.weight"
+        if convnext != list(range(len(convnext))):
+            raise g.ModelLoadError(f"SC-VAE decoder: level {level} has an unexpected block layout")
+        blocks.append(len(convnext))
+        hidden.append(_shape(shapes, f"blocks.{level}.0.mlp.0.weight")[0] if convnext else 4 * channels[-1])
+        if convnext and _shape(shapes, f"blocks.{level}.0.conv.weight")[0] != channels[-1]:
+            raise g.ModelLoadError(f"SC-VAE decoder: level {level} is {_shape(shapes, f'blocks.{level}.0.conv.weight')[0]} wide, expected {channels[-1]}")
+        if up not in shapes:
+            break
+        channels.append(_shape(shapes, up)[0])
+        level += 1
+    out_ch, last = _shape(shapes, "output_layer.weight")
+    if last != channels[-1] or len(channels) < 2:
+        raise g.ModelLoadError(f"SC-VAE decoder: output layer takes {last} channels, the last level has {channels[-1]}")
+    cfg = ScVaeConfig(stage=stage, latent_channels=latent, out_channels=out_ch, model_channels=tuple(channels), num_blocks=tuple(blocks),
+                      mlp_hidden=tuple(hidden), pred_subdiv=stage == "shape_decoder", voxel_margin=float(sibling.get("voxel_margin", 0.5)))
+    if "model_channels" in sibling and list(sibling["model_channels"]) != list(cfg.model_channels):
+        raise g.ModelLoadError(f"the sibling config says model_channels = {sibling['model_channels']}, the weights say {list(cfg.model_channels)}")
+    return cfg
+
+
 def stored_dtype(shapes: dict[str, Any], stage: str) -> str:
-    """The storage dtype of the block weights (the release's compute dtype: bf16 flows, fp16 decoder)."""
-    key = "blocks.0.mlp.mlp.0.weight" if stage != "ss_decoder" else "blocks.0.conv1.weight"
+    """The storage dtype of the block weights (the release's compute dtype: bf16 flows, fp16 decoders)."""
+    key = {"ss_decoder": "blocks.0.conv1.weight", "shape_decoder": "blocks.0.0.conv.weight", "tex_decoder": "blocks.0.0.conv.weight"}.get(
+        stage, "blocks.0.mlp.mlp.0.weight")
     info = shapes.get(key)
     return _NAMES.get(getattr(info, "dtype", "F32"), "fp32")
 
@@ -122,12 +166,17 @@ def describe(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "aut
     header, _ = read_header(path)
     stage = stage_of(header)
     if stage is None:
-        raise g.ModelLoadError(f"{path.name} is not a TRELLIS.2 checkpoint (sparse-structure flow or decoder, shape or texture flow)")
+        raise g.ModelLoadError(f"{path.name} is not a TRELLIS.2 checkpoint (sparse-structure flow or decoder, shape or texture flow or decoder)")
     if dtype == "auto":
         dtype = stored_dtype(header, stage) if torch.cuda.is_available() else "fp32"
     if dtype not in DTYPES:
         raise g.UserError(f"dtype must be auto or one of {list(DTYPES)}, got {dtype!r}")
-    config = decoder_config(header).to_json() if stage == "ss_decoder" else flow_config(header, stage, _sibling(path)).to_json()
+    if stage == "ss_decoder":
+        config = decoder_config(header).to_json()
+    elif stage in SC_VAES:
+        config = sc_vae_config(header, stage, _sibling(path)).to_json()
+    else:
+        config = flow_config(header, stage, _sibling(path)).to_json()
     identity = file_identity(ref, path) if ref is not None else str(path)
     nbytes = sum(torch.Size(t.shape).numel() for t in header.values()) * DTYPES[dtype].itemsize
     return {"loader": LOADER, "key": f"{LOADER}:{identity}:{dtype}", "arch": ARCH, "name": (ref.name if ref else None) or path.name,
@@ -139,17 +188,19 @@ def network(descriptor: dict[str, Any]) -> nn.Module:
     dtype = DTYPES[descriptor["dtype"]]
     if descriptor["stage"] == "ss_decoder":
         return empty_module(lambda: SparseStructureDecoder(DecoderConfig.from_json(descriptor["config"]), dtype))
+    if descriptor["stage"] in SC_VAES:
+        return empty_module(lambda: ScVaeDecoder(ScVaeConfig.from_json(descriptor["config"]), dtype))
     return empty_module(lambda: build(FlowConfig.from_json(descriptor["config"]), dtype))
 
 
 def low_precision_keys(module: nn.Module) -> set[str]:
     """Parameters the release keeps in the compute dtype: the linear and convolution layers of the transformer blocks
-    (flows) or of the middle and level blocks (decoder); everything else (embedders, input and output layers, norms,
+    (flows) or of the middle and level blocks (decoders); everything else (embedders, input and output layers, norms,
     modulation offsets, RMS gains) stays float32."""
-    roots = ("blocks.",) if isinstance(module, FlowTransformer) else ("blocks.", "middle_block.")
+    roots = ("blocks.",) if isinstance(module, (FlowTransformer, ScVaeDecoder)) else ("blocks.", "middle_block.")
     keys = set()
     for name, sub in module.named_modules():
-        if isinstance(sub, (nn.Linear, nn.Conv3d)) and name.startswith(roots):
+        if isinstance(sub, (nn.Linear, nn.Conv3d, SubMConv3d)) and name.startswith(roots):
             keys.update(f"{name}.{p}" for p, _ in sub.named_parameters(recurse=False))
     return keys
 

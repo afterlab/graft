@@ -47,6 +47,7 @@ impl CanvasView {
                 self.actions.curve_channel.borrow_mut().insert(key, channel);
                 cx.notify();
             }
+            RowAct::Pose(key, act) => self.pose_act(key, act, window, cx),
             RowAct::EditPrompt(key) => {
                 self.widgets.focus(key, window, cx);
                 cx.notify();

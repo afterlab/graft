@@ -180,6 +180,13 @@ impl Shell {
                         total_text("RAM", state.ram)
                     )),
             );
+        let gpus = self.memory.gpu.iter().map(|g| {
+            let power = g.power_w.map(|w| format!(" · {w} W")).unwrap_or_default();
+            div()
+                .type_role(tk::TypeRole::Value)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(format!("{} · {}% · {}°C{power} · {} of {}", g.name, g.util, g.temp_c, gib(g.vram_used), gib(g.vram_total)))
+        });
         let list = if models.is_empty() {
             div()
                 .type_role(tk::TypeRole::Ui)
@@ -281,6 +288,7 @@ impl Shell {
                     this.memory_close(cx);
                 }))
                 .child(head)
+                .children(gpus)
                 .child(list)
                 .children(pinned_host)
                 .children(note)

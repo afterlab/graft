@@ -102,7 +102,7 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
     expect = getattr(fam, "SPARSE", {})
     if expect:
         try:
-            scanned = sparse.scan(work / "files")
+            scanned = sparse.scan(work / "files", plugins=[plugin])
             problems = []
             for role, fields in expect.items():
                 got = scanned.get(files[role].name)
@@ -121,7 +121,7 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
     headers = sorted((Path(os.environ.get("GRAFT_SCRATCH_DIR", "")) / "headers" / name).glob("*.header.json"))
     if headers:
         try:
-            scanned = sparse.scan_headers(headers)
+            scanned = sparse.scan_headers(headers, plugins=[plugin])
             res.item(f"sparse scan of {len(headers)} captured headers", note="; ".join(f"{n}: {d.kind}/{d.arch}" for n, d in scanned.items()))
         except (FileNotFoundError, RuntimeError) as err:
             res.item("sparse scan of captured headers", [str(err)])

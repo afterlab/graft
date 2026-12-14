@@ -150,6 +150,338 @@
       }
     },
     {
+      "id": "Sam3Segment",
+      "version": "1.0",
+      "title": "SAM 3 segment",
+      "category": "detail/detect",
+      "description": "Segment Anything 3: find every instance that matches a text prompt, exemplar boxes, or both, with one mask each. Points keep or drop instances (a positive point keeps the instances it lands on, a negative point drops them); with points alone the detector looks for objects and the points choose. `exemplar` takes detections (from Detect or an earlier SAM 3 run) as positive boxes. Scores are the box score times the model's presence score.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "sam",
+          "ty": "ModelFile<sam>",
+          "label": "SAM 3",
+          "widget": {
+            "model": {
+              "kind": "sam",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "What to find, as a short noun phrase (\"person\", \"red jacket\"). Every matching instance is returned.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "boxes",
+          "ty": "String",
+          "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "negative_boxes",
+          "ty": "String",
+          "description": "Boxes around things that must not be matched, same format.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "points",
+          "ty": "String",
+          "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "negative_points",
+          "ty": "String",
+          "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "exemplar",
+          "ty": "Opaque<graft.detect.detections>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_instances",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 20
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "masks",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "detections",
+          "ty": "Opaque<graft.detect.detections>"
+        },
+        {
+          "name": "scores",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_detect.sam3_nodes:sam3_segment",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "sam"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "exemplar",
+        "grounded sam",
+        "open vocabulary",
+        "sam 3",
+        "sam3",
+        "sam3.1",
+        "segment anything 3",
+        "segment by text",
+        "text segmentation"
+      ],
+      "category_labels": {
+        "detail": "Detail and Restore",
+        "detail/detect": "Detect and Segment"
+      }
+    },
+    {
+      "id": "Sam3TrackVideo",
+      "version": "1.0",
+      "title": "SAM 3 track video",
+      "category": "detail/detect",
+      "description": "Follow objects through a clip. The objects are found on `prompt_frame` from a text prompt, exemplar boxes, points or given masks; the clip is then walked forward to the last frame and backward to the first, matching each object to the detection that overlaps its previous mask most. An object with no match on a frame has an empty mask there. Detections per frame carry the object number as their class. Tracking is by detection, so it needs SAM 3 to see the object on every frame.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Image",
+          "description": "The frames of the clip (Load Video's frames).",
+          "constraints": {}
+        },
+        {
+          "name": "sam",
+          "ty": "ModelFile<sam>",
+          "label": "SAM 3",
+          "widget": {
+            "model": {
+              "kind": "sam",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "prompt_frame",
+          "ty": "Int",
+          "description": "The frame the prompt is given on; 0 is the first.",
+          "constraints": {
+            "min": 0
+          },
+          "default": 0
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "What to find, as a short noun phrase (\"person\", \"red jacket\"). Every matching instance is returned.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "boxes",
+          "ty": "String",
+          "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "negative_boxes",
+          "ty": "String",
+          "description": "Boxes around things that must not be matched, same format.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "points",
+          "ty": "String",
+          "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "negative_points",
+          "ty": "String",
+          "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "masks",
+          "ty": "Mask",
+          "description": "One mask per object on the prompt frame; they are the starting masks.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_instances",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 20
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "masks",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "detections",
+          "ty": "List<Opaque<graft.detect.detections>>"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_detect.sam3_nodes:sam3_track_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "sam"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "object tracking",
+        "propagate masks",
+        "sam3 video",
+        "track",
+        "video masks",
+        "video segmentation"
+      ],
+      "category_labels": {
+        "detail": "Detail and Restore",
+        "detail/detect": "Detect and Segment"
+      }
+    },
+    {
       "id": "SamSegment",
       "version": "1.0",
       "title": "SAM segment",
@@ -335,6 +667,38 @@
     "detail/detect": "Detect and Segment",
     "mask": "Mask"
   },
-  "manifest_hash": "62b18de9cb3bc91674e70369d40a384c3cc2bc2096a71f5d1c546076d626264b",
-  "code_hash": "8f3903eed008ecd262bb8b9672054383e0a2bf388b8087d0edfc648406ca313b"
+  "model_rules": [
+    {
+      "kind": "sam",
+      "arch": "sam3",
+      "tensors": [
+        {
+          "name": "vision_encoder.backbone.embeddings.patch_embeddings.projection.weight",
+          "shape": [
+            1024,
+            3,
+            14,
+            14
+          ]
+        },
+        {
+          "name": "detr_decoder.query_embed.weight",
+          "shape": [
+            200,
+            256
+          ]
+        },
+        {
+          "name": "text_projection.weight",
+          "shape": [
+            256,
+            1024
+          ]
+        }
+      ],
+      "description": "SAM 3 (text, exemplar and visual prompts)"
+    }
+  ],
+  "manifest_hash": "0b80a1e56477d64ffba14de3aa4eb32fe4364159840d50ff2444cea80d89808f",
+  "code_hash": "7705d5ef76ce88bf4fd5124ba66c328b0ec0663a0e815ffea65e2d8916b70e36"
 }

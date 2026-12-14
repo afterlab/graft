@@ -1,0 +1,157 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-7d31-7b52-a4e1-5b7e2c9d4f21",
+  "meta": {
+    "title": "Hunyuan3D 2.1: image to mesh",
+    "description": "Encodes an object image (a PNG with a transparent background) with DINOv2, samples the Hunyuan3D 2.1 shape latent (50 steps, CFG 5), decodes it on a 256^3 grid with marching cubes and saves the mesh as a GLB with a poster. The image path and the model file are placeholders that resolve to installed files.",
+    "tags": [
+      "3d",
+      "hunyuan3d",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/object.png"
+          }
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadHunyuan3D",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*hunyuan*3d*",
+            "kind": "mesh_model",
+            "arch": "hunyuan3d"
+          }
+        }
+      }
+    },
+    "n_cond": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DEncodeImage",
+      "inputs": {
+        "encoder": {
+          "from": "n_model:encoder"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "mask_is": {
+          "value": "background"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DShapeLatent",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 50
+        },
+        "guidance": {
+          "value": 5
+        }
+      }
+    },
+    "n_mesh": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DDecodeShape",
+      "inputs": {
+        "vae": {
+          "from": "n_model:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "resolution": {
+          "value": 256
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "filename_prefix": {
+          "value": "hunyuan3d/shape"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            300
+          ]
+        },
+        "n_cond": {
+          "pos": [
+            380,
+            80
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            760,
+            200
+          ]
+        },
+        "n_mesh": {
+          "pos": [
+            1120,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1480,
+            200
+          ]
+        }
+      }
+    }
+  }
+}

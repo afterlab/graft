@@ -97,6 +97,7 @@ No category holds more than about 15 nodes directly. Every model loader declares
 (from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
+`pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
