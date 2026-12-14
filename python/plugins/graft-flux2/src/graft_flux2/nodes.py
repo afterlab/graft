@@ -1,5 +1,5 @@
-"""FLUX.2 nodes: LoadFlux2Model, TextEncodeFlux2, EmptyFlux2Latent. The text encoder is the core LoadTextEncoder
-(family `flux2`), the VAE the core LoadVAE (the FLUX.2 VAE), sampling, LoRA, references and the VAE nodes are the shared
+"""FLUX.2 nodes: LoadFlux2Model, TextEncodeFlux2, EmptyFlux2Latent, LoadFlux2TextEncoder (dev's Mistral), Flux2Guidance. The klein
+text encoder is the core LoadTextEncoder (family `flux2`), the VAE the core LoadVAE (the FLUX.2 VAE), sampling, LoRA, references and the VAE nodes are the shared
 ones. Imports every declaration module so one `modules` entry in pyproject collects them all."""
 
 from __future__ import annotations
@@ -11,12 +11,13 @@ from graft import In, Out
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf
+from graft_core.text import encoders
 from graft_core.text.api import encode_with
 
 from graft_flux2 import family, rules  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.loaders import LOADER
 from graft_flux2.network import TEXT_ENCODER, UnsupportedTransformer, inspect_transformer
-from graft_flux2.text import MAX_LENGTH, RECIPE, klein_recipe
+from graft_flux2.text import DEV_RECIPE, MAX_LENGTH, RECIPE, dev_recipe, klein_recipe
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -29,9 +30,10 @@ KLEIN = ("klein4b", "klein9b")
     title="Load FLUX.2 model",
     category="loaders/diffusion-model",
     keywords=["UNETLoader", "flux2", "flux.2 klein", "klein 4b", "klein 9b", "diffusion model loader"],
-    description="Load a FLUX.2 klein transformer (4B or 9B, distilled or base) from a single file: bf16 / fp8 safetensors or GGUF, "
+description="Load a FLUX.2 transformer (klein 4B / 9B, distilled or base, or dev) from a single file: bf16 / fp8 safetensors or GGUF, "
                 "kept in the file's format. The size is read from the file. Distilled klein samples in 4 steps at CFG 1, the base "
-                "files in about 50 steps at CFG 4 with a negative prompt.",
+                "files in about 50 steps at CFG 4 with a negative prompt; dev takes the Mistral text encoder (Load FLUX.2 text "
+                "encoder), a guidance value (FLUX.2 guidance) and about 50 steps.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
         In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
@@ -55,9 +57,7 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
         info = inspect_transformer(path)
     except (UnsupportedTransformer, WeightsFormatError, ValueError) as err:
         raise g.Unsupported(f"{name}: {err}") from err
-    if info.variant == "dev":
-        raise g.Unsupported(f"{name}: a FLUX.2 dev transformer; this loader serves the klein files (4B, 9B)")
-    if info.variant not in KLEIN:
+    if info.variant not in KLEIN and info.variant != "dev":
         ctx.log.warning("%s: a FLUX.2 transformer of an unknown size (%s); loaded with sizes from the file as arch flux2", name, info.variant)
     if is_gguf(path) and weight_dtype != "auto":
         ctx.log.info("%s is GGUF: weight_dtype %s does not apply, its blocks stay quantised", name, weight_dtype)
@@ -81,9 +81,10 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     title="Text encode (FLUX.2)",
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "flux2 prompt", "klein prompt", "qwen3 prompt", "prompt", "negative prompt"],
-    description="Encode a prompt for FLUX.2 klein with its Qwen3 text encoder (Load text encoder, family flux2): the chat template "
-                "with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27. Qwen3-4B serves klein 4B, "
-                "Qwen3-8B klein 9B. A negative prompt (base models) is a second encode.",
+    description="Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load text encoder, family flux2), the chat template "
+                "with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, "
+                "Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers "
+                "10, 20 and 30. A negative prompt (base models) is a second encode.",
     inputs=[
         In("clip", "Clip<flux2>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
@@ -97,8 +98,11 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     cache="disk",
 )
 def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_length: int = MAX_LENGTH) -> dict:
-    recipe = RECIPE if int(max_length) == MAX_LENGTH else klein_recipe(int(max_length))
-    out = encode_with(ctx, clip, recipe, [text])
+    n = int(max_length)
+    if clip.descriptor.get("encoder") == "mistral":
+        out = encoders.encode_with(ctx, clip, DEV_RECIPE if n == MAX_LENGTH else dev_recipe(n), [text])
+    else:
+        out = encode_with(ctx, clip, RECIPE if n == MAX_LENGTH else klein_recipe(n), [text])
     embeds = out.embeds if isinstance(out.embeds, torch.Tensor) else torch.stack(list(out.embeds))
     real = int(out.mask.sum()) if out.mask is not None else embeds.shape[1]
     ctx.log.info("FLUX.2 prompt: %d of %d tokens, conditioning %s", real, embeds.shape[1], tuple(embeds.shape))
@@ -106,6 +110,53 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
         ctx.log.warning("the prompt fills all %d tokens and was cut off", embeds.shape[1])
     entry = g.CondEntry(cross_attn=embeds.float().cpu(), extras={"max_length": int(max_length)})
     return {"conditioning": g.ConditioningValue(arch="flux2", entries=[entry])}
+
+
+@g.node(
+    id="LoadFlux2TextEncoder",
+    version="1.0",
+    title="Load FLUX.2 text encoder",
+    category="loaders/text-encoder",
+    keywords=["CLIPLoader", "flux2 dev text encoder", "mistral 3 small", "mistral_3_small_flux2"],
+    description="Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only "
+                "the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about "
+                "12 GB and runs resident in its own phase before the transformer loads. klein uses Load text encoder (family flux2).",
+    inputs=[
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
+           description="Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16."),
+        In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
+           description="auto follows the worker's memory mode; stream runs it block by block from RAM; cpu is very slow."),
+        g.residency_input(),
+    ],
+    outputs=[Out("clip", "Clip<flux2>")],
+    device="cpu",
+    cache="memory",
+)
+def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+    layers = max(DEV_RECIPE.taps.layers)
+    return {"clip": encoders.load_handle(ctx, file, arch="flux2", slot="text", layers=layers, storage=storage, device=device,
+                                         residency=residency, expect=("mistral",))}
+
+
+@g.node(
+    id="Flux2Guidance",
+    version="1.0",
+    title="FLUX.2 guidance",
+    category="conditioning/guidance",
+    keywords=["guidance scale", "distilled guidance", "flux2 dev guidance"],
+    description="Set the distilled guidance value of every entry of a FLUX.2 conditioning (dev embeds it in the transformer; the "
+                "default is 4; klein ignores it). Leave the sampler's CFG at 1.",
+    inputs=[
+        In("conditioning", "Conditioning<flux2>"),
+        In("guidance", "Float", default=4.0, min=0.0, max=100.0, step=0.1),
+    ],
+    outputs=[Out("conditioning", "Conditioning<flux2>")],
+    device="cpu",
+)
+def flux2_guidance(ctx: g.Context, *, conditioning: g.ConditioningValue, guidance: float) -> dict:
+    entries = [g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, "guidance": float(guidance)}) for e in conditioning.entries]
+    return {"conditioning": g.ConditioningValue(arch=conditioning.arch, entries=entries)}
 
 
 @g.node(

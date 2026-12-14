@@ -96,7 +96,8 @@ class LLM(nn.Module):
     def step(self, ids: torch.Tensor, cache: Any) -> torch.Tensor:
         """Logits `[1, vocab]` (float32) of the token after `ids` `[1, n]`; with a cache, `ids` are the tokens not
         in it yet and the cache is extended."""
-        device = self.model.embed_tokens.weight.device
+        # the layers' device: a host-RAM quantised embedding table stays on the CPU and returns rows on the ids' device
+        device = next((p.device for p in self.model.layers.parameters()), self.model.embed_tokens.weight.device)
         out = self.model(input_ids=ids.to(device), cache=cache, use_cache=cache is not None)
         return self.lm_head(out.last_hidden_state[:, -1:])[:, -1].float()
 

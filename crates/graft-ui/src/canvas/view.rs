@@ -263,7 +263,9 @@ impl CanvasView {
                 weak_act.update(cx, |v, cx| v.row_act(act, window, cx)).ok();
             }),
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
+            prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
         };
+        actions.prompt.note_doc(&editor.doc());
         let shared = Shared {
             graph: Rc::new(RefCell::new(graph)),
             nodes: Rc::new(GridIndex::default()),
@@ -290,6 +292,7 @@ impl CanvasView {
         if let Some(style) = options.wire_style {
             settings.wire_style = style;
         }
+        actions.prompt.set_enabled(settings.prompt_complete);
         let mut view = Self {
             shared,
             viewport,

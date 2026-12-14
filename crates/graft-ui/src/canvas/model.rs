@@ -272,11 +272,14 @@ pub struct InputRow {
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
+    /// A select whose options read differently from the text a pick writes (a Get's name picker lists
+    /// "name · Type"): the text written for each option.
+    pub picks: Option<Rc<[SharedString]>>,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None, picks: None }
     }
 }
 
@@ -438,6 +441,8 @@ pub struct CanvasGraph {
     pub wires: Vec<Wire>,
     pub reroutes: Vec<Reroute>,
     pub frames: Vec<Frame>,
+    /// Named wires (Set, Get) by node index: drawn between the cards while one of them is hovered.
+    pub named: Vec<(u32, u32)>,
     /// Per node, per input: the wire feeding it (an input with a link shows no widget).
     linked: Vec<Vec<Option<u32>>>,
 }
@@ -459,7 +464,7 @@ impl CanvasGraph {
             }
             super::rows::relayout(n);
         }
-        Self { nodes, wires, reroutes, frames, linked }
+        Self { nodes, wires, reroutes, frames, named: Vec::new(), linked }
     }
 
     pub fn is_empty(&self) -> bool {

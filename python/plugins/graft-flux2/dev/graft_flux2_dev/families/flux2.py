@@ -23,11 +23,12 @@ MODEL_FOLDER = "flux2"
 SIZE = 64
 
 _DECODE = {"decode.image": (1, SIZE, SIZE, 3)}
-SHAPES = {"loader": {"empty.latent": (1, 128, SIZE // 16, SIZE // 16)}, **{n: _DECODE for n in ("base", "cfg", "fp8", "gguf", "lora0",
+SHAPES = {"loader": {"empty.latent": (1, 128, SIZE // 16, SIZE // 16)}, **{n: _DECODE for n in ("base", "cfg", "fp8", "gguf", "dev", "dev_g2", "lora0",
                                                                                                   "lora1", "comfy_lora", "edit", "img2img")}}
 EQUAL = [("base", "decode.image", "lora0", "decode.image")]
 DIFFERENT = [("base", "decode.image", "lora1", "decode.image"), ("base", "decode.image", "comfy_lora", "decode.image"),
-             ("base", "decode.image", "edit", "decode.image"), ("base", "decode.image", "cfg", "decode.image")]
+             ("base", "decode.image", "edit", "decode.image"), ("base", "decode.image", "cfg", "decode.image"),
+             ("dev", "decode.image", "dev_g2", "decode.image")]
 SPARSE = {"klein4b_header": {"kind": "diffusion_model", "arch": "flux2.klein4b"}, "vae": {"kind": "vae", "arch": "flux2"}}
 
 _SCALE = {3072: 128, 9216: 384, 18432: 768, 27648: 1152, 12288: 512, 7680: 192, 6144: 256}
@@ -99,6 +100,12 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     # A small output projection keeps the prediction small, so the cross-family attention check's tolerance (2e-3) sees
     # kernel differences rather than one bf16 rounding step of an order-one velocity.
     weights["final_layer.linear.weight"] = weights["final_layer.linear.weight"] * 0.05
+    # A dev-style file: the klein tensors plus the guidance embedder (same shapes as the time embedder).
+    dev_weights = dict(weights)
+    dev_weights["guidance_in.in_layer.weight"] = weights["time_in.in_layer.weight"] * 1.0
+    dev_weights["guidance_in.out_layer.weight"] = weights["time_in.out_layer.weight"] * 1.0
+    dev_weights["guidance_in.in_layer.bias"] = weights["time_in.in_layer.bias"] * 1.0 if "time_in.in_layer.bias" in weights else None
+    dev_weights = {k: v for k, v in dev_weights.items() if v is not None}
     te = _tiny_te(seed + 2)
     vae = _tiny_vae(seed + 3)
     lora_targets = {"double_blocks_0_img_attn_qkv": (384, 128), "double_blocks_0_txt_mlp_0": (768, 128),
@@ -106,6 +113,7 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     comfy_targets = {"double_blocks.0.img_attn.proj": (128, 128), "single_blocks.0.linear2": (128, 512)}
     files = {
         "model": writers.write_safetensors(root / "tiny-flux2-klein.safetensors", weights, dtype=torch.bfloat16),
+        "dev": writers.write_safetensors(root / "tiny-flux2-dev.safetensors", dev_weights, dtype=torch.bfloat16),
         "fp8": writers.write_fp8(root / "tiny-flux2-klein-fp8.safetensors", weights),
         "gguf": writers.write_gguf_q8_0(root / "tiny-flux2-klein-Q8_0.gguf", weights, arch="flux"),
         "lora": writers.write_kohya_lora(root / "tiny-flux2-lora.safetensors", lora_targets, prefix="lora_unet_", seed=seed + 4),
@@ -152,11 +160,17 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     refs = [{"id": "ref1", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "cond.conditioning"}, "latent": {"$from": "enc.latent"}}},
             {"id": "ref2", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "ref1.conditioning"}, "latent": {"$from": "enc.latent"}}}]
     first = rest("load.model", sid="sample0", did="decode0")
+
+    def guide(value: float) -> dict:
+        return {"id": "guide", "node": "Flux2Guidance", "inputs": {"conditioning": {"$from": "cond.conditioning"}, "guidance": value}}
+
     return {
         "loader": [load(), empty],
         "base": [load(), *prompt, *rest("load.model")],
         "cfg": [load(), *prompt, *rest("load.model", cfg=3.0)],
         "fp8": [load("fp8"), *prompt, *rest("load.model")],
+        "dev": [load("dev"), *prompt, guide(2.0), *rest("load.model", cond="guide.conditioning")],
+        "dev_g2": [load("dev"), *prompt, guide(7.0), *rest("load.model", cond="guide.conditioning")],
         "gguf": [load("gguf"), *prompt, *rest("load.model")],
         "lora0": [load(), lora(0.0), *prompt, *rest("lora.model")],
         "lora1": [load(), lora(1.0), *prompt, *rest("lora.model")],

@@ -103,6 +103,29 @@ fn preview(
     n
 }
 
+/// The name of a named wire: a constant, never a link.
+fn name_port() -> Value {
+    with(
+        input("name", "String"),
+        json!({"default": "", "const_only": true, "widget": {"text": {}}}),
+    )
+}
+
+/// Set and Get (named wires): virtual nodes the compiler replaces with links (`graft_graph::named`).
+fn named(id: &str, description: &str, inputs: Vec<Value>, outputs: Vec<Value>) -> Value {
+    let mut n = node(
+        id,
+        id,
+        "utils/flow",
+        description,
+        &format!("std.{}", id.to_lowercase()),
+        inputs,
+        outputs,
+    );
+    n["type_params"] = json!([type_var(None)]);
+    n
+}
+
 pub(super) fn nodes() -> Vec<Value> {
     vec![
         primitive("Int", "Int", json!(0), json!({"widget": {"number": {}}})),
@@ -235,6 +258,18 @@ pub(super) fn nodes() -> Vec<Value> {
             n["type_params"] = json!([type_var(None)]);
             n
         },
+        named(
+            "Set",
+            "Gives the value on its input a name; every Get of that name in this graph (not across subgraph boundaries) reads it, as if wired. Resolved by the compiler into direct links: nothing runs.",
+            vec![name_port(), input("value", "T")],
+            vec![],
+        ),
+        named(
+            "Get",
+            "Reads the value the Set of the same name holds, with its type. Resolved by the compiler into a direct link: nothing runs.",
+            vec![name_port()],
+            vec![output("value", "T")],
+        ),
         node(
             "Math",
             "Math",

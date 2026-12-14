@@ -39,6 +39,7 @@ impl PrefsWindow {
                     .child(toggle("prefs-grid", s.show_grid, "Show the grid", cx, |s| s.show_grid = !s.show_grid))
                     .child(toggle("prefs-snap", s.snap_to_grid, "Snap nodes to the grid", cx, |s| s.snap_to_grid = !s.snap_to_grid)),
             )
+            .child(group("Prompts").child(toggle("prefs-prompt-complete", s.prompt_complete, "Suggest embeddings, wildcards and LoRAs while typing", cx, |s| s.prompt_complete = !s.prompt_complete)))
             .child(
                 div()
                     .flex()

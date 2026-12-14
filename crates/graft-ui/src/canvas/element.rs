@@ -178,6 +178,7 @@ impl Element for CanvasElement {
             let media_cards: HashMap<u32, usize> = self.media_cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
             if !far {
                 paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
+                wires::paint_named(window, &graph, self.hovered_node, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
