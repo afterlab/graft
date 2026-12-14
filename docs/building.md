@@ -105,14 +105,19 @@ same version as the `velopack` crate in `Cargo.toml`) and `squashfs-tools` on Li
 ```sh
 cargo build --release -p graft
 packaging/stage.sh target/release/graft dist/graft
+packaging/appdir.sh dist/graft dist/graft.AppDir 0.1.0-alpha.1
 packaging/notes.sh 0.1.0-alpha.1 > dist/notes.md
 vpk pack --packId graft-app --packTitle Graft --packVersion 0.1.0-alpha.1 --runtime linux-x64 \
-  --packDir dist/graft --mainExe graft --icon assets/icon.png --releaseNotes dist/notes.md -o Releases
+  --packDir dist/graft.AppDir --mainExe graft --icon assets/icon.png --releaseNotes dist/notes.md -o Releases
 ```
 
-On Windows the same command with `--runtime win-x64 --mainExe graft.exe --icon assets/icon.ico` makes
-`graft-app-win-Setup.exe`, a portable zip and the full package; on Linux it makes `graft-app.AppImage` and the full
-package. `releases.<channel>.json` is the update feed the app reads. The app's own side (the start-up hook, Help >
+`packaging/appdir.sh` puts the staged folder in an AppDir with Graft's desktop entry (`assets/graft.desktop`,
+`Icon=graft`) and the icon in every hicolor size from 16 to 512 pixels; vpk packs a folder whose name ends in
+`.AppDir` as it is. On Windows, pack `dist/graft` with `--runtime win-x64 --mainExe graft.exe --icon assets/icon.ico
+--splashImage assets/brand/graft-setup-splash.png --splashProgressColor "#dafb27"` to make
+`graft-app-win-Setup.exe`, a portable zip and the full package; on Linux the command above makes
+`graft-app.AppImage` and the full package. The icons and the splash come from `assets/brand` (its README says how
+to regenerate them). `releases.<channel>.json` is the update feed the app reads. The app's own side (the start-up hook, Help >
 Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/graft-ui/src/updates/`.
 
 ## Releases

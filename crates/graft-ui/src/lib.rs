@@ -131,7 +131,7 @@ pub fn run_with(launch: Launch) {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
-                // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`) maps it to `assets/icon.png`.
+                // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`, StartupWMClass=graft) maps it to the `graft` icon.
                 app_id: Some("graft".into()),
                 titlebar: Some(TitlebarOptions {
                     title: Some(about::PRODUCT.into()),

@@ -45,6 +45,7 @@ jobs:
             runtime: win-x64
             exe: graft.exe
             icon: assets/icon.ico
+            packdir: dist/graft
           - name: Linux
             # The oldest supported Ubuntu: the AppImage runs on distributions with this glibc or newer.
             os: ubuntu-22.04
@@ -52,6 +53,8 @@ jobs:
             runtime: linux-x64
             exe: graft
             icon: assets/icon.png
+            # Graft's own AppDir (packaging/appdir.sh): its desktop entry and the hicolor icon sizes.
+            packdir: dist/graft.AppDir
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -110,6 +113,10 @@ jobs:
       - name: Release notes
         run: packaging/notes.sh "${{ steps.version.outputs.version }}" > dist/notes.md
 
+      - name: AppDir
+        if: runner.os == 'Linux'
+        run: packaging/appdir.sh dist/graft dist/graft.AppDir "${{ steps.version.outputs.version }}"
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
@@ -153,13 +160,14 @@ jobs:
         run: |
           extra=()
           if [ "${{ runner.os }}" = Windows ]; then
-            extra+=(--shortcuts StartMenuRoot)
+            # The Setup.exe splash: the lockup on Graft's dark surface, the progress bar in the Volt lime.
+            extra+=(--shortcuts StartMenuRoot --splashImage assets/brand/graft-setup-splash.png --splashProgressColor "#dafb27")
           else
             extra+=(--categories Graphics)
           fi
           vpk pack --packId "$PACK_ID" --packTitle Graft --packAuthors "Graft contributors" \
             --packVersion "${{ steps.version.outputs.version }}" --channel "${{ matrix.channel }}" \
-            --runtime "${{ matrix.runtime }}" --packDir dist/graft --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \
+            --runtime "${{ matrix.runtime }}" --packDir "${{ matrix.packdir }}" --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \
             --releaseNotes dist/notes.md -o Releases "${extra[@]}" ${{ steps.sign.outputs.args }}
           # The earlier release's full package was only the delta base: it is not part of this release.
           find Releases -name '*-full.nupkg' ! -name "*-${{ steps.version.outputs.version }}-*" -delete
@@ -263,6 +271,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+
+      # The generated brand files (the application icons and the UI glyph) are what their sources in
+      # assets/brand give (assets/brand/README.md). Python standard library only, a few seconds.
+      - name: Brand files
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/brand/generate_app_icons --check
+          python3 tools/brand/make_ui_glyph --check
 
       - name: Linux packages
         if: runner.os == 'Linux'
