@@ -29,6 +29,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `folder-batch` | Load images from a folder, then SDXL image to image over every picture with `Map` |
 | `qwen-image-vae-round-trip` | Encode and decode a picture with the Wan 2.1 / Qwen-Image VAE; the run log times both |
 | `qwen-image-21-turbo` | Qwen-Image 2.1 Turbo text to image at 1024x1024, 8 saved sigmas, decoded with alpha and saved as a transparent PNG |
+| `qwen-image-21-edit` | Qwen-Image 2.1 Turbo edit with three condition images: two generated transparent product pictures and the example picture, 8 saved sigmas |
 | `qwen-image-21-turbo-lora` | the Qwen-Image 2.1 base model with a Turbo (step-distillation) LoRA on the Turbo schedule |
 | `krea-2-turbo` | Krea 2 Turbo text to image at 1024x1024, 8 steps on its fixed shift, no guidance |
 | `krea-2-raw-turbo-lora` | the Krea 2 Raw model with the Turbo (step-distillation) LoRA, sampled as Turbo |

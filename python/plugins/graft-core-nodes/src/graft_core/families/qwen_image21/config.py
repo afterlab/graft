@@ -22,11 +22,27 @@ BASE_STEPS = 40
 TURBO_SIGMAS = (1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568)
 TURBO_SHIFT = {"mode": "sigmas", "list": list(TURBO_SIGMAS)}
 TURBO_STEPS = len(TURBO_SIGMAS)
+# Step LoRAs on the base model (Pruna-Qwen-Image-2.1, DMD-trained): each adapter is trained for its own schedule, used
+# unshifted (shift 2 on evenly spaced t: sigma = 2t / (1 + t), terminal 0 appended by the sampler).
+STEP_SIGMAS = {
+    "8step": (1.0, 14 / 15, 6 / 7, 10 / 13, 2 / 3, 6 / 11, 0.4, 2 / 9),
+    "5step": (1.0, 0.94, 6 / 7, 2 / 3, 0.4),
+}
 
-VARIANTS = ("base", "turbo")
+VARIANTS = ("base", "turbo", *STEP_SIGMAS)
+
+# Condition images (edit, multi-reference): each is resized to about REFERENCE_AREA pixels at its own aspect ratio,
+# sides rounded to PIXEL_MULTIPLE, and that one picture feeds both the text encoder and the VAE (QwenImage21Pipeline).
+REFERENCE_SIDE = 1024
+MAX_REFERENCES = 6
 
 
 def sampling_block(variant: str) -> dict:
     """The descriptor's `sampling` block of a variant (SamplingSpec.of reads it)."""
-    shift = TURBO_SHIFT if variant == "turbo" else BASE_SHIFT
+    if variant == "turbo":
+        shift = TURBO_SHIFT
+    elif variant in STEP_SIGMAS:
+        shift = {"mode": "sigmas", "list": list(STEP_SIGMAS[variant])}
+    else:
+        shift = BASE_SHIFT
     return {"kind": "flow", "prediction": "flow", "shift": dict(shift), "guidance": False}
