@@ -1,0 +1,5 @@
+{
+  "title": "Line art",
+  "prompt": "line art of {prompt}, monochrome ink, clean continuous strokes, white background",
+  "negative": "color, shading, photo, lowres, blurry"
+}

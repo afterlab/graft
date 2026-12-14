@@ -1,0 +1,5 @@
+{
+  "title": "Comic book",
+  "prompt": "comic book panel of {prompt}, bold ink outlines, halftone shading, dynamic composition",
+  "negative": "photo, realistic, blurry, lowres, text"
+}

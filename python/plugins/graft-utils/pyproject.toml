@@ -39,6 +39,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "image/blend" = "Blend and Composite"
 "image/effects" = "Effects"
 "image/io" = "Load and Save"
+"image/size" = "Size"
 "image/transform" = "Transform"
 "text" = "Text and Prompts"
 "text/combine" = "Combine"
