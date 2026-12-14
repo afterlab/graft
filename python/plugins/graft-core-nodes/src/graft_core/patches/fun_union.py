@@ -8,7 +8,10 @@ the latent (Z-Image 2x2 patches, channel fastest; Qwen-Image 2x2 tokens, channel
 exposes the control modes only (no inpainting): the mask channel is 0 and the masked-image latent zeros, as in the
 reference's control-only call. The first control block adds `before_proj(control)` to the base stream; every control
 block returns `after_proj(c)` as the skip of its base layer (the releases' layer lists: evenly spaced from 0, see
-`control.places`); the base output there becomes `hidden + skip * strength`.
+`control.places`); the base output there becomes `hidden + skip * strength`. The projections are held outside the
+block modules (`<stack>_before`, `<stack>_after.<j>`; the files' `<stack>.<j>.before_proj` / `after_proj` keys are
+renamed at load): they run outside the blocks' forward calls, so under sequential offload they belong to the part of the
+patch that stays on the accelerator, not to the streamed blocks.
 
 The control blocks are the family's own block classes (the same attention call site, norms and modulation), run
 through the network's own block call (`patches.run_blocks` point `<loop>.pre`), so masks, RoPE, modulation rows and
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import re
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +55,31 @@ def _shapes(path: Path) -> dict[str, tuple[int, ...]]:
     return {k: tuple(v.shape) for k, v in header.items()}
 
 
+_PROJ = re.compile(r"^(control_blocks|control_layers|control_noise_refiner)\.(\d+)\.(before_proj|after_proj)\.(.+)$")
+
+
+def _projections(state: dict[str, Any]) -> dict[str, Any]:
+    """`<stack>.<j>.before_proj.*` -> `<stack>_before.*` (block 0 only) and `<stack>.<j>.after_proj.*` ->
+    `<stack>_after.<j>.*` (module docstring)."""
+    out: dict[str, Any] = {}
+    for key, value in state.items():
+        m = _PROJ.match(key)
+        if m is None:
+            out[key] = value
+            continue
+        stack, j, proj, tail = m.groups()
+        if proj == "before_proj" and j != "0":
+            raise g.ModelLoadError(f"Fun ControlNet: unexpected {key} (only the first control block has before_proj)")
+        out[f"{stack}_before.{tail}" if proj == "before_proj" else f"{stack}_after.{j}.{tail}"] = value
+    return out
+
+
+def _proj_modules(module: nn.Module, stack: str, dim: int, count: int) -> None:
+    """The projections of one control stack (a ModuleDict, so weight streaming never treats them as blocks)."""
+    setattr(module, f"{stack}_before", nn.Linear(dim, dim))
+    setattr(module, f"{stack}_after", nn.ModuleDict({str(j): nn.Linear(dim, dim) for j in range(count)}))
+
+
 def _load(path: Path, factory, convert=None) -> nn.Module:
     """Build on meta, read the file through the quant interface (bf16 stays bf16; int8 / ConvRot int8 and the other
     Q1 formats stay quantised), convert the keys, assign strictly."""
@@ -63,6 +92,7 @@ def _load(path: Path, factory, convert=None) -> nn.Module:
     state = {k[len(prefix):]: v for k, v in state.items()}
     if convert is not None:
         state = convert(state)
+    state = _projections(state)
     module = empty_module(factory)
     load_quantized(module, state, device="cpu", compute_dtype=torch.bfloat16)
     return module
@@ -133,20 +163,15 @@ def _zimage_config(shapes: dict[str, tuple[int, ...]]):
 def _zimage_module(cfg, in_features: int, layers: int, refiners: int) -> nn.Module:
     from graft_core.families.zimage.network import Block
 
-    class ControlBlock(Block):
-        def __init__(self, first: bool):
-            super().__init__(cfg, modulation=True)
-            if first:
-                self.before_proj = nn.Linear(cfg.dim, cfg.dim)
-            self.after_proj = nn.Linear(cfg.dim, cfg.dim)
-
     class ZImageFunUnion(nn.Module):
         def __init__(self):
             super().__init__()
             self.cfg, self.in_features = cfg, in_features
             self.control_all_x_embedder = nn.ModuleDict({f"{cfg.patch}-1": nn.Linear(in_features, cfg.dim, bias=True)})
-            self.control_layers = nn.ModuleList([ControlBlock(j == 0) for j in range(layers)])
-            self.control_noise_refiner = nn.ModuleList([ControlBlock(j == 0) for j in range(refiners)])
+            self.control_layers = nn.ModuleList([Block(cfg, modulation=True) for _ in range(layers)])
+            self.control_noise_refiner = nn.ModuleList([Block(cfg, modulation=True) for _ in range(refiners)])
+            _proj_modules(self, "control_layers", cfg.dim, layers)
+            _proj_modules(self, "control_noise_refiner", cfg.dim, refiners)
 
     return ZImageFunUnion()
 
@@ -192,7 +217,7 @@ def _zimage_load(path: Path) -> nn.Module:
                                                 _count(list(shapes), "control_noise_refiner.")), _zimage_convert)
     # Releases trained without the reference's add_control_noise_refiner_correctly flag ship an untrained (all-zero)
     # control noise refiner: the reference then runs the main control layers over the refiner stage instead.
-    after = getattr(module.control_noise_refiner[0].after_proj, "weight", None)
+    after = getattr(module.control_noise_refiner_after["0"], "weight", None)
     module.refiner_from_layers = isinstance(after, torch.Tensor) and not bool(torch.count_nonzero(after))
     return module
 
@@ -234,12 +259,13 @@ class ZImageControl(_Controller):
         if scales is None:
             return hidden
         step = ctx.extras["block_call"]
-        blocks = self.m.control_layers if getattr(self.m, "refiner_from_layers", False) else self.m.control_noise_refiner
-        c = blocks[0].before_proj(self._tokens(hidden, ctx)) + hidden
+        stack = "control_layers" if getattr(self.m, "refiner_from_layers", False) else "control_noise_refiner"
+        c = getattr(self.m, f"{stack}_before")(self._tokens(hidden, ctx)) + hidden
         skips = []
-        for j, block in enumerate(blocks):
+        after = getattr(self.m, f"{stack}_after")
+        for j, block in enumerate(getattr(self.m, stack)):
             c = step(block, c, j)
-            skips.append(block.after_proj(c))
+            skips.append(after[str(j)](c))
         self.state = {"refiner": skips, "control": c, "scales": scales}
         self.c.forwards += 1
         return hidden
@@ -253,12 +279,11 @@ class ZImageControl(_Controller):
         for i, n in enumerate(ctx.extras["image_lengths"]):
             c[i, :n] = st["control"][i, :n]
         step = ctx.extras["block_call"]
-        blocks = self.m.control_layers
-        c = blocks[0].before_proj(c) + unified
+        c = self.m.control_layers_before(c) + unified
         skips = []
-        for j, block in enumerate(blocks):
+        for j, block in enumerate(self.m.control_layers):
             c = step(block, c, j)
-            skips.append(block.after_proj(c))
+            skips.append(self.m.control_layers_after[str(j)](c))
         st["main"] = skips
         del st["control"]
         return unified
@@ -273,19 +298,17 @@ def _qwen_module(dim: int, heads: int, head_dim: int, in_features: int, count: i
     from graft_core.families.qwen_image.network import QwenAttnProcessor
 
     class ControlBlock(QwenImageTransformerBlock):
-        def __init__(self, first: bool):
+        def __init__(self):
             super().__init__(dim=dim, num_attention_heads=heads, attention_head_dim=head_dim)
             self.attn.set_processor(QwenAttnProcessor())
-            if first:
-                self.before_proj = nn.Linear(dim, dim)
-            self.after_proj = nn.Linear(dim, dim)
 
     class QwenImageFunUnion(nn.Module):
         def __init__(self):
             super().__init__()
             self.in_features = in_features
             self.control_img_in = nn.Linear(in_features, dim)
-            self.control_blocks = nn.ModuleList([ControlBlock(j == 0) for j in range(count)])
+            self.control_blocks = nn.ModuleList([ControlBlock() for _ in range(count)])
+            _proj_modules(self, "control_blocks", dim, count)
 
     return QwenImageFunUnion()
 
@@ -333,12 +356,12 @@ class QwenImageControl(_Controller):
             raise g.ModelLoadError("Qwen-Image Fun ControlNet: the control tokens do not match the image tokens (condition images "
                                    "in the same call are not supported)")
         step = ctx.extras["block_call"]
-        c = m.control_blocks[0].before_proj(m.control_img_in(tokens).to(hid.dtype)) + hid
+        c = m.control_blocks_before(m.control_img_in(tokens).to(hid.dtype)) + hid
         st = (enc, c)
         skips = []
         for j, block in enumerate(m.control_blocks):
             st = step(block, st, j)
-            skips.append(block.after_proj(st[1]))
+            skips.append(m.control_blocks_after[str(j)](st[1]))
         self.state = {"main": skips, "scales": scales}
         self.c.forwards += 1
         return state
@@ -350,19 +373,13 @@ class QwenImageControl(_Controller):
 def _qwen21_module(cfg, in_features: int, count: int) -> nn.Module:
     from graft_core.families.qwen_image21.network import Block
 
-    class ControlBlock(Block):
-        def __init__(self, first: bool):
-            super().__init__(cfg)
-            if first:
-                self.before_proj = nn.Linear(cfg.inner, cfg.inner)
-            self.after_proj = nn.Linear(cfg.inner, cfg.inner)
-
     class QwenImage21FunUnion(nn.Module):
         def __init__(self):
             super().__init__()
             self.in_features = in_features
             self.control_img_in = nn.Linear(in_features, cfg.inner)
-            self.control_blocks = nn.ModuleList([ControlBlock(j == 0) for j in range(count)])
+            self.control_blocks = nn.ModuleList([Block(cfg) for _ in range(count)])
+            _proj_modules(self, "control_blocks", cfg.inner, count)
 
     return QwenImage21FunUnion()
 
@@ -446,11 +463,11 @@ class QwenImage21Control(_Controller):
         control = torch.zeros_like(joint)
         control[:, -n:] = m.control_img_in(tokens).to(joint.dtype)
         step = ctx.extras["block_call"]
-        c = m.control_blocks[0].before_proj(control) + joint
+        c = m.control_blocks_before(control) + joint
         skips = []
         for j, block in enumerate(m.control_blocks):
             c = step(_Bound(self, block, j), c, j)
-            skips.append(block.after_proj(c))
+            skips.append(m.control_blocks_after[str(j)](c))
         self.state = {"main": skips, "scales": scales}
         self.c.forwards += 1
         return joint
