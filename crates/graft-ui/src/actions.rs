@@ -150,6 +150,13 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
+/// Open this graph as a new workflow tab (the Library sidebar's templates; nothing is on disk yet).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenGraph {
+    pub graph: std::sync::Arc<graft_graph::GraphDoc>,
+}
+
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
 pub struct Shortcut {
     pub keys: &'static str,

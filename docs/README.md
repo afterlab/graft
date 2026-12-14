@@ -4,6 +4,7 @@
 |---|---|
 | [Getting started](getting-started.md) | Install, first run, point Graft at your models, run an example, updates |
 | [Models](models.md) | Supported families, model folders, pickle files, downloads, GPU memory |
+| [ComfyUI to Graft](comfyui-to-graft.md) | A cheat sheet for ComfyUI users: node names, what works differently, where things are |
 | [Workflows](workflows.md) | Nodes and types, running from the command line, PNG metadata, bundles, the examples |
 | [Nodes](nodes.md) | Every built-in node, by category |
 | [Plugins](plugins.md) | Installing plugins from git, writing your own nodes, environments, versions |
