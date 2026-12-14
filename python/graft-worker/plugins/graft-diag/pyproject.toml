@@ -20,7 +20,7 @@ name = "graft.diag"
 title = "Graft diagnostic nodes"
 sdk = ">=0.1, <0.2"
 modules = ["graft_diag.nodes", "graft_diag.faults"]
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 archs = [{ id = "diag", title = "Diagnostic", latent = { channels = 4, downscale = 8 } }]
 
 [tool.graft.category_labels]

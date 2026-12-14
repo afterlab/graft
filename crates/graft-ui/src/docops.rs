@@ -209,7 +209,8 @@ impl Shell {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
         };
-        let graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        let mut graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        crate::models::downloads::stamp_models(&engine, &mut graph);
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
         let chosen = preset

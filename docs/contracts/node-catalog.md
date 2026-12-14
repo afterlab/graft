@@ -139,6 +139,11 @@ Shared loader utilities in `graft_core/loading/`:
   "patches": [ { "kind": "lora", "file": { "sha256": "…" }, "strength": 0.8, "targets": "unet" } ] }
 ```
 
+Descriptor keys every family uses the same way (`graft_core.family.descriptor.DESCRIPTOR_KEYS`): `loader, key, arch, family,
+variant, name, bytes, path | components{name: {path, sha256}}, sha256, dtype, storage, compute_dtype, quant{format, ...},
+memory_mode, residency, sampling{...}, latent{...}, patches, patched_key, lora_role, attention, compile`; a VAE
+descriptor names its VAE registry entry with `vae` (default `kl`, families.md §3).
+
 Keys: `base key = (loader, file hash, dtype, quantisation)` names the weights and is the handle's `key` (the model
 manager's entry), also after LoRA patches; the descriptor's `patched_key = base key + sha256(patches, strengths)`
 names the patched weights. The model manager keeps base weights resident and the node that runs the module brings
@@ -154,7 +159,7 @@ network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
 
 | `kind` | fields | default when the block is missing |
 |---|---|---|
-| `discrete` | `prediction: eps \| v`, `ztsnr: bool` | `sdxl`: eps, no ztsnr |
+| `discrete` | `prediction: eps \| v`, `ztsnr: bool` | the family's `SamplingDefaults` (families.md §1); `sdxl`: eps, no ztsnr |
 | `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift}` \| `{mode: fixed, mu}` \| `{mode: none}` | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
 
 Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns a handle with the same key
