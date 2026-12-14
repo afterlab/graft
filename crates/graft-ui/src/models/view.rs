@@ -31,6 +31,25 @@ pub struct Row {
 
 /// "sdxl" -> "SDXL", "flux1.dev" -> "FLUX dev", anything else upper-cased as it is.
 pub fn arch_label(id: &str) -> String {
+    // Text-encoder subtypes are whole ids (`qwen3_06b`), not family.variant.
+    let encoder = match id {
+        "qwen3_06b" => Some("Qwen3 0.6B"),
+        "qwen3_4b" => Some("Qwen3 4B"),
+        "qwen3_8b" => Some("Qwen3 8B"),
+        "qwen3vl_4b" => Some("Qwen3-VL 4B"),
+        "qwen3vl_8b" => Some("Qwen3-VL 8B"),
+        "qwen35_9b" => Some("Qwen3.5 9B"),
+        "qwen25vl_7b" => Some("Qwen2.5-VL 7B"),
+        "mistral3_24b" => Some("Mistral Small 3 24B"),
+        "clip_l" => Some("CLIP-L"),
+        "clip_g" => Some("CLIP-G"),
+        "t5xxl" => Some("T5-XXL"),
+        "umt5_xxl" => Some("umT5-XXL"),
+        _ => None,
+    };
+    if let Some(name) = encoder {
+        return name.to_owned();
+    }
     let (family, variant) = match id.split_once('.') {
         Some((f, v)) => (f, Some(v)),
         None => (id, None),
@@ -39,12 +58,21 @@ pub fn arch_label(id: &str) -> String {
         "sdxl" => "SDXL".to_owned(),
         "sd15" => "SD 1.5".to_owned(),
         "flux1" => "FLUX".to_owned(),
+        "flux2" => "FLUX.2".to_owned(),
+        "flux3" => "FLUX 3".to_owned(),
         "zimage" => "Z-Image".to_owned(),
         "qwen_image21" => "Qwen-Image 2.1".to_owned(),
         "qwen_image" => "Qwen-Image".to_owned(),
         "krea2" => "Krea 2".to_owned(),
+        "anima" => "Anima".to_owned(),
+        "moss" => "MOSS-Image".to_owned(),
         other => other.to_uppercase(),
     };
+    let variant = variant.map(|v| match v {
+        "klein4b" => "klein 4B".to_owned(),
+        "klein9b" => "klein 9B".to_owned(),
+        other => other.to_owned(),
+    });
     match variant {
         Some(v) => format!("{family} {v}"),
         None => family,
