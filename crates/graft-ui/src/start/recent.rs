@@ -37,7 +37,7 @@ impl RecentStore {
             return Vec::new();
         }
         let list: Vec<Recent> = fs::read_to_string(&self.path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        list.into_iter().filter(|r| r.path.is_file()).take(KEEP).collect()
+        plain_once(list).into_iter().filter(|r| r.path.is_file()).take(KEEP).collect()
     }
 
     /// Put `path` first (once) and write the list; a failed write only loses the history.
@@ -57,5 +57,32 @@ impl RecentStore {
 
     fn write(&self, list: &[Recent]) -> std::io::Result<()> {
         graft_types::fs_util::write_atomic(&self.path, &serde_json::to_vec_pretty(list)?)
+    }
+}
+
+/// Each path in its plain form, once (the first, newest, entry wins). 0.1.0-alpha.1 stored Windows paths
+/// as `\\?\C:\…`, `push` stores `C:\…`: both name the same file, which then showed up twice.
+fn plain_once(list: Vec<Recent>) -> Vec<Recent> {
+    let mut seen = std::collections::HashSet::new();
+    list.into_iter()
+        .map(|r| Recent { path: graft_types::fs_util::simplify(&r.path), ..r })
+        .filter(|r| seen.insert(r.path.clone()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_alpha1_verbatim_path_and_its_plain_form_are_one_entry() {
+        let entry = |path: &str, opened| Recent { path: PathBuf::from(path), title: "a".into(), opened };
+        let list = plain_once(vec![
+            entry(r"C:\Users\me\a.graft", 3),
+            entry(r"\\?\C:\Users\me\a.graft", 2),
+            entry(r"\\?\C:\Users\me\b.graft", 1),
+        ]);
+        let paths: Vec<_> = list.iter().map(|r| (r.path.to_string_lossy().into_owned(), r.opened)).collect();
+        assert_eq!(paths, [(r"C:\Users\me\a.graft".to_owned(), 3), (r"C:\Users\me\b.graft".to_owned(), 1)]);
     }
 }
