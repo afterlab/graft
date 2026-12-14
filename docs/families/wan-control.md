@@ -45,11 +45,19 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
   blue, yellow, magenta, cyan) = a character; the same colour in both masks ties a character to a motion.
 - Defaults (SCAIL-2's generate.py): UniPC at shift 3, guidance 5, 40 steps, empty negative prompt, 16 fps; sides
   multiples of 32 (704 or 512 high recommended).
-- Not ported: the long-clip segments with clean history frames, the experimental extra references.
+- Extra references (`extra_references`, advanced; SCAIL-2 calls them beta): more pictures of the character(s), one
+  latent frame each before the reference, each with its mask (`extra_masks`, or colour-coded `extra_reference_masks`).
+- Long clips go segment by segment, as SCAIL-2 samples them (81 frames, 5 shared): the next segment's animate takes the
+  previous segment's decoded frames as `history` (its last `overlap` frames, 4n+1, stay clean at the start) and
+  `pose_start` = the previous segment's pose_start + length - overlap; **Trim video** drops the first `overlap` frames of
+  each later segment and **Concat videos** joins them (`examples/wan21-scail2-long.graft`).
+- Limits: the default driving mask is the drawn pose (DWPose colours), not SCAIL-2's own 3D pose renders; a
+  pose render made elsewhere can be wired as `pose_video`.
 
 ## Templates and examples
 
 Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`).
-Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`.
+Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`,
+`examples/wan21-scail2-long.graft` (61 frames in two segments).
 
 No watermark is applied by either upstream pipeline, so Graft adds none.
