@@ -49,6 +49,9 @@ impl OutputsPanel {
                 .child(text_button("fit", "Fit", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
                 .child(text_button("actual", "1:1", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))));
         }
+        if viewing {
+            tools = tools.child(super::guides::toggle(cx));
+        }
         tools = tools.child(icon_text_button("open", Icon::FolderOpen, "Open", true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_dialog(cx))));
         modes.child(div().flex_1()).child(tools)
     }
@@ -140,6 +143,7 @@ impl Render for OutputsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(cx);
         let header = self.header(cx);
+        let guide_row = if matches!(self.mode, ViewMode::Single | ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Mask) { super::guides::controls(cx) } else { None };
         let info = self.info_strip(cx);
         let notice = self.notice_line(cx);
         let gallery = self.gallery(cx);
@@ -182,6 +186,7 @@ impl Render for OutputsPanel {
             .on_action(cx.listener(|this, _: &ToggleErase, _, cx| this.mask_edit(|m| m.erase = !m.erase, cx)))
             .child(measure)
             .child(header)
+            .children(guide_row)
             .child(
                 div()
                     .flex_1()
