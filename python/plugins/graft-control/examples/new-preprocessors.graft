@@ -1,0 +1,379 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5d05",
+  "meta": {
+    "title": "New control preprocessors",
+    "description": "One photo through every preprocessor added in alpha.4: normal map (from Depth Anything 3), scribble (HED, PiDiNet, xdog), M-LSD lines, ADE20K segmentation and anime line art, each saved as a control map. Pick the annotator files in the model inputs.",
+    "tags": [
+      "preprocessor",
+      "controlnet",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "reference/portrait.png"
+          }
+        }
+      }
+    },
+    "n_depth": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_normal": {
+      "type": "graft.control@1.0/NormalMap",
+      "inputs": {
+        "depth": {
+          "from": "n_depth:map"
+        },
+        "strength": {
+          "value": 1
+        },
+        "convention": {
+          "value": "opengl"
+        }
+      }
+    },
+    "n_hed": {
+      "type": "graft.control@1.0/Scribble",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "mode": {
+          "value": "hed"
+        },
+        "model": {
+          "value": {
+            "name": "*hed*",
+            "kind": "annotator"
+          }
+        },
+        "threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_pidi": {
+      "type": "graft.control@1.0/Scribble",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "mode": {
+          "value": "pidinet"
+        },
+        "model": {
+          "value": {
+            "name": "*pidinet*",
+            "kind": "annotator"
+          }
+        },
+        "threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_xdog": {
+      "type": "graft.control@1.0/Scribble",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "mode": {
+          "value": "xdog"
+        },
+        "thin": {
+          "value": true
+        }
+      }
+    },
+    "n_mlsd": {
+      "type": "graft.control@1.0/MLSD",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*mlsd*",
+            "kind": "annotator"
+          }
+        },
+        "score_thr": {
+          "value": 0.1
+        },
+        "dist_thr": {
+          "value": 20
+        }
+      }
+    },
+    "n_seg": {
+      "type": "graft.control@1.0/Segmentation",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*upernet*",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_anime": {
+      "type": "graft.control@1.0/LineartAnime",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*netG*",
+            "kind": "annotator"
+          }
+        }
+      }
+    },
+    "s_normal": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_normal:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-normal"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_hed": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_hed:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-scribble-hed"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_pidi": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_pidi:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-scribble-pidinet"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_xdog": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_xdog:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-scribble-xdog"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_mlsd": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_mlsd:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-mlsd"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_seg": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_seg:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-seg"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "s_anime": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_anime:map"
+        },
+        "filename_prefix": {
+          "value": "preproc-lineart-anime"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [],
+    "outputs": []
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_img": {
+          "pos": [
+            -400,
+            0
+          ]
+        },
+        "n_depth": {
+          "pos": [
+            0,
+            -340
+          ]
+        },
+        "n_normal": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "s_normal": {
+          "pos": [
+            420,
+            0
+          ]
+        },
+        "n_hed": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "s_hed": {
+          "pos": [
+            420,
+            325
+          ]
+        },
+        "n_pidi": {
+          "pos": [
+            0,
+            650
+          ]
+        },
+        "s_pidi": {
+          "pos": [
+            420,
+            650
+          ]
+        },
+        "n_xdog": {
+          "pos": [
+            0,
+            975
+          ]
+        },
+        "s_xdog": {
+          "pos": [
+            420,
+            975
+          ]
+        },
+        "n_mlsd": {
+          "pos": [
+            0,
+            1300
+          ]
+        },
+        "s_mlsd": {
+          "pos": [
+            420,
+            1300
+          ]
+        },
+        "n_seg": {
+          "pos": [
+            0,
+            1625
+          ]
+        },
+        "s_seg": {
+          "pos": [
+            420,
+            1625
+          ]
+        },
+        "n_anime": {
+          "pos": [
+            0,
+            1950
+          ]
+        },
+        "s_anime": {
+          "pos": [
+            420,
+            1950
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.7
+      }
+    }
+  }
+}

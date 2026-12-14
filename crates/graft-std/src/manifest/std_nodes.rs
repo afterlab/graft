@@ -4,8 +4,9 @@ use super::{input, node, output, with};
 use serde_json::{Value, json};
 
 const COMPARE_OPS: [&str; 6] = ["eq", "ne", "lt", "le", "gt", "ge"];
-const MATH_OPS: [&str; 12] = [
-    "add", "sub", "mul", "div", "pow", "min", "max", "mod", "abs", "floor", "ceil", "round",
+const MATH_OPS: [&str; 22] = [
+    "add", "sub", "mul", "div", "pow", "min", "max", "mod", "abs", "floor", "ceil", "round", "sin",
+    "cos", "tan", "atan2", "sqrt", "log", "log2", "log10", "hypot", "sign",
 ];
 
 fn seed_port() -> Value {
@@ -19,6 +20,39 @@ fn choices(op_default: &str, ops: &[&str]) -> Value {
     with(
         input("op", "String"),
         json!({"default": op_default, "constraints": {"choices": ops}, "widget": {"select": {}}}),
+    )
+}
+
+fn text_in(name: &str, extra: Value) -> Value {
+    with(input(name, "String"), extra)
+}
+
+fn pattern_ports() -> Vec<Value> {
+    vec![
+        with(input("pattern", "String"), json!({"default": ""})),
+        with(
+            input("ignore_case", "Bool"),
+            json!({"default": false, "advanced": true, "widget": {"toggle": {}}}),
+        ),
+    ]
+}
+
+fn bool_in(name: &str, default: bool) -> Value {
+    with(
+        input(name, "Bool"),
+        json!({"default": default, "widget": {"toggle": {}}}),
+    )
+}
+
+fn path_node(id: &str, title: &str, description: &str, entry: &str, out_name: &str) -> Value {
+    node(
+        id,
+        title,
+        "utils/path",
+        description,
+        entry,
+        vec![with(input("path", "String"), json!({"default": ""}))],
+        vec![output(out_name, "String")],
     )
 }
 
@@ -205,7 +239,7 @@ pub(super) fn nodes() -> Vec<Value> {
             "Math",
             "Math",
             "utils/math",
-            "Arithmetic on a and b (abs, floor, ceil and round read only a). `int` is the result truncated toward zero; mod takes the sign of b.",
+            "Arithmetic and trigonometry on a and b. abs, floor, ceil, round, sign, sin, cos, tan (radians), sqrt, log (natural), log2 and log10 read only a; atan2 is atan2(a, b). `int` is the result truncated toward zero; mod takes the sign of b.",
             "std.math",
             vec![
                 choices("add", &MATH_OPS),
@@ -291,5 +325,221 @@ pub(super) fn nodes() -> Vec<Value> {
             n["type_params"] = json!([type_var(None)]);
             n
         },
+        node(
+            "StringReplace",
+            "String replace",
+            "text/transform",
+            "Replaces `pattern` in the text. Literal by default; with `regex` on, the pattern is a regular expression and the replacement may use $1 or ${name} for captures ($$ writes a dollar sign). `count` limits the replacements (0 = all).",
+            "std.string_replace",
+            [
+                vec![text_in(
+                    "text",
+                    json!({"widget": {"prompt": {}}, "constraints": {"multiline": true}}),
+                )],
+                pattern_ports(),
+                vec![
+                    with(input("replacement", "String"), json!({"default": ""})),
+                    bool_in("regex", false),
+                    with(
+                        input("count", "Int"),
+                        json!({"default": 0, "advanced": true, "constraints": {"min": 0}}),
+                    ),
+                ],
+            ]
+            .concat(),
+            vec![output("text", "String")],
+        ),
+        node(
+            "RegexMatch",
+            "Regex match",
+            "text/transform",
+            "Tests the text against a regular expression. `groups` holds the whole first match, then its capture groups (empty for a group that did not take part); it is empty when nothing matches.",
+            "std.regex_match",
+            [
+                vec![text_in("text", json!({"constraints": {"multiline": true}}))],
+                pattern_ports(),
+            ]
+            .concat(),
+            vec![output("matched", "Bool"), output("groups", "List<String>")],
+        ),
+        node(
+            "RegexExtract",
+            "Regex extract",
+            "text/transform",
+            "Pulls `group` (0 = the whole match) out of the first match (`first`) and out of every match (`matches`).",
+            "std.regex_extract",
+            [
+                vec![text_in("text", json!({"constraints": {"multiline": true}}))],
+                pattern_ports(),
+                vec![with(
+                    input("group", "Int"),
+                    json!({"default": 0, "constraints": {"min": 0}}),
+                )],
+            ]
+            .concat(),
+            vec![
+                output("first", "String"),
+                output("found", "Bool"),
+                output("matches", "List<String>"),
+            ],
+        ),
+        node(
+            "Trim",
+            "Trim",
+            "text/transform",
+            "Removes whitespace (or the characters listed in `chars`) from both ends, the start or the end.",
+            "std.trim",
+            vec![
+                text_in("text", json!({"constraints": {"multiline": true}})),
+                with(
+                    input("mode", "String"),
+                    json!({"default": "both", "constraints": {"choices": ["both", "start", "end"]}, "widget": {"select": {}}}),
+                ),
+                with(
+                    input("chars", "String"),
+                    json!({"optional": true, "advanced": true}),
+                ),
+            ],
+            vec![output("text", "String")],
+        ),
+        node(
+            "Split",
+            "Split",
+            "text/transform",
+            "Splits the text at every separator into a list of strings.",
+            "std.split",
+            vec![
+                text_in("text", json!({"constraints": {"multiline": true}})),
+                with(input("separator", "String"), json!({"default": ","})),
+                bool_in("trim", false),
+                bool_in("skip_empty", false),
+            ],
+            vec![output("list", "List<String>")],
+        ),
+        node(
+            "Join",
+            "Join",
+            "text/transform",
+            "Joins a list of strings with a separator.",
+            "std.join",
+            vec![
+                input("list", "List<String>"),
+                with(input("separator", "String"), json!({"default": ", "})),
+            ],
+            vec![output("text", "String")],
+        ),
+        node(
+            "Case",
+            "Case",
+            "text/transform",
+            "Changes the case: lower, upper, title (each word) or sentence (each sentence).",
+            "std.case",
+            vec![
+                text_in("text", json!({"constraints": {"multiline": true}})),
+                with(
+                    input("mode", "String"),
+                    json!({"default": "lower", "constraints": {"choices": ["lower", "upper", "title", "sentence"]}, "widget": {"select": {}}}),
+                ),
+            ],
+            vec![output("text", "String")],
+        ),
+        node(
+            "PathJoin",
+            "Path join",
+            "utils/path",
+            "Joins path parts with /; \\ is read as /, and an absolute part (/x or C:/x) starts over. Paths are plain text, so graphs give the same result on every system.",
+            "std.path_join",
+            vec![with(
+                input("parts", "String"),
+                json!({"variadic": {"min": 1}}),
+            )],
+            vec![output("path", "String")],
+        ),
+        path_node(
+            "PathStem",
+            "Path stem",
+            "The file name without its last extension.",
+            "std.path_stem",
+            "text",
+        ),
+        path_node(
+            "PathName",
+            "Path name",
+            "The file name with its extension.",
+            "std.path_name",
+            "text",
+        ),
+        path_node(
+            "PathParent",
+            "Path parent",
+            "The folder part of a path (empty when there is none).",
+            "std.path_parent",
+            "text",
+        ),
+        path_node(
+            "PathExtension",
+            "Path extension",
+            "The last extension without the dot (empty when there is none).",
+            "std.path_extension",
+            "text",
+        ),
+        node(
+            "And",
+            "And",
+            "utils/logic",
+            "True when every value is true.",
+            "std.and",
+            vec![with(
+                input("values", "Bool"),
+                json!({"variadic": {"min": 2}}),
+            )],
+            vec![output("result", "Bool")],
+        ),
+        node(
+            "Or",
+            "Or",
+            "utils/logic",
+            "True when at least one value is true.",
+            "std.or",
+            vec![with(
+                input("values", "Bool"),
+                json!({"variadic": {"min": 2}}),
+            )],
+            vec![output("result", "Bool")],
+        ),
+        node(
+            "Not",
+            "Not",
+            "utils/logic",
+            "Flips a Bool.",
+            "std.not",
+            vec![with(input("value", "Bool"), json!({"default": false}))],
+            vec![output("result", "Bool")],
+        ),
+        node(
+            "Xor",
+            "Xor",
+            "utils/logic",
+            "True when exactly one of a and b is true.",
+            "std.xor",
+            vec![
+                with(input("a", "Bool"), json!({"default": false})),
+                with(input("b", "Bool"), json!({"default": false})),
+            ],
+            vec![output("result", "Bool")],
+        ),
+        node(
+            "Clamp",
+            "Clamp",
+            "utils/math",
+            "Limits value to the range min to max (min above max is an error).",
+            "std.clamp",
+            vec![
+                with(input("value", "Float"), json!({"default": 0})),
+                with(input("min", "Float"), json!({"default": 0})),
+                with(input("max", "Float"), json!({"default": 1})),
+            ],
+            vec![output("float", "Float"), output("int", "Int")],
+        ),
     ]
 }

@@ -397,3 +397,284 @@ pub fn wrap(text: &str, per_line: usize) -> Vec<String> {
     }
     lines
 }
+
+
+// ---- Completion (AC): `embedding:`, `__bank__` wildcards and LoRA names ----
+
+/// What a completion inserts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Complete {
+    /// `embedding:name`.
+    Embedding,
+    /// `__bank__`.
+    Wildcard,
+    /// `<lora:name:1>` (typed as `<lora:` or `<lyco:`) and the LoRA's trigger words.
+    LoraTag,
+    /// A plain word that starts a LoRA's name: the same tag and trigger words.
+    LoraName,
+}
+
+/// The completion the text at the cursor asks for: the kind, the byte range a pick replaces and what
+/// was typed so far (the query).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Completion {
+    pub kind: Complete,
+    pub replace: Range<usize>,
+    pub query: String,
+    /// A LoRA tag that already has its `:weight>` after the name: a pick only puts the name in.
+    pub keeps_weight: bool,
+}
+
+/// Shortest plain word that offers LoRA names.
+const LORA_WORD_MIN: usize = 3;
+
+fn word_stop(c: char) -> bool {
+    c.is_whitespace() || matches!(c, ',' | '(' | ')' | '[' | ']' | '<' | '>' | '|' | '{' | '}' | '"')
+}
+
+fn starts_with_ci(text: &str, prefix: &str) -> bool {
+    text.len() >= prefix.len() && text.is_char_boundary(prefix.len()) && text[..prefix.len()].eq_ignore_ascii_case(prefix)
+}
+
+/// The completion at byte offset `cursor` of `text`, if the text before it is one: an open
+/// `<lora:` tag, an `embedding:` word, a word starting with `__`, or a plain word of three or more
+/// letters (LoRA names). The cursor must end the word (a pick does not split a word).
+pub fn completion_at(text: &str, cursor: usize) -> Option<Completion> {
+    if cursor > text.len() || !text.is_char_boundary(cursor) {
+        return None;
+    }
+    let before = &text[..cursor];
+    let after = &text[cursor..];
+    // An open angle-bracket tag: `<lora:na|`.
+    if let Some(lt) = before.rfind('<').filter(|lt| !before[*lt..].contains('>')) {
+        let tag = &before[lt + 1..];
+        let head = ["lora:", "lyco:"].into_iter().find(|p| starts_with_ci(tag, p))?;
+        let typed = &tag[head.len()..];
+        if typed.contains(':') || typed.contains(char::is_whitespace) {
+            return None;
+        }
+        let tail = after.char_indices().find(|(_, c)| matches!(c, ':' | '>' | ',') || c.is_whitespace()).map_or(after.len(), |(i, _)| i);
+        let rest = &after[tail..];
+        let keeps_weight = rest.starts_with(':');
+        let end = cursor + tail + usize::from(!keeps_weight && rest.starts_with('>'));
+        return Some(Completion { kind: Complete::LoraTag, replace: lt..end, query: typed.to_owned(), keeps_weight });
+    }
+    // The cursor must end the word.
+    if after.chars().next().is_some_and(|c| !word_stop(c) && c != ':') {
+        return None;
+    }
+    let start = before.char_indices().rev().take_while(|(_, c)| !word_stop(*c)).last().map_or(cursor, |(i, _)| i);
+    let word = &text[start..cursor];
+    if starts_with_ci(word, "embedding:") {
+        let typed = &word["embedding:".len()..];
+        return Some(Completion { kind: Complete::Embedding, replace: start..cursor, query: typed.to_owned(), keeps_weight: false });
+    }
+    if let Some(typed) = word.strip_prefix("__") {
+        if typed.contains("__") {
+            return None;
+        }
+        return Some(Completion { kind: Complete::Wildcard, replace: start..cursor, query: typed.to_owned(), keeps_weight: false });
+    }
+    // A plain word (a weight like `word:1.2` or a number is not one).
+    let plain = word.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if plain && word.chars().count() >= LORA_WORD_MIN && word.chars().next().is_some_and(char::is_alphabetic) {
+        return Some(Completion { kind: Complete::LoraName, replace: start..cursor, query: word.to_owned(), keeps_weight: false });
+    }
+    None
+}
+
+/// How well `query` matches `name` (higher is better), case-insensitive: every query character in
+/// order (a fuzzy subsequence), with bonuses for a prefix, runs of adjacent characters and matches at
+/// the start of a name part (after `/`, `_`, `-`, `.`, a space or a lower-to-upper case change).
+/// `None` when the characters are not all there; an empty query matches everything equally.
+pub fn fuzzy_score(query: &str, name: &str) -> Option<i32> {
+    let q: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
+    if q.is_empty() {
+        return Some(0);
+    }
+    let n: Vec<char> = name.chars().collect();
+    let lower: Vec<char> = n.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    let part_start = |i: usize| i == 0 || matches!(n[i - 1], '/' | '_' | '-' | '.' | ' ') || (n[i - 1].is_lowercase() && n[i].is_uppercase());
+    let mut score = 0;
+    let mut qi = 0;
+    let mut last: Option<usize> = None;
+    for (i, c) in lower.iter().enumerate() {
+        if qi == q.len() {
+            break;
+        }
+        if *c != q[qi] {
+            continue;
+        }
+        score += 1;
+        if last.is_some_and(|l| l + 1 == i) {
+            score += 4;
+        }
+        if part_start(i) {
+            score += 6;
+        }
+        last = Some(i);
+        qi += 1;
+    }
+    if qi < q.len() {
+        return None;
+    }
+    if lower.starts_with(&q) {
+        score += 20;
+    }
+    // Shorter names first among equal matches.
+    Some(score * 64 - n.len().min(63) as i32)
+}
+
+/// Whether `query` starts `name` or one of its parts (the plain-word LoRA case: a typed word offers
+/// only names it begins, so ordinary words rarely open the list).
+pub fn starts_part(query: &str, name: &str) -> bool {
+    let q = query.to_lowercase();
+    let lower = name.to_lowercase();
+    lower.starts_with(&q) || lower.match_indices(['_', '-', '.', ' ', '/']).any(|(i, _)| lower[i + 1..].starts_with(&q))
+}
+
+/// The names that match `query`, best first, at most `limit` (indices into `names`).
+pub fn rank<'a>(query: &str, names: impl IntoIterator<Item = &'a str>, limit: usize) -> Vec<usize> {
+    let mut scored: Vec<(i32, usize)> = names.into_iter().enumerate().filter_map(|(i, n)| fuzzy_score(query, n).map(|s| (s, i))).collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.into_iter().take(limit).map(|(_, i)| i).collect()
+}
+
+/// The text a pick puts in place of the completion's range: `embedding:name`, `__name__`, or
+/// `<lora:name:1>` followed by the LoRA's trigger words (`, `-separated; those already in the prompt
+/// are left out). A tag that keeps its weight gets only `<lora:name`.
+pub fn insertion(c: &Completion, name: &str, words: &[String], prompt: &str) -> String {
+    match c.kind {
+        Complete::Embedding => format!("embedding:{name}"),
+        Complete::Wildcard => format!("__{name}__"),
+        Complete::LoraTag if c.keeps_weight => format!("<lora:{name}"),
+        Complete::LoraTag | Complete::LoraName => {
+            let have = prompt.to_lowercase();
+            let new: Vec<&str> = words.iter().map(|w| w.trim()).filter(|w| !w.is_empty() && !have.contains(&w.to_lowercase())).collect();
+            if new.is_empty() { format!("<lora:{name}:1>") } else { format!("<lora:{name}:1>, {}", new.join(", ")) }
+        }
+    }
+}
+
+/// A file's name without its folder or extension: what `embedding:` and `<lora:` refer to.
+pub fn file_stem(name: &str) -> &str {
+    let leaf = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    leaf.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map_or(leaf, |(stem, _)| stem)
+}
+
+/// Most bank files listed per folder, and how deep subfolders are read.
+const MAX_BANK_FILES: usize = 5000;
+const MAX_BANK_DEPTH: usize = 6;
+
+/// Bank names (`a/b` for `a/b.txt`) of the `.txt` files under `dir`, added to `out`; hidden files and
+/// folders are skipped.
+pub fn bank_names(dir: &std::path::Path, out: &mut Vec<String>) {
+    fn walk(root: &std::path::Path, dir: &std::path::Path, depth: usize, out: &mut Vec<String>, seen: &mut usize) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            if *seen >= MAX_BANK_FILES {
+                return;
+            }
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let path = e.path();
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                if depth < MAX_BANK_DEPTH {
+                    walk(root, &path, depth + 1, out, seen);
+                }
+            } else if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("txt")) {
+                let Ok(rel) = path.strip_prefix(root) else { continue };
+                let name = rel.with_extension("").components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+                *seen += 1;
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+    }
+    walk(dir, dir, 0, out, &mut 0);
+}
+
+/// One thing a completion can insert.
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    /// What the list shows and the query matches: a LoRA's or embedding's file name without the
+    /// extension, a bank's name.
+    pub name: String,
+    /// The model file (previews and trigger words); none for banks.
+    pub path: Option<std::path::PathBuf>,
+}
+
+/// What the completions of one canvas draw from: the engine's model registry (embeddings, LoRAs), the
+/// wildcard folders and the open document's `banks`. A list is read when a completion starts and kept
+/// while it goes on (`forget` ends it). The canvas view and its prompt fields share it
+/// (`RowActions::prompt`).
+pub struct Sources {
+    engine: Option<std::sync::Arc<graft_core::LocalEngine>>,
+    doc_banks: std::cell::RefCell<Vec<String>>,
+    enabled: std::cell::Cell<bool>,
+    lists: std::cell::RefCell<Option<(Complete, std::rc::Rc<Vec<Candidate>>)>>,
+}
+
+impl Sources {
+    pub fn new(engine: Option<std::sync::Arc<graft_core::LocalEngine>>) -> Self {
+        Self { engine, doc_banks: Default::default(), enabled: std::cell::Cell::new(true), lists: Default::default() }
+    }
+
+    /// The Settings toggle (Preferences > Canvas).
+    pub fn set_enabled(&self, on: bool) {
+        self.enabled.set(on);
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled.get()
+    }
+
+    /// The banks the open document carries (its names win over folder files).
+    pub fn note_doc(&self, doc: &graft_graph::GraphDoc) {
+        *self.doc_banks.borrow_mut() = doc.banks.keys().cloned().collect();
+    }
+
+    /// Drop the list, so the next completion reads it again.
+    pub fn forget(&self) {
+        self.lists.borrow_mut().take();
+    }
+
+    /// The candidates for one kind of completion.
+    pub fn candidates(&self, kind: Complete) -> std::rc::Rc<Vec<Candidate>> {
+        let family = if kind == Complete::LoraName { Complete::LoraTag } else { kind };
+        if let Some((k, list)) = self.lists.borrow().as_ref()
+            && *k == family
+        {
+            return list.clone();
+        }
+        let list = std::rc::Rc::new(self.read(family));
+        *self.lists.borrow_mut() = Some((family, list.clone()));
+        list
+    }
+
+    fn read(&self, kind: Complete) -> Vec<Candidate> {
+        let Some(engine) = &self.engine else {
+            let banks = if kind == Complete::Wildcard { self.doc_banks.borrow().clone() } else { Vec::new() };
+            return banks.into_iter().map(|name| Candidate { name, path: None }).collect();
+        };
+        if kind == Complete::Wildcard {
+            let mut names = self.doc_banks.borrow().clone();
+            let config = &engine.config;
+            for dir in config.wildcard_dirs.iter().cloned().chain([config.wildcards_folder()]) {
+                bank_names(&dir, &mut names);
+            }
+            names.sort_by_key(|n| n.to_lowercase());
+            names.dedup();
+            return names.into_iter().map(|name| Candidate { name, path: None }).collect();
+        }
+        let kind = if kind == Complete::Embedding { "embedding" } else { "lora" };
+        let query = graft_registry::ModelQuery { kind: Some(kind.to_owned()), ..Default::default() };
+        let mut out: Vec<Candidate> = engine.models().list(&query).into_iter().map(|e| Candidate { name: file_stem(&e.name).to_owned(), path: Some(e.path) }).collect();
+        out.sort_by_key(|c| c.name.to_lowercase());
+        out.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
+        out
+    }
+}

@@ -1,0 +1,280 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d01",
+  "meta": {
+    "title": "Anima 1024",
+    "description": "Anima base text to image at 1024x1024: Qwen3 0.6B prompt and negative, 30 er_sde steps on the simple schedule (flow shift 3), CFG 4.5, fixed seed.",
+    "tags": [
+      "anima",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadAnimaModel",
+      "title": "Anima model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "anima"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3 0.6B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_06b"
+          }
+        },
+        "family": {
+          "value": "anima"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vaefile": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Qwen-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/AnimaVAE",
+      "inputs": {
+        "vae": {
+          "from": "n_vaefile:vae"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeAnima",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "masterpiece, best quality, score_7, safe, 1girl, solo, long silver hair, blue eyes, school uniform, cherry blossoms, petals in the wind, looking at viewer, smile, outdoors, spring, soft light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeAnima",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "anima"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "sampler": {
+          "value": "er_sde"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "anima"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            220
+          ]
+        },
+        "n_vaefile": {
+          "pos": [
+            0,
+            440
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            220
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            380,
+            440
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            760,
+            220
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1520,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1900,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

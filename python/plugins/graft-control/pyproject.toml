@@ -38,6 +38,11 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_control.nodes"]
 # The residual computation runs on the core pack's networks and conditioning, in the same environment.
 requires = { "graft.core" = "^0.1" }
+opaque_types = [
+    { kind = "graft.control.style_model", title = "Style model", description = "A FLUX.1 Redux style model." },
+    { kind = "graft.control.clip_vision", title = "CLIP vision", description = "A CLIP or SigLIP image encoder." },
+    { kind = "graft.control.clip_vision_output", title = "CLIP vision output", description = "The tokens an image encoder produced for some pictures." },
+]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 
 [dependency-groups]
@@ -49,7 +54,10 @@ dev = [
 "conditioning" = "Conditioning"
 "conditioning/controlnet" = "ControlNet"
 "conditioning/ip-adapter" = "IP-Adapter"
+"conditioning/style" = "Style"
 "control" = "Control"
+"loaders/clip-vision" = "CLIP Vision"
+"loaders/style-model" = "Style Model"
 "control/preprocessors" = "Preprocessors"
 
 [build-system]

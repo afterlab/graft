@@ -14,8 +14,11 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
         (true, false) => tk::ColorRole::Muted,
     };
     let resting = if active { theme::hsla(tk::selection_wash()) } else { gpui_kit::transparent_black() };
+    let label: SharedString = label.into();
     let button = div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
         .h(theme::px_size(tk::Size::Control))
         .flex_none()
         .flex()
@@ -27,7 +30,7 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
         .text_color(theme::color(ink))
         .type_role(tk::TypeRole::Ui)
         .whitespace_nowrap()
-        .child(label.into());
+        .child(label);
     if enabled {
         button
             .cursor_pointer()

@@ -10,6 +10,7 @@ IP-Adapter and InstantStyle descriptions:
   along the transformer index `t` of `n`: ease_in `0.05 + 0.95 (1 - t/n)`, ease_out `0.05 + 0.95 t/n`,
   ease_in_out `0.05 + 0.95 (1 - |t - n/2| / (n/2))`, reverse_in_out `0.05 + 0.95 |t - n/2| / (n/2)`;
 - `weak_input` / `weak_middle` / `weak_output`: x0.2 in the down / mid / up blocks; `strong_middle`: x0.2 outside the mid block;
+- SD 1.x: the same block kinds over its 16 transformers (6 down, 1 middle, 9 up), without the InstantStyle types;
 - FLUX.1 (`flux_blocks`): every double block of the transformer is one block (`transformer_blocks.<i>`, kind `double`,
   index i of 19); only `FLUX_WEIGHT_TYPES` (linear and the eased types) apply there;
 - InstantStyle (SDXL): the style transformer is `up_blocks.0.attentions.1`, the layout (composition) transformer is
@@ -27,6 +28,7 @@ WEIGHT_TYPES = ("linear", "ease_in", "ease_out", "ease_in_out", "reverse_in_out"
                 "strong_middle", "style_transfer", "composition", "strong_style_transfer", "style_and_composition")
 STYLE, LAYOUT = "up_blocks.0.attentions.1", "down_blocks.2.attentions.1"
 FLUX_WEIGHT_TYPES = ("linear", "ease_in", "ease_out", "ease_in_out", "reverse_in_out")
+SD15_WEIGHT_TYPES = WEIGHT_TYPES[:9]  # no InstantStyle blocks: the SD 1.x UNet has no up_blocks.0 transformer to take the style
 _NAME = re.compile(r"^(down_blocks|mid_block|up_blocks)(?:\.(\d+))?\.attentions\.(\d+)\.")
 _KIND = {"down_blocks": "input", "mid_block": "middle", "up_blocks": "output"}
 _ORDER = {"down_blocks": 0, "mid_block": 1, "up_blocks": 2}

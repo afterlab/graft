@@ -41,11 +41,13 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
+from graft_core.components import attention
 from graft_core.family.latent import token_count
 from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
 from graft_core.loras.engine import use_model
 from graft_core.sampling import extensions
+from graft_core.sampling.ext.compile import regional as regional_compile
 from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
@@ -316,7 +318,9 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held.close()
         held = ExitStack()
         handle = models[i]
+        held.enter_context(attention.using(handle.descriptor.get("attention")))
         entry = held.enter_context(use_model(ctx, handle, joined=joined))
+        held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:
             info.network = entry.module
         for ext in exts:

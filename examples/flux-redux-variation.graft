@@ -1,0 +1,362 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a0d-9c21-6b0f1a2d3c0d",
+  "meta": {
+    "title": "FLUX.1 Redux image variation",
+    "description": "FLUX.1 dev with the Redux style model: a picture goes through SigLIP and Redux and its 729 tokens join the (empty) prompt, so FLUX draws a variation of it. 20 Euler steps, distilled guidance 3.5, strength 1.0 (try 0.5 for a looser variation, or attn_bias).",
+    "tags": [
+      "flux",
+      "redux",
+      "style",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "title": "Text encoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_vision": {
+      "type": "graft.control@1.0/LoadClipVision",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*siglip*",
+            "kind": "clip_vision"
+          }
+        },
+        "dtype": {
+          "value": "fp16"
+        }
+      }
+    },
+    "n_style": {
+      "type": "graft.control@1.0/LoadStyleModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*redux*",
+            "kind": "style_model"
+          }
+        }
+      }
+    },
+    "n_encode": {
+      "type": "graft.control@1.0/ClipVisionEncode",
+      "inputs": {
+        "clip_vision": {
+          "from": "n_vision:clip_vision"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": ""
+        },
+        "t5_text": {
+          "value": ""
+        },
+        "guidance": {
+          "value": 3.5
+        }
+      }
+    },
+    "n_redux": {
+      "type": "graft.control@1.0/ApplyStyleModel",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "style_model": {
+          "from": "n_style:style_model"
+        },
+        "clip_vision_output": {
+          "from": "n_encode:clip_vision_output"
+        },
+        "strength": {
+          "value": 1
+        },
+        "strength_type": {
+          "value": "multiply"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_redux:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux-redux"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_vision": {
+          "pos": [
+            0,
+            300
+          ]
+        },
+        "n_encode": {
+          "pos": [
+            350,
+            150
+          ]
+        },
+        "n_style": {
+          "pos": [
+            350,
+            400
+          ]
+        },
+        "n_unet": {
+          "pos": [
+            0,
+            600
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            1150,
+            900
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            350,
+            600
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            800
+          ]
+        },
+        "n_redux": {
+          "pos": [
+            750,
+            500
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            750,
+            800
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            750,
+            950
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            450
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1550,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1900,
+            525
+          ]
+        }
+      }
+    }
+  }
+}

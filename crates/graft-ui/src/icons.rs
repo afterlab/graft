@@ -84,6 +84,19 @@ impl Icon {
     }
 }
 
+/// An icon's name as a screen reader says it ("CaretDown" is "Caret Down"): the label of an icon-only button.
+pub fn spoken(icon: Icon) -> String {
+    let name = format!("{icon:?}");
+    let mut out = String::with_capacity(name.len() + 2);
+    for (i, c) in name.chars().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// An icon sized in rems (scales with the canvas zoom inside node cards).
 pub fn icon_rem(icon: Icon, size: tk::Size, color: tk::ColorRole) -> Svg {
     svg()
