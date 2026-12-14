@@ -2557,10 +2557,10 @@
     },
     {
       "id": "LoadImage",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load image",
       "category": "image/io",
-      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency.",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency. AVIF, TIFF and 16-bit grayscale files load too (16-bit colour PNG and TIFF are read at 8 bits).",
       "inputs": [
         {
           "name": "file",
@@ -2580,6 +2580,22 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "description": "convert to sRGB: a file with an embedded colour profile (AdobeRGB, Display P3, CMYK, ...) is converted so it looks the same as in other viewers. ignore: use the stored values as they are.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
         },
         {
           "name": "mask_from",
@@ -4244,10 +4260,10 @@
     },
     {
       "id": "SaveImage",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Save image",
       "category": "image/io",
-      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it.",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel (bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; tiff and avif are also available (avif needs a Pillow build with AVIF).",
       "inputs": [
         {
           "name": "images",
@@ -4268,7 +4284,9 @@
             "choices": [
               "png",
               "webp",
-              "jpeg"
+              "jpeg",
+              "tiff",
+              "avif"
             ]
           },
           "widget": {
@@ -4279,13 +4297,56 @@
         {
           "name": "quality",
           "ty": "Int",
-          "description": "webp and jpeg quality (100 = lossless webp).",
+          "description": "webp, jpeg and avif quality (100 = lossless webp).",
           "advanced": true,
           "constraints": {
             "min": 1,
             "max": 100
           },
           "default": 95
+        },
+        {
+          "name": "bit_depth",
+          "ty": "String",
+          "description": "Bits per channel. 16 is for png and tiff; other formats stay at 8.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "8",
+              "16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "8"
+        },
+        {
+          "name": "dpi",
+          "ty": "Int",
+          "description": "Print resolution stored in the file; 0 stores none.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 3200
+          },
+          "default": 0
+        },
+        {
+          "name": "icc_profile",
+          "ty": "String",
+          "description": "srgb: embed an sRGB colour profile so other viewers show the same colours. none: no profile (viewers assume sRGB).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "none",
+              "srgb"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
         },
         {
           "name": "alpha",
@@ -7018,6 +7079,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "cd439b428161bc53d75af2ed95eb952a54188f437821dc0ebbf9ff26d4074c4f",
-  "code_hash": "68e424777b2b106846e073282efc20065027cefc76dca7cc7ea4dbe31c2aca59"
+  "manifest_hash": "d04880ca341e43f2b6949c5a6c694b5bd30d312579ba51c8662d30a9d7ba50f3",
+  "code_hash": "39c362cfa7b473dbabe48c5bbf0cd727e1cda19403a6c01b88e53e45bb0e4f4d"
 }
