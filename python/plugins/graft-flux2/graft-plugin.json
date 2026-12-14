@@ -30,10 +30,293 @@
         "channels": 128,
         "downscale": 16
       }
+    },
+    {
+      "id": "flux2.klein4b",
+      "title": "FLUX.2 klein 4B",
+      "parent": "flux2"
+    },
+    {
+      "id": "flux2.klein9b",
+      "title": "FLUX.2 klein 9B",
+      "parent": "flux2"
     }
   ],
   "opaque_types": [],
-  "nodes": [],
+  "nodes": [
+    {
+      "id": "EmptyFlux2Latent",
+      "version": "1.0",
+      "title": "Empty latent (FLUX.2)",
+      "category": "latent/empty",
+      "description": "A zero FLUX.2 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16).",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 1024
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<flux2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.nodes:empty_flux2_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "EmptyFlux2LatentImage",
+        "inputs": {
+          "batch_size": "batch"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "batch"
+        ]
+      },
+      "keywords": [
+        "empty latent image",
+        "EmptyFlux2LatentImage",
+        "flux2 latent",
+        "klein latent"
+      ]
+    },
+    {
+      "id": "LoadFlux2Model",
+      "version": "1.0",
+      "title": "Load FLUX.2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a FLUX.2 klein transformer (4B or 9B, distilled or base) from a single file: bf16 / fp8 safetensors or GGUF, kept in the file's format. The size is read from the file. Distilled klein samples in 4 steps at CFG 1, the base files in about 50 steps at CFG 4 with a negative prompt.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.nodes:load_flux2_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "flux.2 klein",
+        "flux2",
+        "klein 4b",
+        "klein 9b",
+        "UNETLoader"
+      ]
+    },
+    {
+      "id": "TextEncodeFlux2",
+      "version": "1.0",
+      "title": "Text encode (FLUX.2)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for FLUX.2 klein with its Qwen3 text encoder (Load text encoder, family flux2): the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27. Qwen3-4B serves klein 4B, Qwen3-8B klein 9B. A negative prompt (base models) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux2>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "max_length",
+          "ty": "Int",
+          "description": "Tokens per prompt, padding included (512 as the release); longer prompts are cut off.",
+          "advanced": true,
+          "constraints": {
+            "min": 16,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.nodes:text_encode_flux2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "flux2 prompt",
+        "klein prompt",
+        "negative prompt",
+        "prompt",
+        "qwen3 prompt"
+      ]
+    }
+  ],
   "subgraph_nodes": [],
   "model_rules": [
     {
@@ -137,8 +420,58 @@
         }
       ],
       "description": "FLUX.2 VAE, decoder only (32 channels, batch-norm statistics)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "flux2.klein4b",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "double_stream_modulation_img.lin.weight",
+          "shape": [
+            18432,
+            3072
+          ]
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            3072,
+            7680
+          ]
+        }
+      ],
+      "description": "FLUX.2 klein 4B transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "flux2.klein9b",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "double_stream_modulation_img.lin.weight",
+          "shape": [
+            24576,
+            4096
+          ]
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            4096,
+            12288
+          ]
+        }
+      ],
+      "description": "FLUX.2 klein 9B transformer"
     }
   ],
-  "manifest_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-  "code_hash": "f0177740a14797875cb57df8375186afea263b0af5073eb2b5f3dfc57e1a3fae"
+  "manifest_hash": "830834775fc02960511c6c618cbbd87812e88b4441c61864ca775caa534f4ad2",
+  "code_hash": "e3f8270729212e2838b705b8b0f31d0342a82a66c7efec0aff2cb84f77da4fbd"
 }

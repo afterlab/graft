@@ -48,7 +48,7 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
 detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
-decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules; `examples/scan
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
