@@ -8,6 +8,7 @@ pub mod compare;
 pub mod event;
 pub mod ffmpeg;
 pub mod kind;
+pub mod mesh;
 pub mod node;
 pub mod pool;
 pub mod probe;

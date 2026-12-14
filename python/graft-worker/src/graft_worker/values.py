@@ -167,8 +167,11 @@ def meta_of(value: Any, ty: str) -> p.ValueMeta:
         b, h, w = _shape(value.tensor)
         return p.ValueMetaMask(batch=b, height=h, width=w)
     if isinstance(value, g.LatentValue):
-        b, c, h, w = _shape(value.samples)
-        return p.ValueMetaLatent(arch=value.arch, batch=b, channels=c, height=h, width=w, noise_mask=value.noise_mask is not None)
+        return _latent_meta(value)
+    if isinstance(value, g.AudioValue):
+        return _audio_meta(value)
+    if isinstance(value, g.VideoValue):
+        return _video_meta(value)
     if isinstance(value, g.ConditioningValue):
         tokens = int(value.entries[0].cross_attn.shape[1]) if value.entries else 0
         return p.ValueMetaConditioning(arch=value.arch, entries=len(value.entries), tokens=tokens)
@@ -182,6 +185,42 @@ def meta_of(value: Any, ty: str) -> p.ValueMeta:
     if kind:
         return p.ValueMetaOpaque(kind=kind, summary=type(value).__name__)
     return p.ValueMetaNone()
+
+
+def _latent_meta(value: g.LatentValue) -> p.ValueMeta:
+    """Image [B,C,h,w]; video [B,C,T,h,w] (frames = T); audio [B,C,L] or [B,C,L,F] (length = L, height = F or 0)."""
+    shape = _shape(value.samples)
+    b, c = shape[0], shape[1]
+    parts = {n: list(_shape(t)) for n, t in (value.parts or {}).items()}
+    frames = length = None
+    if len(shape) == 5:
+        frames, h, w = shape[2], shape[3], shape[4]
+    elif len(shape) == 4 and value.sample_rate is not None and value.fps is None:  # [B,C,L,F]: audio with a feature axis
+        length, h, w = shape[2], shape[3], 0
+    elif len(shape) == 4:
+        h, w = shape[2], shape[3]
+    elif len(shape) == 3:
+        length, h, w = shape[2], 0, 0
+    else:
+        raise g.UserError(f"a latent has 3 to 5 dimensions, got {shape}")
+    return p.ValueMetaLatent(arch=value.arch, batch=b, channels=c, height=h, width=w, frames=frames, length=length, parts=parts,
+                             noise_mask=value.noise_mask is not None)
+
+
+def _audio_meta(value: g.AudioValue) -> p.ValueMeta:
+    b, c, s = _shape(value.waveform)
+    rate = int(value.sample_rate)
+    return p.ValueMetaAudio(sample_rate=rate, channels=c, samples=s, batch=b, duration_ms=int(round(s * 1000 / rate)) if rate > 0 else None,
+                            labels=list(value.labels or []))
+
+
+def _video_meta(value: g.VideoValue) -> p.ValueMeta:
+    if value.frames is None:
+        src = value.source
+        n = (src.end - src.start) if src is not None and src.end is not None else 0
+        return p.ValueMetaVideo(fps=float(value.fps), frames=n, width=0, height=0, audio=value.audio is not None)
+    f, h, w, _ = _shape(value.frames)
+    return p.ValueMetaVideo(fps=float(value.fps), frames=f, width=w, height=h, audio=value.audio is not None)
 
 
 def _num(meta: dict[str, Any], key: str, kind: type = int) -> Any:

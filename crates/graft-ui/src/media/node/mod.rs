@@ -23,6 +23,7 @@ use super::{
 use crate::canvas::viewport::Lod;
 use graft_tokens as tk;
 use crate::media::still::StillLayout;
+use crate::media::mesh::MeshLayout;
 
 /// Which size the host lays out at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +51,13 @@ impl HostSize {
         match self {
             HostSize::Node => AudioLayout::node_body(),
             HostSize::Dock => AudioLayout::dock(),
+        }
+    }
+
+    pub(crate) fn mesh(self) -> MeshLayout {
+        match self {
+            HostSize::Node => MeshLayout::node_body(),
+            HostSize::Dock => MeshLayout::dock(),
         }
     }
 
@@ -128,6 +136,7 @@ impl MediaHost {
                 AudioLayout { width: w, wave_height: wave, ..dock }
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: (height - strip - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
@@ -167,6 +176,7 @@ impl MediaHost {
             Body::Video(_) => super::video::transport_height(),
             Body::Audio(_) => super::audio::audio_transport_height(),
             Body::Compare(v) => v.read(cx).overhead(),
+            Body::Mesh(v) => v.read(cx).overhead(),
             Body::Empty => 0.0,
         };
         self.chrome_height() + self.strip_height() + body
@@ -189,6 +199,7 @@ impl MediaHost {
             Body::Video(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Audio(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Empty => {}
         }
     }
@@ -280,7 +291,7 @@ impl MediaHost {
         self.selected = index;
         match &self.body {
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
-            Body::Video(_) | Body::Audio(_) => self.rebuild(cx),
+            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) => self.rebuild(cx),
             _ => {}
         }
         cx.notify();
@@ -339,6 +350,7 @@ impl MediaHost {
                 full + poster
             }
             Body::Compare(v) => v.read(cx).held_textures(),
+            Body::Mesh(v) => v.read(cx).held_textures(),
             _ => 0,
         }
     }
@@ -370,6 +382,10 @@ impl MediaHost {
             }),
             Body::Video(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
             Body::Audio(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
             Body::Empty => {}
         }
     }
