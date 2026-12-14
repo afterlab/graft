@@ -11,6 +11,8 @@ dependencies = [
     "pillow>=11",
     "safetensors>=0.4",
     "transformers>=5.0",
+    # UV unwrap of the bake module (graft_3d.bake, MIT).
+    "xatlas>=0.0.11",
 ]
 
 [tool.uv.sources]
