@@ -317,6 +317,7 @@ jobs:
           version=${tag#v}
           packaging/notes.sh "$version" > notes.md
           pre=()
-          case "$version" in *-alpha*|*-beta*|*-rc*) pre=(--prerelease) ;; esac
+          # Alphas ship as normal releases (owner decision); only betas and release candidates are pre-releases.
+          case "$version" in *-beta*|*-rc*) pre=(--prerelease) ;; esac
           ls -la Releases
           gh release create "$tag" --verify-tag --title "Graft $version" --notes-file notes.md "${pre[@]}" Releases/*
