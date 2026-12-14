@@ -1,7 +1,7 @@
 [project]
 name = "graft-music-nodes"
 version = "0.1.0"
-description = "Graft music nodes: song and music generation models (YuE2, ACE-Step 1.5), music captions and lyrics, tempo and beat tools."
+description = "Graft music nodes: song and music generation models (YuE2, ACE-Step 1.5, ACE Music V1 Flash), music captions and lyrics, tempo and beat tools."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -33,6 +33,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 opaque_types = [
     { kind = "graft.music.yue2_plan", title = "YuE2 plan", description = "A YuE2 song request and its ABC score (exact token ids)." },
     { kind = "graft.music.yue2_tokens", title = "YuE2 tokens", description = "YuE2 semantic codec tokens (25 per second) and their plan." },
+    { kind = "graft.music.ace_flash_song", title = "ACE Flash song", description = "An ACE Music V1 Flash plan, DiT condition, ABC score and music tokens (25 per second)." },
     { kind = "graft.music.minimax_music3_frames", title = "MiniMax Music 3 frames", description = "MiniMax Music 3 per-frame language-model hidden states (25 per second) and codes." },
 ]
 
