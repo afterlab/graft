@@ -1,0 +1,219 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-6c7000000004",
+  "meta": {
+    "title": "XY grid: LoRA strength",
+    "description": "One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-family checkpoints. Edit the comma-separated values to change the sweep; the grid is saved as one image.",
+    "tags": [
+      "xy grid",
+      "sweep",
+      "sdxl",
+      "compare"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.utils": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "title": "Checkpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_xy": {
+      "type": "graft.utils@1.0/XYLora",
+      "title": "XY sweep: LoRA strength",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_xy:image"
+        },
+        "filename_prefix": {
+          "value": "xy-lora"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_xy:positive"
+        ]
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_xy:negative"
+        ]
+      },
+      {
+        "name": "x_values",
+        "type": "String",
+        "label": "X values (strength)",
+        "group": "Sweep",
+        "default": "0, 0.5, 1",
+        "bind": [
+          "n_xy:x_values"
+        ]
+      },
+      {
+        "name": "y_values",
+        "type": "String",
+        "label": "Y values (cfg)",
+        "group": "Sweep",
+        "default": "4, 6, 8",
+        "bind": [
+          "n_xy:y_values"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "default": {
+          "mode": "fixed",
+          "value": 42
+        },
+        "widget": {
+          "seed": {}
+        },
+        "bind": [
+          "n_xy:seed"
+        ]
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "default": 20,
+        "constraints": {
+          "min": 1,
+          "max": 200,
+          "step": 1
+        },
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "bind": [
+          "n_xy:steps"
+        ]
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<checkpoint>",
+        "label": "Checkpoint",
+        "group": "Models",
+        "bind": [
+          "n_ckpt:ckpt"
+        ],
+        "widget": {
+          "model": {
+            "kind": "checkpoint",
+            "arch": null
+          }
+        }
+      },
+      {
+        "name": "lora",
+        "type": "ModelFile<lora>",
+        "label": "LoRA",
+        "group": "Models",
+        "bind": [
+          "n_xy:lora"
+        ],
+        "widget": {
+          "model": {
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_xy:image",
+        "label": "Grid"
+      }
+    ]
+  }
+}
