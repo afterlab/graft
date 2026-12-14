@@ -9,7 +9,8 @@ from graft import In, Out
 
 from graft_core.loading import sdxl as ckpt_module
 from graft_core.loading.state_dict import WeightsFormatError, read_header
-from graft_core.loading.vae import VaeLayoutError, vae_layout
+from graft_core.components.vae import registry as vae_registry
+from graft_core.loading.vae import vae_layout
 from graft_core.sdxl import descriptors as d
 from graft_core.sdxl.loaders import VAE_PREFIXES, SdxlTextEncoders
 
@@ -122,17 +123,19 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency:
     prefix = next((p for p in VAE_PREFIXES if any(k.startswith(p) for k in tensors)), "")
     shapes = {k[len(prefix):]: t.shape for k, t in tensors.items() if k.startswith(prefix)}
     try:
-        layout = vae_layout(shapes)
-    except VaeLayoutError as err:
+        entry, found = vae_registry.detect(shapes)
+    except ValueError as err:
         raise g.Unsupported(f"{vae.name or path.name}: {err}") from err
-    arch = "flux1" if layout.latent_channels == 16 else "sdxl"
+    found = dict(found)
+    arch, label = found.pop("arch"), found.pop("label", entry.id)
+    if entry.id != vae_registry.DEFAULT:
+        found["vae"] = entry.id
     dt = d.vae_dtype(dtype)
-    desc = d.component(d.VAE_LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
-                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True,
-                       can_encode=layout.encoder, latent_channels=layout.latent_channels)
+    desc = d.component(entry.load, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
+                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True, **found)
     desc = g.with_residency(desc, residency)
-    ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, layout.latent_channels, layout.kind)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(d.VAE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
+    ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, desc.get("latent_channels", 0), label)
+    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(entry.load)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
                    residency=residency)
     return {"vae": d.handle(desc)}
 

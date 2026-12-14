@@ -98,6 +98,13 @@ class FluxAdapter:
 
 
 def adapter_for(kind: str, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any], *, guidance: bool):
+    """The network adapter of the descriptor's family (`FamilySpec.adapter`); an arch no family registered gets
+    the adapter of its sampling kind (UNet for discrete, FLUX for flow)."""
+    from graft_core.family.registry import find_family
+
+    family = find_family(str(descriptor.get("arch") or ""))
+    if family is not None:
+        return family.adapter(module, device, descriptor)
     if kind == "discrete":
         return UnetAdapter(module, device)
     return FluxAdapter(module, device, guidance=guidance, dtype=compute_dtype(kind, module, descriptor))

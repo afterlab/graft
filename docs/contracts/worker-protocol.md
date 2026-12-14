@@ -119,8 +119,9 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   via `shm` and writes safetensors; a cross-environment edge exports from A and imports into B. The
   mode per edge is chosen from `hello.transfer`.
 - `ValueMeta` describes values without bytes (image/mask/latent shapes, conditioning entries, model
-  name/hash/patch count/prediction, `vae {arch, can_encode}`, audio/video for product scope, opaque
-  summary) for the inspector, tooltips and MCP.
+  name/hash/patch count/prediction, `vae {arch, can_encode}`, audio/video, opaque summary) for the inspector,
+  tooltips and MCP. Latent meta carries `frames` (video latent frames), `length` (audio latent frames) and `parts`
+  ({name: shape}) when set; audio meta `batch`, `duration_ms` and `labels` (all optional, absent = unknown).
 - Opaque plugin values cross only as tensor bundles via the SDK's `@opaque` registry (`to_bundle` /
   `from_bundle`). No pickle.
 

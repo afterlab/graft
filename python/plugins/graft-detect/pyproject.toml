@@ -32,7 +32,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_detect.nodes"]
 # FaceDetailer (a subgraph node) calls core nodes, so this plugin needs the core pack.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 opaque_types = [
     { kind = "graft.detect.detections", title = "Detections", description = "Boxes, scores, labels and optional per-instance masks." },
 ]

@@ -4,11 +4,17 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
     declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
+    modules may be globs: `*` one module name part, `**` any number of parts (`"graft_core.**.nodes"` imports every
+    `nodes` module under graft_core, so a new folder needs no pyproject edit),
     category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
     the model registry applies to files no built-in rule supports; -1 in a shape is any size; folder = true
     makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
     models [...] (models Graft downloads for the user: see `graft.model_decl`).
+
+Modules may declare archs, model rules, models and category labels in code too (`g.arch_spec`, `g.model_rule`,
+`g.declare_model`, `g.category_label`); they are merged after the pyproject entries, and an arch declared twice is an
+error.
 
 Nodes are written ordered by id and hashed in that order, so neither the order of `modules` nor the order in
 which a process imported them changes the manifest or its hash.
@@ -29,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from graft import model_decl
-from graft.decl import declarations
+from graft.decl import declarations, plugin_declarations
 
 MANIFEST_FILE = "graft-plugin.json"
 MANIFEST_VERSION = 1
@@ -98,9 +104,12 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     src = plugin_dir / "src"
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
-    for module in tool["modules"]:
+    modules = expand_modules(tool["modules"], src)
+    for module in modules:
         importlib.import_module(module)
     prefix = tuple(m.split(".")[0] for m in tool["modules"])
+    decls = plugin_declarations(prefix)
+    tool = _merged(tool, decls, plugin_dir)
     labels = _category_labels(tool, plugin_dir)
     nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if d.spec["implementations"][0]["entry"].startswith(prefix)),
                    key=lambda n: n["id"])
@@ -130,6 +139,51 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
+
+
+def expand_modules(patterns: list[str], src: Path) -> list[str]:
+    """The modules to import: plain names as given, globs matched against the module files under `src` (sorted)."""
+    out: list[str] = []
+    found: list[str] | None = None
+    for pattern in patterns:
+        if "*" not in pattern and "?" not in pattern:
+            out.append(pattern)
+            continue
+        if found is None:
+            found = sorted({_module_name(p, src) for p in src.rglob("*.py") if "__pycache__" not in p.parts} - {""})
+        path_pattern = pattern.replace(".", "/")
+        out.extend(m for m in found if model_decl.glob_match(path_pattern, m.replace(".", "/")))
+    return list(dict.fromkeys(out))
+
+
+def _module_name(path: Path, src: Path) -> str:
+    parts = list(path.relative_to(src).with_suffix("").parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _merged(tool: dict[str, Any], decls: dict[str, list[Any]], plugin_dir: Path) -> dict[str, Any]:
+    """[tool.graft] with the declarations made in code appended (archs, model_rules, models, category_labels)."""
+    if not any(decls.values()):
+        return tool
+    out = dict(tool)
+    archs = [*tool.get("archs", []), *decls["archs"]]
+    seen: set[str] = set()
+    for a in archs:
+        if a["id"] in seen:
+            raise ManifestError(f"{plugin_dir}: arch {a['id']!r} is declared twice (pyproject archs and g.arch_spec)")
+        seen.add(a["id"])
+    out["archs"] = archs
+    out["model_rules"] = [*tool.get("model_rules", []), *decls["model_rules"]]
+    out["models"] = [*tool.get("models", []), *decls["models"]]
+    labels = dict(tool.get("category_labels", {}))
+    for path, label in decls["category_labels"]:
+        if labels.get(path, label) != label:
+            raise ManifestError(f"{plugin_dir}: category {path!r} has two labels ({labels[path]!r} and {label!r})")
+        labels[path] = label
+    out["category_labels"] = labels
+    return out
 
 
 def _category_labels(tool: dict[str, Any], plugin_dir: Path) -> dict[str, str]:

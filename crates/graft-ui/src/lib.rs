@@ -135,9 +135,10 @@ pub fn run_with(launch: Launch) {
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
+                let media = engine.config.media.with_managed(&engine.config.data_dir.join("bin"));
                 media::ffmpeg::configure(media::MediaConfig {
-                    ffmpeg: engine.config.media.ffmpeg.clone(),
-                    ffprobe: engine.config.media.ffprobe.clone(),
+                    ffmpeg: media.ffmpeg,
+                    ffprobe: media.ffprobe,
                 });
             }
             let data_dir = layout_store::resolve_data_dir(
