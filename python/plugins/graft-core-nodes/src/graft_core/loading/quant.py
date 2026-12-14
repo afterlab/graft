@@ -1,13 +1,17 @@
 """Modules whose linear weights keep a low-precision or quantised storage format.
 
-`load_quantized` builds on a meta-initialised module: every `nn.Linear` whose file weight is a GGUF
-block tensor becomes diffusers' `GGUFLinear` (dequantised per call), every one whose weight is stored in
-another dtype than the compute dtype (fp8 e4m3fn / e5m2, fp16 under fp32 compute, ...) becomes a
-`CastLinear` (cast per call), and every other tensor (norm scales, biases, embeddings, relative position
-biases) is upcast or dequantised once to the compute dtype. So fp8 and GGUF weights are never
-expanded in memory, while norms and biases stored in fp8 still compute in bf16.
+`load_quantized` builds on a meta-initialised module: every `nn.Linear` whose file weight is a `QuantWeight`
+(`components.quant.read_quant_state`: int8 / ConvRot, scaled fp8, w4a8 / w6a8, nvfp4, mxfp8, ...) becomes a
+`QuantLinear`, every `nn.Embedding` with one a `QuantEmbedding` (rows gathered, then dequantised; the table stays in
+host RAM unless it is tied to another module's weight), every linear whose weight is a GGUF block tensor becomes
+diffusers' `GGUFLinear` (dequantised per call), every one whose weight is stored in another dtype than the compute
+dtype (fp8 e4m3fn / e5m2, fp16 under fp32 compute, ...) becomes a `CastLinear` (cast per call), and every other tensor
+(norm scales, biases, modulation, a QuantWeight that is not a linear or embedding weight) is upcast or dequantised once
+to the compute dtype. So quantised weights are never expanded in memory, while norms and biases stored in fp8 still
+compute in bf16.
 
-Storage stays exactly what the file holds: nothing is re-quantised here.
+Storage stays what the file holds, except when `storage` asks for a re-type: fp8 targets are written as per-tensor
+scaled fp8 (`components.quant.quantize_fp8_scaled`), other dtypes are plain casts.
 """
 
 from __future__ import annotations
@@ -20,8 +24,11 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.components.quant.spec import is_quant_weight
 from graft_core.loading.gguf import dequantize, is_quantized, quant_name
 from graft_core.loading.meta import LoadError, assign_weights
+
+_FP8 = (torch.float8_e4m3fn, torch.float8_e5m2)
 
 
 class CastLinear(nn.Linear):
@@ -41,7 +48,7 @@ class CastLinear(nn.Linear):
 class QuantReport:
     """What `load_quantized` did: linear kinds, storage formats, tensors assigned and left unfilled."""
 
-    linears: Counter = field(default_factory=Counter)  # "gguf" / "cast" / "plain"
+    linears: Counter = field(default_factory=Counter)  # "quant" / "gguf" / "cast" / "plain" / "embedding"
     storage: Counter = field(default_factory=Counter)  # storage format of linear weights
     assigned: int = 0
     unfilled: list[str] = field(default_factory=list)
@@ -58,8 +65,23 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
     from accelerate import init_empty_weights
     from diffusers.quantizers.gguf.utils import GGUFLinear
 
+    from graft_core.components.quant import QuantEmbedding, QuantLinear
+
     keep: set[str] = set()
+    counts = Counter(id(p) for _, p in module.named_parameters(remove_duplicate=False))
     for name, child in list(module.named_modules()):
+        if type(child) is nn.Embedding and is_quant_weight(state.get(f"{name}.weight")):
+            weight = state[f"{name}.weight"]
+            weight.fit((child.num_embeddings, child.embedding_dim))
+            tied = counts[id(child.weight)] > 1
+            new = QuantEmbedding(child.num_embeddings, child.embedding_dim, weight, compute_dtype,
+                                 padding_idx=child.padding_idx, host=not tied)
+            parent_name, _, leaf = name.rpartition(".")
+            setattr(module.get_submodule(parent_name) if parent_name else module, leaf, new)
+            keep.add(f"{name}.weight")
+            report.linears["embedding"] += 1
+            report.storage[weight.spec.fmt] += 1
+            continue
         if type(child) is not nn.Linear:
             continue
         key = f"{name}.weight"
@@ -67,7 +89,11 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         if weight is None:
             continue
         has_bias = child.bias is not None
-        if is_quantized(weight):
+        if is_quant_weight(weight):
+            weight.fit((child.out_features, child.in_features))
+            new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype)
+            kind = "quant"
+        elif is_quantized(weight):
             with init_empty_weights():
                 new = GGUFLinear(child.in_features, child.out_features, has_bias, compute_dtype=compute_dtype)
             kind = "gguf"
@@ -83,7 +109,7 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         setattr(module.get_submodule(parent_name) if parent_name else module, leaf, new)
         keep.add(key)
         report.linears[kind] += 1
-        report.storage[quant_name(weight)] += 1
+        report.storage[weight.spec.fmt if kind == "quant" else quant_name(weight)] += 1
     return keep
 
 
@@ -107,13 +133,22 @@ def load_quantized(
     if storage is not None:
         state = retype_linears(module, state, storage)
     keep = _swap_linears(module, state, compute_dtype, report)
-    gguf_keys = {k for k in keep if is_quantized(state[k])}
+    quant_keys = {k for k in keep if is_quant_weight(state[k])}
+    gguf_keys = {k for k in keep if k not in quant_keys and is_quantized(state[k])}
     for key in sorted(gguf_keys):
         parent, _, leaf = key.rpartition(".")
         setattr(module.get_submodule(parent), leaf, state[key].to(device))
     rest = {}
+    for key in quant_keys:  # the swapped module's own buffers (a host-RAM embedding table has none)
+        owner = key.rpartition(".")[0]
+        for buf, value in module.get_submodule(owner).named_buffers(prefix=owner):
+            rest[buf] = value
     for key, tensor in state.items():
-        if key in gguf_keys:
+        if key in gguf_keys or key in quant_keys:
+            continue
+        if is_quant_weight(tensor) or hasattr(tensor, "dense_all"):
+            rest[key] = tensor.dense_all(compute_dtype) if hasattr(tensor, "dense_all") else tensor.dense(compute_dtype)
+            report.storage[f"{_fmt(tensor)} (dequantised)"] += 1
             continue
         if key in keep or not (tensor.is_floating_point() or is_quantized(tensor)):
             rest[key] = tensor
@@ -131,14 +166,37 @@ def load_quantized(
 
 
 def retype_linears(module: nn.Module, state: Mapping[str, torch.Tensor], dtype: torch.dtype) -> dict[str, torch.Tensor]:
-    """`state` with the plain floating weight of every `nn.Linear` of `module` cast to `dtype`."""
+    """`state` with the plain floating weight of every `nn.Linear` of `module` re-typed to `dtype`: an fp8 target
+    becomes a per-tensor scaled fp8 QuantWeight (scale = amax / finfo.max, the `_scaled_mm` scale_b; plain fp8 weights
+    the file already holds are left as they are), any other dtype is a plain cast."""
+    from graft_core.components.quant import QuantSpec, quantize_fp8_scaled
+    from graft_core.components.quant.formats.fp8_scaled import Fp8ScaledWeight
+
     out = dict(state)
     for name, child in module.named_modules():
         key = f"{name}.weight"
         weight = out.get(key)
-        if type(child) is nn.Linear and weight is not None and weight.is_floating_point() and not is_quantized(weight):
+        if type(child) is not nn.Linear or weight is None or is_quant_weight(weight) or is_quantized(weight):
+            continue
+        if not weight.is_floating_point():
+            continue
+        if dtype in _FP8:
+            if weight.dtype in _FP8:
+                out[key] = weight.to(dtype)
+                continue
+            q, scale = quantize_fp8_scaled(weight, dtype=dtype)
+            out[key] = Fp8ScaledWeight(QuantSpec("fp8_scaled", bits=8, source="retype"), tuple(weight.shape),
+                                       {"weight": q, "weight_scale": scale})
+        else:
             out[key] = weight.to(dtype)
     return out
+
+
+def _fmt(value) -> str:
+    spec = getattr(value, "spec", None)
+    if spec is None and hasattr(value, "experts"):
+        spec = value.experts[0].spec
+    return spec.fmt if spec is not None else type(value).__name__
 
 
 def meta_parameters(module: nn.Module) -> list[str]:

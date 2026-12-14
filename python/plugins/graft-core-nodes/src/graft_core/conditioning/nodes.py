@@ -1,4 +1,5 @@
-"""Conditioning nodes: TextEncodeSDXL, ConditioningCombine, ConditioningConcat (node-catalog.md section 2, 4.5)."""
+"""Conditioning nodes: TextEncodeSDXL, ConditioningCombine, ConditioningConcat, ReferenceLatent (node-catalog.md section
+2, 4.5)."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import graft as g
 import torch
 from graft import In, Out
 
+from graft_core.conditioning import references
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
 from graft_core.loras.engine import use_model
 from graft_core.sampling.models import size_ids
@@ -101,3 +103,33 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
         joined = torch.cat([_grow_batch(e.cross_attn, b), _grow_batch(tail, b).to(e.cross_attn.dtype)], dim=1)
         entries.append(g.CondEntry(cross_attn=joined, pooled=e.pooled, extras=dict(e.extras)))
     return {"conditioning": g.ConditioningValue(arch=to.arch, entries=entries)}
+
+
+@g.node(
+    id="ReferenceLatent",
+    version="1.0",
+    title="Reference latent",
+    category="conditioning/guidance",
+    keywords=["reference latent", "edit reference", "multi reference", "image reference", "layout box"],
+    description="Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families "
+                "that edit from references (several in a row make a multi-reference list, in order). Optional boxes "
+                "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+    type_params={"A": g.arch()},
+    inputs=[
+        In("conditioning", "Conditioning<A>"),
+        In("latent", "Latent<A>"),
+        In("desc", "String", default="", advanced=True, description="What the reference shows (layout families)."),
+        In("src_bbox", "String", default="", advanced=True, description="The part of the reference meant: x0, y0, x1, y1 in 0..1."),
+        In("tgt_bbox", "String", default="", advanced=True, description="Where it goes in the output: x0, y0, x1, y1 in 0..1."),
+    ],
+    outputs=[Out("conditioning", "Conditioning<A>")],
+    device="cpu",
+)
+def reference_latent(ctx: g.Context, *, conditioning: g.ConditioningValue, latent: g.LatentValue, desc: str = "", src_bbox: str = "",
+                     tgt_bbox: str = "") -> dict:
+    if latent.samples.ndim not in (4, 5):
+        raise g.UserError(f"a reference is an image or video latent, got {tuple(latent.samples.shape)}")
+    out = references.add(conditioning, latent.samples.float(), desc=str(desc or ""), src_bbox=references.box(src_bbox),
+                         tgt_bbox=references.box(tgt_bbox))
+    ctx.log.info("reference %d added (%s)", len(references.of(out.entries[0])), "x".join(str(n) for n in latent.samples.shape))
+    return {"conditioning": out}
