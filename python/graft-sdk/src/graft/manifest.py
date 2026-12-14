@@ -23,6 +23,7 @@ import importlib
 import json
 import os
 import sys
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -185,5 +186,19 @@ def build(plugin_dir: Path, out: Path | None = None) -> tuple[Path, dict[str, An
     target = out or plugin_dir / MANIFEST_FILE
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, target)
+    _replace(tmp, target)
     return target, built
+
+
+def _replace(src: Path, dst: Path) -> None:
+    """`os.replace`, retried on Windows for about 2.5 s: there a file another process (the host reading the
+    manifest, a scanner) has open cannot be replaced for that moment (PermissionError, WinError 5 or 32)."""
+    pause = 0.02
+    for _ in range(9 if sys.platform == "win32" else 0):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(pause)
+            pause = min(pause * 2, 0.5)
+    os.replace(src, dst)

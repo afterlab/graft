@@ -100,10 +100,11 @@ fn set_read_only(dir: &Path, read_only: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// Deletes a store entry (its files are read-only).
+/// Deletes a store entry (its files are read-only). Retried on Windows, where a file a scanner or a
+/// just-stopped worker still has open cannot be deleted for that moment.
 pub fn remove_entry(dir: &Path) -> io::Result<()> {
     let _ = set_read_only(dir, false);
-    fs::remove_dir_all(dir)
+    graft_types::fs_util::remove_dir_all(dir)
 }
 
 fn tmp_dir(data_dir: &Path) -> io::Result<PathBuf> {
@@ -238,7 +239,8 @@ pub fn ensure(
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        match fs::rename(&tree, &dest) {
+        // Retried on Windows: a folder cannot be renamed while a scanner reads a file just checked out.
+        match graft_types::fs_util::rename(&tree, &dest) {
             Ok(()) => Ok(hash),
             // Another install placed the same commit meanwhile: the store is content-addressed, keep that one.
             Err(_) if dest.is_dir() => Ok(hash),
@@ -278,7 +280,8 @@ pub fn adopt(
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::rename(&tree, &dest).or_else(|e| {
+        // Retried on Windows (see `ensure`).
+        graft_types::fs_util::rename(&tree, &dest).or_else(|e| {
             if dest.is_dir() {
                 Ok(())
             } else {

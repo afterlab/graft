@@ -512,6 +512,7 @@ impl Runtime {
     /// Stop every worker (application exit) and remove the session folder (previews).
     pub async fn shutdown(&self) {
         self.workers.shutdown().await;
-        let _ = std::fs::remove_dir_all(&self.config.temp_dir);
+        // Retried on Windows: a worker that just exited releases its temp files a moment later.
+        let _ = graft_types::fs_util::remove_dir_all(&self.config.temp_dir);
     }
 }

@@ -55,7 +55,9 @@ pub(crate) fn write(target: &Path, doc_json: &str, files: &[(String, PathBuf)]) 
             fs::create_dir_all(dir)?;
         }
         let tmp = target.with_extension("zip.partial");
-        let result = write_zip(&tmp, doc_json, files).and_then(|_| fs::rename(&tmp, target));
+        // Retried on Windows: replacing a .zip Explorer's preview or a scanner holds fails for a moment.
+        let result = write_zip(&tmp, doc_json, files)
+            .and_then(|_| graft_types::fs_util::rename(&tmp, target));
         if result.is_err() {
             let _ = fs::remove_file(&tmp);
         }

@@ -116,7 +116,8 @@ impl DiskCache {
         size += text.len() as u64;
         std::fs::write(tmp.join(ENTRY), text)?;
         std::fs::create_dir_all(final_dir.parent().expect("entry dirs have a parent"))?;
-        if let Err(e) = std::fs::rename(&tmp, &final_dir) {
+        // Retried on Windows: a folder cannot be renamed while a scanner reads a file just written in it.
+        if let Err(e) = graft_types::fs_util::rename(&tmp, &final_dir) {
             let _ = std::fs::remove_dir_all(&tmp);
             return Err(e);
         }
@@ -190,7 +191,8 @@ impl DiskCache {
             if total <= self.limit {
                 break;
             }
-            std::fs::remove_dir_all(&path)?;
+            // Retried on Windows, where an entry another reader has open cannot be deleted at once.
+            graft_types::fs_util::remove_dir_all(&path)?;
             total -= bytes;
         }
         Ok(())

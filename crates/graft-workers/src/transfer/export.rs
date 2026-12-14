@@ -160,7 +160,8 @@ fn read_file(
         TensorBundle::from_bytes(views, meta, &data)
     })();
     if delete_after {
-        let _ = std::fs::remove_file(path);
+        // Retried on Windows, where a file the worker has only just closed may still be held a moment.
+        let _ = graft_types::fs_util::remove_file(path);
     }
     result.map_err(bad)
 }

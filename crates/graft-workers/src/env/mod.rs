@@ -289,7 +289,9 @@ impl EnvManager {
         }
         let venv = info.dir.join(".venv");
         if venv.is_dir() {
-            std::fs::remove_dir_all(&venv)?;
+            // Retried on Windows: the worker just stopped, and python.exe and its DLLs stay locked until
+            // the process has fully gone.
+            graft_types::fs_util::remove_dir_all(&venv)?;
         }
         let mut envs = crate::lock(&self.envs);
         if let Some(i) = envs.get_mut(env) {

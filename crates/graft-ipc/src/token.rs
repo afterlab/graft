@@ -52,6 +52,8 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
-    std::fs::rename(&tmp, path)?;
+    // Retried on Windows: another process reading the file (a client finding the endpoint) or a scanner
+    // makes the replace fail for a moment.
+    graft_types::fs_util::rename(&tmp, path)?;
     Ok(())
 }

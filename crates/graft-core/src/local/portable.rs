@@ -119,7 +119,8 @@ impl LocalEngine {
             std::fs::create_dir_all(parent).map_err(|e| io_err(parent.display(), e))?;
             let tmp = dest.with_extension("graft-copy");
             std::fs::copy(src, &tmp)
-                .and_then(|_| std::fs::rename(&tmp, &dest))
+                // Retried on Windows: a scanner reads a freshly copied file before it can be renamed.
+                .and_then(|_| graft_types::fs_util::rename(&tmp, &dest))
                 .map_err(|e| io_err(dest.display(), e))?;
         }
         Ok(FileRef {

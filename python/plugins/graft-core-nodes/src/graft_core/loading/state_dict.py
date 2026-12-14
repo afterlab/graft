@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import os
 import struct
+import sys
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -181,8 +183,22 @@ def write_safetensors(
                 raise ValueError(f"{name}: produced {tensor.dtype} {tuple(tensor.shape)}, header says {dtype} {shape}")
             data = tensor.detach().to("cpu").contiguous().view(torch.uint8).numpy()
             f.write(data.tobytes())
-    os.replace(tmp, path)
+    _replace(tmp, path)
     return 8 + len(blob) + offset
+
+
+def _replace(src: Path, dst: Path) -> None:
+    """`os.replace`, retried on Windows for about 2.5 s: there a file another worker has open or a scanner
+    is reading cannot be replaced for that moment (PermissionError, WinError 5 or 32)."""
+    pause = 0.02
+    for _ in range(9 if sys.platform == "win32" else 0):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(pause)
+            pause = min(pause * 2, 0.5)
+    os.replace(src, dst)
 
 
 def is_gguf(path: str | Path) -> bool:

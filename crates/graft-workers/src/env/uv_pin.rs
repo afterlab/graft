@@ -188,7 +188,8 @@ pub(crate) fn fetch_uv(
         format!("{UV_VERSION}\n{}\n{}\n", archive.file, archive.sha256),
     )
     .map_err(|e| io("writing the uv version file", e))?;
-    if let Err(e) = fs::remove_dir_all(&staging) {
+    // Retried: on Windows a scanner may still be reading the archive that just arrived.
+    if let Err(e) = graft_types::fs_util::remove_dir_all(&staging) {
         tracing::warn!("{}: {e}", staging.display());
     }
     Ok(exe)
@@ -215,14 +216,30 @@ fn unpack(archive: &UvArchive, file: &Path, bin: &Path) -> std::io::Result<PathB
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
     }
     let exe = bin.join(&name);
-    // Windows cannot replace a running executable: move the old one aside first.
+    // Windows cannot replace or delete a running executable, but can rename it: the old uv moves aside
+    // under a name no earlier update used (an older `uv.exe.old-…` may itself still be running, and then
+    // can be neither removed nor replaced), and the ones no longer running are cleared.
     if exe.exists() {
-        let old = bin.join(format!("{name}.old"));
-        let _ = fs::remove_file(&old);
-        fs::rename(&exe, &old)?;
+        sweep_old(bin, &name);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let old = bin.join(format!("{name}.old-{}-{stamp}", std::process::id()));
+        graft_types::fs_util::rename(&exe, &old)?;
     }
-    fs::rename(&tmp, &exe)?;
+    // Retried on Windows: antivirus scanners open a freshly written .exe for a moment without sharing.
+    graft_types::fs_util::rename(&tmp, &exe)?;
     Ok(exe)
+}
+
+/// Removes the uv executables earlier updates moved aside; one still running stays until next time.
+fn sweep_old(bin: &Path, name: &str) {
+    let prefix = format!("{name}.old");
+    for entry in fs::read_dir(bin).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 fn file_name_is(path: &str, name: &str) -> bool {

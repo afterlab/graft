@@ -13,7 +13,7 @@ mod fetch;
 pub use disk::free_bytes;
 pub use fetch::{Sink, agent, fetch};
 // graft-ui still names it here; D2b moves those to graft_types.
-use graft_types::fs_util::size_label;
+use graft_types::fs_util::{self, size_label};
 
 use super::DeclaredEntry;
 use serde::{Deserialize, Serialize};
@@ -411,14 +411,17 @@ fn fetch_all(
             0,
             None,
         );
-        fs::rename(&part, &staged)
+        // Retried on Windows: a scanner opens a file that just arrived, which blocks the rename a moment.
+        fs_util::rename(&part, &staged)
             .map_err(|e| DownloadError::new(ErrorKind::Io, format!("finishing {}: {e}", f.path)))?;
         before += f.size;
     }
     Ok(())
 }
 
-/// Moves verified files from staging into the destination and removes the staging folder.
+/// Moves verified files from staging into the destination and removes the staging folder. Every move
+/// and removal is retried on Windows ([`fs_util::retry_busy`]): a folder cannot be renamed there while
+/// any file in it is open, and scanners open multi-gigabyte files that just arrived for a while.
 fn install(plan: &DownloadPlan, staging: &Path) -> std::io::Result<()> {
     if let Some(parent) = plan.dest.parent() {
         fs::create_dir_all(parent)?;
@@ -426,9 +429,9 @@ fn install(plan: &DownloadPlan, staging: &Path) -> std::io::Result<()> {
     if !plan.folder {
         let staged = staging.join("file");
         if staged.exists() {
-            fs::rename(&staged, &plan.dest)?;
+            fs_util::rename(&staged, &plan.dest)?;
         }
-        return fs::remove_dir_all(staging).or_else(|e| {
+        return fs_util::remove_dir_all(staging).or_else(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Ok(())
             } else {
@@ -438,7 +441,7 @@ fn install(plan: &DownloadPlan, staging: &Path) -> std::io::Result<()> {
     }
     if !plan.dest.exists() {
         // One rename: the folder appears complete or not at all.
-        return fs::rename(staging, &plan.dest);
+        return fs_util::rename(staging, &plan.dest);
     }
     for f in &plan.files {
         let staged = rel_path(staging, &f.path);
@@ -447,8 +450,8 @@ fn install(plan: &DownloadPlan, staging: &Path) -> std::io::Result<()> {
             if let Some(dir) = to.parent() {
                 fs::create_dir_all(dir)?;
             }
-            fs::rename(&staged, &to)?;
+            fs_util::rename(&staged, &to)?;
         }
     }
-    fs::remove_dir_all(staging)
+    fs_util::remove_dir_all(staging)
 }
