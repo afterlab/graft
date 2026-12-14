@@ -28,6 +28,7 @@ import torch
 from torch import nn
 
 from graft_core.configs import load_config
+from graft_core.family.registry import find_family
 from graft_core.loading.keymap import module_map, trace_ldm_unet, underscored
 from graft_core.loading.meta import empty_module
 from graft_core.loading.state_dict import read_header, strip_prefixes
@@ -218,30 +219,51 @@ def _cached(key: tuple, build: Callable[[], object]):
 
 
 def family_of(arch: str) -> str:
-    return "flux1" if arch.split(".")[0] == "flux1" else arch.split(".")[0]
+    """The family root of `arch` (`flux1.dev` -> `flux1`); an arch no family registered is its first segment."""
+    spec = find_family(arch)
+    return spec.arch if spec is not None else arch.split(".")[0]
+
+
+def _lora_spec(arch: str):
+    spec = find_family(arch)
+    if spec is None or spec.lora is None:
+        raise ValueError(f"no LoRA support for the {arch} architecture")
+    return spec
 
 
 def model_index(arch: str, base: str | Path) -> ComponentIndex:
     """The diffusion network's index; `base` is its weights file (its key list drives the trace)."""
-    family, base = family_of(arch), Path(base)
-    stat = base.stat()
-    key = ("model", arch, str(base), stat.st_size, stat.st_mtime_ns)
-    if family == "sdxl":
-        return _cached(key, lambda: sdxl_unet_index(base, _cached(("shapes", "unet"), _unet_shapes)))
-    if family == "flux1":
-        variant = "schnell" if arch.endswith(".schnell") else "dev"
-        return _cached(key, lambda: flux_transformer_index(base, _cached(("shapes", "flux", variant), lambda: _flux_shapes(variant))))
-    raise ValueError(f"no LoRA support for the {arch} architecture")
+    return _lora_spec(arch).lora(arch, Path(base))["model"]
 
 
 def clip_indexes(arch: str) -> dict[str, ComponentIndex]:
     """Namespace -> text encoder index (te1 = CLIP-L; te2 = CLIP-G for SDXL, T5-XXL for FLUX)."""
-    family = family_of(arch)
+    return _lora_spec(arch).lora(arch, None)
+
+
+def _model_key(arch: str, base: Path) -> tuple:
+    stat = base.stat()
+    return ("model", arch, str(base), stat.st_size, stat.st_mtime_ns)
+
+
+def sdxl_model_index(arch: str, base: Path) -> ComponentIndex:
+    return _cached(_model_key(arch, base), lambda: sdxl_unet_index(base, _cached(("shapes", "unet"), _unet_shapes)))
+
+
+def flux_model_index(arch: str, base: Path) -> ComponentIndex:
+    variant = "schnell" if arch.endswith(".schnell") else "dev"
+    return _cached(_model_key(arch, base), lambda: flux_transformer_index(base, _cached(("shapes", "flux", variant), lambda: _flux_shapes(variant))))
+
+
+def _clip_l_index() -> ComponentIndex:
     clip_l = _cached(("shapes", "clip_l"), lambda: _clip_shapes("clip-l"))
-    out = {"te1": _cached(("clip", "clip_l"), lambda: direct_index("clip_l", clip_l, wrapper="text_model"))}
-    if family == "sdxl":
-        clip_g = _cached(("shapes", "clip_g"), lambda: _clip_shapes("clip-g", with_projection=True))
-        out["te2"] = _cached(("clip", "clip_g"), lambda: direct_index("clip_g", clip_g, wrapper="text_model"))
-    elif family == "flux1":
-        out["te2"] = _cached(("clip", "t5"), lambda: direct_index("t5", _cached(("shapes", "t5"), _t5_shapes)))
-    return out
+    return _cached(("clip", "clip_l"), lambda: direct_index("clip_l", clip_l, wrapper="text_model"))
+
+
+def sdxl_clip_indexes() -> dict[str, ComponentIndex]:
+    clip_g = _cached(("shapes", "clip_g"), lambda: _clip_shapes("clip-g", with_projection=True))
+    return {"te1": _clip_l_index(), "te2": _cached(("clip", "clip_g"), lambda: direct_index("clip_g", clip_g, wrapper="text_model"))}
+
+
+def flux_clip_indexes() -> dict[str, ComponentIndex]:
+    return {"te1": _clip_l_index(), "te2": _cached(("clip", "t5"), lambda: direct_index("t5", _cached(("shapes", "t5"), _t5_shapes)))}

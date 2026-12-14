@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 6;
+pub(crate) const DETECT_VERSION: u32 = 7;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -194,8 +194,24 @@ fn other_checkpoint(h: &Header) -> Option<Detected> {
 
 /// FLUX.1 transformer (safetensors or GGUF): dev has the guidance embedder, schnell does not; the
 /// width of `img_in` separates fill (384) and the 128-wide control variants.
+/// FLUX.1 transformers: 19 double and 38 single blocks of width 3072 and no shared stream
+/// modulation. Other models with `double_blocks` (FLUX.2 klein: 5 / 20 blocks,
+/// `double_stream_modulation_img`) are not FLUX.1 and are left to the rules that know them.
 fn flux_transformer(h: &Header) -> Option<Detected> {
-    find(h, MODEL_PREFIXES, "double_blocks.0.img_attn.qkv.weight")?;
+    let (p, qkv) = find(h, MODEL_PREFIXES, "double_blocks.0.img_attn.qkv.weight")?;
+    if qkv.shape != [9216, 3072]
+        || h.has_prefix(&format!("{p}double_stream_modulation_img."))
+        || h.tensor(&format!("{p}double_blocks.18.img_attn.qkv.weight"))
+            .is_none()
+        || h.tensor(&format!("{p}double_blocks.19.img_attn.qkv.weight"))
+            .is_some()
+        || h.tensor(&format!("{p}single_blocks.37.linear1.weight"))
+            .is_none()
+        || h.tensor(&format!("{p}single_blocks.38.linear1.weight"))
+            .is_some()
+    {
+        return None;
+    }
     let in_width =
         find(h, MODEL_PREFIXES, "img_in.weight").and_then(|(_, t)| t.shape.get(1).copied());
     let guidance = find(h, MODEL_PREFIXES, "guidance_in.in_layer.weight").is_some();

@@ -127,7 +127,7 @@ impl ArchRegistry {
     pub fn latent(&self, id: &ArchId) -> Option<LatentSpec> {
         self.ancestors(id)
             .iter()
-            .find_map(|a| self.archs.get(a).and_then(|e| e.spec.latent))
+            .find_map(|a| self.archs.get(a).and_then(|e| e.spec.latent.clone()))
     }
     /// Display title, falling back to the id for unregistered archs.
     pub fn title(&self, id: &ArchId) -> String {

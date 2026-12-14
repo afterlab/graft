@@ -1345,6 +1345,7 @@
           ]
         },
         {
+          "description": "`height`/`width` are latent cells; a video latent adds `frames` (latent frames), an audio\nlatent `length` (latent frames), a joint latent the shape of each named part.",
           "type": "object",
           "properties": {
             "arch": {
@@ -1360,9 +1361,27 @@
               "format": "uint32",
               "minimum": 0
             },
+            "frames": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
+              "minimum": 0
+            },
             "height": {
               "type": "integer",
               "format": "uint32",
+              "minimum": 0
+            },
+            "length": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
               "minimum": 0
             },
             "meta": {
@@ -1371,6 +1390,18 @@
             },
             "noise_mask": {
               "type": "boolean"
+            },
+            "parts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "default": {}
             },
             "width": {
               "type": "integer",
@@ -1480,10 +1511,35 @@
         {
           "type": "object",
           "properties": {
+            "batch": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
+              "minimum": 0
+            },
             "channels": {
               "type": "integer",
               "format": "uint32",
               "minimum": 0
+            },
+            "duration_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "default": null,
+              "minimum": 0
+            },
+            "labels": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
             },
             "meta": {
               "type": "string",

@@ -8,7 +8,7 @@ dependencies = [
     "torch>=2.9",
     "torchvision>=0.24",
     "diffusers==0.43.*",
-    "transformers>=4.57",
+    "transformers==5.27.*",
     "accelerate>=1.10",
     "safetensors>=0.6",
     "gguf>=0.17",
@@ -36,7 +36,8 @@ name = "graft.core"
 title = "Graft core nodes"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
-modules = ["graft_core.sdxl.nodes", "graft_core.flux.nodes", "graft_core.loras.nodes", "graft_core.conditioning.nodes", "graft_core.latent.nodes", "graft_core.sampling.nodes", "graft_core.image.nodes", "graft_core.tiled.nodes", "graft_core.mask.nodes"]
+# A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
+modules = ["graft_core.**.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 archs = [
     { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },
