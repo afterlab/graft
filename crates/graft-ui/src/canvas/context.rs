@@ -63,6 +63,10 @@ pub enum Command {
     /// A sticky note at a graph point.
     AddNote(Point<f32>),
     DeleteLink(u32),
+    /// Named wires: a link becomes a Set and a Get; a Get's Set is shown; a Set's Gets are selected.
+    ConvertToNamed(u32),
+    GoToSet(u32),
+    ShowGets(u32),
     WireStyleMenu,
     WireStyle(WireStyle),
     Minimap,
@@ -121,6 +125,9 @@ impl Command {
             Command::AddReroute(..) => "Add Reroute",
             Command::AddNote(_) => "Add Note",
             Command::DeleteLink(_) => "Delete Link",
+            Command::ConvertToNamed(_) => "Convert to Set/Get",
+            Command::GoToSet(_) => "Go to Set",
+            Command::ShowGets(_) => "Show Gets",
             Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
             Command::Minimap => "Minimap",
@@ -158,6 +165,9 @@ impl Command {
                 | Command::RemoveFrame(_)
                 | Command::DeleteFrameAll(_)
                 | Command::ApplyFix(..)
+                | Command::ConvertToNamed(_)
+                | Command::GoToSet(_)
+                | Command::ShowGets(_)
         ) {
             return None;
         }
@@ -201,7 +211,7 @@ impl CanvasView {
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
             Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
-            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
+            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::ConvertToNamed(w), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
             _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
@@ -268,6 +278,11 @@ impl CanvasView {
             items.extend([C::ResetInput(key), C::Separator]);
         }
         items.extend([C::RunTo(self.is_output_node(ix)), C::Separator]);
+        match self.named_kind(ix) {
+            Some((super::wires::NamedKind::Set, _)) => items.extend([C::ShowGets(ix), C::Separator]),
+            Some((super::wires::NamedKind::Get, _)) => items.extend([C::GoToSet(ix), C::Separator]),
+            None => {}
+        }
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
@@ -423,6 +438,9 @@ impl CanvasView {
             Command::AddReroute(w, p) => self.add_reroute(w, p, cx),
             Command::AddNote(p) => self.add_note(p, window, cx),
             Command::DeleteLink(w) => self.delete_link(w, cx),
+            Command::ConvertToNamed(w) => self.convert_to_named(w, cx),
+            Command::GoToSet(ix) => self.go_to_set(ix, cx),
+            Command::ShowGets(ix) => self.show_gets(ix, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),
