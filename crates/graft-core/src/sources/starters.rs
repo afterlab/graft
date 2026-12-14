@@ -86,6 +86,11 @@ impl Starter {
                 size: f.size,
                 sha256: Some(f.sha256.clone()),
                 url: format!("{ep}/{}/resolve/{}/{}", f.repo, f.revision, f.path),
+                origin: Some(graft_types::ModelSource::HuggingFace {
+                    repo: f.repo.clone(),
+                    file: f.path.clone(),
+                    revision: Some(f.revision.clone()),
+                }),
             })
             .collect();
         let mut repos: Vec<&str> = self.files.iter().map(|f| f.repo.as_str()).collect();

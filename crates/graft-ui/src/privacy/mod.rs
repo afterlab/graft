@@ -41,7 +41,7 @@ const HOSTS: [(&str, &str); 6] = [
     ),
     (
         "civitai.com",
-        "Installs you start from a Civitai link or version, and model information you look up. The Civitai key, if you set one, goes only there.",
+        "Installs you start from a Civitai link or version, model information you look up, and Find on Civitai for a workflow's missing model (only its sha256 is sent). The Civitai key, if you set one, goes only there.",
     ),
     (
         "github.com",

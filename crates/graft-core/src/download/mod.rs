@@ -251,7 +251,12 @@ pub fn install(
             }),
         };
         match result {
-            Ok(file) => out.push(file),
+            Ok(file) => {
+                if let Some(origin) = &f.origin {
+                    crate::sources::origins::record(&file.sha256, origin);
+                }
+                out.push(file)
+            }
             Err(e) => {
                 let e = match e.kind {
                     ErrorKind::Unauthorized if model.host == Host::Civitai => DownloadError::new(

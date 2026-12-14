@@ -43,6 +43,10 @@ pub(super) fn resolve(url: &str) -> Result<Resolution, DownloadError> {
             size,
             sha256: None,
             url: url.to_owned(),
+            // The query of a pasted link can be a signature: a workflow keeps the link without it.
+            origin: Some(graft_types::ModelSource::Url {
+                url: http::clean(url).to_owned(),
+            }),
         }],
     };
     Ok(Resolution::Ready { model })

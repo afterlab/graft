@@ -6,8 +6,13 @@
 //!
 //! The same card hosts Get models ([`get`]): the starter models per family (offered on first run, and
 //! in the Models window) and install by Hugging Face repo, Civitai version or link.
+//!
+//! When a workflow opens, the card lists the models it needs that are not installed ([`needs`]), with
+//! the sources the workflow recorded; before a save, [`stamp_models`] records each model's hash, size
+//! and download sources in the workflow (`graft_core::sources::origins`).
 
 mod get;
+mod needs;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -127,6 +132,7 @@ pub fn downloads_card(
 ) -> Option<AnyElement> {
     get::set_bridge(bridge);
     let get_view = get::view().filter(|v| v.read(cx).visible(models_open, cx));
+    let needs_view = needs::view().filter(|v| v.read(cx).visible());
     let board = bridge.read(cx).downloads();
     let shown: Vec<(usize, &DownloadItem)> = board
         .items
@@ -134,7 +140,7 @@ pub fn downloads_card(
         .enumerate()
         .filter(|(_, i)| models_open || !(i.finished || i.failed))
         .collect();
-    if shown.is_empty() && get_view.is_none() {
+    if shown.is_empty() && get_view.is_none() && needs_view.is_none() {
         return None;
     }
     let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
@@ -160,6 +166,7 @@ pub fn downloads_card(
             .occlude()
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Foreground))
+            .children(needs_view.map(|v| v.into_any_element()))
             .children(get_view.map(|v| v.into_any_element()))
             .when(!shown.is_empty(), |d| {
                 d.child(
@@ -346,6 +353,22 @@ pub(super) fn item_row(ix: usize, item: &DownloadItem, actions: Actions) -> Div 
 // Mount points from C0-ui (SM21).
 pub(crate) fn install(cx: &mut App) {
     get::install(cx);
+    needs::install(cx);
+}
+
+/// A workflow was opened (a file, a bundle, a PNG, a document another client opened): the card lists
+/// the models it names that are not installed, with download offers.
+pub(crate) fn workflow_opened(doc: &graft_graph::GraphDoc, cx: &mut App) {
+    needs::opened(doc, cx);
+}
+
+/// Before a save or an export: every model reference records the hash, size and download sources of
+/// the file it resolves to.
+pub(crate) fn stamp_models(engine: &graft_core::LocalEngine, doc: &mut graft_graph::GraphDoc) {
+    let n = graft_core::sources::origins::stamp(doc, &engine.models());
+    if n > 0 {
+        tracing::debug!("recorded hashes and sources of {n} model reference(s)");
+    }
 }
 
 pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<gpui_kit::MenuItem> {
