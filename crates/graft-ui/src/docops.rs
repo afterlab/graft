@@ -155,6 +155,11 @@ impl Shell {
 
     /// The graph a Graft PNG carries opens as a new workflow.
     pub(crate) fn import_png(&mut self, path: &Path, cx: &mut Context<Self>) {
+        // No Graft graph: the canvas reads another tool's settings or says what the PNG is (lane UIQ).
+        if read_png_meta(path).is_ok_and(|m| m.graph.is_none()) {
+            self.graph_do(cx, |c, cx| c.import_image_settings(path, cx));
+            return;
+        }
         let graph = read_png_meta(path)
             .map_err(|e| e.to_string())
             .and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned()))
