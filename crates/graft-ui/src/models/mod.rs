@@ -22,6 +22,6 @@ pub(crate) mod downloads;
 mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
-pub use downloads::{DownloadBoard, downloads_card};
+pub use downloads::{DownloadBoard, downloads_card, toast_lift};
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

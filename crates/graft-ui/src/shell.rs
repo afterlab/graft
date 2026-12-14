@@ -434,7 +434,7 @@ impl Render for Shell {
             .relative()
             .child(self.area.clone())
             .children(self.start_open.then(|| self.start.clone()))
-            .children(self.start_notice_toast())
+            .children(self.start_notice_toast(window))
             .children(crate::help::overlay(window, cx));
 
         div()

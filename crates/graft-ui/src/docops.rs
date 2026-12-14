@@ -57,11 +57,17 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
+    pub(crate) fn start_notice_toast(&self, window: &Window) -> Option<AnyElement> {
         let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        // The content area ends above the status bar (as tall as the title bar).
+        let size = window.viewport_size();
+        let content = Bounds::new(
+            Point::default(),
+            gpui_kit::size(size.width, size.height - crate::chrome::title_bar_height()),
+        );
         Some(crate::canvas::notice_toast(
             text,
-            crate::theme::px_space(graft_tokens::Space::L),
+            crate::models::toast_lift(content, crate::theme::px_space(graft_tokens::Space::L)),
         ))
     }
 
