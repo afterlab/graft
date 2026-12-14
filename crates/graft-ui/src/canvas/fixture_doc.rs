@@ -57,6 +57,9 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
         WidgetKind::Pose { .. } => (json!({"pose": {}}), json!({})),
+        WidgetKind::Bbox { single, .. } => (json!({"bbox": {"single": single}}), json!({})),
+        WidgetKind::Points { .. } => (json!({"points": {}}), json!({})),
+        WidgetKind::Crop { min, max, step, .. } => (json!({"crop": {}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Model { kind, .. } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
     }
 }

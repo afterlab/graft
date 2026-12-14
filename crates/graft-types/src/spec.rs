@@ -458,6 +458,25 @@ pub enum WidgetHint {
         #[serde(default)]
         image_port: Option<PortName>,
     },
+    /// On a `String` port: boxes `x0,y0,x1,y1; …` as fractions 0..1 of the image the node's
+    /// `image_port` input holds (a blank square without one), drawn over it; `single` keeps one box.
+    Bbox {
+        #[serde(default)]
+        image_port: Option<PortName>,
+        #[serde(default)]
+        single: bool,
+    },
+    /// On a `String` port: points `x,y; …` as fractions 0..1, clicked on the image `image_port` holds.
+    Points {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
+    /// On an `Int` port `x` of a node that also has `Int` inputs `y`, `width` and `height`: the crop
+    /// rectangle in pixels, drawn over the image `image_port` holds; the four inputs change as one edit.
+    Crop {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
     File {
         #[serde(default)]
         extensions: Vec<String>,
