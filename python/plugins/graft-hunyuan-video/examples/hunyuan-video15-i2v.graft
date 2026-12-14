@@ -1,0 +1,327 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-9d41-7c6e-8b2f-5a1c3e7d9b11",
+  "meta": {
+    "title": "HunyuanVideo 1.5: image to video (480p, step-distilled)",
+    "description": "Image to video with the 480p step-distilled HunyuanVideo 1.5 I2V transformer: the start image is scaled to cover 848x480 and centre cropped, encoded by the VAE into the first latent frame and by SigLIP into 729 image tokens; 49 frames at 24 fps, 8 Euler steps at CFG 1 (the file's MeanFlow embedder reads the next step's sigma), flow shift 7 from the file. The start image path is a placeholder: pick a picture on the Load image node (any 16:9 still, e.g. an SDXL render).",
+    "tags": [
+      "hunyuan",
+      "hunyuan video 1.5",
+      "video",
+      "image to video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.hunyuan_video": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*480p*i2v*step*",
+            "kind": "diffusion_model",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*qwen*2.5*vl*7b*",
+            "kind": "text_encoder"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_glyph": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15GlyphEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*byt5*",
+            "kind": "text_encoder"
+          }
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*hunyuanvideo15*vae*",
+            "kind": "vae",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "family": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/start.png"
+          }
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "glyph": {
+          "from": "n_glyph:glyph"
+        },
+        "text": {
+          "value": "The scene comes alive: a gentle breeze moves through the frame, the subject turns slightly toward the camera, the camera slowly pushes in, natural light, smooth motion."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_i2v": {
+      "type": "graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image_encoder": {
+          "value": {
+            "name": "*sigclip*",
+            "kind": "clip_vision"
+          }
+        },
+        "start_image": {
+          "from": "n_image:image"
+        },
+        "width": {
+          "value": 848
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 49
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_i2v:positive"
+        },
+        "negative": {
+          "from": "n_i2v:negative"
+        },
+        "latent": {
+          "from": "n_i2v:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_frames:images"
+        },
+        "fps": {
+          "from": "n_frames:fps"
+        },
+        "filename_prefix": {
+          "value": "hunyuan-video15-i2v"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "ui": {
+    "nodes": {
+      "n_model": {
+        "pos": [
+          0,
+          0
+        ]
+      },
+      "n_te": {
+        "pos": [
+          375,
+          0
+        ]
+      },
+      "n_glyph": {
+        "pos": [
+          750,
+          0
+        ]
+      },
+      "n_vae": {
+        "pos": [
+          1125,
+          0
+        ]
+      },
+      "n_image": {
+        "pos": [
+          0,
+          300
+        ]
+      },
+      "n_pos": {
+        "pos": [
+          375,
+          300
+        ]
+      },
+      "n_neg": {
+        "pos": [
+          750,
+          300
+        ]
+      },
+      "n_i2v": {
+        "pos": [
+          1125,
+          300
+        ]
+      },
+      "n_sample": {
+        "pos": [
+          0,
+          600
+        ]
+      },
+      "n_decode": {
+        "pos": [
+          375,
+          600
+        ]
+      },
+      "n_frames": {
+        "pos": [
+          750,
+          600
+        ]
+      },
+      "n_save": {
+        "pos": [
+          1125,
+          600
+        ]
+      }
+    }
+  }
+}
