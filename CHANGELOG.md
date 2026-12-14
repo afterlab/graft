@@ -5,6 +5,27 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: the first-run setup failed at "Installer (uv)"** with "restarting the download file: Access is
+  denied. (os error 5)", so Graft could not set up Python at all on Windows. Every download (uv, Python,
+  models, plugin files) now opens its file in a way Windows allows to be restarted and resumed.
+- **Windows: a machine with an NVIDIA GPU could get the CPU build of PyTorch** and show no VRAM in the status
+  bar, when `nvidia-smi` was not on the PATH Graft started with. Graft now also looks where the NVIDIA driver
+  installs it, and the setup's Details say why the CPU build was chosen when no usable driver is found. The
+  status bar also shows RAM on Windows before the first run.
+- **Setup on a machine without an NVIDIA GPU (or with an older driver) failed** with "conflicting indexes for
+  package torch": the CPU build (and the older CUDA builds) of PyTorch now install.
+- **Windows: fewer "file in use" failures.** Replacing, moving and deleting files and folders (downloads,
+  the updated uv, model installs, plugin updates, the run cache, saved bundles, environment rebuilds) now
+  waits briefly and tries again while an antivirus scanner or a process that has just stopped still holds the
+  file.
+- **Windows: no console windows** flash up while the setup runs uv or Graft runs git, nvidia-smi or Python.
+- **Windows: `graft plugin add --link` works without Developer Mode** (it makes a folder junction when Windows
+  refuses a symbolic link), and removing a linked plugin no longer fails with "Access is denied".
+- **Windows: paths no longer start with `\\?\`** where Graft hands them on (the Python environments' project
+  files, Show in Folder, Open, the agent configuration and recent files).
+
 ## [0.1.0-alpha.1] - 2026-12-14
 
 The first public release of Graft: a native node editor, engine and command line for running image models on
