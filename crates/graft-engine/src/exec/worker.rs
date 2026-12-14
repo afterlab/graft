@@ -301,8 +301,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             cache_key: call.key.map(|k| k.to_string()),
             preview: PreviewSpec {
                 enabled: true,
-                max_side: 320,
-                min_interval_ms: 250,
+                max_side: inst.job.rt.pool.config.preview_side,
+                min_interval_ms: inst.job.rt.pool.config.preview_interval_ms,
             },
             hints: ExecHints {
                 oom_retry: retried,

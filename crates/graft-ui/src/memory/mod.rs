@@ -5,6 +5,7 @@
 
 mod actions;
 mod card;
+mod gpu;
 mod status;
 
 use gpui_kit::*;
@@ -68,6 +69,9 @@ pub struct MemoryUi {
     pub(crate) note: Option<(String, tk::ColorRole)>,
     /// Models an unload was asked for and the engine has not answered yet: (environment, key).
     pub(crate) unloading: HashSet<(String, String)>,
+    /// The GPUs NVML reports, newest sample (empty: none, or no NVIDIA driver).
+    pub(crate) gpu: Vec<gpu::Gpu>,
+    gpu_polling: Cell<bool>,
 }
 
 impl MemoryUi {
