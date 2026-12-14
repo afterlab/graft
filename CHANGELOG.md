@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-14
+
 ### Fixed
 
 - **Windows: the first-run setup failed at "Installer (uv)"** with "restarting the download file: Access is
@@ -96,5 +98,6 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/afterlab/graft/releases/tag/v0.1.0-alpha.1
