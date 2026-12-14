@@ -11,6 +11,7 @@ from graft import In, Out
 
 from graft_media import audio_io, common, sinks, typed_io
 from graft_media import ffmpeg as ff
+from graft_media import video_formats as vf
 from graft_media import video_io as vio
 
 AUDIO_FILE = "File<audio/*>"
@@ -143,36 +144,33 @@ def _frames(video: g.VideoValue):
     title="Save video clip",
     category="video",
     keywords=["write video value", "export video", "mp4"],
-    description="Encode a Video value to `<prefix>_NNNNN.mp4` or `.webm` in the output folder, with its audio track when it has one, as Save video does.",
+    description="Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when "
+                "the format carries one, as Save video does. fps 0 writes the clip's own rate.",
     inputs=[
         In("video", "Video"),
+        In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, description="Rate written; 0 = the clip's fps (no resampling)."),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
-        In("format", "String", default="mp4", choices=["mp4", "webm"]),
+        In("format", "String", default="mp4", choices=vf.FORMATS),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="100 is visually lossless, 0 the smallest file."),
         In("codec", "String", default="auto", choices=["auto", "h264", "h265", "vp9", "av1"], advanced=True),
         In("pixel_format", "String", default="yuv420p", choices=["yuv420p", "yuv444p"], advanced=True),
+        *vf.extra_inputs(),
     ],
     outputs=[Out("file", VIDEO_FILE)],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def save_video_clip(ctx: g.Context, *, video, filename_prefix, format, quality, codec, pixel_format) -> dict:
+def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, format, quality, codec, pixel_format, preset, prores_profile, alpha,
+                    loop, ping_pong, dither, lossless) -> dict:
     batch = _frames(video)
-    chosen = vio.choose(format, codec)
-    path = sinks.output_path(ctx, "SaveVideoClip", filename_prefix, chosen.container)
     track = _audio_file(ctx, video.audio) if video.audio is not None else None
+    opts = vf.Options(format, codec, int(quality), pixel_format, preset, prores_profile, int(loop), bool(ping_pong), dither, bool(lossless))
     try:
-        vio.encode(ctx, batch, float(video.fps), path, chosen=chosen, crf=vio.crf_for(chosen.family, quality), pix_fmt=pixel_format, audio=track)
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+        return vf.save(ctx, "SaveVideoClip", batch, float(fps) or float(video.fps), track, alpha, filename_prefix, opts)
     finally:
         if track is not None:
             track.unlink(missing_ok=True)
-    info = ff.probe(path)
-    mime = common.video_mime(info)
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime, codec=chosen.encoder))}
 
 
 @g.node(

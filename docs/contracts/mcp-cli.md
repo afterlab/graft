@@ -56,7 +56,7 @@ not protocol errors.
 | `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs; `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
-| `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked) |
+| `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
 | `validate_graph` | `{doc?, graph?}` | `{ok, diagnostics}` |

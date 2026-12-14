@@ -51,26 +51,45 @@ pub fn pending_paths(doc: &GraphDoc, catalog: &Catalog) -> Vec<String> {
 /// Whether a Run of the whole document has anything to do: an output node (`pending_paths`) or an
 /// active node with an effect, which the engine runs too.
 pub fn runs_anything(doc: &GraphDoc, catalog: &Catalog) -> bool {
-    let effect = |n: &graft_graph::Node| n.mode == NodeMode::Active && catalog.resolve(&n.ty).is_some_and(|s| s.effect.is_some());
-    doc.nodes.values().any(effect) || doc.subgraphs.values().any(|sg| sg.nodes.values().any(effect)) || !pending_paths(doc, catalog).is_empty()
+    // A node held by a bypassed or muted frame does not run either.
+    let effect = |scope: Scope, nodes: &graft_graph::NodeMap| {
+        let framed = doc.frame_modes(&scope);
+        nodes.iter().any(|(id, n)| framed.get(id).copied().unwrap_or(n.mode) == NodeMode::Active && catalog.resolve(&n.ty).is_some_and(|s| s.effect.is_some()))
+    };
+    effect(Scope::Root, &doc.nodes) || doc.subgraphs.iter().any(|(id, sg)| effect(Scope::Subgraph(id.clone()), &sg.nodes)) || !pending_paths(doc, catalog).is_empty()
 }
 
 fn walk(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, depth: usize, out: &mut Vec<String>) {
     let Some(nodes) = doc.scope_nodes(scope).filter(|_| depth < MAX_DEPTH) else { return };
     let is_output = |node: &graft_graph::Node| catalog.resolve(&node.ty).is_some_and(|s| s.output_node);
-    let mut stack: Vec<String> = nodes.iter().filter(|(_, n)| n.mode == NodeMode::Active && is_output(n)).map(|(id, _)| id.to_string()).collect();
+    let framed = doc.frame_modes(scope);
+    let mut stack: Vec<String> = nodes.iter().filter(|(id, n)| framed.get(*id).copied().unwrap_or(n.mode) == NodeMode::Active && is_output(n)).map(|(id, _)| id.to_string()).collect();
     if let Scope::Subgraph(sg) = scope
         && let Some(sub) = doc.subgraphs.get(sg)
     {
         stack.extend(sub.outputs.iter().map(|o| o.from.node.to_string()));
     }
+    upstream(doc, catalog, scope, prefix, depth, stack, out);
+}
+
+/// Every active node of `scope` the nodes in `stack` read (themselves included), as `walk` lists them;
+/// true when the walk reached the scope's inputs (`$in`).
+fn upstream(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, depth: usize, mut stack: Vec<String>, out: &mut Vec<String>) -> bool {
+    let Some(nodes) = doc.scope_nodes(scope).filter(|_| depth < MAX_DEPTH) else { return false };
+    let framed = doc.frame_modes(scope);
     let mut seen = HashSet::new();
+    let mut inputs = false;
     while let Some(id) = stack.pop() {
-        if id.starts_with('$') || !seen.insert(id.clone()) {
+        if id.starts_with('$') {
+            inputs = true;
             continue;
         }
-        let Some(node) = nodes.get(&graft_types::NodeId::new(id.as_str())).filter(|n| n.mode == NodeMode::Active) else { continue };
-        stack.extend(node.inputs.values().filter_map(|i| if let Input::Link { from } = i { Some(from.node.to_string()) } else { None }));
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let nid = graft_types::NodeId::new(id.as_str());
+        let Some(node) = nodes.get(&nid).filter(|n| framed.get(&nid).copied().unwrap_or(n.mode) == NodeMode::Active) else { continue };
+        stack.extend(links(node));
         let path = join(prefix, &id);
         // A group never reports a state of its own (its nodes do): only what runs inside it is queued.
         match &node.ty {
@@ -78,6 +97,37 @@ fn walk(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, depth: u
             NodeTypeRef::Plugin { .. } => out.push(path),
         }
     }
+    inputs
+}
+
+fn links(node: &graft_graph::Node) -> impl Iterator<Item = String> + '_ {
+    node.inputs.values().filter_map(|i| if let Input::Link { from } = i { Some(from.node.to_string()) } else { None })
+}
+
+/// The paths a run that targets `targets` (Run to Here) executes: each target and what it reads,
+/// out of a group through the group's inputs; the same rules as `pending_paths`.
+pub fn paths_to(doc: &GraphDoc, catalog: &Catalog, targets: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for target in targets {
+        walk_to(doc, catalog, &Scope::Root, "", target, 0, &mut out);
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Walks up from `rest`, a path under `scope`; true when the walk reached the scope's inputs.
+fn walk_to(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, rest: &str, depth: usize, out: &mut Vec<String>) -> bool {
+    let Some((head, tail)) = rest.split_once('/') else {
+        return upstream(doc, catalog, scope, prefix, depth, vec![rest.to_owned()], out);
+    };
+    let Some(node) = doc.scope_nodes(scope).filter(|_| depth < MAX_DEPTH).and_then(|n| n.get(&graft_types::NodeId::new(head))) else { return false };
+    let NodeTypeRef::Subgraph(sg) = &node.ty else { return false };
+    if !walk_to(doc, catalog, &Scope::Subgraph(sg.clone()), &join(prefix, head), tail, depth + 1, out) {
+        return false;
+    }
+    // The target reads the group's inputs: what feeds them runs too.
+    upstream(doc, catalog, scope, prefix, depth, links(node).collect(), out)
 }
 
 /// The node an engine path names, with the scope it lives in. A path that goes through a node that

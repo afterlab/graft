@@ -61,6 +61,13 @@ def to_pil(frame: torch.Tensor) -> Image.Image:
     return Image.fromarray(arr, "RGB")
 
 
+def to_pil_rgba(frame: torch.Tensor, alpha: torch.Tensor) -> Image.Image:
+    """One `[H, W, 3]` frame and its `[H, W]` alpha (1 = opaque) as an 8-bit RGBA image."""
+    rgb = to_pil(frame)
+    rgb.putalpha(Image.fromarray((alpha.detach().float().clamp(0.0, 1.0) * 255.0 + 0.5).to(torch.uint8).cpu().numpy(), "L"))
+    return rgb
+
+
 def pil_to_tensor(image: Image.Image) -> torch.Tensor:
     """An RGB PIL image as a `[H, W, 3]` float32 tensor in 0..1."""
     return torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.uint8).copy()).float().div_(255.0)

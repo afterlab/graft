@@ -8,10 +8,13 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
   the reason a near miss is not supported (shown when no VAE matches).
 - `load` is the `@g.model_loader` id that rebuilds the module from the descriptor.
 - `encode(module, pixels, *, tile, overlap, check)` / `decode(module, samples, *, tile, overlap, check)`: pixels
-  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents.
+  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents. The Wan family also takes
+  `memory_mode` (the share of free memory its tile planner uses; `graft_core.video.tiling`).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 
-A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here).
+A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
+built-in VAEs (every sibling module of this package, e.g. the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported
+on the first lookup.
 """
 
 from __future__ import annotations
@@ -88,7 +91,7 @@ def _load_builtins() -> None:
 
 def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]]:
     """The first registered VAE whose `detect` claims these shapes, and its descriptor fields. Raises ValueError with
-    the first near-miss reason (or a generic one) when none does."""
+    the last near-miss reason (the most specific VAE's; the KL autoencoder's is first) when none does."""
     reasons = []
     # The KL autoencoder claims any LDM-layout file, so the specific VAEs are asked first.
     for entry in sorted(vaes(), key=lambda e: e.id == DEFAULT):
@@ -99,7 +102,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]
             continue
         if found is not None:
             return entry, found
-    raise ValueError(reasons[0] if reasons else "no registered VAE recognises this file")
+    raise ValueError(reasons[-1] if reasons else "no registered VAE recognises this file")
 
 
 def _kl_detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:

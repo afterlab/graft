@@ -119,7 +119,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true.",
+            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own).",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],

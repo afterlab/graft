@@ -182,7 +182,9 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, title: bool, vp: &Vie
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
     if title {
-        text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
+        // A bypassed or muted frame says so after its title (Z1).
+        let shown: SharedString = if f.mode.is_active() { f.title.clone() } else { format!("{} · {}", f.title, f.mode.label()).into() };
+        text(window, cx, &shown, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
     }
     // A locked frame shows the lock glyph at the right end of its title band.
     let side = tk::size(Size::IconSmall) * vp.zoom;

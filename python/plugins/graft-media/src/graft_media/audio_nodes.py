@@ -55,7 +55,7 @@ def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
 
 @g.node(
     id="SaveAudio",
-    version="1.0",
+    version="1.1",
     title="Save audio",
     category="audio",
     keywords=["export audio", "write audio", "wav"],
@@ -64,14 +64,15 @@ def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
         In("audio", "File<audio/*>"),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
         In("format", "String", default="flac", choices=list(audio_io.FORMATS)),
-        In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3 and opus only."),
+        In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3, opus and vorbis only."),
+        *audio_io.TAG_INPUTS,
     ],
     outputs=[Out("file", "File<audio/*>")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def save_audio(ctx: g.Context, *, audio, filename_prefix, format, quality) -> dict:
+def save_audio(ctx: g.Context, *, audio, filename_prefix, format, quality, title="", prompt="", lyrics="", workflow="") -> dict:
     src = Path(audio.path)
     if format not in audio_io.FORMATS:
         raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
@@ -80,7 +81,7 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, format, quality) -> di
     audio_io.encode_args(format, quality)  # refuse a missing encoder before a file is created
     path = sinks.output_path(ctx, "SaveAudio", filename_prefix, ext)
     try:
-        audio_io.transcode(ctx, src, path, format, int(quality))
+        audio_io.transcode(ctx, src, path, format, int(quality), tags={"title": title, "prompt": prompt, "lyrics": lyrics, "workflow": workflow})
     except BaseException:
         path.unlink(missing_ok=True)
         raise

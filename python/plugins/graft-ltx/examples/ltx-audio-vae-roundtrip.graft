@@ -1,0 +1,138 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f61",
+  "meta": {
+    "title": "LTX-2.5 audio VAE round trip",
+    "description": "Encodes a stereo clip with the LTX-2.5 audio VAE (25 latent frames per second) and decodes it through the vocoder with bandwidth extension to 48 kHz stereo: a check of the audio VAE alone. The file path is a placeholder: pick a file on the Audio from file node.",
+    "tags": [
+      "ltx",
+      "vae",
+      "audio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_audio": {
+      "type": "graft.media@1.0/AudioFromFile",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.flac"
+          }
+        },
+        "duration": {
+          "value": 10
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.media@1.0/VAEEncodeAudio",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_file": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_dec:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_file:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-audio-vae-roundtrip"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "ui": {
+    "nodes": {
+      "n_audio": {
+        "pos": [
+          0,
+          0
+        ]
+      },
+      "n_vae": {
+        "pos": [
+          375,
+          0
+        ]
+      },
+      "n_enc": {
+        "pos": [
+          750,
+          0
+        ]
+      },
+      "n_dec": {
+        "pos": [
+          1125,
+          0
+        ]
+      },
+      "n_file": {
+        "pos": [
+          0,
+          260
+        ]
+      },
+      "n_save": {
+        "pos": [
+          375,
+          260
+        ]
+      }
+    }
+  }
+}

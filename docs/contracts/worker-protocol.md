@@ -128,7 +128,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 ## 4. Shared memory and transfer
 
 A tensor leaves or enters a worker only through `export` / `import` as a **bundle**: named tensors plus JSON
-metadata. Images, masks, latents (any rank; a joint latent carries one `part.<name>` tensor per part), audio
+metadata. Images, masks, latents (any rank; a joint latent carries one `part.<name>` tensor per part and one `part_mask.<name>` per part noise mask), audio
 (`waveform` [B, C, S] + `sample_rate`, `labels`), video (`frames` [F, H, W, C] and optionally `audio`, with `fps`, `fps_num`, `fps_den`),
 conditioning and opaque values have a codec in the worker
 (`transfer/bundles.py`; `meta.value` says which, `meta.format` is 1); models are descriptors and are refused. Opaque
