@@ -148,6 +148,21 @@ class w:
         return {"pose": {"image_port": image_port}}
 
     @staticmethod
+    def bbox(image_port: str | None = None, single: bool = False) -> dict[str, Any]:
+        """Boxes `x0,y0,x1,y1; ...` in 0..1 on a `String` port, drawn over the image `image_port` holds."""
+        return {"bbox": {"image_port": image_port, "single": single}}
+
+    @staticmethod
+    def points(image_port: str | None = None) -> dict[str, Any]:
+        """Points `x,y; ...` in 0..1 on a `String` port, clicked on the image `image_port` holds."""
+        return {"points": {"image_port": image_port}}
+
+    @staticmethod
+    def crop(image_port: str | None = None) -> dict[str, Any]:
+        """On the `x` input of a node with `x`, `y`, `width`, `height` Int inputs: the crop drawn over `image_port`'s image."""
+        return {"crop": {"image_port": image_port}}
+
+    @staticmethod
     def file(*extensions: str) -> dict[str, Any]:
         return {"file": {"extensions": list(extensions)}}
 

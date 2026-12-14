@@ -48,6 +48,7 @@ impl CanvasView {
                 cx.notify();
             }
             RowAct::Pose(key, act) => self.pose_act(key, act, window, cx),
+            RowAct::Region(key, act) => self.region_act(key, act, window, cx),
             RowAct::EditPrompt(key) => {
                 self.widgets.focus(key, window, cx);
                 cx.notify();
