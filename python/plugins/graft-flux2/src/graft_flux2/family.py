@@ -1,7 +1,8 @@
 """The FLUX.2 family spec (graft_core.family): klein 4B and 9B on the shared sampler, latent, VAE and LoRA nodes.
 
 Arch ids: `flux2` (the VAE's latent, from the pack's pyproject), `flux2.klein4b` and `flux2.klein9b` (the transformer
-files, told apart by their widths). The distilled klein files sample in 4 steps at CFG 1, the base (undistilled) files in
+files, told apart by their widths; dev has a guidance embedder and the Mistral-Small-3 text encoder, loaded with
+Load FLUX.2 text encoder). The distilled klein files sample in 4 steps at CFG 1, the base (undistilled) files in
 about 50 steps at CFG 4 with a negative prompt; both on FLUX.2's empirical resolution and step-count shift
 (`compute_empirical_mu`). Text: the decoder-LLM runtime with Qwen3-4B (4B) or Qwen3-8B (9B), recipe `flux2.klein`.
 """
@@ -18,7 +19,7 @@ from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefault
 from graft_flux2 import text  # noqa: F401  (registers the recipe)
 from graft_flux2.network import POINTS
 
-VARIANTS = {"flux2.klein4b": "FLUX.2 klein 4B", "flux2.klein9b": "FLUX.2 klein 9B"}
+VARIANTS = {"flux2.klein4b": "FLUX.2 klein 4B", "flux2.klein9b": "FLUX.2 klein 9B", "flux2.dev": "FLUX.2 dev"}
 for _arch, _title in VARIANTS.items():
     g.arch_spec(_arch, _title, parent="flux2")
 
@@ -33,6 +34,9 @@ def sampling_block(guidance: bool = False) -> dict[str, Any]:
 
 
 def _sampling(arch: str) -> SamplingDefaults:
+    if arch == "flux2.dev":  # the guidance-distilled dev model: 50 steps, guidance 4 embedded (Flux2Guidance), CFG 1
+        return SamplingDefaults(kind="flow", prediction="flow", shift=dict(SHIFT), guidance_embed=True, steps=50, cfg=1.0, sampler="euler",
+                                scheduler="simple")
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(SHIFT), guidance_embed=False, steps=4, cfg=1.0, sampler="euler",
                             scheduler="simple")
 

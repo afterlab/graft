@@ -341,7 +341,13 @@ impl CanvasView {
             return self.set_body(key, ids.get(i).cloned().unwrap_or_default(), cx);
         }
         let graph = self.shared.graph.borrow();
-        let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
+        let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
+        // A select whose options are labels writes the text behind the picked label.
+        let kind = match (row.and_then(|r| r.picks.clone()), &value) {
+            (Some(picks), Value::Choice(_)) => Some(super::model::WidgetKind::Select { options: picks }),
+            _ => row.and_then(|r| r.widget.clone()),
+        };
+        let Some(kind) = kind else { return };
         let to = in_ref(&graph, key.0, key.1);
         let label = labels::edit(&graph, &to);
         self.log(format_args!("value {}.{} = {}", to.node, to.port, value.display(Some(&kind))));
