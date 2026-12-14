@@ -1,0 +1,262 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "5a9e1c3f-7b2d-4e6a-9d8c-0f4b2a6e1c93",
+  "meta": {
+    "title": "HuMo 1.7B text, picture and audio to video",
+    "description": "HuMo 1.7B: input/source.png as the reference picture and input/speech.wav (4 s of speech, not shipped: put your own there) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
+    "tags": [
+      "wan",
+      "humo",
+      "video",
+      "audio-to-video",
+      "talking",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWanHuMo",
+      "title": "HuMo model (1.7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a woman with short dark hair sits at a wooden desk in a softly lit study and speaks to the camera, calm and warm, small natural head movements and hand gestures, shallow depth of field"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Reference picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_audio": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Speech",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speech.wav"
+          }
+        },
+        "start": {
+          "value": 0
+        },
+        "duration": {
+          "value": 4
+        }
+      }
+    },
+    "n_humo": {
+      "type": "graft.core@1.0/WanHuMoToVideo",
+      "title": "Wan HuMo to video",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "audio_encoder": {
+          "value": {
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "whisper"
+          }
+        },
+        "references.0": {
+          "from": "n_img:image"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 97
+        },
+        "audio_scale": {
+          "value": 7.5
+        },
+        "image_scale": {
+          "value": 4
+        },
+        "step_change": {
+          "value": 980
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_humo:positive"
+        },
+        "negative": {
+          "from": "n_humo:negative"
+        },
+        "latent": {
+          "from": "n_humo:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_trim": {
+      "type": "graft.core@1.0/WanHuMoTrimLatent",
+      "title": "Drop the reference frames",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "positive": {
+          "from": "n_humo:positive"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_trim:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan-humo-1.7b"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

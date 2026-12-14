@@ -213,6 +213,20 @@
         "channels": 16,
         "downscale": 8
       }
+    },
+    {
+      "id": "whisper",
+      "title": "Whisper"
+    },
+    {
+      "id": "wan21.humo17b",
+      "title": "HuMo 17B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.humo1_7b",
+      "title": "HuMo 1.7B",
+      "parent": "wan21"
     }
   ],
   "opaque_types": [
@@ -6664,6 +6678,129 @@
       }
     },
     {
+      "id": "LoadWanHuMo",
+      "version": "1.0",
+      "title": "Load Wan HuMo model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:load_wan_humo",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "human video",
+        "HuMo",
+        "humo",
+        "lip sync",
+        "talking",
+        "UNETLoader",
+        "wan"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadWanTextEncoder",
       "version": "1.0",
       "title": "Load Wan text encoder",
@@ -12868,6 +13005,265 @@
       }
     },
     {
+      "id": "WanHuMoToVideo",
+      "version": "1.0",
+      "title": "Wan HuMo to video",
+      "category": "conditioning/video",
+      "description": "Conditioning for HuMo: up to four reference pictures of the person (or props) and an audio track (speech or singing, encoded with Whisper-large-v3) on the positive prompt, and HuMo's guidance mix of text, picture and audio passes (the Sampler's cfg is the text scale; audio_scale and image_scale are the others). Without pictures the clip follows text and audio; without audio, text and pictures. The latent holds the clip and one latent frame per picture after it: sample it, then Wan HuMo trim references before VAE decode video. HuMo was trained on 97-frame clips at 25 fps (480p and 720p).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio_encoder",
+          "ty": "ModelFile<audio_encoder>",
+          "label": "audio encoder",
+          "description": "Whisper-large-v3 (whisper_large_v3): needed with audio.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "audio_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Image",
+          "description": "Reference pictures (at most 4 in all; a batch counts as several), each fitted to the video size on white.",
+          "optional": true,
+          "variadic": {
+            "min": 1,
+            "max": 4
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1) at 25 fps.",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 97
+        },
+        {
+          "name": "audio_scale",
+          "ty": "Float",
+          "description": "Audio guidance (HuMo 17B 5.5, HuMo 1.7B 7.5).",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 5.5
+        },
+        {
+          "name": "image_scale",
+          "ty": "Float",
+          "description": "Picture guidance, HuMo 1.7B only (4.0); HuMo 17B mixes the pictures through the text scale.",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "step_change",
+          "ty": "Float",
+          "description": "HuMo 17B: above this model time (of 1000) the negative pass keeps the pictures; below it the text scale is lowered by 2 (the release's rule).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0,
+            "step": 1.0
+          },
+          "default": 980.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:wan_humo_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to video",
+        "human video",
+        "HuMo",
+        "humo",
+        "lip sync",
+        "speech driven",
+        "subject reference",
+        "talking head",
+        "text image audio",
+        "wan"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanHuMoTrimLatent",
+      "version": "1.0",
+      "title": "Wan HuMo trim references",
+      "category": "latent/video",
+      "description": "Drop the reference pictures' latent frames that Wan HuMo to video appends after the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan HuMo node.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:wan_humo_trim_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "drop reference frames",
+        "HuMo",
+        "humo",
+        "trim latent",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "video": "Video"
+      }
+    },
+    {
       "id": "WanImageToVideo",
       "version": "1.1",
       "title": "Wan image to video",
@@ -13028,6 +13424,163 @@
         "wan",
         "WanFirstLastFrameToVideo",
         "WanImageToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanMagrefToVideo",
+      "version": "1.0",
+      "title": "Wan MAGREF reference to video",
+      "category": "conditioning/video",
+      "description": "Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it with Load Wan model). Up to eight subject pictures (people, objects, a background) are laid out on one white canvas at the video size, in the order given, each scaled to fit its block with white padding; the canvas is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch, on both prompts. Describe how the subjects appear and move in the prompt. The latent is the clip to sample.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h), as for Wan 2.1 image to video.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Image",
+          "description": "Subject pictures, at most 8 in all (a batch counts as several); a transparent background is made white.",
+          "variadic": {
+            "min": 1,
+            "max": 8
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "canvas",
+          "ty": "Image",
+          "label": "reference canvas"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.magref.nodes:wan_magref_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "any reference",
+        "character reference",
+        "MAGREF",
+        "magref",
+        "multi subject",
+        "reference to video",
+        "subject consistency",
+        "subject to video",
+        "wan"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -14486,6 +15039,46 @@
       "description": "Wan 2.2 Fun Control-Camera 5B"
     },
     {
+      "kind": "audio_encoder",
+      "arch": "whisper",
+      "prefixes": [
+        "",
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            null,
+            3
+          ]
+        },
+        {
+          "name": "encoder.conv2.weight",
+          "shape": [
+            null,
+            null,
+            3
+          ]
+        },
+        {
+          "name": "encoder.embed_positions.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "encoder.layer_norm.weight",
+          "shape": [
+            null
+          ]
+        }
+      ],
+      "description": "Whisper encoder (HuMo audio)"
+    },
+    {
       "kind": "diffusion_model",
       "arch": "wan21",
       "prefixes": [
@@ -15569,6 +16162,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "9bd87ef4c856c3cde3179d0f9ab37e37a0497275b612ac2982962c167d6ded02",
-  "code_hash": "092db72a511ba414b659c8b5f1fdd1455722e13eb06cbe9a26242d52127e3694"
+  "manifest_hash": "e51f3a56a273903af0336f5942cc8b692cdd27445e23eccbb4cd24b74901f785",
+  "code_hash": "58b47bcd786a233f14deaf8e9eb839930d50be3ac5d72caab135eac6850148a7"
 }
