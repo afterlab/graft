@@ -16,6 +16,7 @@ pub const NAME: &str = "graft.sidebar.library";
 pub enum Tab {
     Templates,
     Workflows,
+    Projects,
 }
 
 /// What is selected: a template by name, or a workflow file.
@@ -23,6 +24,7 @@ pub enum Tab {
 pub enum Pick {
     Template(String),
     Workflow(PathBuf),
+    Project(PathBuf),
 }
 
 pub struct LibraryPanel {
@@ -31,6 +33,9 @@ pub struct LibraryPanel {
     pub(super) tab: Tab,
     pub(super) templates: Vec<Template>,
     pub(super) flows: Vec<Flow>,
+    pub(super) projects: Vec<graft_core::project::Project>,
+    /// The Workflows tab shows only this project's files.
+    pub(super) project: Option<PathBuf>,
     pub(super) loading: bool,
     pub(super) query: String,
     pub(super) tag: Option<String>,
@@ -49,6 +54,8 @@ impl LibraryPanel {
             tab: Tab::Templates,
             templates: templates(),
             flows: Vec::new(),
+            projects: Vec::new(),
+            project: None,
             loading: false,
             query: String::new(),
             tag: None,
@@ -69,13 +76,14 @@ impl LibraryPanel {
             .map(|e| e.config.data_dir.join("ui"));
         self.loading = true;
         cx.spawn(async move |this, cx| {
-            let flows = cx
+            let (flows, projects) = cx
                 .background_executor()
                 .spawn(async move { scan::load(ui_dir.as_deref()) })
                 .await;
             this.update(cx, |panel, cx| {
                 panel.loading = false;
                 panel.flows = flows;
+                panel.projects = projects;
                 cx.notify();
             })
             .ok();
@@ -89,7 +97,8 @@ impl LibraryPanel {
             self.tab = tab;
             self.tag = None;
             self.selected = None;
-            if tab == Tab::Workflows {
+            self.project = None;
+            if tab != Tab::Templates {
                 self.reload(cx);
             }
             cx.notify();
@@ -106,7 +115,7 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    fn matches(&self, key: &str, tags: &[String]) -> bool {
+    pub(super) fn matches(&self, key: &str, tags: &[String]) -> bool {
         self.query.split_whitespace().all(|w| key.contains(w))
             && self.tag.as_ref().is_none_or(|t| tags.contains(t))
     }
@@ -131,6 +140,7 @@ impl LibraryPanel {
     pub(super) fn visible_flows(&self) -> Vec<&Flow> {
         self.flows
             .iter()
+            .filter(|f| self.project.as_ref().is_none_or(|p| f.path.starts_with(p)))
             .filter(|f| self.matches(&f.key(), &f.tags))
             .collect()
     }
@@ -140,6 +150,7 @@ impl LibraryPanel {
         let lists: Vec<&[String]> = match self.tab {
             Tab::Templates => self.templates.iter().map(|t| t.tags.as_slice()).collect(),
             Tab::Workflows => self.flows.iter().map(|f| f.tags.as_slice()).collect(),
+            Tab::Projects => Vec::new(),
         };
         let mut counts: Vec<(String, usize)> = Vec::new();
         for tag in lists.into_iter().flatten() {
@@ -197,6 +208,7 @@ impl LibraryPanel {
                 let graph = Arc::new(template.instantiate(&models));
                 window.dispatch_action(Box::new(crate::actions::OpenGraph { graph }), cx);
             }
+            Pick::Project(path) => self.show_project(path.clone(), cx),
             Pick::Workflow(path) => {
                 window.dispatch_action(
                     Box::new(crate::actions::OpenRecent { path: path.clone() }),
@@ -204,6 +216,64 @@ impl LibraryPanel {
                 );
             }
         }
+    }
+
+    /// The Workflows tab narrowed to one project's files.
+    pub(super) fn show_project(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.tab = Tab::Workflows;
+        self.tag = None;
+        self.selected = None;
+        self.project = Some(path);
+        cx.notify();
+    }
+
+    /// Makes a folder chosen in the system dialog a project (its outputs folder is made) and lists it.
+    pub(super) fn add_project(&mut self, cx: &mut Context<Self>) {
+        let Some(ui_dir) = self
+            .bridge
+            .read(cx)
+            .engine()
+            .map(|e| e.config.data_dir.join("ui"))
+        else {
+            return;
+        };
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Use as project".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else {
+                return;
+            };
+            let Some(root) = paths.into_iter().next() else {
+                return;
+            };
+            let made = graft_core::project::create(&root, "")
+                .and_then(|p| graft_core::project::register(&ui_dir, &p.path).map(|()| p));
+            this.update(cx, |panel, cx| match made {
+                Ok(p) => {
+                    panel.note(
+                        Severity::Info,
+                        format!(
+                            "Project {} is ready: outputs go to {}",
+                            p.name,
+                            p.path.join(graft_core::project::OUTPUTS).display()
+                        ),
+                        cx,
+                    );
+                    panel.reload(cx);
+                }
+                Err(e) => panel.note(
+                    Severity::Error,
+                    format!("Cannot make {} a project: {e}", root.display()),
+                    cx,
+                ),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The file manager at a workflow file.

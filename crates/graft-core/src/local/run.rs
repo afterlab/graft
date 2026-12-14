@@ -276,6 +276,7 @@ impl LocalEngine {
                 priority: req.priority,
                 cache: req.cache,
                 input_dir: Some(input.input_dir.clone()),
+                outputs_dir: crate::project::outputs_dir(&input.input_dir),
                 batch,
             });
             ids.push(job);
