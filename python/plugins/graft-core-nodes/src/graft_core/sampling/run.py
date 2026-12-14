@@ -299,6 +299,9 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
                  "wired sigmas" if req.sigmas is not None else req.scheduler, model.arch,
                  spec.kind if spec.kind == "flow" else spec.prediction + (" ztsnr" if spec.ztsnr else ""), len(sigmas) - 1,
                  float(sigmas[0]), float(sigmas[-1]), req.cfg, noise_hash(noise))
+    if req.sigmas is not None or getattr(ms, "saved", None) is not None:  # a supplied schedule: name it in full
+        ctx.log.info("sigma list (%s): [%s]", "wired" if req.sigmas is not None else "saved by the model or its adapter",
+                     ", ".join(f"{float(s):.6g}" for s in sigmas))
     step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
     joined = [e for ext in exts for e in (ext.entries() if hasattr(ext, "entries") else [])]
     guidance = GuidanceSpec.of(model.descriptor, model.arch)

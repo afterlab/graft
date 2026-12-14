@@ -54,11 +54,15 @@ fn krea2_key(seg: &[String]) -> bool {
         && matches!(seg[3].as_str(), "wk" | "wo" | "gate")
 }
 
-/// Qwen-Image 2.1: the shared `modulation.N` table, the fused `img_mlp.gate_up`, or an `img_in`
+/// Qwen-Image 2.1: the 3-way `img_mlp.gate_layer` / `proj` MLP of the step-distilled adapters, the shared `modulation.N` table, the fused `img_mlp.gate_up`, or an `img_in`
 /// that is 4096 wide (Qwen-Image 20B's is 3072).
 fn qwen_image21_key(seg: &[String], t: &super::TensorMeta, up: bool) -> bool {
     let at = |i: usize, s: &str| seg.get(i).is_some_and(|x| x == s);
-    (at(0, "modulation") && seg.get(1).is_some_and(|x| is_index(x)))
+    let gated_mlp = seg.windows(4).any(|w| {
+        w[0] == "img" && w[1] == "mlp" && ((w[2] == "gate" && w[3] == "layer") || w[2] == "proj")
+    });
+    gated_mlp
+        || (at(0, "modulation") && seg.get(1).is_some_and(|x| is_index(x)))
         || seg
             .windows(4)
             .any(|w| w[0] == "img" && w[1] == "mlp" && w[2] == "gate" && w[3] == "up")
@@ -122,7 +126,7 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
     } else if s.qwen_image21 {
         (
             Some("qwen_image21"),
-            "Qwen-Image 2.1 keys (modulation.N, img_mlp.gate_up or a 4096-wide img_in)",
+            "Qwen-Image 2.1 keys (modulation.N, img_mlp.gate_up / gate_layer or a 4096-wide img_in)",
         )
     } else if s.flux_kohya || s.xlabs || (s.flux_diffusers && s.lora_ab) {
         (Some("flux1"), "FLUX double/single block keys")
@@ -214,6 +218,55 @@ mod tests {
             ),
         ];
         assert_eq!(arch(peft).as_deref(), Some("qwen_image21"));
+    }
+
+    #[test]
+    fn qwen_image21_mixed_and_step_loras() {
+        // Mixed suffixes: lora_A/lora_B next to lora_down/lora_up, plus diff / diff_b entries.
+        let mixed: &[(&str, &[u64])] = &[
+            ("diffusion_model.txt_in.text_norm.diff", &[4096]),
+            ("diffusion_model.proj_out.diff_b", &[64]),
+            ("diffusion_model.proj_out.lora_A.weight", &[52, 4096]),
+            ("diffusion_model.proj_out.lora_B.weight", &[64, 52]),
+            (
+                "diffusion_model.transformer_blocks.0.img_mlp.gate_up.lora_down.weight",
+                &[190, 4096],
+            ),
+        ];
+        assert_eq!(arch(mixed).as_deref(), Some("qwen_image21"));
+        let only_diff: &[(&str, &[u64])] = &[
+            ("diffusion_model.txt_in.text_norm.diff", &[4096]),
+            ("diffusion_model.modulation.1.lora_A.weight", &[11, 4096]),
+        ];
+        assert_eq!(arch(only_diff).as_deref(), Some("qwen_image21"));
+        // A 3-way gated MLP in diffusers naming, PEFT prefix, no other tell-tale key.
+        let step: &[(&str, &[u64])] = &[
+            (
+                "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                &[64, 4096],
+            ),
+            (
+                "transformer.transformer_blocks.0.img_mlp.gate_layer.lora_A.weight",
+                &[64, 4096],
+            ),
+            (
+                "transformer.transformer_blocks.0.img_mlp.proj.lora_B.weight",
+                &[12288, 64],
+            ),
+        ];
+        assert_eq!(arch(step).as_deref(), Some("qwen_image21"));
+        // Qwen-Image 20B's MLP (net.0.proj / net.2) is not this family.
+        let q20: &[(&str, &[u64])] = &[
+            (
+                "transformer.transformer_blocks.0.img_mlp.net.0.proj.lora_A.weight",
+                &[16, 3072],
+            ),
+            (
+                "transformer.transformer_blocks.0.img_mlp.net.2.lora_B.weight",
+                &[3072, 16],
+            ),
+        ];
+        assert_ne!(arch(q20).as_deref(), Some("qwen_image21"));
     }
 
     #[test]
