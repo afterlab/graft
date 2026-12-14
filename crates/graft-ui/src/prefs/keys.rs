@@ -1,6 +1,6 @@
 //! Preferences > Keyboard Shortcuts: every shortcut the app binds (`actions::SHORTCUTS`) grouped by
 //! where it works, each rebindable (press Change, then the new keys), with conflicts shown, and the
-//! keymap exported to or imported from a file. The keymap binds at the next start.
+//! keymap exported to or imported from a file. A change binds at once (`actions::rebind`).
 
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -41,11 +41,12 @@ impl PrefsWindow {
         let s = &SHORTCUTS[i];
         match keymap::set(s, keys) {
             Ok(()) => {
+                crate::actions::rebind(cx);
                 let clash = keymap::conflicts(i);
                 if clash.is_empty() {
                     self.say(
                         format!(
-                            "{}: {}. Applies at the next start.",
+                            "{}: {}.",
                             s.label,
                             if keys.is_empty() {
                                 "unbound".into()
@@ -106,14 +107,14 @@ impl PrefsWindow {
                 return;
             };
             this.update(cx, |this, cx| match keymap::import(&path) {
-                Ok(n) => this.say(
-                    format!(
-                        "Imported {n} changed shortcut{}. Applies at the next start.",
-                        if n == 1 { "" } else { "s" }
-                    ),
-                    tk::ColorRole::Ok,
-                    cx,
-                ),
+                Ok(n) => {
+                    crate::actions::rebind(cx);
+                    this.say(
+                        format!("Imported {n} changed shortcut{}.", if n == 1 { "" } else { "s" }),
+                        tk::ColorRole::Ok,
+                        cx,
+                    )
+                }
                 Err(e) => this.say(e, tk::ColorRole::Error, cx),
             })
             .ok();
@@ -143,11 +144,10 @@ impl PrefsWindow {
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     match keymap::reset_all() {
-                        Ok(()) => this.say(
-                            "Every shortcut is back to its default. Applies at the next start.",
-                            tk::ColorRole::Ok,
-                            cx,
-                        ),
+                        Ok(()) => {
+                            crate::actions::rebind(cx);
+                            this.say("Every shortcut is back to its default.", tk::ColorRole::Ok, cx)
+                        }
                         Err(e) => this.say(e, tk::ColorRole::Error, cx),
                     }
                 })),
@@ -156,7 +156,7 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Keyboard Shortcuts", "Press Change, then the new keys; Esc cancels. A changed shortcut binds at the next start."))
+            .child(heading("Keyboard Shortcuts", "Press Change, then the new keys; Esc cancels. A changed shortcut works at once."))
             .child(tools);
         let mut places: Vec<&'static str> = Vec::new();
         for s in SHORTCUTS.iter() {

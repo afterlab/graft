@@ -1,6 +1,6 @@
 //! The user's keymap: changes to the default shortcuts (`actions::SHORTCUTS`), kept in `keymap.json`
 //! next to the user config file. A row is named by its context and default keys, so a change survives
-//! a reordered table. The keymap is read when Graft starts and binds then.
+//! a reordered table. The keymap is read when Graft starts; a change binds at once (`actions::rebind`).
 
 use crate::actions::{SHORTCUTS, Shortcut, ctx};
 use gpui_kit::Keystroke;
@@ -78,15 +78,19 @@ fn write_to(file: &std::path::Path) -> Result<(), String> {
 
 /// Binds `s` to `keys` (empty: unbound); the default keys remove the change. Saved at once.
 pub fn set(s: &Shortcut, keys: &str) -> Result<(), String> {
-    {
-        let mut o = OVERRIDES.write().map_err(|e| e.to_string())?;
+    set_in_memory(s, keys);
+    save()
+}
+
+/// [`set`] without saving (tests).
+pub(crate) fn set_in_memory(s: &Shortcut, keys: &str) {
+    if let Ok(mut o) = OVERRIDES.write() {
         if keys == s.keys {
             o.remove(&id(s));
         } else {
             o.insert(id(s), keys.to_owned());
         }
     }
-    save()
 }
 
 pub fn reset_all() -> Result<(), String> {
