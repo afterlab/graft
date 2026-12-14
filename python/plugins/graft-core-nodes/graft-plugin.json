@@ -870,6 +870,147 @@
       }
     },
     {
+      "id": "Caption",
+      "version": "1.0",
+      "title": "Caption (Florence-2)",
+      "category": "text/llm",
+      "description": "Caption, detect objects or read text with Microsoft's Florence-2 (MIT). Pick the model.safetensors of a Florence-2 release; its config.json and tokenizer files must sit beside it. Tasks without input: caption, detailed and more detailed captions, object detection, dense region caption, region proposal, OCR, OCR with regions. Tasks with a text input: phrase grounding (a caption), open-vocabulary detection (what to find). Region tasks take a box as x1,y1,x2,y2 pixels. Boxes come out as text lines and as JSON (pixels).",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "The Florence-2 model.safetensors.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "task",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "caption",
+              "detailed_caption",
+              "more_detailed_caption",
+              "object_detection",
+              "dense_region_caption",
+              "region_proposal",
+              "ocr",
+              "ocr_with_region",
+              "phrase_grounding",
+              "open_vocabulary_detection",
+              "region_to_category",
+              "region_to_description",
+              "region_to_ocr"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "detailed_caption"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "Phrase, caption or box for the tasks that take one.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 8,
+            "max": 4096
+          },
+          "default": 1024
+        },
+        {
+          "name": "num_beams",
+          "ty": "Int",
+          "description": "Beam search width; 1 is greedy and faster.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 3
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "texts",
+          "ty": "List<String>",
+          "label": "Texts"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "First text"
+        },
+        {
+          "name": "data",
+          "ty": "String",
+          "label": "JSON (boxes and labels per image)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.captioning.nodes:caption",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption",
+        "florence",
+        "florence-2",
+        "grounding",
+        "image to text",
+        "object detection",
+        "ocr"
+      ]
+    },
+    {
       "id": "ClipSetLastLayer",
       "version": "1.0",
       "title": "Set CLIP last layer",
@@ -1839,6 +1980,214 @@
       "category_labels": {
         "sampling": "Sampling"
       }
+    },
+    {
+      "id": "Describe",
+      "version": "1.0",
+      "title": "Describe image",
+      "category": "text/llm",
+      "description": "Write a description of every picture with a VL model (Qwen3-VL, Qwen2.5-VL, Qwen3.5 file with its vision tower), one run per picture. The default preset captions in one paragraph; the prompt can say what to look at. Use Save Text to write the descriptions next to the saved images.",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": "Describe this image."
+        },
+        {
+          "name": "system",
+          "ty": "String",
+          "description": "System turn; empty uses the preset's.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "Prompt recipe: system text, sampling defaults and whether pictures are used. Model-specific enhancer texts are read from files beside the model (see the node's help).",
+          "constraints": {
+            "choices": [
+              "none",
+              "generic_caption",
+              "qwen_image_layered_caption",
+              "qwen_image21_pe_t2i",
+              "qwen_image21_pe_i2i",
+              "flux3_upsampler_t2i",
+              "flux3_upsampler_edit",
+              "h3_image_pe",
+              "ltx25_enhance_t2v",
+              "ltx25_enhance_i2v",
+              "hunyuan15_rewrite"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "0 uses the preset's value, else 512.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192
+          },
+          "default": 0
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "description": "-1 uses the preset's value, else the model's own default.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "default": -1.0
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "description": "-1 uses the preset's value, else the model's own default.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": -1.0
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "description": "-1 uses the preset's value, else the model's own default. 0 turns it off.",
+          "advanced": true,
+          "constraints": {
+            "min": -1,
+            "max": 1000
+          },
+          "default": -1
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "greedy",
+          "ty": "Bool",
+          "description": "Always take the most likely token (same text every run).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "stop",
+          "ty": "String",
+          "description": "Stop strings, one per line; the text is cut at the first.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "thinking",
+          "ty": "Bool",
+          "description": "Let models with a thinking mode think first (their template's default off here: only the answer is wanted).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "fast_decode",
+          "ty": "Bool",
+          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "texts",
+          "ty": "List<String>",
+          "label": "Descriptions"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "First description"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.generation.nodes:describe",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "batch caption",
+        "caption",
+        "describe",
+        "image to text",
+        "qwen2.5-vl",
+        "qwen3-vl",
+        "vision language"
+      ]
     },
     {
       "id": "DetailDaemon",
@@ -3994,6 +4343,210 @@
       }
     },
     {
+      "id": "LLMGenerate",
+      "version": "1.0",
+      "title": "LLM generate",
+      "category": "text/llm",
+      "description": "Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. Tokens appear in the progress as they are made. Pictures need a VL model file.",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM",
+          "constraints": {}
+        },
+        {
+          "name": "system",
+          "ty": "String",
+          "description": "System turn; empty uses the preset's.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "Pictures shown to the model before the prompt (a VL model file).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "Prompt recipe: system text, sampling defaults and whether pictures are used. Model-specific enhancer texts are read from files beside the model (see the node's help).",
+          "constraints": {
+            "choices": [
+              "none",
+              "generic_caption",
+              "qwen_image_layered_caption",
+              "qwen_image21_pe_t2i",
+              "qwen_image21_pe_i2i",
+              "flux3_upsampler_t2i",
+              "flux3_upsampler_edit",
+              "h3_image_pe",
+              "ltx25_enhance_t2v",
+              "ltx25_enhance_i2v",
+              "hunyuan15_rewrite"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "0 uses the preset's value, else 512.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192
+          },
+          "default": 0
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "description": "-1 uses the preset's value, else the model's own default.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "default": -1.0
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "description": "-1 uses the preset's value, else the model's own default.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": -1.0
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "description": "-1 uses the preset's value, else the model's own default. 0 turns it off.",
+          "advanced": true,
+          "constraints": {
+            "min": -1,
+            "max": 1000
+          },
+          "default": -1
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "greedy",
+          "ty": "Bool",
+          "description": "Always take the most likely token (same text every run).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "stop",
+          "ty": "String",
+          "description": "Stop strings, one per line; the text is cut at the first.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "thinking",
+          "ty": "Bool",
+          "description": "Let models with a thinking mode think first (their template's default off here: only the answer is wanted).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "fast_decode",
+          "ty": "Bool",
+          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.generation.nodes:llm_generate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption",
+        "chat",
+        "llm",
+        "prompt enhancer",
+        "qwen",
+        "rewrite prompt",
+        "text generation",
+        "upsampler"
+      ]
+    },
+    {
       "id": "LatentBatch",
       "version": "1.0",
       "title": "Batch latents",
@@ -5814,7 +6367,7 @@
       "version": "1.0",
       "title": "Load text encoder",
       "category": "loaders/text-encoders",
-      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
       "inputs": [
         {
           "name": "file",
@@ -5849,7 +6402,7 @@
         {
           "name": "mmproj",
           "ty": "ModelFile<text_encoder>",
-          "description": "Vision projector of a GGUF encoder (GGUF text encoders land later).",
+          "description": "Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded.",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -8393,6 +8946,92 @@
       }
     },
     {
+      "id": "SaveText",
+      "version": "1.0",
+      "title": "Save text",
+      "category": "text/io",
+      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file; append adds the text as a new line.",
+      "inputs": [
+        {
+          "name": "texts",
+          "ty": "List<String>",
+          "description": "One text per image (Describe, Caption and Tag image give this).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "One text, used when texts is not connected.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "files",
+          "ty": "List<File<image/*>>",
+          "description": "Saved images (Save image's files): the text files go beside them.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "Name and optional sub-folders for texts without images.",
+          "constraints": {},
+          "default": "graft_text"
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "overwrite",
+              "append"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "overwrite"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<text/plain>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.captioning.nodes:save_text",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption file",
+        "save text",
+        "sidecar",
+        "training caption",
+        "txt",
+        "write text"
+      ]
+    },
+    {
       "id": "SchedulerSigmas",
       "version": "1.0",
       "title": "Scheduler sigmas",
@@ -9152,6 +9791,141 @@
         "detail": "Detail and Restore",
         "detail/crop-stitch": "Crop and Stitch"
       }
+    },
+    {
+      "id": "TagImage",
+      "version": "1.0",
+      "title": "Tag image (WD tagger)",
+      "category": "text/llm",
+      "description": "Booru-style tags of a picture with the WD EVA02 large tagger v3 (Apache-2.0). Pick its model.safetensors; selected_tags.csv must sit beside it. Tags above the general threshold, and character tags above the character threshold, come out most likely first as a comma-separated line (a training caption), with the rating.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "The tagger's model.safetensors.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "general_threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "character_threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.85
+        },
+        {
+          "name": "exclude",
+          "ty": "String",
+          "description": "Tags to leave out, one per line or comma-separated.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "underscores",
+          "ty": "Bool",
+          "description": "Keep underscores in tags (long_hair, not long hair).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "prefix",
+          "ty": "String",
+          "description": "Text put in front of the tag line (a trigger word).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "texts",
+          "ty": "List<String>",
+          "label": "Tag lines"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "First tag line"
+        },
+        {
+          "name": "rating",
+          "ty": "String",
+          "label": "Rating of the first image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.captioning.nodes:tag_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "booru tags",
+        "caption",
+        "danbooru",
+        "eva02",
+        "tagger",
+        "wd tagger",
+        "wd14"
+      ]
     },
     {
       "id": "TangentialDampingCFG",
@@ -12868,6 +13642,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "7b6460e589f7be7cf0d7e66944cda30aaaced70e565b0eb6e75a0c31ee62807e",
-  "code_hash": "bbda59d3b865cb5251cfec6c59f2a39c07633811f7a8759a7d82dc016438ce53"
+  "manifest_hash": "38542d2b05fc3ac4cd8040117b1870ae0da9e1d5b50ba467c2a3ac1d0071ddda",
+  "code_hash": "d45d2302f322423b2e0ec0f7c1af1141bf96df2d109de0d210243de57bfb4732"
 }

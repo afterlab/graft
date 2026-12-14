@@ -205,8 +205,8 @@ def _quant_of(header: dict[str, Any]) -> str | None:
 
 
 def inspect(path: str | Path, *, prefer: str | None = None) -> EncoderInfo:
-    """`detect` on a file's header (safetensors or GGUF names as stored)."""
-    from graft_core.loading.state_dict import read_header
+    """`detect` on a file's header (safetensors; GGUF in Hugging Face names through `text.gguf`)."""
+    from graft_core.text.gguf import read_header
 
     header, meta = read_header(path)
     return detect(header, meta, prefer=prefer)

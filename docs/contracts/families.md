@@ -96,6 +96,15 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
   `subtype`, `layers`, `storage`, `device` (stream = sequential offload), `vision` (auto: a VL file's tower is attached
   on the first picture; off: pictures are refused).
+- **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
+  every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
+  value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`), `gemma2` / `gemma3`
+  (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
+  files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
+  quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
+  input takes the GGUF vision file of a GGUF VL encoder; a GGUF file with no tokenizer files beside it uses its own
+  vocabulary (transformers' GGUF tokenizer reader).
 - **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
   prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
   picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:
