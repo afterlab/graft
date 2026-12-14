@@ -1,0 +1,2557 @@
+{
+  "manifest_version": 1,
+  "name": "graft.music",
+  "version": "0.1.0",
+  "title": "Graft music",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "ace_step",
+      "title": "ACE-Step 1.5",
+      "latent": {
+        "channels": 64,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 25.0,
+        "sample_rate": 48000
+      }
+    },
+    {
+      "id": "ace_step_lm",
+      "title": "ACE-Step 5 Hz language model"
+    },
+    {
+      "id": "yue2",
+      "title": "YuE2",
+      "latent": {
+        "channels": 64,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 25.0,
+        "sample_rate": 48000
+      }
+    }
+  ],
+  "opaque_types": [
+    {
+      "kind": "graft.music.yue2_plan",
+      "title": "YuE2 plan",
+      "description": "A YuE2 song request and its ABC score (exact token ids)."
+    },
+    {
+      "kind": "graft.music.yue2_tokens",
+      "title": "YuE2 tokens",
+      "description": "YuE2 semantic codec tokens (25 per second) and their plan."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "AceStepAudioToCodes",
+      "version": "1.0",
+      "title": "ACE-Step audio to codes",
+      "category": "music/ace_step",
+      "description": "The 5 Hz audio codes of a clip (VAE latents through the DiT's FSQ tokenizer), for covers driven by codes or editing them.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "codes",
+          "ty": "String"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_step"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:audio_to_codes",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "5 hz codes",
+        "audio codes",
+        "tokenize"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "AceStepGenerate",
+      "version": "1.0",
+      "title": "ACE-Step Generate",
+      "category": "music/ace_step",
+      "description": "Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; lego writes one track over the source, extract pulls one track out, complete adds tracks (base / sft models). A reference audio sets the timbre.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "task",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "text2music",
+              "cover",
+              "repaint",
+              "lego",
+              "extract",
+              "complete"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "text2music"
+        },
+        {
+          "name": "caption",
+          "ty": "String",
+          "widget": {
+            "structured_caption": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Section tags ([Verse], [Chorus]) on their own lines; [Instrumental] or empty for none.",
+          "widget": {
+            "lyrics": {
+              "max_chars": 4096,
+              "max_tokens": null
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "bpm",
+          "ty": "Int",
+          "description": "Beats per minute, 30 to 300; 0 leaves it to the model.",
+          "constraints": {
+            "min": 0,
+            "max": 300
+          },
+          "default": 0
+        },
+        {
+          "name": "keyscale",
+          "ty": "String",
+          "description": "Key and scale, e.g. \"A minor\" or \"F# major\"; empty leaves it to the model.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "time_signature",
+          "ty": "String",
+          "description": "Beats per bar (2, 3, 4 or 6).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "2",
+              "3",
+              "4",
+              "6"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Language of the lyrics (unknown for instrumentals).",
+          "constraints": {
+            "choices": [
+              "unknown",
+              "ar",
+              "az",
+              "bg",
+              "bn",
+              "ca",
+              "cs",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fa",
+              "fi",
+              "fr",
+              "he",
+              "hi",
+              "hr",
+              "ht",
+              "hu",
+              "id",
+              "is",
+              "it",
+              "ja",
+              "ko",
+              "la",
+              "lt",
+              "ms",
+              "ne",
+              "nl",
+              "no",
+              "pa",
+              "pl",
+              "pt",
+              "ro",
+              "ru",
+              "sa",
+              "sk",
+              "sr",
+              "sv",
+              "sw",
+              "ta",
+              "te",
+              "th",
+              "tl",
+              "tr",
+              "uk",
+              "ur",
+              "vi",
+              "yue",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "en"
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds, for text2music (a source sets the length otherwise).",
+          "constraints": {
+            "min": 10.0,
+            "max": 600.0
+          },
+          "default": 30.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "8 for turbo (at most 20), 32 for base, 50 for sft.",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 8
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "Flow time shift (3 as upstream).",
+          "constraints": {
+            "min": 1.0,
+            "max": 5.0
+          },
+          "default": 3.0
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "description": "base / sft only (turbo is CFG-distilled).",
+          "constraints": {
+            "min": 1.0,
+            "max": 15.0
+          },
+          "default": 7.0
+        },
+        {
+          "name": "src_audio",
+          "ty": "Audio",
+          "label": "Source audio",
+          "description": "cover, repaint, lego, extract and complete.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_audio",
+          "ty": "Audio",
+          "description": "Timbre reference (30 s are taken from its front, middle and back).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "codes",
+          "ty": "String",
+          "description": "5 Hz audio codes (<|audio_code_N|> tokens) from ACE-Step plan or Audio to codes; with codes, text2music becomes a cover of them.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "track",
+          "ty": "String",
+          "description": "lego and extract: the track.",
+          "constraints": {
+            "choices": [
+              "woodwinds",
+              "brass",
+              "fx",
+              "synth",
+              "strings",
+              "percussion",
+              "keyboard",
+              "guitar",
+              "bass",
+              "drums",
+              "backing_vocals",
+              "vocals"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "vocals"
+        },
+        {
+          "name": "complete_tracks",
+          "ty": "String",
+          "description": "complete: track names to add, comma separated (e.g. drums, bass).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "cover_strength",
+          "ty": "Float",
+          "description": "cover: the share of steps that follow the source.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "cover_noise",
+          "ty": "Float",
+          "description": "cover: start from the noised source instead of pure noise (0 = pure noise).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "repaint_start",
+          "ty": "Float",
+          "description": "Seconds; below 0 extends the start.",
+          "constraints": {
+            "min": -600.0,
+            "max": 600.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "repaint_end",
+          "ty": "Float",
+          "description": "Seconds; -1 = end of the source, past it extends.",
+          "constraints": {
+            "min": -1.0,
+            "max": 1200.0
+          },
+          "default": -1.0
+        },
+        {
+          "name": "repaint_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "balanced",
+              "conservative",
+              "aggressive"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "balanced"
+        },
+        {
+          "name": "repaint_strength",
+          "ty": "Float",
+          "description": "balanced mode: 0 keeps most of the source.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 0.5
+        },
+        {
+          "name": "chunk_mask_mode",
+          "ty": "String",
+          "description": "Kept for upstream parity: lego-trained sft models read it from the caption; other models ignore it.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "explicit"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "guidance_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "apg",
+              "adg",
+              "cfg"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "apg"
+        },
+        {
+          "name": "cfg_start",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "ode",
+              "sde"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ode"
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "euler",
+              "heun"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "euler"
+        },
+        {
+          "name": "dcw",
+          "ty": "String",
+          "description": "Wavelet differential correction (auto: on for turbo, as upstream).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "on",
+              "off"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "noise",
+          "ty": "String",
+          "description": "graft: CPU noise (same on any GPU). upstream: the noise ACE-Step's own pipeline draws for the seed.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "graft",
+              "upstream"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "graft"
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_step"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:ace_step_generate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step",
+        "complete",
+        "cover",
+        "extract",
+        "lego",
+        "music generation",
+        "remix",
+        "repaint",
+        "song",
+        "stems",
+        "text to music"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "AceStepPlan",
+      "version": "1.0",
+      "title": "ACE-Step plan and audio codes",
+      "category": "music/ace_step",
+      "description": "The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step Generate.",
+      "inputs": [
+        {
+          "name": "lm",
+          "ty": "Model<ace_step_lm>",
+          "label": "LM",
+          "constraints": {}
+        },
+        {
+          "name": "caption",
+          "ty": "String",
+          "widget": {
+            "structured_caption": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "widget": {
+            "lyrics": {
+              "max_chars": 4096,
+              "max_tokens": null
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "bpm",
+          "ty": "Int",
+          "description": "Beats per minute, 30 to 300; 0 leaves it to the model.",
+          "constraints": {
+            "min": 0,
+            "max": 300
+          },
+          "default": 0
+        },
+        {
+          "name": "keyscale",
+          "ty": "String",
+          "description": "Key and scale, e.g. \"A minor\" or \"F# major\"; empty leaves it to the model.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "time_signature",
+          "ty": "String",
+          "description": "Beats per bar (2, 3, 4 or 6).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "2",
+              "3",
+              "4",
+              "6"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Language of the lyrics (unknown for instrumentals).",
+          "constraints": {
+            "choices": [
+              "unknown",
+              "ar",
+              "az",
+              "bg",
+              "bn",
+              "ca",
+              "cs",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fa",
+              "fi",
+              "fr",
+              "he",
+              "hi",
+              "hr",
+              "ht",
+              "hu",
+              "id",
+              "is",
+              "it",
+              "ja",
+              "ko",
+              "la",
+              "lt",
+              "ms",
+              "ne",
+              "nl",
+              "no",
+              "pa",
+              "pl",
+              "pt",
+              "ro",
+              "ru",
+              "sa",
+              "sk",
+              "sr",
+              "sv",
+              "sw",
+              "ta",
+              "te",
+              "th",
+              "tl",
+              "tr",
+              "uk",
+              "ur",
+              "vi",
+              "yue",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "en"
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds (10 to 600); 0 leaves it to the model.",
+          "constraints": {
+            "min": 0.0,
+            "max": 600.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "write_codes",
+          "ty": "Bool",
+          "description": "Off: only the plan (no audio codes).",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "rewrite_caption",
+          "ty": "Bool",
+          "description": "Use the model's caption instead of yours.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0
+          },
+          "default": 0.85
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance of the codes phase (1 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "default": 2.0
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "description": "0 = off.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1000
+          },
+          "default": 0
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "description": "1 = off.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "default": 0.9
+        },
+        {
+          "name": "negative",
+          "ty": "String",
+          "description": "The codes phase's unconditional prompt.",
+          "advanced": true,
+          "constraints": {},
+          "default": "NO USER INPUT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "caption",
+          "ty": "String"
+        },
+        {
+          "name": "lyrics",
+          "ty": "String"
+        },
+        {
+          "name": "bpm",
+          "ty": "Int"
+        },
+        {
+          "name": "keyscale",
+          "ty": "String"
+        },
+        {
+          "name": "time_signature",
+          "ty": "String"
+        },
+        {
+          "name": "language",
+          "ty": "String"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        },
+        {
+          "name": "codes",
+          "ty": "String"
+        },
+        {
+          "name": "plan",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:ace_step_plan",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "lm"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step lm",
+        "audio codes",
+        "chain of thought",
+        "metas",
+        "thinking"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "BeatConcat",
+      "version": "1.0",
+      "title": "Join on beats",
+      "category": "music/tools",
+      "description": "Join two clips at a beat or bar of the first: the first is cut at the last whole bar (or beat) before its end, the second starts there, with a crossfade of a number of beats. The tempo comes from Detect BPM or is typed.",
+      "inputs": [
+        {
+          "name": "a",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "b",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "bpm",
+          "ty": "Float",
+          "constraints": {
+            "min": 30.0,
+            "max": 300.0
+          },
+          "default": 120.0
+        },
+        {
+          "name": "first_beat",
+          "ty": "Float",
+          "description": "Seconds of the first beat of a.",
+          "constraints": {
+            "min": 0.0,
+            "max": 600.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "align",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "bar",
+              "beat"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bar"
+        },
+        {
+          "name": "beats_per_bar",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 12
+          },
+          "default": 4
+        },
+        {
+          "name": "crossfade_beats",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 16.0
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "join_at",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.helpers.nodes:beat_concat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bar aligned join",
+        "beat aligned concat",
+        "crossfade on beat"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/tools": "Tools"
+      }
+    },
+    {
+      "id": "DetectBPM",
+      "version": "1.0",
+      "title": "Detect BPM",
+      "category": "music/tools",
+      "description": "Estimate the tempo of a clip and track its beats: BPM, the first beat's time, the beat times (seconds, comma separated) and a 0..1 confidence. Half and double tempo are the usual ambiguities; the range limits them.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "min_bpm",
+          "ty": "Float",
+          "constraints": {
+            "min": 30.0,
+            "max": 300.0
+          },
+          "default": 60.0
+        },
+        {
+          "name": "max_bpm",
+          "ty": "Float",
+          "constraints": {
+            "min": 30.0,
+            "max": 300.0
+          },
+          "default": 200.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bpm",
+          "ty": "Float"
+        },
+        {
+          "name": "first_beat",
+          "ty": "Float"
+        },
+        {
+          "name": "beats",
+          "ty": "String"
+        },
+        {
+          "name": "confidence",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.helpers.nodes:detect_bpm",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "beat detection",
+        "beats",
+        "bpm",
+        "tempo"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/tools": "Tools"
+      }
+    },
+    {
+      "id": "FormatLyrics",
+      "version": "1.0",
+      "title": "Format lyrics",
+      "category": "music",
+      "description": "Lyrics with section tags ([Verse], [Chorus], ...) on their own lines, rewritten for a music model: blank lines between sections, line breaks kept, tags in the model's form; empty lyrics become [Instrumental] for ACE-Step.",
+      "inputs": [
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "widget": {
+            "lyrics": {
+              "max_chars": null,
+              "max_tokens": null
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "target",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ace_step",
+              "yue2",
+              "minimax_music3",
+              "plain"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ace_step"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lyrics",
+          "ty": "String"
+        },
+        {
+          "name": "sections",
+          "ty": "Int"
+        },
+        {
+          "name": "warnings",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.caption:format_lyrics_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lyrics",
+        "sections",
+        "song text",
+        "verse chorus"
+      ],
+      "category_labels": {
+        "music": "Music"
+      }
+    },
+    {
+      "id": "LoadAceStep",
+      "version": "1.0",
+      "title": "Load ACE-Step 1.5",
+      "category": "music/ace_step",
+      "description": "Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Comfy-Org files share the layout). The variant comes from the config.json beside the file or its name unless set; a silence_latent.pt beside it is used, else the silence latent is made with the VAE.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "ace_step"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "turbo: CFG-distilled, 8 steps. base / sft: guidance, 32 / 50 steps, and the lego, extract and complete tasks.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base",
+              "sft"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "model"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:load_ace_step",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step",
+        "acestep",
+        "dit",
+        "music model"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "LoadAceStepLM",
+      "version": "1.0",
+      "title": "Load ACE-Step 5 Hz LM",
+      "category": "music/ace_step",
+      "description": "Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).",
+      "inputs": [
+        {
+          "name": "lm",
+          "ty": "ModelDir<llm>",
+          "label": "Language model",
+          "widget": {
+            "model": {
+              "kind": "llm",
+              "arch": "ace_step_lm"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lm",
+          "ty": "Model<ace_step_lm>",
+          "label": "LM"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:load_lm",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step lm",
+        "acestep-5Hz-lm",
+        "planner"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "LoadAceStepTextEncoder",
+      "version": "1.0",
+      "title": "Load ACE-Step text encoder",
+      "category": "music/ace_step",
+      "description": "Load the Qwen3-Embedding-0.6B folder ACE-Step 1.5 encodes captions and lyrics with (weights and tokenizer.json).",
+      "inputs": [
+        {
+          "name": "encoder",
+          "ty": "ModelDir<text_encoder>",
+          "label": "Text encoder",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": "ace_step"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<ace_step>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:load_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step text encoder",
+        "qwen3 embedding"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "LoadAceStepVAE",
+      "version": "1.0",
+      "title": "Load ACE-Step VAE",
+      "category": "music/ace_step",
+      "description": "Load the ACE-Step 1.5 audio VAE (Oobleck, 48 kHz stereo, 64 channels at 25 frames per second; the diffusers and the stable-audio-tools layouts). The core Load VAE node loads the same files.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "label": "VAE",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "ace_step"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "fp32 as upstream (the decoder is sensitive to half precision).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "fp32",
+              "bf16",
+              "fp16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp32"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<ace_step>",
+          "label": "VAE"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:load_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step vae",
+        "music vae",
+        "oobleck"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_step": "ACE-Step"
+      }
+    },
+    {
+      "id": "LoadYuE2",
+      "version": "1.0",
+      "title": "Load YuE2",
+      "category": "music/yue2",
+      "description": "Load the YuE2 music model folder (config.json, model.safetensors, qwen.tiktoken) and the YuE2 VAE.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<music_model>",
+          "description": "The YuE2-3B folder.",
+          "widget": {
+            "model": {
+              "kind": "music_model",
+              "arch": "yue2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "label": "VAE",
+          "description": "model.safetensors of the YuE2-Vae folder.",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "yue2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "auto: bf16 on a GPU, fp32 on the CPU. The VAE always runs in fp32.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<yue2>"
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<yue2>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.yue2.nodes:load_yue2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lyrics to song",
+        "music generation",
+        "song",
+        "yue"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/yue2": "YuE2"
+      }
+    },
+    {
+      "id": "MusicCaption",
+      "version": "1.0",
+      "title": "Music caption",
+      "category": "music",
+      "description": "A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its BPM, key, time signature, language and duration as separate values for the model's metas inputs.",
+      "inputs": [
+        {
+          "name": "caption",
+          "ty": "String",
+          "widget": {
+            "structured_caption": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "target",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ace_step",
+              "yue2",
+              "minimax_music3",
+              "plain"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ace_step"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "caption",
+          "ty": "String"
+        },
+        {
+          "name": "bpm",
+          "ty": "Int"
+        },
+        {
+          "name": "keyscale",
+          "ty": "String"
+        },
+        {
+          "name": "time_signature",
+          "ty": "String"
+        },
+        {
+          "name": "language",
+          "ty": "String"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.caption:music_caption",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption",
+        "music prompt",
+        "style",
+        "tags"
+      ],
+      "category_labels": {
+        "music": "Music"
+      }
+    },
+    {
+      "id": "TimeStretch",
+      "version": "1.0",
+      "title": "Time stretch",
+      "category": "music/tools",
+      "description": "Change a clip's speed without changing its pitch (WSOLA). Give a speed factor, or a source and target BPM (target / source is the factor).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "speed",
+          "ty": "Float",
+          "description": "2 = twice as fast (half the length).",
+          "constraints": {
+            "min": 0.25,
+            "max": 4.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "source_bpm",
+          "ty": "Float",
+          "description": "With target_bpm: replaces speed.",
+          "constraints": {
+            "min": 0.0,
+            "max": 300.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "target_bpm",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 300.0
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.helpers.nodes:time_stretch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "slow down",
+        "speed up",
+        "stretch",
+        "tempo change",
+        "wsola"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/tools": "Tools"
+      }
+    },
+    {
+      "id": "YuE2Decode",
+      "version": "1.0",
+      "title": "YuE2 decode",
+      "category": "music/yue2",
+      "description": "Decode YuE2 latents to 48 kHz stereo audio with the YuE2 VAE (in exact tiles, so long songs fit).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<yue2>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<yue2>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.yue2.nodes:yue2_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "latent to audio",
+        "vae decode",
+        "yue"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/yue2": "YuE2"
+      }
+    },
+    {
+      "id": "YuE2Plan",
+      "version": "1.0",
+      "title": "YuE2 plan",
+      "category": "music/yue2",
+      "description": "Plan a song: from style tags and lyrics, write its ABC score (cot full: melody with chords; melody: melody only), or take the score given on the abc input. cot off plans no score.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<yue2>",
+          "constraints": {}
+        },
+        {
+          "name": "style",
+          "ty": "String",
+          "description": "Style tags: genre, instruments, voice, mood, tempo.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Lyrics with section tags such as [Verse] and [Chorus].",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "cot",
+          "ty": "String",
+          "label": "score",
+          "description": "full: a melody-and-chords ABC score first; melody: a melody-only score; off: no score.",
+          "constraints": {
+            "choices": [
+              "off",
+              "melody",
+              "full"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "full"
+        },
+        {
+          "name": "abc",
+          "ty": "String",
+          "description": "A score to use instead of planning one (needs cot full or melody).",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "abc_score": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0
+          },
+          "default": 0.7
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0
+          },
+          "default": 0.9
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 30
+        },
+        {
+          "name": "max_tokens",
+          "ty": "Int",
+          "description": "Longest score the planner may write, in tokens.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8192
+          },
+          "default": 4096
+        }
+      ],
+      "outputs": [
+        {
+          "name": "plan",
+          "ty": "Opaque<graft.music.yue2_plan>"
+        },
+        {
+          "name": "abc",
+          "ty": "String",
+          "label": "ABC"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.yue2.nodes:yue2_plan",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "abc",
+        "lyrics",
+        "score",
+        "song",
+        "yue"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/yue2": "YuE2"
+      }
+    },
+    {
+      "id": "YuE2Semantic",
+      "version": "1.0",
+      "title": "YuE2 semantic tokens",
+      "category": "music/yue2",
+      "description": "Generate the song's semantic codec tokens (25 per second) from a plan; the song ends where the model ends it or at max seconds.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<yue2>",
+          "constraints": {}
+        },
+        {
+          "name": "plan",
+          "ty": "Opaque<graft.music.yue2_plan>",
+          "constraints": {}
+        },
+        {
+          "name": "max_seconds",
+          "ty": "Float",
+          "description": "Longest song, in seconds (25 tokens each).",
+          "constraints": {
+            "min": 1.0,
+            "max": 360.0
+          },
+          "default": 360.0
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "label": "guidance",
+          "description": "Classifier-free guidance against the bare instruction; 0 = the model default (1.0, or 1.01 with cot off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0
+          },
+          "default": 0.95
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 32768
+          },
+          "default": 100
+        },
+        {
+          "name": "repetition_penalty",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 5.0
+          },
+          "default": 1.2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tokens",
+          "ty": "Opaque<graft.music.yue2_tokens>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.yue2.nodes:yue2_semantic",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "codec tokens",
+        "song",
+        "yue"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/yue2": "YuE2"
+      }
+    },
+    {
+      "id": "YuE2Synthesize",
+      "version": "1.0",
+      "title": "YuE2 synthesize",
+      "category": "music/yue2",
+      "description": "Turn semantic tokens into VAE latents (one 64-channel frame per token) by flow matching; decode them with YuE2 decode or VAE decode audio.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<yue2>",
+          "constraints": {}
+        },
+        {
+          "name": "tokens",
+          "ty": "Opaque<graft.music.yue2_tokens>",
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Midpoint ODE steps (32 upstream).",
+          "constraints": {
+            "min": 1,
+            "max": 128
+          },
+          "default": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<yue2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.yue2.nodes:yue2_synthesize",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "acoustic",
+        "flow matching",
+        "song",
+        "yue"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/yue2": "YuE2"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "music": "Music",
+    "music/ace_step": "ACE-Step",
+    "music/tools": "Tools",
+    "music/yue2": "YuE2"
+  },
+  "model_rules": [
+    {
+      "kind": "diffusion_model",
+      "arch": "ace_step",
+      "tensors": [
+        {
+          "name": "decoder.proj_in.1.weight",
+          "shape": [
+            null,
+            192,
+            2
+          ]
+        },
+        {
+          "name": "detokenizer.special_tokens",
+          "shape": [
+            1,
+            5,
+            null
+          ]
+        },
+        {
+          "name": "encoder.lyric_encoder.embed_tokens.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "null_condition_emb",
+          "shape": [
+            1,
+            1,
+            null
+          ]
+        }
+      ],
+      "description": "ACE-Step 1.5 DiT (turbo, base, sft or XL)"
+    },
+    {
+      "kind": "vae",
+      "arch": "ace_step",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "encoder.conv1.weight_v",
+          "shape": [
+            null,
+            2,
+            7
+          ]
+        },
+        {
+          "name": "encoder.block.4.conv1.weight_v",
+          "shape": [
+            null,
+            null,
+            20
+          ]
+        },
+        {
+          "name": "decoder.conv1.weight_v",
+          "shape": [
+            null,
+            64,
+            7
+          ]
+        },
+        {
+          "name": "decoder.block.0.conv_t1.weight_v",
+          "shape": [
+            null,
+            null,
+            20
+          ]
+        }
+      ],
+      "description": "ACE-Step 1.5 audio VAE (Oobleck, diffusers layout)"
+    },
+    {
+      "kind": "vae",
+      "arch": "ace_step",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "encoder.layers.0.weight_v",
+          "shape": [
+            null,
+            2,
+            7
+          ]
+        },
+        {
+          "name": "encoder.layers.5.layers.4.weight_v",
+          "shape": [
+            null,
+            null,
+            20
+          ]
+        },
+        {
+          "name": "decoder.layers.0.weight_v",
+          "shape": [
+            null,
+            64,
+            7
+          ]
+        },
+        {
+          "name": "decoder.layers.1.layers.1.weight_v",
+          "shape": [
+            null,
+            null,
+            20
+          ]
+        }
+      ],
+      "description": "ACE-Step 1.5 audio VAE (Oobleck, stable-audio-tools layout)"
+    },
+    {
+      "kind": "text_encoder",
+      "arch": "ace_step",
+      "subtype": "qwen3_embedding",
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151669,
+            null
+          ]
+        }
+      ],
+      "description": "Qwen3-Embedding-0.6B folder (ACE-Step 1.5 text encoder)",
+      "folder": true,
+      "files": [
+        "tokenizer.json"
+      ]
+    },
+    {
+      "kind": "llm",
+      "arch": "ace_step_lm",
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            217204,
+            null
+          ]
+        }
+      ],
+      "description": "ACE-Step 5 Hz language model folder",
+      "folder": true,
+      "files": [
+        "tokenizer.json"
+      ]
+    },
+    {
+      "kind": "music_model",
+      "arch": "yue2",
+      "tensors": [
+        {
+          "name": "model.layers.0.nar_self_attn.q_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "llm2vae.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "YuE2 music language model (AR + NAR mixture of transformers)",
+      "folder": true,
+      "config": {
+        "model_type": "yue2"
+      },
+      "files": [
+        "qwen.tiktoken"
+      ]
+    },
+    {
+      "kind": "vae",
+      "arch": "yue2",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.layers.0.weight_v",
+          "shape": [
+            null,
+            64,
+            7
+          ]
+        },
+        {
+          "name": "decoder.layers.1.layers.1.weight_v",
+          "shape": [
+            null,
+            null,
+            12
+          ]
+        },
+        {
+          "name": "decoder.layers.6.layers.1.weight_v",
+          "shape": [
+            null,
+            null,
+            4
+          ]
+        },
+        {
+          "name": "encoder.layers.0.weight_v",
+          "shape": [
+            null,
+            2,
+            7
+          ]
+        }
+      ],
+      "description": "YuE2 VAE (Oobleck, 48 kHz stereo)"
+    },
+    {
+      "kind": "vae",
+      "arch": "yue2",
+      "tensors": [
+        {
+          "name": "decoder.layers.0.weight_v",
+          "shape": [
+            null,
+            64,
+            7
+          ]
+        },
+        {
+          "name": "decoder.layers.1.layers.1.weight_v",
+          "shape": [
+            null,
+            null,
+            12
+          ]
+        },
+        {
+          "name": "decoder.layers.6.layers.1.weight_v",
+          "shape": [
+            null,
+            null,
+            4
+          ]
+        }
+      ],
+      "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
+    }
+  ],
+  "manifest_hash": "00e0d0e7e7b8790918fe741c31eaf29a64eeb3dcc6be6cbf8db11e32f2d7f967",
+  "code_hash": "4b6b68cc856f2d2a5eb84067331bad151ffa7dc446405bb9ef70bcbf2489c734"
+}
