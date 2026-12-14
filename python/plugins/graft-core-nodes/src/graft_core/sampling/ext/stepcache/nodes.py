@@ -22,17 +22,20 @@ extensions.register_hook(cache.HOOK, cache.factory)
                 "Block Cache) runs the first transformer block every step and skips the rest when that block's change is under "
                 "the threshold; teacache skips the whole network call while the accumulated input change stays under it and "
                 "also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. "
-                "Higher thresholds skip more and change the picture more (about 0.05 to 0.2 is usual); 0 never skips and "
-                "gives the same picture as without this node. The first step, the last step and steps outside start to end "
-                "(progress 0 to 1) always run; max consecutive skips (0: no limit) forces a full step after that many skips. "
-                "The log says how many network calls were skipped.",
+                "Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about "
+                "0.03 to 0.08); 0 never skips and gives the same picture as without this node. The first step, the last step and "
+                "steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition "
+                "forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after "
+                "that many skips. The log says how many network calls were skipped.",
     type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"),
         In("method", "String", default="auto", choices=list(cache.METHODS)),
         In("threshold", "Float", default=0.1, min=0.0, max=5.0, step=0.01),
-        In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01),
-        In("end_percent", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
+        In("start_percent", "Float", default=0.2, min=0.0, max=1.0, step=0.01,
+           description="No call is skipped before this much progress: the composition forms in the first steps."),
+        In("end_percent", "Float", default=0.9, min=0.0, max=1.0, step=0.01,
+           description="No call is skipped after this much progress: the last steps refine detail."),
         In("max_consecutive_skips", "Int", default=3, min=0, max=100, advanced=True),
     ],
     outputs=[Out("model", "Model<A>")],
