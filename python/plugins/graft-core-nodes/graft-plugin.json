@@ -73,6 +73,14 @@
       "title": "FLUX.1 Kontext"
     },
     {
+      "id": "krea2",
+      "title": "Krea 2",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
       "id": "qwen_image21",
       "title": "Qwen-Image 2.1",
       "latent": {
@@ -1047,6 +1055,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "krea2",
               "qwen_image21",
               "sd15",
               "zimage",
@@ -3300,6 +3309,145 @@
       }
     },
     {
+      "id": "LoadKrea2",
+      "version": "1.0",
+      "title": "Load Krea 2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "krea2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "raw"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:load_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "krea 2",
+        "krea-2",
+        "krea2",
+        "load unet",
+        "raw",
+        "turbo",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadLoRA",
       "version": "1.1",
       "title": "Load LoRA",
@@ -3635,6 +3783,7 @@
           "const_only": true,
           "constraints": {
             "choices": [
+              "krea2",
               "qwen_image21",
               "zimage"
             ]
@@ -3642,7 +3791,7 @@
           "widget": {
             "select": {}
           },
-          "default": "qwen_image21"
+          "default": "krea2"
         },
         {
           "name": "mmproj",
@@ -3898,6 +4047,7 @@
               "auto",
               "sdxl",
               "sd15",
+              "krea2",
               "qwen_image21",
               "zimage"
             ]
@@ -6681,6 +6831,83 @@
       }
     },
     {
+      "id": "TextEncodeKrea2",
+      "version": "1.0",
+      "title": "Text encode (Krea 2)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "krea2"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:text_encode_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "krea 2",
+        "krea2",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen3-vl"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImage21",
       "version": "1.0",
       "title": "Text encode (Qwen-Image 2.1)",
@@ -8183,6 +8410,63 @@
     },
     {
       "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "txtfusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "first.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "blocks.0.attn.gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "text_fusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.attn.to_gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
       "arch": "qwen_image21",
       "prefixes": [
         "",
@@ -9309,6 +9593,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "a840bcd4f30e36525b031577e2e56742c626c03f36897650e2c5a422efbaa3c7",
-  "code_hash": "f7d202865247d925e1a7dfc70fac32528ef3c42ffb3017b2073eb900abbb4ca8"
+  "manifest_hash": "430a901a1b6d62d751062bc842b7a4a8027a86ca10a3968c5ea0e67b459880ac",
+  "code_hash": "7bde2702cc0181092338d1615d07ba700da05970d6c208769847db841edce567"
 }
