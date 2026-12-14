@@ -86,6 +86,10 @@ class FamilySpec:
     preview: str | None = None  # path of the family's preview_matrices.json
     patch_points: tuple[str, ...] = ()  # model-patch hook points the network calls (graft_core.patches)
     tiny: Callable[[Path, int], None] | None = None  # writes tiny random weights (dev harness)
+    # Activation bytes of one network call on `rows` batched conditioning entries for a latent of `shape`
+    # ((shape, rows, descriptor) -> bytes); the sampler halves its CFG batch until 1.5x this fits free VRAM. None: up to
+    # 4 entries per call, as before.
+    activation: Callable[[tuple[int, ...], int, dict], int] | None = None
 
     def layout(self, arch: str | None = None) -> LatentLayout:
         return self.latent(arch or self.arch) if callable(self.latent) else self.latent

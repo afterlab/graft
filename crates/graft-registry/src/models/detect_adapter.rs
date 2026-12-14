@@ -70,7 +70,10 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
     } else {
         match s.cross_attn_in {
             Some(2048) => (Some("sdxl"), "cross-attention keys take 2048 inputs"),
-            Some(768) => (None, "cross-attention keys take 768 inputs (SD 1.x)"),
+            Some(768) => (
+                Some("sd15"),
+                "cross-attention keys take 768 inputs (SD 1.x)",
+            ),
             _ => (None, "no architecture-specific keys"),
         }
     };

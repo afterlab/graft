@@ -160,7 +160,7 @@ network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
 | `kind` | fields | default when the block is missing |
 |---|---|---|
 | `discrete` | `prediction: eps \| v`, `ztsnr: bool` | the family's `SamplingDefaults` (families.md §1); `sdxl`: eps, no ztsnr |
-| `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift}` \| `{mode: fixed, mu}` \| `{mode: none}` | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
+| `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift, base_seq, max_seq, terminal}` \| `{mode: fixed, mu}` \| `{mode: empirical, fn}` \| `{mode: shift, shift}` \| `{mode: sigmas, list}` \| `{mode: logit_normal, mu, std}` \| `{mode: none}` (families.md §6) | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
 
 Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns a handle with the same key
 (same weights) and a new `sampling.shift`.

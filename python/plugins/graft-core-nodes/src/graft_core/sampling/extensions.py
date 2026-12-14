@@ -14,7 +14,18 @@ factory of every registered key that appears in the extras of any positive or ne
   counts) summed per block and passed with `controlnet_blocks_repeat=False`; dict arguments (`cross_attention_kwargs`,
   `joint_attention_kwargs`) merged.
 
-Without any registered key in the entries, nothing is built and the network call is exactly the one without this module.
+Sampler hooks (`register_hook(id, factory)`) come from the model instead: a node that returns a model with a hook appends
+`{"id": ..., **params}` to the descriptor's `sampler_hooks` (`with_hook`), and every run of that model builds
+`factory(info, params)` first. Hooks and extensions may define any of `entries`, `install`, `restore`, `kwargs` and
+two more:
+
+- `sigmas(sigmas, ms) -> sigmas`: post-processes the run's schedule (after the scheduler or the wired `sigmas` input
+  and the start / end slicing) before the first step; `info.sigmas` holds the result;
+- `model_call(call, x_in, t, sigma, rows, extra) -> prediction`: wraps the per-step network call (step caches, Detail
+  Daemon, area conditioning); `call` takes the same arguments and runs the next wrapper or the network.
+
+Without any registered key in the entries and no hooks on the model, nothing is built and the network call is exactly the
+one without this module.
 `Region` places the sampled latent in a larger frame (a tile of a tiled upscale, a detection crop) so hints and masks given in
 frame space can be cut to it.
 """
@@ -55,7 +66,7 @@ class SampleInfo:
     arch: str
     ms: Any  # ModelSampling, incl. percent_to_sigma(p)
     sigmas: torch.Tensor
-    latent_shape: tuple[int, int, int, int]
+    latent_shape: tuple[int, ...]  # [B, C, h, w] image, [B, C, T, h, w] video, [B, C, L] audio
     device: torch.device
     dtype: torch.dtype
     network: torch.nn.Module
@@ -89,6 +100,38 @@ def keys_in(rows: list[Any]) -> list[str]:
 def build(info: SampleInfo, rows: list[Any], keys: list[str]) -> list[Extension]:
     built = (_FACTORIES[k](info, rows) for k in keys)
     return [e for e in built if e is not None]
+
+
+HookFactory = Callable[[SampleInfo, dict], "Any | None"]
+_HOOKS: dict[str, HookFactory] = {}
+HOOKS_KEY = "sampler_hooks"
+
+
+def register_hook(hook_id: str, factory: HookFactory) -> None:
+    """Build `factory(info, params)` for every sampler run of a model whose descriptor lists `{"id": hook_id, ...}`."""
+    _HOOKS[str(hook_id)] = factory
+
+
+def with_hook(descriptor: dict[str, Any], hook_id: str, **params: Any) -> dict[str, Any]:
+    """A copy of `descriptor` with one more sampler hook (a hook of the same id is replaced)."""
+    hooks = [h for h in (descriptor.get(HOOKS_KEY) or []) if h.get("id") != hook_id]
+    return {**descriptor, HOOKS_KEY: [*hooks, {"id": str(hook_id), **params}]}
+
+
+def hooks_of(descriptor: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(descriptor.get(HOOKS_KEY) or [])
+
+
+def build_hooks(info: SampleInfo, hooks: list[dict[str, Any]]) -> list[Any]:
+    out = []
+    for spec in hooks:
+        factory = _HOOKS.get(str(spec.get("id")))
+        if factory is None:
+            raise LookupError(f"the model has the sampler hook {spec.get('id')!r}, which no loaded plugin registers")
+        hook = factory(info, {k: v for k, v in spec.items() if k != "id"})
+        if hook is not None:
+            out.append(hook)
+    return out
 
 
 def region_of(value: Any) -> Region | None:
