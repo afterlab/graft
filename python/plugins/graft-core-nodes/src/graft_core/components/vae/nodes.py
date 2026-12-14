@@ -1,7 +1,7 @@
 """Wan-family VAE declarations and the alpha nodes.
 
-Header rules: the original-layout Wan 2.1 / Qwen-Image VAE, the RGBA Qwen-Image-Layered VAE and the Qwen-Image 2.1 VAE
-are `vae` files (full files can encode, decoder-only ones cannot); the built-in rules do not know them.
+Header rules: the original-layout Wan 2.1 / Qwen-Image VAE, the RGBA Qwen-Image-Layered VAE, the Qwen-Image 2.1 VAE and
+the Wan 2.2 VAE (48 channels, 2x2-folded RGB: 12 channels at the network's ends) are `vae` files (full files can encode, decoder-only ones cannot); the built-in rules do not know them.
 
 VAEEncodeAlpha / VAEDecodeAlpha carry transparency through an RGBA VAE as an Image plus a Mask (the alpha convention:
 straight RGB, alpha 1 = opaque). The plain VAE nodes take and give RGB: an RGB image encodes as opaque and the decoded
@@ -20,7 +20,8 @@ from graft_core.components.vae import wan
 _FULL = ["encoder"]
 for _arch, _title, _z, _img, _kt in (("qwen_image", "Wan 2.1 / Qwen-Image VAE", 16, 3, 3),
                                       ("qwen_image.layered", "Qwen-Image-Layered RGBA VAE", 16, 4, 3),
-                                      ("qwen_image21", "Qwen-Image 2.1 RGBA VAE", 64, 4, 1)):
+                                      ("qwen_image21", "Qwen-Image 2.1 RGBA VAE", 64, 4, 1),
+                                      ("wan22", "Wan 2.2 VAE", 48, 12, 3)):
     _decoder = [{"name": "decoder.conv1.weight", "shape": [None, _z, _kt, 3, 3]},
                 {"name": "decoder.head.2.weight", "shape": [_img, None, _kt, 3, 3]},
                 {"name": "conv2.weight", "shape": [_z, _z, 1, 1, 1]}]
@@ -68,7 +69,8 @@ def vae_encode_alpha(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue,
         a = a.expand(b, 1, h, w)
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
-        samples = wan.encode(entry.module, torch.cat([rgb, a.clamp(0, 1)], dim=1).contiguous(), check=ctx.check_cancelled)
+        samples = wan.encode(entry.module, torch.cat([rgb, a.clamp(0, 1)], dim=1).contiguous(), check=ctx.check_cancelled,
+                             memory_mode=ctx.memory_mode)
     return {"latent": g.LatentValue(samples=samples, arch=vae.arch)}
 
 
@@ -92,5 +94,5 @@ def vae_decode_alpha(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
         raise g.UserError("VAE decode with alpha takes image latents [B, C, h, w]")
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
-        rgba = wan.decode_all(entry.module, latent.samples, check=ctx.check_cancelled)
+        rgba = wan.decode_all(entry.module, latent.samples, check=ctx.check_cancelled, memory_mode=ctx.memory_mode)
     return {"image": g.ImageValue(tensor=rgba[:, :3].permute(0, 2, 3, 1).contiguous()), "alpha": g.MaskValue(rgba[:, 3].contiguous())}
