@@ -8847,7 +8847,7 @@
         },
         {
           "name": "audio",
-          "ty": "Latent"
+          "ty": "Latent<A>"
         }
       ],
       "type_params": [
@@ -13351,6 +13351,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "ed776b7ca680f089b28780d673b61f2311c782d9ddf1d3c31039645370b124cc",
-  "code_hash": "2491f6610ce0739fab62ce8a6ba30aab6d020ec29a64265186429fa31ad5367f"
+  "manifest_hash": "484af3f9767d0c5169b5c38afa6d923b11a2c2a3dbecd2e833967b699eef6aa5",
+  "code_hash": "4a457d56ee79593f8873d97cf05ce0ef3e47f9f8103fa48364e68529fdc06423"
 }
