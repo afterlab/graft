@@ -11,3 +11,4 @@ from graft_control.keypoints import nodes as _keypoints  # noqa: F401  (Pose Edi
 from graft_control.face import nodes as _face  # noqa: F401  (Face Similarity)
 from graft_control.instantid import node as _instantid  # noqa: F401  (Apply InstantID and the instantid extension)
 from graft_control.pulid import node as _pulid  # noqa: F401  (Apply PuLID)
+from graft_control.redux import node as _redux  # noqa: F401  (Redux: Load Style Model, Load CLIP Vision, Apply Style Model, style_bias)
