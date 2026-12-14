@@ -9,6 +9,16 @@ A built-in pack of small, dependable nodes. Everything runs on the CPU in the co
 | `image/effects` | Blur, Chromatic aberration, Color filter, Edge enhance, Glare, Grain, Invert, Pixelate, Posterize, Sharpen, Vignette |
 | `image/transform` | Flip, Rotate, Transform, Translate |
 | `image/io` | Compress and save |
+| `image/transform` (grids) | Image concat, Image grid, XY grid, Sweep values |
+
+## Grids and sweeps
+
+Image concat, Image grid and XY grid arrange a `List<Image>` in 8-bit RGB. XY grid draws a label above each column and beside each
+row in the Inter font of `assets/fonts` (SIL OFL, licence beside the font; Pillow's built-in font when that folder is not found).
+Sweep values turns two comma-separated lists into the per-cell lists a Map node needs, row by row, and the axis labels for XY grid.
+The sweep recipes are subgraph nodes (`XYSeed`, `XYCfg`, `XYSteps`, `XYLora`, in `subgraphs/`): sweep values, then a Map over a
+one-cell body (sampler and decode), then the labelled grid. Their body is typed for SDXL-family models; starter templates
+`xy-seed`, `xy-cfg`, `xy-steps` and `xy-lora` show each one.
 
 The original pack's Concatenate string, Load text, Color adjust, Crop and Scale are not repeated here: Graft's own String
 concat, Load text, Adjust colors (with sharpness), Crop image and Scale image do the same, and search finds them by the

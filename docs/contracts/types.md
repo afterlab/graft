@@ -126,7 +126,8 @@ ports (`RandomChoice.bank` and `bank_file`), and variants of one model kind are 
 
 Bindings are per node instance. Output types substitute bindings. An arch variable that appears only
 in outputs must be bound by a `TypeParam.bind` rule: `from_input(port)` (a constant, e.g.
-`EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file).
+`EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file) or
+`from_input_or_model_file(input, file)` (the constant input names the arch unless it is `auto`, then the file's: `LoadVAE.family`, since SD 1.x and SDXL autoencoders look alike).
 A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline.
 
 Example (FLUX + LoRA): `LoadLoRA(model: Model<flux1.dev>, clip: Clip<flux1>)` binds `A = flux1.dev`

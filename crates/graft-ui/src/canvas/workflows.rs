@@ -423,7 +423,9 @@ impl CanvasView {
                 true
             }
             Err(e) => {
-                self.notice(format!("Could not open the graph: {e}"));
+                // A ComfyUI file is said to be one (seam: lane UIQ's importer), not a parse error.
+                let msg = crate::import::explain_json_file(&path, self.editor.catalog()).unwrap_or_else(|| format!("Could not open the graph: {e}"));
+                self.notice(msg);
                 cx.notify();
                 false
             }

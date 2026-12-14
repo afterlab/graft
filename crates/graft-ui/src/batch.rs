@@ -3,7 +3,9 @@
 //! run its own random seeds and advances increment seeds by one per run. Run Until Cancelled queues one
 //! run, then the next each time the last one finishes, until Cancel Run or a run that fails. The jobs of
 //! one Run (or one Run Until Cancelled) are a batch: the Queue groups them, the status bar says "run i
-//! of N", and Cancel Run stops all of them.
+//! of N", and Cancel Run stops all of them. Run to Here (a node's context menu, Run > Run to Selected,
+//! Ctrl+Shift+Enter) runs once, only the selected nodes and what they read: the engine's run cache
+//! gives back every result an earlier run already made.
 
 use gpui_kit::*;
 use graft_core::{CoreError, EngineApi, RunRequest, RunTargets};
@@ -70,7 +72,28 @@ impl Shell {
             index: 1,
             total: Some(count),
         });
-        self.submit(ticket, count, tag, cx);
+        self.submit(ticket, count, tag, RunTargets::AllOutputs, cx);
+    }
+
+    /// Run to Here: one run of the selected nodes and what they read.
+    pub(crate) fn run_to_selected(&mut self, cx: &mut Context<Self>) {
+        if self.bridge.read(cx).engine().is_none() {
+            self.tell("No engine is attached.", cx);
+            return;
+        }
+        let targets = self.panels.graph().read(cx).run_targets();
+        if targets.is_empty() {
+            self.tell(
+                "Nothing to run: select a node that is not muted or bypassed",
+                cx,
+            );
+            return;
+        }
+        let ticket = self
+            .panels
+            .graph()
+            .update(cx, |c, _| c.begin_run_to(targets.clone()));
+        self.submit(ticket, 1, None, RunTargets::Nodes(targets), cx);
     }
 
     /// Run > Run Until Cancelled: one run now, the next whenever the last one ends.
@@ -118,7 +141,7 @@ impl Shell {
             .graph()
             .update(cx, |c, _| c.begin_run_of(uid, 1))
         {
-            Some(ticket) => self.submit(ticket, 1, Some(tag), cx),
+            Some(ticket) => self.submit(ticket, 1, Some(tag), RunTargets::AllOutputs, cx),
             None => {
                 self.until = None;
                 self.tell("Run Until Cancelled stopped: its workflow was closed.", cx);
@@ -153,6 +176,7 @@ impl Shell {
         ticket: RunTicket,
         count: u32,
         tag: Option<BatchTag>,
+        targets: RunTargets,
         cx: &mut Context<Self>,
     ) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
@@ -166,7 +190,7 @@ impl Shell {
             source: ticket.source,
             inputs: Default::default(),
             set: Vec::new(),
-            targets: RunTargets::AllOutputs,
+            targets,
             count,
             priority: 0,
             approvals: Vec::new(),
