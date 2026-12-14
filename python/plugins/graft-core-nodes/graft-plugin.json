@@ -73,6 +73,19 @@
       "title": "FLUX.1 Kontext"
     },
     {
+      "id": "qwen_image",
+      "title": "Wan 2.1 / Qwen-Image VAE",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "qwen_image.layered",
+      "title": "Qwen-Image-Layered RGBA VAE",
+      "parent": "qwen_image"
+    },
+    {
       "id": "krea2",
       "title": "Krea 2",
       "latent": {
@@ -9775,5 +9788,5 @@
     }
   ],
   "manifest_hash": "6e5057b46750c6cda0df8ad0024dd654d907f86fc310388262622d0205212e99",
-  "code_hash": "b58e36b17b3535cbfc797279e904fac5e631adad8323f565ac7d24c5dae9ad74"
+  "code_hash": "4471b19dc0966f7021350dbe587fcd9d6917ae1e6a8cb7202cf0f35e207f5f6c"
 }
