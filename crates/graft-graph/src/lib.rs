@@ -10,6 +10,7 @@ pub mod constant;
 pub mod diag;
 pub mod doc;
 pub mod files;
+pub mod frames;
 pub mod flow;
 pub mod fragment;
 pub mod history;
