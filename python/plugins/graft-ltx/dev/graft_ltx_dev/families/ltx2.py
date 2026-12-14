@@ -12,7 +12,9 @@ states, as the recipe taps) with a word-level tokenizer embedded as `tokenizer_j
 Chains: the duration head on the prompt (a reference-layout head file), text to video with sound (distilled schedule, CFG 1), the GGUF copy, LoRA 0 / 1, dev at CFG 3 with LTX guidance
 (STG on block 1, modality guidance, audio CFG), image to video (frame guide at frame 0), a last-frame keyframe, and
 audio to video / video to audio (one part of the base run kept at denoise 0 through Join audio-video latent and
-Audio-video part sampling: the kept part must come back bit-exact, the other must change).
+Audio-video part sampling: the kept part must come back bit-exact, the other must change), and DFR (stage 1 with keyframe
+slots, the spatial upscaler on the canvas and its keyframes, stage 2, one temporal round on the temporal upscaler, the keyframes
+rebuilt through the VAE, the tiled epilogue with the audio frozen, trim; tiny spatial and temporal upscaler files).
 """
 
 from __future__ import annotations
@@ -24,15 +26,18 @@ from pathlib import Path
 NAME = "ltx2"
 PLUGIN = "python/plugins/graft-ltx"
 MODEL_FOLDER = "ltx"
-EXAMPLES = ["examples/ltx-2.5-t2v-distilled.graft", "examples/ltx-2.5-i2v-two-stage.graft"]
+EXAMPLES = ["examples/ltx-2.5-t2v-distilled.graft", "examples/ltx-2.5-i2v-two-stage.graft", "examples/ltx-2.5-dfr.graft"]
 DRY = ("model",)
 SIZE, FRAMES, FPS = 64, 9, 24.0
 INPUT: dict[str, Path] = {}
 
 _DEC = {"dec.image": (FRAMES, SIZE, SIZE, 3)}
 _SPLIT = {"split.audio": (1, 128, round(FRAMES / FPS * 25))}
+# DFR: 9 frames pad to a 25-frame canvas (one 24-frame segment), x2 in space, one temporal round (49 frames at 48 fps), x2 in
+# space again with rebuilt keyframes, the tiled epilogue, then trimmed to 17 frames (and 17 / 48 s of audio).
+_DFR = {"dec.image": (17, SIZE * 4, SIZE * 4, 3), "split.audio": (1, 128, round(17 / 48 * 25) + 1)}
 SHAPES = {"loader": {"empty.latent": (1, 128, (FRAMES - 1) // 8 + 1, SIZE // 32, SIZE // 32)},
-          **{n: {**_DEC, **_SPLIT} for n in ("base", "gguf", "lora0", "lora1", "dev", "i2v", "last", "a2v", "v2a")}}
+          **{n: {**_DEC, **_SPLIT} for n in ("base", "gguf", "lora0", "lora1", "dev", "i2v", "last", "a2v", "v2a")}, "dfr": _DFR}
 EQUAL = [("base", "dec.image", "lora0", "dec.image"), ("base", "split.audio", "a2v", "split.audio"),
          ("base", "split.video", "v2a", "split.video")]
 DIFFERENT = [("base", "dec.image", "lora1", "dec.image"), ("base", "dec.image", "i2v", "dec.image"),
@@ -192,6 +197,19 @@ def _duration(seed: int):
     return state
 
 
+def _upscaler(seed: int, temporal: bool):
+    """A latent upscaler (one block each side, 64 wide): spatial x2 or temporal x2, told apart by the upsampler's shape."""
+    import torch
+
+    from graft_ltx.upscale.model import LatentUpsampler
+
+    torch.manual_seed(seed)
+    net = LatentUpsampler(128, 64, 1, 3, spatial=not temporal, temporal=temporal)
+    state = {k: v.contiguous() for k, v in net.state_dict().items()}
+    state["final_conv.weight"] = state["final_conv.weight"] * 0.03  # low gain: random bf16 rounding upstream is not amplified
+    return state
+
+
 def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     import numpy as np
     import torch
@@ -213,6 +231,8 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         "te": writers.write_safetensors(root / "tiny-gemma4-ltx.safetensors", te, metadata=te_meta),
         "vae": writers.write_safetensors(root / "tiny-ltx-video-vae.safetensors", _vae(seed + 3), dtype=torch.bfloat16),
         "duration": writers.write_safetensors(root / "tiny-ltx-duration-head.safetensors", _duration(seed + 5), dtype=torch.bfloat16),
+        "spatial": writers.write_safetensors(root / "tiny-ltx-spatial-upscaler-x2.safetensors", _upscaler(seed + 6, False)),
+        "temporal": writers.write_safetensors(root / "tiny-ltx-temporal-upscaler-x2.safetensors", _upscaler(seed + 7, True)),
     }
     gen = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:SIZE, 0:SIZE]
@@ -288,6 +308,38 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                 "audio_stg": 1.0, "audio_modality": 3.0, "stg_blocks": "1"}}
     pic = {"id": "pic", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT.get("picture", ""))}}}
 
+    def dfr() -> list[dict]:
+        """Stage 1 with keyframe slots, x2 (keyframes upscaled), stage 2, one temporal round, x2 (keyframes rebuilt), the tiled
+        epilogue with the keyframes pinned and the audio frozen, trim, decode."""
+        m, p = {"$from": "load.model"}, {"$from": "pos.conditioning"}
+
+        def pas(nid, latent, *, keyframes=None, sigmas="1, 0.99375, 0.975, 0.725", mode="slots", freeze=False, tiles=0):
+            inputs = {"model": m, "positive": p, "latent": {"$from": latent}, "seed": 9, "sigmas": sigmas, "mode": mode,
+                      "keyframe_strength": 1.0, "freeze_audio": freeze, "frame_tiles": tiles}
+            if keyframes:
+                inputs["keyframes"] = {"$from": keyframes}
+            return {"id": nid, "node": "LTXDFRSample", "inputs": inputs}
+
+        def up(nid, latent, keyframes, method):
+            return {"id": nid, "node": "LTXDFRUpscale", "inputs": {"latent": {"$from": latent}, "keyframes": {"$from": keyframes},
+                                                                   "upscaler": _file(files["spatial"], "latent_upscaler", "ltx2"),
+                                                                   "vae": {"$from": "vae.vae"}, "keyframes_method": method}}
+
+        return [
+            pas("d1", "empty.latent"),
+            up("u1", "d1.latent", "d1.keyframes", "upscale"),
+            pas("d2", "u1.latent", keyframes="u1.keyframes", sigmas="0.909375, 0.725, 0.421875"),
+            {"id": "tr", "node": "LTXDFRTemporalRefine", "inputs": {
+                "model": m, "positive": p, "latent": {"$from": "d2.latent"}, "keyframes": {"$from": "d2.keyframes"},
+                "upscaler": _file(files["temporal"], "latent_upscaler", "ltx2"), "vae": {"$from": "vae.vae"}, "seed": 10,
+                "sigmas": "0.975, 0.909375, 0.725, 0.421875", "eta": 0.5}},
+            up("u2", "tr.latent", "tr.keyframes", "rebuild"),
+            pas("d3", "u2.latent", keyframes="u2.keyframes", sigmas="0.909375, 0.725, 0.421875", mode="pinned", freeze=True, tiles=2),
+            {"id": "trim", "node": "LTXDFRTrim", "inputs": {"latent": {"$from": "d3.latent"}, "keyframes": {"$from": "u2.keyframes"}}},
+            {"id": "split", "node": "SplitAVLatent", "inputs": {"latent": {"$from": "trim.latent"}}},
+            {"id": "dec", "node": "VAEDecode", "inputs": {"vae": {"$from": "vae.vae"}, "latent": {"$from": "split.video"}, "tiled": False}},
+        ]
+
     def guides(frame: int) -> list[dict]:
         return [pic, {"id": "fg", "node": "FrameGuide", "inputs": {"image": {"$from": "pic.image"}, "frame_index": frame, "strength": 1.0,
                                                                      "role": "keyframe"}},
@@ -309,6 +361,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "last": [load(), *prompt, *guides(-1), *rest(cond="ag.positive", ncond="ag.negative")],
         "a2v": [load(), *prompt, *keep("audio")],
         "v2a": [load(), *prompt, *keep("video")],
+        "dfr": [load(), *prompt, *dfr()],
     }
 
 

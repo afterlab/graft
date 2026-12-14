@@ -35,6 +35,9 @@ LTX-2.x Community License and are never bundled.
   cross attention off) and the audio's own CFG; release defaults CFG 3, STG 1, modality 3, audio CFG 7.
 - **LTX latent upscale**: latent + upscaler file + the video VAE -> latent doubled in space (spatial file; a joint latent keeps its audio)
   or in time (temporal file, `2F - 1` latent frames; video latents only).
+- **LTX DFR pass**, **LTX DFR upscale**, **LTX DFR temporal refine**, **LTX DFR trim**: the DFR keyframe canvas (below). The
+  passes hand a **DFR keyframes** value along: the keyframe latents, their frames on the canvas, the requested length and the
+  stage-1 audio's duration.
 - The shared nodes do the rest: **Sampler** (the joint audio-video sampler; both parts share the video's sigma schedule), **Split / Join
   audio-video latent**, **Audio-video part sampling**, **Load LoRA**, **Custom sigmas**, **Load VAE**, **VAE decode**, **VAE decode
   audio**. An image batch given to VAE encode is one clip (1 frame, or `8n+1` frames).
@@ -48,6 +51,14 @@ LTX-2.x Community License and are never bundled.
 - Audio to video: VAE encode audio -> Join audio-video latent (with the video part of an Empty LTX-2.5 latent) -> Audio-video part
   sampling (part audio, denoise 0) on the model: the audio is kept and the video follows it. Video to audio: the same with the part
   video at denoise 0.
+- DFR (`examples/ltx-2.5-dfr.graft`): LTX DFR pass at half size (the clip padded to whole segments of 3 or 4 latent frames,
+  one generated keyframe at every segment border, the 8 distilled sigmas) -> LTX DFR upscale (spatial file, keyframes upscaled)
+  -> LTX DFR pass at full size (0.909375, 0.725, 0.421875; an IC-LoRA reference may be wired) -> LTX DFR temporal refine once
+  per doubling of the frames (temporal file; tiles cut on the keyframe seams, seam keyframes held at 0.95, a new keyframe in
+  the middle of every segment, ancestral Euler eta 0.5 on 0.975, 0.909375, 0.725, 0.421875, the stage-1 audio frozen and cut per
+  tile) -> LTX DFR upscale (keyframes rebuilt: decoded, enlarged 2x with Lanczos, encoded) -> LTX DFR pass, mode pinned, audio
+  frozen, `frame_tiles` 2 (the spatial epilogue: 2 x 2 tiles of 12 cells overlap, time cut on the seams, blended every step)
+  -> LTX DFR trim -> Split audio-video latent -> decode. Save the video at the doubled frame rate.
 - Dev: Load LTX-2.5 model (variant dev) -> LTX guidance -> Sampler (about 30 steps, CFG 3) with a negative prompt.
 
 ## Defaults and limits
@@ -62,5 +73,8 @@ LTX-2.x Community License and are never bundled.
   audio or video watermark by default, so Graft adds none.
 - Prompt enhancer: the core **LLM generate** node's LTX 2.5 presets (text to video, image to video) with the Gemma text encoder;
   the enhancer's instructions are read from the user's files.
-- Not in this pack yet: the DFR keyframe pipeline and its temporal refine rounds, the long multi-prompt mode, LTX-2.0 text
-  conditioning (masked mean norm, Gemma 3).
+- DFR runs the distilled schedule at CFG 1 (one network call per step and tile) and needs the learned keyframe embedding of
+  LTX-2.5 files. Frame guides in the prompt are honoured at the size they were applied (apply them again after an upscale); their
+  frames are on the original request and follow the temporal rounds. The epilogue's schedule (the stage-2 sigmas) and the
+  per-keyframe use of the spatial upscaler before stage 2 are this pack's choices: the reference composes the stages itself.
+- Not in this pack yet: the long multi-prompt mode, LTX-2.0 text conditioning (masked mean norm, Gemma 3).
