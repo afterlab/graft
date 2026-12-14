@@ -38,7 +38,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_control.nodes"]
 # The residual computation runs on the core pack's networks and conditioning, in the same environment.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 
 [dependency-groups]
 dev = [
