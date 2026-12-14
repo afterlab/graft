@@ -1,0 +1,270 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-6b7000000003",
+  "meta": {
+    "title": "XY sweep: steps",
+    "description": "One image per step count (x) and CFG scale (y) in a labelled grid. Sweep values are numbers separated by commas.",
+    "tags": [
+      "xy grid",
+      "sweep",
+      "compare",
+      "xy plot"
+    ],
+    "category": "sweep",
+    "category_labels": {
+      "sweep": "Sweeps"
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.utils": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_vals": {
+      "type": "graft.utils@1.0/SweepValues",
+      "title": "Sweep values",
+      "inputs": {
+        "x_name": {
+          "value": "steps"
+        },
+        "y_name": {
+          "value": "cfg"
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.flow@1.0/Map",
+      "title": "Render every cell",
+      "props": {
+        "body": "sg_cell",
+        "over": [
+          "x",
+          "y"
+        ]
+      },
+      "inputs": {
+        "x": {
+          "from": "n_vals:x_int"
+        },
+        "y": {
+          "from": "n_vals:y"
+        }
+      }
+    },
+    "n_grid": {
+      "type": "graft.utils@1.0/XYGrid",
+      "title": "Labelled grid",
+      "inputs": {
+        "images": {
+          "from": "n_map:image"
+        },
+        "x_labels": {
+          "from": "n_vals:x_labels"
+        },
+        "y_labels": {
+          "from": "n_vals:y_labels"
+        },
+        "columns": {
+          "from": "n_vals:columns"
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_cell": {
+      "title": "One cell",
+      "inputs": [
+        {
+          "name": "x",
+          "type": "Int"
+        },
+        {
+          "name": "y",
+          "type": "Float"
+        },
+        {
+          "name": "model",
+          "type": "Model<sdxl>"
+        },
+        {
+          "name": "positive",
+          "type": "Conditioning<sdxl>"
+        },
+        {
+          "name": "negative",
+          "type": "Conditioning<sdxl>"
+        },
+        {
+          "name": "latent",
+          "type": "Latent<sdxl>"
+        },
+        {
+          "name": "vae",
+          "type": "Vae<sdxl>"
+        },
+        {
+          "name": "seed",
+          "type": "Seed"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "Image",
+          "from": "n_dec:image"
+        }
+      ],
+      "nodes": {
+        "n_samp": {
+          "type": "graft.core@1.1/Sampler",
+          "inputs": {
+            "latent": {
+              "from": "$in:latent"
+            },
+            "sampler": {
+              "value": "dpmpp_2m"
+            },
+            "scheduler": {
+              "value": "karras"
+            },
+            "steps": {
+              "from": "$in:x"
+            },
+            "cfg": {
+              "from": "$in:y"
+            },
+            "model": {
+              "from": "$in:model"
+            },
+            "positive": {
+              "from": "$in:positive"
+            },
+            "negative": {
+              "from": "$in:negative"
+            },
+            "seed": {
+              "from": "$in:seed"
+            }
+          }
+        },
+        "n_dec": {
+          "type": "graft.core@1.0/VAEDecode",
+          "inputs": {
+            "vae": {
+              "from": "$in:vae"
+            },
+            "latent": {
+              "from": "n_samp:latent"
+            }
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "x_values",
+        "type": "String",
+        "label": "X values",
+        "group": "Sweep",
+        "default": "10, 20, 30",
+        "bind": [
+          "n_vals:x_values"
+        ]
+      },
+      {
+        "name": "y_values",
+        "type": "String",
+        "label": "Y values",
+        "group": "Sweep",
+        "default": "4, 6, 8",
+        "bind": [
+          "n_vals:y_values"
+        ]
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "label": "Title",
+        "group": "Sweep",
+        "default": "XY sweep: steps",
+        "bind": [
+          "n_grid:title"
+        ]
+      },
+      {
+        "name": "model",
+        "type": "Model<A>",
+        "label": "Model",
+        "group": "Inputs",
+        "bind": [
+          "n_map:model"
+        ]
+      },
+      {
+        "name": "positive",
+        "type": "Conditioning<A>",
+        "label": "Positive",
+        "group": "Inputs",
+        "bind": [
+          "n_map:positive"
+        ]
+      },
+      {
+        "name": "negative",
+        "type": "Conditioning<A>",
+        "label": "Negative",
+        "group": "Inputs",
+        "bind": [
+          "n_map:negative"
+        ]
+      },
+      {
+        "name": "latent",
+        "type": "Latent<A>",
+        "label": "Latent",
+        "group": "Inputs",
+        "bind": [
+          "n_map:latent"
+        ]
+      },
+      {
+        "name": "vae",
+        "type": "Vae<A>",
+        "label": "VAE",
+        "group": "Inputs",
+        "bind": [
+          "n_map:vae"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "default": {
+          "mode": "fixed",
+          "value": 42
+        },
+        "widget": {
+          "seed": {}
+        },
+        "bind": [
+          "n_map:seed"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_grid:image",
+        "label": "Grid"
+      }
+    ]
+  }
+}

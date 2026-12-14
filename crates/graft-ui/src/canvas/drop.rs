@@ -1,15 +1,258 @@
 //! The canvas drop hook (C0-ui, SM21; lane UIQ fills it): files dropped on the window reach the canvas
-//! before the outputs panel. A file the canvas takes (an image becomes a Load Image node at the drop
-//! point) is removed from the list; the rest go on to the outputs panel.
+//! before the outputs panel. Images dropped on the canvas become Load Image nodes at the drop point
+//! (the file copied into the inputs folder); an image carrying A1111 / Forge / Civitai settings opens
+//! them as a new workflow; a ComfyUI image is explained (and still added as an image). Files the
+//! canvas does not take, and drops outside it, go on to the outputs panel.
 
 use gpui_kit::*;
-use std::path::PathBuf;
+use graft_graph::{EditOp, Input, Transaction};
+use graft_types::{NodeTypeRef, PortName};
+use std::path::{Path, PathBuf};
 
 use super::view::CanvasView;
+use crate::import::{self, Found};
 
 impl CanvasView {
-    /// Take the dropped `paths` the canvas handles (at `at`, window coordinates) and return the others.
-    pub fn drop_files(&mut self, paths: Vec<PathBuf>, _at: Point<Pixels>, _cx: &mut Context<Self>) -> Vec<PathBuf> {
-        paths
+    /// Take the dropped 'paths' the canvas handles (at 'at', window coordinates) and return the others.
+    pub fn drop_files(
+        &mut self,
+        paths: Vec<PathBuf>,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Vec<PathBuf> {
+        if !self.shared.bounds.get().is_some_and(|b| b.contains(&at)) {
+            return paths;
+        }
+        let (images, rest): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|p| import::is_image_path(p));
+        self.take_images(images, at, cx);
+        rest
     }
+
+    /// Images from a drop or the clipboard: settings images open as workflows, the rest become Load
+    /// Image nodes around 'at'.
+    pub(super) fn take_images(
+        &mut self,
+        paths: Vec<PathBuf>,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut loads = Vec::new();
+        let mut told = None;
+        for path in paths {
+            match import::inspect_file(&path) {
+                Found::Settings(p) => self.open_settings(&p, &import::file_label(&path), cx),
+                Found::Comfy(doc) => {
+                    let msg = import::explain_comfy(
+                        &import::file_label(&path),
+                        &doc,
+                        self.editor.catalog(),
+                    );
+                    told = Some(format!("{msg} The image was added as a Load Image node."));
+                    loads.push(path);
+                }
+                Found::Graft | Found::Plain => loads.push(path),
+            }
+        }
+        if !loads.is_empty() {
+            self.add_load_images(&loads, at, cx);
+        }
+        if let Some(msg) = told {
+            self.notice(msg);
+        }
+        cx.notify();
+    }
+
+    /// File > Import Workflow from PNG with a PNG that has no Graft graph (seam in docops): its
+    /// A1111 / Forge / Civitai settings, else what it is.
+    pub fn import_image_settings(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let label = import::file_label(path);
+        match import::inspect_file(path) {
+            Found::Settings(p) => self.open_settings(&p, &label, cx),
+            Found::Comfy(doc) => {
+                let msg = import::explain_comfy(&label, &doc, self.editor.catalog());
+                self.notice(msg);
+            }
+            Found::Graft | Found::Plain => self.notice(format!(
+                "{label} carries no Graft workflow and no generation settings."
+            )),
+        }
+        cx.notify();
+    }
+
+    /// Imported settings as a new workflow tab, with what was not carried over in the notice.
+    pub(super) fn open_settings(
+        &mut self,
+        p: &import::a1111::Params,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let models = self.engine.as_ref().map(|e| e.models());
+        let catalog = self.editor.catalog().clone();
+        match import::import_settings(p, source, &catalog, models.as_deref()) {
+            Ok(imported) => {
+                self.open_workflow(imported.doc, None, cx);
+                let mut msg = format!(
+                    "Opened the {} settings of {source} as a new workflow.",
+                    imported.family
+                );
+                for n in imported.notes.iter().take(2) {
+                    msg.push(' ');
+                    msg.push_str(n);
+                }
+                if imported.notes.len() > 2 {
+                    msg.push_str(" More in the workflow's description.");
+                }
+                self.notice(msg);
+            }
+            Err(e) => self.notice(format!("Could not import the settings of {source}: {e}.")),
+        }
+    }
+
+    /// The inputs folder new image files are copied into.
+    pub(super) fn inputs_dir(&self) -> PathBuf {
+        let data = self.engine.as_ref().map_or_else(
+            || crate::layout_store::resolve_data_dir(None),
+            |e| e.config.data_dir.clone(),
+        );
+        data.join("inputs")
+    }
+
+    /// One Load Image node per file (copied into the inputs folder), stacked from 'at', in one undo step.
+    pub(super) fn add_load_images(
+        &mut self,
+        paths: &[PathBuf],
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ty) = self
+            .editor
+            .catalog()
+            .entries()
+            .iter()
+            .find(|e| e.spec.id == "LoadImage" && matches!(&e.ty, NodeTypeRef::Plugin { plugin, .. } if plugin.as_str() == "graft.core"))
+            .map(|e| e.ty.clone())
+        else {
+            self.notice("Images need the Load Image node of graft.core, which is not installed");
+            return;
+        };
+        let dir = self.inputs_dir();
+        let origin = self.graph_point(at);
+        let mut ops = Vec::new();
+        let mut failed = Vec::new();
+        for (i, path) in paths.iter().enumerate() {
+            let file = match copy_into(path, &dir) {
+                Ok(f) => f,
+                Err(e) => {
+                    failed.push(format!("{}: {e}", import::file_label(path)));
+                    continue;
+                }
+            };
+            let mut inputs = std::collections::BTreeMap::new();
+            inputs.insert(
+                PortName::new("file"),
+                Input::Const {
+                    value: serde_json::json!({ "path": file.to_string_lossy() }),
+                },
+            );
+            let step = 40.0 * i as f32;
+            ops.push(EditOp::AddNode {
+                scope: self.editor.scope().clone(),
+                id: None,
+                ty: ty.clone(),
+                inputs,
+                pos: Some([origin.x + step, origin.y + step]),
+                title: None,
+                props: Default::default(),
+            });
+        }
+        if !ops.is_empty() {
+            let label = if ops.len() == 1 {
+                "Add Load Image".to_owned()
+            } else {
+                format!("Add {} Load Image nodes", ops.len())
+            };
+            self.end_coalescing();
+            self.transact(
+                Transaction {
+                    ops,
+                    label: Some(label),
+                    coalesce: None,
+                },
+                cx,
+            );
+        }
+        if !failed.is_empty() {
+            self.notice(format!(
+                "Could not copy into the inputs folder: {}",
+                failed.join("; ")
+            ));
+        }
+    }
+}
+
+/// 'src' copied into 'dir' (kept where it is when it already lies there); a different file of the
+/// same name gets "-2", "-3", ... and the same bytes are reused.
+pub(super) fn copy_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let dir = std::fs::canonicalize(dir)?;
+    let src_abs = std::fs::canonicalize(src)?;
+    if src_abs.parent() == Some(dir.as_path()) {
+        return Ok(src_abs);
+    }
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image".into());
+    let (base, ext) = match name.rsplit_once('.') {
+        Some((b, e)) => (b.to_owned(), format!(".{e}")),
+        None => (name.clone(), String::new()),
+    };
+    let len = std::fs::metadata(&src_abs)?.len();
+    for n in 1.. {
+        let candidate = if n == 1 {
+            dir.join(&name)
+        } else {
+            dir.join(format!("{base}-{n}{ext}"))
+        };
+        match std::fs::metadata(&candidate) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::copy(&src_abs, &candidate)?;
+                return Ok(candidate);
+            }
+            Ok(m) if m.len() == len && std::fs::read(&candidate)? == std::fs::read(&src_abs)? => {
+                return Ok(candidate);
+            }
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!("an unused name is always found")
+}
+
+/// Bytes written into 'dir' as a new file "<stem>-<n>.<ext>".
+pub(super) fn write_new(
+    bytes: &[u8],
+    dir: &Path,
+    stem: &str,
+    ext: &str,
+) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let dir = std::fs::canonicalize(dir)?;
+    for n in 1.. {
+        let candidate = dir.join(format!("{stem}-{n}.{ext}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut f) => {
+                std::io::Write::write_all(&mut f, bytes)?;
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!("an unused name is always found")
 }
