@@ -20,17 +20,21 @@ first).
 | Text encoder | `text_encoders/` | umT5-XXL (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one) |
 | VAE | `vae/` | the Wan 2.1 VAE (shared with Qwen-Image) for `wan21`, the Wan 2.2 VAE for `wan22` |
 | CLIP vision | `clip_vision/` | CLIP ViT-H/14, for Wan 2.1 I2V and FLF2V only |
-| LoRA | `loras/` | the release names with `diffusion_model.` (ComfyUI, musubi-tuner, the lightx2v step-distillation LoRAs with `diff` / `diff_b` tensors), kohya's `lora_unet_` names, diffusers' names (`blocks.N.attn1.to_q`) and PEFT `lora_A` / `lora_B` |
+| LoRA | `loras/` | the release names with `diffusion_model.` (ComfyUI, musubi-tuner, the lightx2v step-distillation LoRAs with `diff` / `diff_b` tensors), kohya's `lora_unet_` names, diffusers' names (`blocks.N.attn1.to_q`) and PEFT `lora_A` / `lora_B`; see LoRA below |
 
 ## Nodes
 
 - **Load Wan model** (`LoadWan`): the transformer. The variant and its schedule come from the shapes; `expert` tells a
-  Wan 2.1 14B file from a Wan 2.2 A14B expert when the file name does not (`high_noise` / `low_noise`).
+  Wan 2.1 14B file from a Wan 2.2 A14B expert when the file name does not (`high_noise` / `low_noise`). A 14B model
+  that does not fit the card streams block by block (the worker's memory mode decides); `budget_gb` (VRAM budget)
+  keeps that many GB of it on the card and streams the rest, so a 16 GB fp8 file runs next to its text encoder and VAE.
 - **Load Wan text encoder** (`LoadWanTextEncoder`, `family` wan21 or wan22) and **Text encode (Wan)**: the release
   recipe (HTML entities decoded, whitespace collapsed, at most 512 tokens, the padding zeroed).
 - **Wan image to video** (`WanImageToVideo`): with the Wan 2.1 VAE, the start picture (and the end picture for first/last
   frame) is encoded with gray frames between into the conditioning channels with its frame mask, on both prompts; the CLIP
-  vision file adds the CLIP features Wan 2.1 I2V and FLF2V need. With the Wan 2.2 VAE (TI2V 5B), the start picture
+  vision file adds the CLIP features Wan 2.1 I2V and FLF2V need. `guides` takes keyframes from **Frame guide** nodes
+  (role keyframe, any frame; frame 0 is the start picture and -1 the end picture, which FLF2V's CLIP features use):
+  each picture is kept at its frame in the conditioning frames and the mask. With the Wan 2.2 VAE (TI2V 5B), the start picture
   becomes latent frame 0, kept clean (model time 0 on its tokens) while the rest is generated. Without pictures it gives
   an empty latent (text to video).
 - **Load VAE** (`family` wan21 / wan22), **Empty latent** (`arch` wan21 / wan22, `frames`), **Sampler**, **VAE decode
@@ -45,8 +49,20 @@ first).
   model time 0.875 (T2V) or 0.9 (I2V). The release guidance is per expert: T2V 4 (high) and 3 (low, `cfg_2`), I2V 3.5
   and 3.5. A LoRA for an expert (such as a 4-step distillation LoRA pair) goes on that expert's Load LoRA.
 - The release's negative prompt is the templates' default.
-- Templates: Wan 2.1 text to video, Wan 2.2 TI2V 5B image to video. Examples: `examples/wan21-t2v-1.3b.graft`,
-  `examples/wan22-ti2v-5b-image-to-video.graft`.
+- Templates: Wan 2.1 text to video, Wan 2.1 image to video (14B), Wan 2.1 first/last frame to video (14B), Wan 2.2
+  text to video (A14B), Wan 2.2 image to video (A14B, 4 steps), Wan 2.2 TI2V 5B image to video. Examples:
+  `examples/wan21-t2v-1.3b.graft`, `examples/wan21-i2v-14b-streamed.graft` (I2V 14B with a 10 GB VRAM budget),
+  `examples/wan21-flf2v-14b.graft`, `examples/wan22-i2v-a14b-4-step.graft`, `examples/wan22-ti2v-5b-image-to-video.graft`.
+
+## LoRA
+
+- One Load LoRA per expert: a Wan 2.2 A14B distillation pair (lightx2v's 4-step LoRAs, high noise and low noise) puts
+  each file on its own expert. With the 4-step LoRAs: 4 steps, CFG 1 (`cfg` and `cfg_2`), Euler, the file's shift;
+  the hand-off splits the steps 2 + 2.
+- lightx2v's files also carry `diff_m` (an offset of each block's modulation parameter) and, in some A14B low-noise
+  files, the Wan 2.1 image branch (`k_img`, `v_img`, `img_emb`). Neither is applied: the modulation offsets are
+  parameters, not modules, and the A14B experts have no image branch. The LoRA log line counts them under "not
+  applied"; every other adapter must match or the LoRA is refused with a report.
 
 ## Limits
 

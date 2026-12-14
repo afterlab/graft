@@ -6256,10 +6256,10 @@
     },
     {
       "id": "LoadWan",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load Wan model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2.",
+      "description": "Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2. A 14B model larger than the card streams block by block; a VRAM budget keeps that much of it on the card and streams the rest.",
       "inputs": [
         {
           "name": "file",
@@ -6323,6 +6323,19 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
         },
         {
           "name": "residency",
@@ -12114,10 +12127,10 @@
     },
     {
       "id": "WanImageToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan image to video",
       "category": "conditioning/video",
-      "description": "Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
+      "description": "Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
       "inputs": [
         {
           "name": "positive",
@@ -12148,6 +12161,14 @@
           "name": "end_image",
           "ty": "Image",
           "description": "First/last frame to video (Wan 2.1 FLF2V, Wan 2.2 I2V A14B).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "guides",
+          "ty": "Opaque<graft.core.frame_guides>",
+          "label": "Frame guides",
+          "description": "Keyframes from Frame guide nodes (role keyframe): each picture, or run of frames, is kept at its frame. Frame 0 stands for the start picture and the last frame for the end picture; a guide and a picture on the same frame is refused.",
           "optional": true,
           "constraints": {}
         },
@@ -12256,8 +12277,10 @@
         "end frame",
         "first last frame",
         "flf2v",
+        "frame guides",
         "i2v",
         "image to video",
+        "keyframes",
         "start frame",
         "ti2v",
         "wan",
@@ -14608,6 +14631,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "53e5e2c0110589f6d79f0f81bf7d52547fea72f40c263b394e1f74a0353b25c9",
-  "code_hash": "3ef017f1ce0e4665332a8e43cb89dc982e00b046b6288bd4580654cf3f965cac"
+  "manifest_hash": "3f070df2273468027522e214a1bcdbd8627c4077ace1fa5e75827ca152c31962",
+  "code_hash": "1243524d64eeeae7832daccd9c355ae346ccf8ecc4bc67ecdbd1c3002a7d270a"
 }
