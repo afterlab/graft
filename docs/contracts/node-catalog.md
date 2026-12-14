@@ -62,6 +62,12 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/Sampler (1.3) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced), `sigmas: List<Float>` (opt., advanced), `model_2: Model<A>` (opt., advanced), `cfg_2: Float` (advanced, -1 = cfg) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and flow families; CFG rescale and the family's CFG mode (families.md §6); `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8); `model_2` is the second expert of a two-expert model, taking over at the family's boundary with `cfg_2` |
 | core/SamplerAdvanced (1.3) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
+| core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
+| core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
+| core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
+| core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
+| core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
+| core/PerpNegGuidance | `positive`, `empty: Conditioning<A>`, `neg_scale = 1` | `positive: Conditioning<A>` | Perp-Neg extras on the positive entries; needs a negative and CFG > 1 |
 
 **Image**
 
@@ -185,7 +191,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   index from σ_max to σ_min), `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table picks
   `table[−(1 + ⌊k·N/n⌋)]`; on flow models with `1000 % steps == 0` this is exactly the reference grid
   `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
-  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
+  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped), `kl_optimal` (Sabour et al. 2024,
+  σ_i = tan((1 − i/(n−1))·atan σ_max + i/(n−1)·atan σ_min); written in `ext/guiders/solvers.py`); all append 0. `denoise < 1`:
   build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
   On zero-terminal-SNR models the `karras` and `exponential` curves of a run with `denoise < 1` end at the σ_max of
   the table without the rescale (≈ 14.61) instead of ≈ 4518.8, so a low-denoise pass (hires fix, tiled upscale,
@@ -210,7 +217,10 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   r = σ/α, its integrals by the trapezoid rule in log r, fresh Gaussian noise from the ancestral generator. Both
   run in both spaces; on an analytic Gaussian denoiser `res_multistep` converges at order 2 and `er_sde` samples
   the data's mean and spread. Every sampler drops its step's tensors before the next model call.
-  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the ten (`uni_pc_bh2`,
+  `heun` (Karras et al. 2022, Algorithm 1 without churn: an Euler step, a second call at the next σ, the mean slope;
+  plain Euler on the last step) and `lcm` (consistency-model multistep: the x0 estimate noised to the next σ with
+  fresh ancestral noise) are written in `ext/guiders/solvers.py` and registered at the end of `samplers.py`.
+  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the twelve (`uni_pc_bh2`,
   `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
   samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
@@ -270,6 +280,20 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for
   p >= 1, otherwise the sigma at model time `1 - p` (discrete: continuous table index `(1 - p)(n - 1)`; flow: the shifted sigma at
   `t = 1 - p`).
+- **Guidance methods** (`graft_core/sampling/ext/guiders/`, method details in `methods.py`'s docstring): sampler hooks on
+  the model descriptor (`guider.apg`, `guider.cfg_zero_star`, `guider.tcfg`, `guider.mahiro`, `guider.fresca`, `guider.pag`,
+  `guider.slg`, `guider.sag`, `guider.freeu`) and extensions from the positive entries' extras (`nag`, `perp_neg`), all
+  through the guider hook after the CFG mix (`GuideStep`; `step.predict(entries, extra, x_in)` runs an extra pass), the
+  network-call wrapper and the attention call site (`components/attention.py` `set_hook`: a per-thread function every
+  `attention()` call goes through while a guider of the run needs it; none installed, the backend is called exactly as
+  before). A "layer" is the i-th self-attention call of a forward (FLUX.1: one per block, double blocks first; UNets:
+  attn1 of each transformer block). Methods that re-mix use the model's CFG mode (standard or cond_anchored). NAG runs
+  a twin row per positive row in the same network call, with the negative context and the positive's pooled vector and
+  extras, and at every attention call combines the tokens whose queries are still equal in both rows (the latent
+  tokens) in both rows, so the twin stays in lock-step; tokens two prompts share exactly at the same position (a common
+  chat-template prefix of a causal text encoder) are combined too. SLG skips whole layers on a family that reads
+  `extra["skip_layers"]` (`SamplingDefaults.uncond_skip_layers` set), else the attention of those layers adds nothing.
+  Every method changes nothing until its node is in the graph.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
