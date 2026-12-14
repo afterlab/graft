@@ -324,6 +324,7 @@ impl Cards {
             MediaEvent::RangeChanged { start, end } => format!(
                 "Transaction {{ SetInput {{ node: {node}, input: start, value: {start:.3} }}, SetInput {{ node: {node}, input: end, value: {end:.3} }} }}"
             ),
+            MediaEvent::ApplyStems(mix) => format!("Apply stem mix {{ node: {node}, stems: {} }}", mix.len()),
         };
         eprintln!("media_cards: {line}");
         if let Some(file) = &mut self.log_file {

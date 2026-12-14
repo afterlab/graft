@@ -156,6 +156,9 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
     {
         return Some(MediaSpec::AudioRange { source: source.to_string().into(), start, end });
     }
+    if let Some(NodeView::Stems { sources }) = &spec.view {
+        return Some(MediaSpec::Stems { sources: sources.iter().map(|p| p.to_string().into()).collect() });
+    }
     if let Some(NodeView::Compare { a, b, media, mode_input }) = &spec.view {
         let mode = mode_input.as_ref().and_then(|m| inputs.iter().find(|r| r.port.name.as_ref() == m.as_str())).map(|r| r.value.display(r.widget.as_ref()));
         return Some(MediaSpec::Compare {

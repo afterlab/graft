@@ -168,6 +168,18 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "stems": {
+          "sources": [
+            "drums",
+            "bass",
+            "other",
+            "vocals",
+            "guitar",
+            "piano"
+          ]
+        }
+      },
       "keywords": [
         "bass",
         "demucs",
@@ -449,6 +461,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "stems": {
+          "sources": [
+            "stem",
+            "remainder"
+          ]
+        }
+      },
       "keywords": [
         "bs-roformer",
         "instrumental",
@@ -524,6 +544,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "42dc5cba5adf2ed48aef4353ec4cffd386b7e4329e5c3d1bbe74fddc2b7b72c0",
-  "code_hash": "e39f18d5000cb080d385236f57c02acb2534f9b52c6b4511a35922d87f55cb18"
+  "manifest_hash": "86ae5a3c17ec45b5e5eb646b1f9f1658b424e67488670bd2fb053d1c0d9cb49e",
+  "code_hash": "599559ea0073a7e375c786e86b7a5862969b97af49d659235de49b9df5747b38"
 }

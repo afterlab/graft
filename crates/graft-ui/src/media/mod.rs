@@ -11,6 +11,7 @@ pub mod kind;
 pub mod node;
 pub mod pool;
 pub mod probe;
+pub mod stems;
 pub mod still;
 pub mod video;
 pub(crate) mod widgets;

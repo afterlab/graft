@@ -22,7 +22,11 @@ use super::{
     spectrum::{self, SpectrumRequest},
     summary::Summary,
 };
-use crate::media::{MediaError, MediaEvent, PlaybackClock, widgets::ScrubBounds};
+use crate::media::{
+    MediaError, MediaEvent, PlaybackClock,
+    stems::{PlacedClip, StemLane},
+    widgets::ScrubBounds,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioState {
@@ -147,6 +151,10 @@ pub struct AudioPlayer {
     pub(super) loudness_match: bool,
     /// A streamed preview is filling track 0 (`true`: it will get more chunks).
     pub(super) streaming: bool,
+    /// A stems view: one lane per track (solo, mute, gain), the tracks played as one mix. Empty otherwise.
+    pub(super) stems: Vec<StemLane>,
+    /// Clips a `PlaceAt` node puts on the stems (a read-only lane).
+    pub(super) placed: Vec<PlacedClip>,
     pub(super) clock: PlaybackClock,
     pub(super) looping: bool,
     /// Visible seconds; `None`: the whole sound.
@@ -190,6 +198,8 @@ impl AudioPlayer {
             active: 0,
             loudness_match: false,
             streaming: false,
+            stems: Vec::new(),
+            placed: Vec::new(),
             clock: PlaybackClock::new(),
             looping: false,
             view: None,
@@ -216,7 +226,7 @@ impl AudioPlayer {
         }
     }
 
-    fn decode(&self, side: usize, path: &Path) -> Result<(), MediaError> {
+    pub(super) fn decode(&self, side: usize, path: &Path) -> Result<(), MediaError> {
         let (generation, tx, path) = (self.generation, self.events.clone(), path.to_path_buf());
         crate::media::pool::run(move || {
             let result = decode_file(&path).map(|pcm| {
@@ -239,6 +249,7 @@ impl AudioPlayer {
         self.tracks = vec![Track::default(); sides];
         self.active = 0;
         self.streaming = false;
+        self.stems.clear();
         self.view = None;
         self.state = AudioState::Loading;
         self.drop_spectrum();
@@ -270,6 +281,27 @@ impl AudioPlayer {
                 self.fail(e.to_string());
             }
         }
+        cx.notify();
+    }
+
+    /// A stems view: one lane per `(lane, file)`, all on one clock and played as one mix. Solo, mute and
+    /// gain are the lanes' (kept for a lane that is still there when the files change).
+    pub fn set_stems(&mut self, lanes: Vec<(StemLane, PathBuf)>, cx: &mut Context<Self>) {
+        let kept = std::mem::take(&mut self.stems);
+        self.reset(lanes.len().max(1));
+        for (side, (lane, path)) in lanes.iter().enumerate() {
+            self.tracks[side].source = Some(path.clone());
+            if let Err(e) = self.decode(side, path) {
+                self.tracks[side].error = Some(e.to_string());
+            }
+            let old = kept.iter().find(|k| k.port == lane.port);
+            self.stems
+                .push(old.cloned().unwrap_or_else(|| lane.clone()));
+        }
+        if lanes.is_empty() {
+            self.state = AudioState::Failed;
+        }
+        self.remix();
         cx.notify();
     }
 
@@ -337,6 +369,32 @@ impl AudioPlayer {
         let Some(track) = self.tracks.get_mut(side) else {
             return;
         };
+        if !self.stems.is_empty() {
+            match result {
+                Ok((pcm, summary, loudness)) => {
+                    track.pcm = Some(pcm);
+                    track.summary = Some(summary);
+                    track.loudness = Some(loudness);
+                    track.error = None;
+                    self.remix();
+                    if self.state == AudioState::Loading {
+                        self.state = AudioState::Ready;
+                    }
+                    if std::mem::take(&mut self.want_play) {
+                        self.play(cx);
+                    }
+                }
+                Err(e) => {
+                    track.error = Some(e.to_string());
+                    let all_failed = self.tracks.iter().all(|t| t.error.is_some());
+                    if all_failed {
+                        self.fail(e.to_string());
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         match result {
             Ok((pcm, summary, loudness)) => {
                 track.pcm = Some(pcm.clone());
@@ -414,14 +472,21 @@ impl AudioPlayer {
         self.set_layout(layout, cx);
     }
 
-    /// The waveform's height: the layout's, or what a hand-set height leaves under the transport.
+    /// The waveform's height: the layout's, or what a hand-set height leaves under the transport; a
+    /// stems view gives every lane room for its waveform.
     pub fn wave_height(&self) -> f32 {
+        let lanes = self.stems_min_wave();
         match self.layout.fill {
-            Some(total) => {
-                (total - super::view::audio_transport_height()).max(tk::size(tk::Size::NodeControl))
-            }
+            Some(total) => (total - self.overhead()).max(tk::size(tk::Size::NodeControl)),
             None => self.layout.wave_height,
         }
+        .max(lanes)
+    }
+
+    /// Height of everything but the waveform: the ruler, the transport rows and, in a stems view, the
+    /// lane rows and the placed-clips lane.
+    pub fn overhead(&self) -> f32 {
+        super::view::audio_transport_height() + self.stems_height()
     }
 
     /// Hidden or culled players pause (and close their output); shown again, they resume.
@@ -470,7 +535,7 @@ impl AudioPlayer {
 
     /// Design height for the player: the ruler, the waveform and the transport.
     pub fn preferred_height(&self) -> f32 {
-        self.wave_height() + super::view::audio_transport_height()
+        self.wave_height() + self.overhead()
     }
 
     pub fn set_looping(&mut self, looping: bool, cx: &mut Context<Self>) {
@@ -768,7 +833,7 @@ impl AudioPlayer {
     // ----- A/B -----
 
     pub fn is_pair(&self) -> bool {
-        self.tracks.len() == 2
+        self.tracks.len() == 2 && self.stems.is_empty()
     }
 
     #[cfg(feature = "dev")]

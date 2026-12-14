@@ -1069,6 +1069,30 @@
           "required": [
             "audio_range"
           ]
+        },
+        {
+          "description": "The sounds of the output ports `sources` (one lane each, in this order, a port without a file\nis left out) on one clock, each with solo, mute and gain; \"Apply\" writes the mix as nodes.",
+          "type": "object",
+          "properties": {
+            "stems": {
+              "type": "object",
+              "properties": {
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "sources"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "stems"
+          ]
         }
       ]
     },

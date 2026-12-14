@@ -62,6 +62,7 @@ def _model_key(prefix: str, model) -> str:
         g.residency_input(),
     ],
     outputs=[Out("stem", AUDIO), Out("remainder", AUDIO)],
+    view=g.views.stems(["stem", "remainder"]),
     device="gpu", models=["model"],
     cache="memory",
 )
@@ -133,6 +134,7 @@ def _load_demucs(files: list[Path]):
         g.residency_input(),
     ],
     outputs=[Out(name, AUDIO) for name in DEMUCS_SOURCES],
+    view=g.views.stems(list(DEMUCS_SOURCES)),
     device="gpu", models=["model"],
     cache="memory",
 )
