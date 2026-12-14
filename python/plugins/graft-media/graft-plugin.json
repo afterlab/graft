@@ -1111,6 +1111,121 @@
       }
     },
     {
+      "id": "InterpolateFrames",
+      "version": "1.0",
+      "title": "Interpolate frames",
+      "category": "video",
+      "description": "Add in-between frames to a video with RIFE (4.25, 4.26, heavy and lite files) or FILM; the network is read from the file. The multiplier (2 = one new frame between each pair) or a target frame rate sets the new rate, which Save video writes. A cut between two shots (a large change between neighbours, see scene_change_threshold) repeats the nearer frame instead of blending. Audio passes through unchanged.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<frame_interp>",
+          "description": "A RIFE or FILM file.",
+          "widget": {
+            "model": {
+              "kind": "frame_interp",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "multiplier",
+          "ty": "Int",
+          "description": "Output frame rate = input rate x multiplier (2, 4 and 8 are the usual choices). Ignored when target_fps is set.",
+          "constraints": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "default": 2
+        },
+        {
+          "name": "target_fps",
+          "ty": "Float",
+          "label": "Target FPS",
+          "description": "Resample to this frame rate instead (frames are placed at their exact times); 0 = use the multiplier.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "scene_change_threshold",
+          "ty": "Float",
+          "description": "Mean difference (0..1) between neighbouring frames above which they are treated as a cut; 0 turns detection off.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.3
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.interp.nodes:interpolate_frames",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "film",
+        "fps",
+        "frame interpolation",
+        "more frames",
+        "rife",
+        "slow motion",
+        "smooth"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "JoinChannels",
       "version": "1.0",
       "title": "Join channels",
@@ -1313,6 +1428,87 @@
         "audio file",
         "import audio",
         "sound"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
+      "id": "LoadAudioClip",
+      "version": "1.0",
+      "title": "Load audio clip",
+      "category": "audio",
+      "description": "Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the file's sample rate, or at the rate given. The time range is applied while decoding.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>",
+          "widget": {
+            "audio": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start in seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Length in seconds; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int",
+          "description": "Resample to this rate; 0 = the file's rate.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 384000,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:load_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio file",
+        "audio value",
+        "decode audio"
       ],
       "category_labels": {
         "audio": "Audio"
@@ -1590,6 +1786,133 @@
         "mp4",
         "VHS_LoadVideo",
         "video file"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "LoadVideoClip",
+      "version": "1.0",
+      "title": "Load video clip",
+      "category": "video",
+      "description": "Decode a video file into a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "description": "First source frame to keep.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int",
+          "description": "Frames to keep after every_nth; 0 = to the end.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "every_nth",
+          "ty": "Int",
+          "description": "Keep one frame out of this many (the fps is divided by it).",
+          "constraints": {
+            "min": 1,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "resize",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "to_width",
+              "to_height",
+              "to_size"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "force_fps",
+          "ty": "Float",
+          "label": "Force FPS",
+          "description": "Resample to this frame rate first; 0 = the source rate.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:load_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode video",
+        "movie",
+        "video value"
       ],
       "category_labels": {
         "video": "Video"
@@ -2093,6 +2416,51 @@
       }
     },
     {
+      "id": "PreviewAudioClip",
+      "version": "1.0",
+      "title": "Preview audio clip",
+      "category": "preview",
+      "description": "Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:preview_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "listen",
+        "play audio value"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
       "id": "PreviewLatent",
       "version": "1.0",
       "title": "Preview latent",
@@ -2288,6 +2656,51 @@
       }
     },
     {
+      "id": "PreviewVideoClip",
+      "version": "1.0",
+      "title": "Preview video clip",
+      "category": "preview",
+      "description": "Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:preview_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "play video value",
+        "video preview"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
       "id": "Resample",
       "version": "1.0",
       "title": "Resample audio",
@@ -2463,6 +2876,88 @@
       }
     },
     {
+      "id": "SaveAudioClip",
+      "version": "1.0",
+      "title": "Save audio clip",
+      "category": "audio",
+      "description": "Encode an Audio value to `<prefix>_NNNNN.<ext>` in the output folder (FLAC and WAV lossless, MP3 and Opus by quality).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "flac",
+              "wav",
+              "mp3",
+              "opus",
+              "vorbis"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "flac"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "mp3 and opus only.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:save_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export audio",
+        "flac",
+        "wav",
+        "write audio value"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
       "id": "SaveVideo",
       "version": "1.0",
       "title": "Save video",
@@ -2586,6 +3081,117 @@
         "VHS_VideoCombine",
         "video combine",
         "write video"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "SaveVideoClip",
+      "version": "1.0",
+      "title": "Save video clip",
+      "category": "video",
+      "description": "Encode a Video value to `<prefix>_NNNNN.mp4` or `.webm` in the output folder, with its audio track when it has one, as Save video does.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mp4",
+              "webm"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mp4"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "100 is visually lossless, 0 the smallest file.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        },
+        {
+          "name": "codec",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "h264",
+              "h265",
+              "vp9",
+              "av1"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "pixel_format",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "yuv420p",
+              "yuv444p"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "yuv420p"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:save_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export video",
+        "mp4",
+        "write video value"
       ],
       "category_labels": {
         "video": "Video"
@@ -3041,6 +3647,6 @@
     "text/load": "Load",
     "video": "Video"
   },
-  "manifest_hash": "e97948e062eb04d5a92e9185375f5d5085f683c4cf5d109344f170d3e7a71b81",
-  "code_hash": "28d11ed76ecb1a665f9f616dcc94bf09854fde6f7f18dd46d76391b85671fc25"
+  "manifest_hash": "cb104f618f2a02ca7169222f053d12ea9a22e15651a6c0579b56e6b376ac3495",
+  "code_hash": "ddc6363736a2581c6d7dd938d07edfee08b7adcf7f0814a54299d42cdc87f3a9"
 }
