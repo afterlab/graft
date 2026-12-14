@@ -304,3 +304,10 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
                 .child(action),
         )
 }
+
+// Mount points from C0-ui (SM21); lane UIC fills them.
+pub(crate) fn install(_cx: &mut App) {}
+
+pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<gpui_kit::MenuItem> {
+    Vec::new()
+}

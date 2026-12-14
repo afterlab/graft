@@ -46,6 +46,7 @@ mod curve;
 mod curve_edit;
 pub mod controls;
 mod decor;
+mod drop;
 mod element;
 mod events;
 mod find;
@@ -81,6 +82,7 @@ mod place;
 mod runpaths;
 mod palette;
 mod panes;
+mod paste;
 #[cfg(feature = "dev")]
 mod probe;
 mod prompt;

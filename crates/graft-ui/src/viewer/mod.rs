@@ -8,11 +8,13 @@
 
 mod actions;
 mod gallery;
+mod guides;
 mod item;
 mod keys;
 mod manifest_diff;
 mod mask;
 mod options;
+pub(crate) mod overlay;
 mod route;
 mod panel;
 mod pixel_diff;

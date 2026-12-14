@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::item::{Loaded, OutputItem};
 use super::panel::{OutputsPanel, ViewMode};
 use super::mask::MaskEditor;
+use super::overlay;
 use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, surface};
 use super::ui::{message, tag, text_button};
 use crate::icons::Icon;
@@ -168,8 +169,10 @@ impl OutputsPanel {
     fn single(&mut self, cx: &mut Context<Self>) -> AnyElement {
         match self.slot(self.a) {
             Slot::Ready(l, alpha) => {
-                let spec = self.spec(l.rgba.dimensions(), vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
-                Self::fill(self.pane(0, spec, cx))
+                let dims = l.rgba.dimensions();
+                let spec = self.spec(dims, vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
+                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform }, cx);
+                Self::fill(self.pane(0, spec, cx).children(overlays))
             }
             other => self.slot_message(&other, "Select an output in the gallery.", cx).unwrap_or_else(|| div().into_any_element()),
         }
