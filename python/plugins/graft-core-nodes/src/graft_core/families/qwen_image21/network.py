@@ -1,7 +1,8 @@
 """The Qwen-Image 2.1 transformer (ported from diffusers `transformer_qwenimage21.py`, Apache-2.0; SOURCE.md).
 
-Single stream: text tokens and image latents share one sequence. Condition-image tokens (IB4) take the vision slots the
-text encoder reserved (one slot = a 2x2 group of latent tokens), the target image's tokens are appended. One shared
+Single stream: text tokens and image latents share one sequence. Condition-image tokens take the vision slots the text
+encoder reserved (one slot = a 2x2 group of latent tokens; the latent tokens fill a picture's slots in row-major order,
+as the reference does), the target image's tokens are appended. One shared
 `modulation` projection feeds every block. Attention is block-causal: text is causal, every image block is
 bidirectional and sees everything before it. With `causal_condition` the text and condition-image tokens are
 modulated from t = 0, so their keys and values do not depend on the step: `KVCache` keeps them after the first call
@@ -256,11 +257,17 @@ class QwenImage21Transformer(nn.Module):
                 cache.prefix = prefix
             plan = Pass(_qwenimage21_prefix_segments(image_ids, prefix), key_valid, cache, None if cache is None else "extract", prefix)
 
+        def call(block: nn.Module, x: torch.Tensor, i: int) -> torch.Tensor:
+            return block(x, modulation, rope, rows, plan, i)
+
+        # Patch context (model patches such as a Fun ControlNet): the token layout of this call (the joint sequence is
+        # [prefix, target] on a prefill and the target alone on a cached step; the target is always the last
+        # `target_tokens`), and what a patch needs to run extra blocks of this network's kind on it.
         pctx = patch_ctx or patches.PatchContext()
-        pctx.extras.update(prefix=prefix, target_tokens=n_target, cached=plan.mode == "cached", img_shapes=list(img_shapes))
+        pctx.extras.update(prefix=prefix, target_tokens=n_target, cached=plan.mode == "cached", img_shapes=list(img_shapes),
+                           temb=temb, modulation=modulation, rope=rope, rows=rows, plan=plan, block_call=call)
         joint = patches.point(f"{PATCH_NAME}.pre_blocks", joint, pctx)
-        joint = patches.run_blocks(PATCH_NAME, joint, pctx, self.transformer_blocks,
-                                   lambda block, x, i: block(x, modulation, rope, rows, plan, i))
+        joint = patches.run_blocks(PATCH_NAME, joint, pctx, self.transformer_blocks, call)
         out = joint[:, -n_target:]
         tail = None if rows is None else torch.ones(n_target, dtype=torch.bool, device=dev)
         out = self.norm_out(out, temb, tail)

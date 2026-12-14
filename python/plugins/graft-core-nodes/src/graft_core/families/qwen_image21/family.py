@@ -75,7 +75,7 @@ SPEC = FamilySpec(
     vae="qwen21",
     lora=_lora,
     lora_component="transformer",
-    patch_points=("qwen_image21.pre_blocks",),
+    patch_points=("qwen_image21.pre_blocks", "qwen_image21.block.{i}.post"),
     activation=_activation,
 )
 
