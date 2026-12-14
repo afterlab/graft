@@ -99,6 +99,11 @@ pub enum WidgetKind {
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
     Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
+    /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
+    /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
+    /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
+    /// whose `<lora:…>` tags add rows.
+    Rows { columns: Rc<[super::controls::repeat_rows::Col]>, list: bool, files: Option<SharedString>, tags_from: Option<SharedString> },
 }
 
 impl WidgetKind {
@@ -117,6 +122,7 @@ impl WidgetKind {
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Model { .. } => "model",
+            WidgetKind::Rows { .. } => "rows",
         }
     }
 }
@@ -181,6 +187,7 @@ impl Value {
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
             (Value::Choice(i), Some(WidgetKind::Select { options })) => options.get(*i).cloned().unwrap_or_default(),
             (Value::Choice(i), _) => i.to_string().into(),
+            (Value::Text(s), Some(WidgetKind::Rows { columns, list, .. })) => super::controls::repeat_rows::summary(s, *list, columns),
             (Value::Text(s), _) => s.clone(),
         }
     }

@@ -3898,6 +3898,168 @@
       }
     },
     {
+      "id": "LoraStack",
+      "version": "1.0",
+      "title": "LoRA stack",
+      "category": "loaders/lora",
+      "description": "Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "rows",
+          "ty": "String",
+          "label": "LoRAs",
+          "const_only": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "on",
+                  "label": "On",
+                  "cell": {
+                    "toggle": {
+                      "default": true
+                    }
+                  }
+                },
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                },
+                {
+                  "name": "model_strength",
+                  "label": "Model",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                },
+                {
+                  "name": "clip_strength",
+                  "label": "CLIP",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                }
+              ],
+              "files": "loras"
+            }
+          },
+          "constraints": {},
+          "default": "[]"
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "description": "The files of the rows that name a LoRA, in row order (Graft keeps this in step with rows).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "trigger_words",
+          "ty": "List<String>",
+          "label": "Trigger words"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:lora_stack",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lora stack",
+        "LoraLoaderStack",
+        "multiple loras",
+        "Power Lora Loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
       "id": "MahiroGuidance",
       "version": "1.0",
       "title": "Mahiro guidance",
@@ -4655,6 +4817,138 @@
       ],
       "category_labels": {
         "preview": "Preview and Compare"
+      }
+    },
+    {
+      "id": "PromptLoras",
+      "version": "1.0",
+      "title": "Prompt LoRAs",
+      "category": "loaders/lora",
+      "description": "Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:clip_weight>) and outputs the prompt without them, for the text encoder. A tag names a file of LoRA files by its file name without the extension; Graft adds the files of the tags you type to that list. Each LoRA is applied like a Load LoRA node, in tag order.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "optional": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                }
+              ],
+              "tags_from": "text"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:prompt_loras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "<lora:",
+        "a1111 lora",
+        "lora tags",
+        "LoraTagLoader",
+        "prompt lora"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
       }
     },
     {
@@ -8508,6 +8802,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "4f3e92ed4ab1465b6d00fa83fadb57066d7db60dfd8d3f72a2c642b3dde2ccaa",
-  "code_hash": "913b89d57e0cd596cce4a18c8bf2c6a217c8e836fd53b9bd78c29016fc1cf7e2"
+  "manifest_hash": "49443b71fa4d291116bbced82b5a6800b2dbb0c60559aae715a1ba53a113183e",
+  "code_hash": "6acb39b762532ac9f8d2283b3805f95e3305c66074eb886ff8fc00bdc0841253"
 }

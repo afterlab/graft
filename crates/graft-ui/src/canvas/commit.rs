@@ -362,7 +362,11 @@ impl CanvasView {
             };
             CoalesceKey(format!("{to}#{id}"))
         });
-        let tx = Transaction { ops: vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }], label: Some(label), coalesce };
+        let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }];
+        // Z2: a repeat-rows input keeps its files input in step; prompt <lora:…> tags add their files to the rows.
+        let registry = self.engine.as_ref().map(|e| e.models());
+        ops.extend(crate::models::picker::derived_ops(&self.shared.graph.borrow(), self.editor.scope(), key, &kind, &value, registry.as_deref()));
+        let tx = Transaction { ops, label: Some(label), coalesce };
         if self.transact(tx, cx).is_none() {
             self.refused = Some((key, value));
         }
