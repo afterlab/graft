@@ -38,6 +38,17 @@
       "title": "ACE-Step 5 Hz language model"
     },
     {
+      "id": "minimax_music3",
+      "title": "MiniMax Music 3",
+      "latent": {
+        "channels": 128,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 86.1328125,
+        "sample_rate": 44100
+      }
+    },
+    {
       "id": "yue2",
       "title": "YuE2",
       "latent": {
@@ -59,6 +70,11 @@
       "kind": "graft.music.yue2_tokens",
       "title": "YuE2 tokens",
       "description": "YuE2 semantic codec tokens (25 per second) and their plan."
+    },
+    {
+      "kind": "graft.music.minimax_music3_frames",
+      "title": "MiniMax Music 3 frames",
+      "description": "MiniMax Music 3 per-frame language-model hidden states (25 per second) and codes."
     }
   ],
   "nodes": [
@@ -1612,6 +1628,137 @@
       }
     },
     {
+      "id": "LoadMiniMaxMusic3",
+      "version": "1.0",
+      "title": "Load MiniMax Music 3",
+      "category": "music/minimax_music3",
+      "description": "Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are.",
+      "inputs": [
+        {
+          "name": "text_encoder",
+          "ty": "ModelFile<text_encoder>",
+          "label": "text encoder",
+          "description": "The MiniMax Music 3 text encoder file (full or pruned; bf16 or int8).",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": "minimax_music3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dit",
+          "ty": "ModelFile<diffusion_model>",
+          "label": "DiT",
+          "description": "The MiniMax Music 3 DiT file (fp32, fp16 or int8).",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "minimax_music3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "label": "VAE",
+          "description": "The MiniMax Music 3 Flow-VAE decoder file (dav).",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "minimax_music3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Compute precision of the language models and the DiT; auto: bf16 on a GPU, fp32 on the CPU. The VAE runs in fp32.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text_encoder",
+          "ty": "Clip<minimax_music3>",
+          "label": "text encoder"
+        },
+        {
+          "name": "dit",
+          "ty": "Model<minimax_music3>",
+          "label": "DiT"
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<minimax_music3>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.minimax_music3.nodes:load_minimax_music3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lyrics to song",
+        "minimax",
+        "music 3",
+        "music generation",
+        "song"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/minimax_music3": "MiniMax Music 3"
+      }
+    },
+    {
       "id": "LoadYuE2",
       "version": "1.0",
       "title": "Load YuE2",
@@ -1718,6 +1865,280 @@
       "category_labels": {
         "music": "Music",
         "music/yue2": "YuE2"
+      }
+    },
+    {
+      "id": "MiniMaxMusic3Decode",
+      "version": "1.0",
+      "title": "MiniMax Music 3 decode",
+      "category": "music/minimax_music3",
+      "description": "Decode MiniMax Music 3 latents to 44.1 kHz stereo audio with the Flow-VAE decoder (in exact tiles, so long songs fit).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<minimax_music3>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<minimax_music3>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.minimax_music3.nodes:minimax_music3_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "latent to audio",
+        "minimax",
+        "music 3",
+        "vae decode"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/minimax_music3": "MiniMax Music 3"
+      }
+    },
+    {
+      "id": "MiniMaxMusic3Generate",
+      "version": "1.0",
+      "title": "MiniMax Music 3 generate",
+      "category": "music/minimax_music3",
+      "description": "Generate a song's frames (25 per second) from a music description and lyrics: the global language model writes one semantic code per frame, the local one the seven residual codes; the song ends where the model ends it or at max seconds.",
+      "inputs": [
+        {
+          "name": "text_encoder",
+          "ty": "Clip<minimax_music3>",
+          "label": "text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "caption",
+          "ty": "String",
+          "description": "The music description: genre, BPM, key, mood, vocals, instruments, arrangement (a structured caption: global metadata, vocal details, arrangement).",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "structured_caption": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Lyrics with section tags such as [Verse] and [Chorus], each tag on its own line (text after a tag on its line is dropped). [Instrumental] sections are sung by nobody.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "lyrics": {
+              "max_chars": null,
+              "max_tokens": 5000
+            }
+          },
+          "default": ""
+        },
+        {
+          "name": "max_seconds",
+          "ty": "Float",
+          "description": "Longest song, in seconds (up to 6 minutes); the model may end it earlier.",
+          "constraints": {
+            "min": 1.0,
+            "max": 360.0
+          },
+          "default": 60.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "label": "guidance",
+          "description": "Classifier-free guidance of the codes against the prompt with its words blanked (1.5 upstream).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0
+          },
+          "default": 1.5
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 1024
+          },
+          "default": 50
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Opaque<graft.music.minimax_music3_frames>"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.minimax_music3.nodes:minimax_music3_generate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "text_encoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption",
+        "lyrics",
+        "minimax",
+        "music 3",
+        "song"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/minimax_music3": "MiniMax Music 3"
+      }
+    },
+    {
+      "id": "MiniMaxMusic3Synthesize",
+      "version": "1.0",
+      "title": "MiniMax Music 3 synthesize",
+      "category": "music/minimax_music3",
+      "description": "Turn the frames into Flow-VAE latents by flow matching, in 8 s windows blended into each other; decode them with MiniMax Music 3 decode or VAE decode audio.",
+      "inputs": [
+        {
+          "name": "dit",
+          "ty": "Model<minimax_music3>",
+          "label": "DiT",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Opaque<graft.music.minimax_music3_frames>",
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Euler steps per window (30 upstream).",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 30
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "label": "guidance",
+          "description": "Classifier-free guidance against an empty condition (1.7 upstream).",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0
+          },
+          "default": 1.7
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "-1: continue the generate node's random stream (one seed for the whole song, as upstream); else a seed for the noise alone.",
+          "advanced": true,
+          "constraints": {
+            "min": -1,
+            "max": 9223372036854775807
+          },
+          "default": -1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<minimax_music3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.minimax_music3.nodes:minimax_music3_synthesize",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "dit"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flow matching",
+        "latent",
+        "minimax",
+        "music 3"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/minimax_music3": "MiniMax Music 3"
       }
     },
     {
@@ -2287,6 +2708,7 @@
   "category_labels": {
     "music": "Music",
     "music/ace_step": "ACE-Step",
+    "music/minimax_music3": "MiniMax Music 3",
     "music/tools": "Tools",
     "music/yue2": "YuE2"
   },
@@ -2451,6 +2873,104 @@
       ]
     },
     {
+      "kind": "text_encoder",
+      "arch": "minimax_music3",
+      "tensors": [
+        {
+          "name": "model.audio_decoder.projection.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "model.audio_extra_embedding.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "MiniMax Music 3 language models (global 8B + local RVQ decoder) with their tokenizer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "minimax_music3",
+      "tensors": [
+        {
+          "name": "diffusion_transformer.preprocess_conv.weight",
+          "shape": [
+            null,
+            null,
+            1
+          ]
+        },
+        {
+          "name": "latent_conditioners.0.weight",
+          "shape": [
+            null,
+            null,
+            3
+          ]
+        }
+      ],
+      "description": "MiniMax Music 3 flow-matching transformer with its condition encoder"
+    },
+    {
+      "kind": "vae",
+      "arch": "minimax_music3",
+      "tensors": [
+        {
+          "name": "dec_in_proj.weight",
+          "shape": [
+            null,
+            64,
+            1
+          ]
+        },
+        {
+          "name": "decoder.model.0.weight_v",
+          "shape": [
+            null,
+            null,
+            7
+          ]
+        }
+      ],
+      "description": "MiniMax Music 3 Flow-VAE decoder (44.1 kHz stereo)"
+    },
+    {
+      "kind": "vae",
+      "arch": "minimax_music3",
+      "tensors": [
+        {
+          "name": "dec_in_proj.weight",
+          "shape": [
+            null,
+            64,
+            1
+          ]
+        },
+        {
+          "name": "blocks.0.conv_t1.weight_v",
+          "shape": [
+            null,
+            null,
+            16
+          ]
+        },
+        {
+          "name": "snake_out.alpha",
+          "shape": [
+            1,
+            null,
+            1
+          ]
+        }
+      ],
+      "description": "MiniMax Music 3 Flow-VAE decoder, diffusers names (44.1 kHz stereo)"
+    },
+    {
       "kind": "music_model",
       "arch": "yue2",
       "tensors": [
@@ -2552,6 +3072,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "00e0d0e7e7b8790918fe741c31eaf29a64eeb3dcc6be6cbf8db11e32f2d7f967",
-  "code_hash": "4b6b68cc856f2d2a5eb84067331bad151ffa7dc446405bb9ef70bcbf2489c734"
+  "manifest_hash": "82fc2a04913a84b95bf1b585d3467fd39d12e49c8319e9a3b4c3176a92d16db6",
+  "code_hash": "f814ac2f63ab4d1f8283001e6480c2d5634e86bc22cd94cb13d259cfcee7622d"
 }

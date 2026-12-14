@@ -33,6 +33,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 opaque_types = [
     { kind = "graft.music.yue2_plan", title = "YuE2 plan", description = "A YuE2 song request and its ABC score (exact token ids)." },
     { kind = "graft.music.yue2_tokens", title = "YuE2 tokens", description = "YuE2 semantic codec tokens (25 per second) and their plan." },
+    { kind = "graft.music.minimax_music3_frames", title = "MiniMax Music 3 frames", description = "MiniMax Music 3 per-frame language-model hidden states (25 per second) and codes." },
 ]
 
 [build-system]
