@@ -116,7 +116,10 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   `attn_implementation`.
 - `CN/patches`: `point(name, hidden, ctx)` at the family's `patch_points` and `run_blocks(name, hidden, ctx, blocks)`
   around the block loop (`hidden` may be a tuple); both are no-ops until `attach(name, patch)` / `set_runner(name, fn)`,
-  so the plain loop's output is unchanged.
+  so the plain loop's output is unchanged. **Model patches** (`CN/patches/model_patch`): a plugin registers a kind
+  (`register_kind(name, detect, build, attach)`: recognise the file, build its module, return `{point: fn}` for a run);
+  `ApplyModelPatch` lists the file on the model's `model_patch` sampler hook, whose run joins the patch modules to the
+  network's model use, attaches at the points and detaches when the run ends.
 
 ## 6. Sampling: shifts, references and hooks (`CN/sampling`, `CN/conditioning/references.py`)
 
@@ -151,7 +154,11 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   ("to_q", "to_k", "to_v"), rows=None)` adds split names that land in their rows of a fused module (`Target.into`;
   merge, side path and bias in those rows only; DoRA there is refused). File keys may carry PEFT's
   `base_model.model.` wrapper and `lora_A.default` names. A clip handle's towers are found under CLIP-L / CLIP-G /
-  T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes.
+  T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes. DiT families build
+  their index with `vocab.vocab_index(component, weight_shapes(meta_network), vocab.VOCABS[<name>], live="auto")`
+  (names of the other world, fused / split / reordered rows, DiffSynth's per-head rows as a `styles` entry);
+  `side_inputs.register(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
+  reference inputs) from the patched model's `lora_inputs`.
 - **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,

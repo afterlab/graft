@@ -13,11 +13,15 @@ from graft_core.families.sd15 import load as sd15_load
 from graft_core.loading import sdxl as ckpt_module
 from graft_core.loading.state_dict import WeightsFormatError, read_header
 from graft_core.components.vae import registry as vae_registry
+from graft_core.family.registry import families, find_family
 from graft_core.loading.vae import vae_layout
 from graft_core.sdxl import descriptors as d
 from graft_core.sdxl.loaders import VAE_PREFIXES, SdxlTextEncoders
 
 _ITEMSIZE = {"fp16": 2, "bf16": 2, "fp32": 4}
+# LoadVAE's family choices: SD 1.x / SDXL (their autoencoders look alike) and every other family whose latents a shared VAE
+# file decodes (FamilySpec.vae; the file's own arch names only the family it was released with).
+VAE_FAMILIES = ["auto", "sdxl", "sd15", *sorted({f.arch for f in families() if f.vae and f.arch not in ("sdxl", "sd15", "flux1")})]
 
 
 def _nbytes(shapes: dict[str, tuple[int, ...]], prefix: str, dtype: str) -> int:
@@ -114,8 +118,9 @@ def _shapes(path) -> dict[str, tuple[int, ...]]:
     type_params={"A": g.arch(from_input_or_model_file=("family", "vae"))},
     inputs=[
         In("vae", "ModelFile<vae>", label="VAE", widget=g.w.model("vae")),
-        In("family", "String", default="auto", choices=["auto", "sdxl", "sd15"], const_only=True,
-           description="Which model family the VAE belongs to; auto uses the architecture the registry detected for the file."),
+        In("family", "String", default="auto", choices=VAE_FAMILIES, const_only=True,
+           description="Which model family the VAE serves; auto uses the architecture the registry detected for the file "
+                       "(a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set)."),
         In("dtype", "String", default="auto", choices=["auto", "bf16", "fp32"], advanced=True,
            description="auto: bf16 where supported, else fp32 (fp16 overflows in the SD VAE)."),
         g.residency_input(),
@@ -140,6 +145,12 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
     arch, label = found.pop("arch"), found.pop("label", entry.id)
     if family != "auto" and arch != "flux1" and found.get("latent_channels") == 4:
         arch = family  # SD 1.x and SDXL autoencoders are the same network with a different latent scale
+    elif family not in ("auto", arch) and (spec := find_family(family)) is not None and spec.vae:
+        want = spec.layout(family).channels
+        if (spec.vae or vae_registry.DEFAULT) != entry.id or want != found.get("latent_channels"):
+            raise g.UserError(f"{vae.name or path.name} is a {found.get('latent_channels')}-channel {label} VAE; {spec.title} takes "
+                              f"the {spec.vae} VAE with {want} latent channels")
+        arch = family  # a shared autoencoder serving another family (same weights and latent scale)
     if arch == "sd15":
         found["scaling_factor"] = sd15_scale.SCALING_FACTOR
     if entry.id != vae_registry.DEFAULT:

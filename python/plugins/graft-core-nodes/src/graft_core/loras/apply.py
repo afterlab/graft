@@ -1,10 +1,23 @@
 """Apply and remove patch sets on live modules (node-catalog.md 4.5).
 
-- **Merge** (fp16 / bf16 / fp32 weights): the delta is added in float32 and written back in the weight's dtype;
-  the original weight is copied to the CPU first, and removing the patch set copies it back (bit-exact).
-- **Side path** (fp8 `CastLinear`, GGUF, NF4 and anything else that is not a plain float weight, or on request):
-  the weight is never touched; a forward hook adds `s * up(down(x))` (conv analog) for LoRA / LoCon, or
+- **Merge** (fp16 / bf16 / fp32 weights): the change is added and written back in the weight's dtype. On a CUDA weight a
+  plain LoRA / LoCon is merged in the weight's own fp16 / bf16 (`up @ down` there, added in place); everything else
+  (CPU weights, DoRA, the other kinds) is merged in float32. The unpatched weight is kept by reference, never copied
+  when it can be avoided: a CPU weight gets a new tensor bound in its place (the original, usually a memory-mapped file
+  tensor, stays untouched); a device weight that came from a file remembers that file tensor (the model manager's
+  `offload.to_device` record) and restoring copies it back; only a device weight with no file behind it is copied to
+  the CPU first. Removing the patch set restores every weight bit-exactly.
+- **Streamed models** (the manager's `BlockStreamer`, sequential offload): the weights of blocks that stream are patched
+  on the accelerator each time their block arrives (an `on_upload` callback, in the slot the block was copied into; the
+  file is never written), resident blocks and the rest are merged once on the device. A changed streaming plan (other
+  resident blocks, a new streamer) restores and re-applies, so the patch set is always applied exactly once.
+- **Side path** (fp8 `CastLinear`, GGUF, NF4, QuantLinear and anything else that is not a plain float weight, or on
+  request): the weight is never touched; a forward hook adds `s * up(down(x))` (conv analog) for LoRA / LoCon, or
   `x @ dW` with the dense delta for the other kinds, in the module's output dtype.
+- **Bake** (on request, for a static LoRA set on fp8 / int8 weights): the dequantised weight plus the change is
+  quantised again with a recalculated scale (per tensor for fp8 with Q1's scaled-fp8 writer, per row for int8, ConvRot
+  rotation kept) and seeded stochastic rounding (one seed per module name), so the patched model runs at the base
+  model's speed; the original buffers are kept by reference and restored. Other formats fall back to the side path.
 
 A split source feeding a slice of a fused module (`Target.into`) adds its delta, bias and side term in those rows only.
 
@@ -18,6 +31,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import torch
 from torch import nn
@@ -28,23 +42,38 @@ from graft_core.loras.mapping import Placement, Planned
 log = logging.getLogger("graft.node")
 STATE_ATTR = "_graft_patch_state"
 _MERGEABLE = (torch.float16, torch.bfloat16, torch.float32)
+_HALF = (torch.float16, torch.bfloat16)
 
 
 @dataclass
 class Patch:
-    """One file's planned adapters with a strength; `side` forces the side path."""
+    """One file's planned adapters with a strength; `side` forces the side path, `bake` requantises fp8 / int8."""
 
     signature: tuple
     planned: Sequence[Planned]
     strength: float
     side: bool = False
+    bake: bool = False
+
+
+@dataclass
+class Original:
+    """The unpatched tensors of one module: references where possible (module docstring)."""
+
+    weight: torch.Tensor | None
+    bias: torch.Tensor | None
+    buffers: dict[str, torch.Tensor] | None = None  # bake: the quantised buffers that were replaced
 
 
 @dataclass
 class PatchState:
     signature: tuple = ()
-    backups: dict[tuple[str, str], tuple[torch.Tensor, torch.Tensor | None]] = field(default_factory=dict)
+    plan: tuple | None = None  # the streaming plan the set was applied under (None: not streamed)
+    backups: dict[tuple[str, str], Original] = field(default_factory=dict)
     hooks: dict[tuple[str, str], SideHook] = field(default_factory=dict)
+    uploads: dict[int, list[Callable[[], None]]] = field(default_factory=dict)  # streamed block -> in-place terms
+    streamer: Any = None
+    callback: Callable[[int, Any], None] | None = None
 
 
 class SideHook:
@@ -62,7 +91,7 @@ class SideHook:
 
 
 class _Cached:
-    """Adapter tensors cast once per (device, dtype) for the side path."""
+    """Adapter tensors cast once per (device, dtype) for the side path and streamed uploads."""
 
     def __init__(self, tensors: Mapping[str, torch.Tensor | None]):
         self.cpu, self.copies = dict(tensors), {}
@@ -72,6 +101,38 @@ class _Cached:
         if key not in self.copies:
             self.copies[key] = {k: None if v is None else v.to(device, dtype) for k, v in self.cpu.items()}
         return self.copies[key]
+
+
+class Streaming:
+    """What the patch code needs from the manager's `BlockStreamer`: which tensors stream (patched per upload), the
+    CPU tensor each managed tensor came from, and the plan key."""
+
+    def __init__(self, streamer: Any):
+        self.streamer = streamer
+        self.block_of: dict[int, int] = {}
+        self.streamed: set[tuple[int, str]] = set()
+        self.source: dict[tuple[int, str], torch.Tensor] = {}
+        for b in streamer.blocks:
+            for sub in b.module.modules():
+                self.block_of[id(sub)] = b.index
+            for ref, cpu in b.refs:
+                key = (id(ref.owner), ref.name)
+                self.source.setdefault(key, cpu)
+                if not b.resident:
+                    self.streamed.add(key)
+        for held in getattr(streamer, "_rest", ()) or ():
+            self.source.setdefault((id(held.ref.owner), held.ref.name), held.cpu)
+
+    @property
+    def key(self) -> tuple:
+        return (id(self.streamer), tuple(bool(b.resident) for b in self.streamer.blocks))
+
+
+def streaming_of(hooks: Any) -> Streaming | None:
+    """A `Streaming` view of an entry's group-offload handle when it is a `BlockStreamer` (has `on_upload`)."""
+    if hooks is None or not hasattr(hooks, "on_upload") or not hasattr(hooks, "blocks"):
+        return None
+    return Streaming(hooks)
 
 
 def _conv_args(module: nn.Module) -> dict | None:
@@ -86,10 +147,22 @@ def mergeable(module: nn.Module) -> bool:
             and getattr(w, "quant_type", None) is None and getattr(module, "compute_dtype", w.dtype) == w.dtype)
 
 
+def bakeable(module: nn.Module) -> bool:
+    """fp8 (plain cast or per-tensor scaled) and per-row int8 weights can be requantised with a patch baked in."""
+    qw = getattr(module, "qweight", None)
+    if qw is not None:
+        return getattr(qw, "fmt", None) in ("fp8_scaled", "int8_rowwise")
+    w = getattr(module, "weight", None)
+    return isinstance(w, torch.Tensor) and w.dtype in (torch.float8_e4m3fn, torch.float8_e5m2) and hasattr(module, "compute_dtype")
+
+
 def plain_weight(module: nn.Module) -> torch.Tensor:
-    """The module's weight as float32, dequantising GGUF / NF4 storage when needed (for DoRA on the side path)."""
+    """The module's weight as float32, dequantising GGUF / NF4 / QuantLinear storage when needed."""
     from graft_core.loading.gguf import dequantize, is_quantized
 
+    qw = getattr(module, "qweight", None)
+    if qw is not None and hasattr(qw, "dense"):
+        return qw.dense(F32)
     w = module.weight
     if is_quantized(w):
         return dequantize(w, F32)
@@ -130,20 +203,180 @@ def _magnitude(planned: Planned, p: Placement) -> torch.Tensor | None:
     return _rows(m.reshape(-1, *m.shape[1:]), p) if m.numel() == planned.adapter.out_rows else m
 
 
-@torch.no_grad()
-def _merge(state: PatchState, key, module: nn.Module, planned: Planned, p: Placement, strength: float, work) -> None:
-    weight, bias = module.weight, getattr(module, "bias", None)
-    diff_b = planned.adapter.bias_delta(work)
-    if key not in state.backups:
-        keep_bias = None if bias is None else bias.detach().to("cpu", copy=True)
-        state.backups[key] = (weight.detach().to("cpu", copy=True), keep_bias)
-    delta = _target_delta(planned, p, work)
-    current = weight.detach().to(work, F32)
+def _change(planned: Planned, p: Placement, current: torch.Tensor, strength: float) -> torch.Tensor:
+    """The float32 change of `current` (float32, on the work device) at `strength`."""
+    a = planned.adapter
+    if a.kind == "bias":
+        return torch.zeros_like(current)
+    if a.weight_dependent:
+        return a.weight_delta(current, strength)
+    delta = _target_delta(planned, p, current.device)
     magnitude = _magnitude(planned, p)
-    new = current + strength * (dora_weight(current, delta, magnitude) - current if magnitude is not None else delta)
-    weight.copy_(new.to(weight.device, weight.dtype))
-    if diff_b is not None and bias is not None:
-        bias.copy_((bias.float() + strength * _into(_rows(diff_b, p), p).to(bias.device)).to(bias.dtype))
+    if magnitude is not None:
+        return strength * (dora_weight(current, delta, magnitude) - current)
+    return strength * delta
+
+
+def _half_lowrank(planned: Planned, p: Placement, t: torch.Tensor, strength: float) -> torch.Tensor | None:
+    """`s * alpha / r * up @ down` in `t`'s fp16 / bf16 on its CUDA device for a plain LoRA / LoCon in its full rows."""
+    if not (t.is_cuda and t.dtype in _HALF) or p.rows is not None or p.target.into is not None:
+        return None
+    factors = planned.adapter.low_rank(t.device)
+    if factors is None or factors[2] is not None:
+        return None
+    down, up, _ = factors
+    d = (up.flatten(1).to(t.dtype) @ down.flatten(1).to(t.dtype)) * (strength * planned.adapter.scale)
+    return d.reshape(t.shape)
+
+
+@torch.no_grad()
+def _write(t: torch.Tensor, planned: Planned, p: Placement, strength: float, work) -> None:
+    """Patch tensor `t` in place (a device weight, a resident block's view, a streamed block's slot)."""
+    half = _half_lowrank(planned, p, t, strength)
+    if half is not None:
+        t.add_(half)
+        return
+    current = t.detach().to(work, F32)
+    t.copy_((current + _change(planned, p, current, strength)).to(t.device, t.dtype))
+
+
+@torch.no_grad()
+def _write_bias(module: nn.Module, planned: Planned, p: Placement, strength: float, work, *, rebind: bool) -> None:
+    bias, diff_b = getattr(module, "bias", None), planned.adapter.bias_delta(work)
+    if diff_b is None or bias is None:
+        return
+    new = (bias.float().to(work) + strength * _into(_rows(diff_b, p), p).to(work)).to(bias.device, bias.dtype)
+    if rebind:
+        bias.data = new
+    else:
+        bias.copy_(new)
+
+
+def _file_tensors(root: nn.Module) -> dict[tuple[int, str], torch.Tensor]:
+    """(module id, tensor name) -> the file tensor a device copy came from (the manager's whole-module move record)."""
+    try:
+        from graft_worker.models import offload
+    except ImportError:  # pragma: no cover - the worker is always there in a node process
+        return {}
+    return {(id(h.ref.owner), h.ref.name): h.cpu for h in offload._HOST.get(root, ())}
+
+
+class _Apply:
+    """One sync's context: the work device, the streaming view and the file tensors of device weights."""
+
+    def __init__(self, root: nn.Module, streaming: Streaming | None):
+        self.work = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+        self.streaming = streaming
+        self.files = _file_tensors(root)
+
+    def original(self, state: PatchState, key, module: nn.Module) -> Original:
+        """Record (once) where the module's unpatched weight and bias live."""
+        got = state.backups.get(key)
+        if got is not None:
+            return got
+        got = Original(self._ref(module, "weight"), self._ref(module, "bias"))
+        state.backups[key] = got
+        return got
+
+    def _ref(self, module: nn.Module, name: str) -> torch.Tensor | None:
+        t = getattr(module, name, None)
+        if not isinstance(t, torch.Tensor):
+            return None
+        slot = (id(module), name)
+        if self.streaming is not None and slot in self.streaming.source:
+            return self.streaming.source[slot]
+        if t.device.type == "cpu":
+            return t.data  # merged by binding a new tensor: this one is never written
+        if slot in self.files:
+            return self.files[slot]
+        return t.detach().to("cpu", copy=True)
+
+    def managed(self, module: nn.Module, name: str) -> bool:
+        return self.streaming is not None and (id(module), name) in self.streaming.source
+
+    def rebind(self, module: nn.Module, name: str) -> bool:
+        """Patch `module.name` by binding a new tensor: a CPU tensor the streamer does not manage, or one that is the
+        streamer's source itself (a small "rest" tensor placed on a CPU onload without a copy)."""
+        t = getattr(module, name)
+        if t.device.type != "cpu":
+            return False
+        if not self.managed(module, name):
+            return True
+        return self.streaming.source[(id(module), name)].data_ptr() == t.data_ptr()
+
+    def streamed(self, module: nn.Module, name: str) -> bool:
+        return self.streaming is not None and (id(module), name) in self.streaming.streamed
+
+
+@torch.no_grad()
+def _merge(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
+    ctx.original(state, key, module)
+    weight = module.weight
+    if ctx.streamed(module, "weight"):
+        _upload_term(state, ctx, module, planned, p, strength)
+    elif planned.adapter.kind != "bias":
+        if ctx.rebind(module, "weight"):
+            current = weight.detach().to(ctx.work, F32)
+            weight.data = (current + _change(planned, p, current, strength)).to("cpu", weight.dtype)
+        else:
+            _write(weight.data, planned, p, strength, ctx.work)
+    if getattr(module, "bias", None) is not None and not ctx.streamed(module, "bias"):
+        _write_bias(module, planned, p, strength, ctx.work, rebind=ctx.rebind(module, "bias"))
+
+
+def _upload_term(state: PatchState, ctx: _Apply, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
+    """Patch a streamed block's weight (and a streamed bias) in its device slot each time the block arrives."""
+    index = ctx.streaming.block_of[id(module)]
+    work = ctx.work
+    stream_bias = ctx.streamed(module, "bias")
+
+    def term(module=module, planned=planned, p=p, strength=strength) -> None:
+        if planned.adapter.kind != "bias":
+            _write(module.weight.data, planned, p, strength, module.weight.device if module.weight.is_cuda else work)
+        if stream_bias and module.bias is not None:
+            _write_bias(module, planned, p, strength, module.bias.device, rebind=False)
+
+    state.uploads.setdefault(index, []).append(term)
+    if state.callback is None:
+        def on_upload(i: int, _block: Any, uploads=state.uploads) -> None:
+            for fn in uploads.get(i, ()):
+                fn()
+
+        state.callback, state.streamer = on_upload, ctx.streaming.streamer
+        ctx.streaming.streamer.on_upload.append(on_upload)
+
+
+@torch.no_grad()
+def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
+    """Requantise an fp8 / int8 weight with the change baked in (module docstring)."""
+    from graft_core.components.quant.formats.float import key_seed, stochastic_downcast
+    from graft_core.components.quant.formats.fp8_scaled import quantize_fp8_scaled
+    from graft_core.components.quant.formats.int8 import rotate
+
+    name = f"{key[0]}.{key[1]}"
+    orig = state.backups.get(key)
+    qw = getattr(module, "qweight", None)
+    if orig is None:
+        buffers = dict(qw._buffers) if qw is not None else {"weight": module.weight.data}
+        orig = state.backups[key] = Original(None, ctx._ref(module, "bias"), buffers)
+    dense = plain_weight(module).to(ctx.work)
+    new = dense + _change(planned, p, dense, strength)
+    if qw is None:  # plain fp8 cast weight: stochastic rounding, no scale to recalculate
+        module.weight.data = stochastic_downcast(new, module.weight.dtype, key=name).to(module.weight.device)
+    elif qw.fmt == "fp8_scaled":
+        q, scale = quantize_fp8_scaled(new, dtype=qw.weight.dtype, stochastic=True, key=name)
+        qw.weight = q.to(qw.weight.device)
+        qw.weight_scale = scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.device, qw.weight_scale.dtype)
+    else:  # int8 per row, ConvRot rotation kept
+        w = rotate(new, qw.convrot) if qw.convrot else new
+        scale = (w.abs().amax(dim=1, keepdim=True) / 127.0).clamp_min(torch.finfo(F32).tiny)
+        gen = torch.Generator(device=w.device).manual_seed(key_seed(name))
+        noise = torch.rand(w.shape, generator=gen, device=w.device, dtype=F32)
+        q = torch.floor(w / scale + noise).clamp_(-127, 127).to(torch.int8)
+        qw.weight = q.to(qw.weight.device)
+        qw.weight_scale = scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.device, qw.weight_scale.dtype)
+    if getattr(module, "bias", None) is not None:
+        _write_bias(module, planned, p, strength, ctx.work, rebind=module.bias.device.type == "cpu")
 
 
 @torch.no_grad()
@@ -172,13 +405,15 @@ def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placem
                 return y
             return y + (t["bias"].view(-1, 1, 1) if conv is not None else t["bias"])
     else:
-        delta = _target_delta(planned, p, work)
-        magnitude = _magnitude(planned, p)
-        if magnitude is not None:
-            base = plain_weight(module).to(work)
-            delta = dora_weight(base, delta, magnitude) - base
+        base = plain_weight(module).to(work) if (planned.adapter.weight_dependent or planned.adapter.dora is not None) else None
+        if planned.adapter.kind == "bias":
+            delta = torch.zeros(p.target.shape, dtype=F32, device=work)
+        elif base is not None:
+            delta = _change(planned, p, base, strength)
+        else:
+            delta = _target_delta(planned, p, work) * strength
         diff_b = planned.adapter.bias_delta(work)
-        cached = _Cached({"delta": (delta * strength).cpu(), "bias": None if diff_b is None else (_into(_rows(diff_b, p), p) * strength).cpu()})
+        cached = _Cached({"delta": delta.cpu(), "bias": None if diff_b is None else (_into(_rows(diff_b, p), p) * strength).cpu()})
 
         def term(x: torch.Tensor, out: torch.Tensor, c=cached, conv=conv) -> torch.Tensor:
             t = c.on(x.device, out.dtype)
@@ -190,50 +425,105 @@ def _work_device() -> torch.device:
     return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
 
-def restore(state: PatchState, components: Mapping[str, nn.Module]) -> None:
+@torch.no_grad()
+def _put_back(module: nn.Module, name: str, orig: torch.Tensor, managed: bool) -> None:
+    cur = getattr(module, name)
+    if cur.data_ptr() == orig.data_ptr() and cur.device == orig.device:
+        return
+    if cur.device.type == "cpu" and not managed:
+        cur.data = orig
+    else:
+        cur.data.copy_(orig.to(cur.device))
+
+
+@torch.no_grad()
+def _fix_source(streaming: Streaming | None, module: nn.Module, name: str, orig: torch.Tensor) -> None:
+    """A streamer's CPU source of a resident block may still hold patched values (it took over tensors merged before
+    the module streamed): give it the original values too, so demotion and the next backup see the base."""
+    if streaming is None:
+        return
+    src = streaming.source.get((id(module), name))
+    if src is None or src.data_ptr() == orig.data_ptr() or src.data_ptr() == getattr(module, name).data_ptr():
+        return
+    if not torch.equal(src, orig.to(src.device)):
+        src.copy_(orig.to(src.device))
+
+
+def restore(state: PatchState, components: Mapping[str, nn.Module], streaming: Streaming | None = None) -> None:
+    """Every patched module back to its original tensors; side hooks and upload callbacks removed."""
+    managed = (lambda m, n: (id(m), n) in streaming.source) if streaming is not None else (lambda m, n: False)  # noqa: E731
     with torch.no_grad():
-        for (component, name), (weight, bias) in state.backups.items():
+        for (component, name), orig in state.backups.items():
             module = components[component].get_submodule(name)
-            module.weight.copy_(weight.to(module.weight.device))
-            if bias is not None:
-                module.bias.copy_(bias.to(module.bias.device))
+            if orig.buffers is not None:
+                qw = getattr(module, "qweight", None)
+                for buf, t in orig.buffers.items():
+                    owner, cur = (qw, qw._buffers[buf]) if qw is not None else (module, module.weight)
+                    if owner is qw:
+                        qw._buffers[buf] = t.to(cur.device)
+                    else:
+                        module.weight.data = t.to(cur.device)
+            elif orig.weight is not None:
+                _put_back(module, "weight", orig.weight, managed(module, "weight"))
+                _fix_source(streaming, module, "weight", orig.weight)
+            if orig.bias is not None and getattr(module, "bias", None) is not None:
+                _put_back(module, "bias", orig.bias, managed(module, "bias"))
+                _fix_source(streaming, module, "bias", orig.bias)
     for hook in state.hooks.values():
         hook.handle.remove()
+    if state.callback is not None and state.streamer is not None:
+        try:
+            state.streamer.on_upload.remove(state.callback)
+        except ValueError:
+            pass
     state.backups.clear()
     state.hooks.clear()
+    state.uploads.clear()
+    state.callback = state.streamer = None
     state.signature = ()
+    state.plan = None
 
 
-def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch) -> tuple[int, int]:
-    """Apply one patch on top of the state; returns (merged, side-path) placement counts."""
-    work, merged, side = _work_device(), 0, 0
+def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch, *, root: nn.Module | None = None,
+                streaming: Streaming | None = None) -> tuple[int, int]:
+    """Apply one patch on top of the state; returns (merged or baked, side-path) placement counts."""
+    ctx = _Apply(root if root is not None else next(iter(components.values())), streaming)
+    merged, side = 0, 0
     for planned in patch.planned:
         for p in planned.placements:
             module = components[p.target.component].get_submodule(p.target.module)
             key = (p.target.component, p.target.module)
-            if not patch.side and mergeable(module) and key not in state.hooks:
-                _merge(state, key, module, planned, p, patch.strength, work)
+            if not patch.side and key not in state.hooks and mergeable(module):
+                _merge(state, ctx, key, module, planned, p, patch.strength)
+                merged += 1
+            elif patch.bake and key not in state.hooks and bakeable(module) and streaming is None:
+                _bake(state, ctx, key, module, planned, p, patch.strength)
                 merged += 1
             else:
-                _side(state, key, module, planned, p, patch.strength, work)
+                _side(state, key, module, planned, p, patch.strength, ctx.work)
                 side += 1
     state.signature = (*state.signature, patch.signature)
+    state.plan = streaming.key if streaming is not None else None
     return merged, side
 
 
-def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence[Patch], label: str) -> str:
-    """Bring `root` to exactly `patches` (in order); returns what was done, for the log."""
+def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence[Patch], label: str, hooks: Any = None) -> str:
+    """Bring `root` to exactly `patches` (in order); returns what was done, for the log. `hooks`: the model manager
+    entry's group-offload handle (a `BlockStreamer` when the entry streams)."""
     state: PatchState = root.__dict__.get(STATE_ATTR) or PatchState()
+    streaming = streaming_of(hooks)
+    plan = streaming.key if streaming is not None else None
     want = tuple(p.signature for p in patches)
-    if state.signature == want:
+    if state.signature == want and (not want or state.plan == plan):
         return "unchanged" if want else "base"
     done = []
-    if want[: len(state.signature)] != state.signature:
-        restore(state, components)
+    if want[: len(state.signature)] != state.signature or (state.signature and state.plan != plan):
+        restore(state, components, streaming)
         done.append("restored the base")
     for patch in patches[len(state.signature):]:
-        merged, side = apply_patch(state, components, patch)
-        done.append(f"{patch.signature[0][:12]} at {patch.strength:g}: {merged} merged, {side} side path")
+        merged, side = apply_patch(state, components, patch, root=root, streaming=streaming)
+        done.append(f"{patch.signature[0][:12]} at {patch.strength:g}: {merged} {'baked' if patch.bake else 'merged'}, {side} side path"
+                    + (f", {sum(len(v) for v in state.uploads.values())} patched per upload" if state.uploads else ""))
     root.__dict__[STATE_ATTR] = state
     text = "; ".join(done)
     log.info("patches on %s: %s", label, text)

@@ -15,11 +15,25 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from graft_core.loras.stack.tags import strip_for_encoder
+
 CHUNK_TOKENS = 75
 BREAK = "BREAK"
+_EMBEDDING = re.compile(r"^embedding:([^\s,;!?()]+?)([,;!?]*)$", re.IGNORECASE)
 _WEIGHT = re.compile(r":\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)")
 _BREAK_SPLIT = re.compile(r"(?<!\S)BREAK(?!\S)")
 _UP, _DOWN = 1.1, 1 / 1.1
+
+
+def embedding_ref(word: str) -> tuple[str, str] | None:
+    """`(name, trailing punctuation)` when a prompt word is an `embedding:name` reference (case-insensitive prefix), else None."""
+    m = _EMBEDDING.match(word)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def strip_embeddings(text: str) -> str:
+    """The text without `embedding:name` words (for T5 and LLM encoders, which have no embeddings)."""
+    return " ".join(w for w in text.split(" ") if embedding_ref(w) is None)
 
 
 @dataclass(frozen=True)
@@ -30,7 +44,9 @@ class Segment:
 
 
 def parse_prompt(text: str) -> list[Segment]:
-    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`."""
+    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`. `<lora:name:w>` tags are removed
+    with a warning (a Prompt LoRAs node applies them; an encoder would read them as words)."""
+    text = strip_for_encoder(text)
     pieces: list[list] = []  # [text, weight]
     stack: list[tuple[str, int]] = []  # (opener, index into pieces)
     buf: list[str] = []
