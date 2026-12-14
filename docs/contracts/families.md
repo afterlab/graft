@@ -61,7 +61,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
   adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
 - `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/generate.py` (`load_llm`,
-  `generate`) raises `NotReady` until LLM generation lands.
+  `generate`): LLM generation (section "LLM generation" below).
 
 ### Text encoders (decoder-LLM runtime, `CN/text`)
 
@@ -113,6 +113,29 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   (`vision_model.*` + `visual_projection`; ViT-H/14 for Wan), SigLIP (729 tokens at 384 px) and SigLIP2 (NaFlex,
   `spatial_shapes`), sizes from the header, transformers classes, the release's image processor; returns
   `last_hidden_state`, `pooled`, `image_embeds` (CLIP projection) and `hidden` (`hidden_states[hidden_layer]`, Wan: -2).
+
+### LLM generation (`CN/text/generate.py`)
+
+- `load_llm(path, device=, storage=, mmproj=None) -> LLM`: the same builder as the text encoders with every layer;
+  `lm_head` read from the file (quantised formats through `components.quant`) or, when the file has none, tied to the
+  input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
+  the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or
+  `generation_config.json` beside the file, else `<|im_end|>` / `<|endoftext|>`. Text only (no picture input yet).
+- `generate(llm, ids, sampling, stop=None, on_token=None, *, cancel=None, progress=None) -> str`: one sequence; `ids`
+  token ids or a string (`chat_ids(llm, prompt, system=, **template)` renders a user turn with the release's chat
+  template). `sampling` keys (`Sampling`; unknown keys refused, the LLM's defaults under them): `max_new_tokens`
+  (512), `greedy`, `temperature` (0 = greedy), `top_k` (0 off), `top_p` (1 off), `min_p` (0 off),
+  `repetition_penalty` (1 off), `seed` (a CPU generator per call: the same seed draws the same tokens), `cache`
+  (KV cache, default on; off recomputes the sequence every token), `eos`, `logits_fn(ids, logits)`. Stop strings cut
+  the result and are never streamed; `on_token(delta)` gets text deltas (no partial character or stop string);
+  `cancel()` runs before every forward, so a cancel ends generation within one token. `generate_ids` is the same on
+  ids. Greedy output equals transformers' `generate` bit for bit (bf16, with and without the cache).
+- `generate_with(ctx, handle, ids, sampling, stop, on_token)` inside a node: the model manager places the LoadLLM
+  handle, progress per token (activity `generate`, the text so far as the message), `ctx.check_cancelled` per token.
+- Packs whose LM is not a transformers decoder (audio LMs) subclass `LLM`: `step(ids [1, n], cache) -> logits [1, V]`
+  (float32) and `new_cache()`.
+- **LoadLLM**`(file: ModelFile<text_encoder>, storage, device auto|gpu|stream|cpu) -> Opaque<graft.core.llm>` (a model
+  handle, loader `graft_core.llm`; the same files as LoadTextEncoder).
 
 ## 5. Shared call sites (seam SM17)
 
