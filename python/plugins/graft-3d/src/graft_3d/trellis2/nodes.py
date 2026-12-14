@@ -3,8 +3,10 @@
 The 512 pipeline of the release: DINOv3 tokens of the prompt at 512 px; the sparse-structure flow (12 steps, CFG 7.5,
 rescale 0.7, interval 0.6-1.0, time warp 5) and its decoder give a 64^3 occupancy, max-pooled to 32^3; the shape flow
 (12 steps, CFG 7.5, rescale 0.5, interval 0.6-1.0, warp 3) samples 32 features per cell; the texture flow (12 steps, CFG
-1.0, interval 0.6-0.9, warp 3) samples 32 more from the normalised shape latent. Decoding the latents to a mesh and PBR
-voxels is the next stage's (the SC-VAE decoders). Each stage takes its own seed.
+1.0, interval 0.6-0.9, warp 3) samples 32 more from the normalised shape latent. The SC-VAE decoders turn the shape latent
+into an O-Voxel (and its dual-grid surface) on a 16x finer grid and the texture latent into PBR attributes on the same
+cells. The 1024 cascade samples the shape at 512, grows its cells with the shape decoder and samples again with the 1024
+flow. Each stage takes its own seed.
 """
 
 from __future__ import annotations
@@ -16,10 +18,14 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_3d.mesh.nodes import VOXELS
+from graft_3d.mesh.nodes import MESH, VOXELS
 from graft_3d.mesh.voxels import Voxels
 from graft_3d.trellis2 import dino, loaders
+from graft_3d.trellis2.ovoxel import KIND as OVOXEL_KIND
+from graft_3d.trellis2.ovoxel import OVoxel, to_mesh
 from graft_3d.trellis2.sampler import sample
+from graft_3d.trellis2.sc_vae import shape_fields
+from graft_3d.trellis2.sparse import Sparse
 from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent
 from graft_core.image.tensors import mask_of, rgb_of
 
@@ -27,6 +33,7 @@ MODEL = "Model<trellis2>"
 ENCODER = "Model<dinov3>"
 COND = f"Opaque<{COND_KIND}>"
 LATENT = f"Opaque<{LATENT_KIND}>"
+OVOXEL = f"Opaque<{OVOXEL_KIND}>"
 _PIPELINE = json.loads((Path(__file__).parent / "configs" / "pipeline.json").read_text(encoding="utf-8"))
 
 
@@ -64,9 +71,9 @@ def _sampler_inputs(which: str) -> list[In]:
     title="Load TRELLIS.2 model",
     category="loaders/3d",
     keywords=["trellis", "trellis2", "image to 3d", "sparse structure", "structured latent"],
-    description="Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, or a shape or texture flow (512 or 1024). "
-                "The stage and network size come from the file. `auto` keeps the release's compute precision (bf16 flows, fp16 "
-                "decoder) on a GPU and uses fp32 on a CPU-only machine.",
+    description="Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, a shape or texture flow (512 or 1024), "
+                "or the shape or texture decoder (SC-VAE). The stage and network size come from the file. `auto` keeps the "
+                "release's compute precision (bf16 flows, fp16 decoders) on a GPU and uses fp32 on a CPU-only machine.",
     inputs=[
         In("file", "ModelFile<mesh_model>", widget=g.w.model("mesh_model", "trellis2")),
         In("dtype", "String", default="auto", choices=["auto", *loaders.DTYPES], advanced=True),
@@ -80,9 +87,13 @@ def load_trellis2_model(ctx: g.Context, *, file, dtype, residency: str = "auto")
     path = Path(ctx.resolve_model(file))
     descriptor = g.with_residency(loaders.describe(path, ref=file, dtype=dtype), residency)
     cfg = descriptor["config"]
-    ctx.log.info("%s: TRELLIS.2 %s, %s, compute %s", path.name, descriptor["stage"],
-                 f"{cfg['num_blocks']} blocks x {cfg['model_channels']}" if "num_blocks" in cfg else f"channels {cfg['channels']}",
-                 descriptor["dtype"])
+    if descriptor["stage"] in loaders.SC_VAES:
+        size = f"levels {cfg['model_channels']}, blocks {cfg['num_blocks']}"
+    elif "num_blocks" in cfg:
+        size = f"{cfg['num_blocks']} blocks x {cfg['model_channels']}"
+    else:
+        size = f"channels {cfg['channels']}"
+    ctx.log.info("%s: TRELLIS.2 %s, %s, compute %s", path.name, descriptor["stage"], size, descriptor["dtype"])
     return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=loaders.ARCH), "stage": descriptor["stage"]}
 
 
@@ -310,3 +321,134 @@ def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, 
     latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution)
     ctx.log.info("%s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}
+
+
+def _decode(ctx: g.Context, decoder: g.ModelHandle, latent: Trellis2Latent, guide: list[torch.Tensor] | None):
+    entry = ctx.models.materialize(decoder)
+    with ctx.models.use(entry), torch.no_grad():
+        dec = entry.module
+        device = next(dec.parameters()).device
+        h, subs = dec(Sparse(latent.feats.to(device), latent.coords.to(device)), guide)
+    return h, subs, dec.cfg, device
+
+
+@g.node(
+    id="Trellis2DecodeShape",
+    version="1.0",
+    title="TRELLIS.2 decode shape",
+    category="3d/trellis2",
+    keywords=["sc-vae", "shape decoder", "o-voxel", "flexible dual grid", "latent to mesh", "trellis"],
+    description="Decode a shape latent with the shape decoder (SC-VAE) into an O-Voxel on a grid 16 times finer (512 or "
+                "1024): which cells the surface passes through, a dual vertex per cell and the quads joining them. The mesh "
+                "output is that surface, untextured and not yet cleaned (no hole filling or simplification). The O-Voxel feeds "
+                "the texture decoder.",
+    inputs=[
+        In("decoder", MODEL, description="The shape decoder checkpoint (shape_dec_next_dc_f16c32)."),
+        In("latent", LATENT, description="A shape latent."),
+    ],
+    outputs=[Out("ovoxel", OVOXEL), Out("mesh", MESH), Out("vertices", "Int"), Out("faces", "Int")],
+    device="gpu", models=["decoder"], chain=True,
+    cache="memory",
+)
+def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
+    _stage(decoder, "shape_decoder", "decoder")
+    if latent.kind != "shape":
+        raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")
+    h, subs, cfg, device = _decode(ctx, decoder, latent, None)
+    resolution = latent.grid * cfg.upscale
+    if resolution != latent.resolution:
+        ctx.log.warning("the latent was sampled for %d but decodes at %d", latent.resolution, resolution)
+    if len(h) == 0:
+        raise g.UserError("the shape decoder kept no cell; the latent does not describe a surface")
+    dual, crossed, split = shape_fields(h.feats, cfg.voxel_margin)
+    ov = OVoxel(h.coords, resolution, dual, crossed, split, latent_coords=latent.coords, subdivisions=subs)
+    mesh = to_mesh(ov, device)
+    ctx.log.info("O-Voxel: %d cells of %d^3 from %d latent tokens; surface %d vertices, %d faces", len(ov), resolution, len(latent),
+                 mesh.num_vertices, mesh.num_faces)
+    return {"ovoxel": ov, "mesh": mesh, "vertices": mesh.num_vertices, "faces": mesh.num_faces}
+
+
+@g.node(
+    id="Trellis2DecodeTexture",
+    version="1.0",
+    title="TRELLIS.2 decode texture",
+    category="3d/trellis2",
+    keywords=["sc-vae", "texture decoder", "pbr voxels", "base colour", "metallic roughness", "trellis"],
+    description="Decode a texture latent with the texture decoder (SC-VAE) into PBR attributes (base colour, metallic, "
+                "roughness, alpha) on the cells of the shape's O-Voxel; the decoder follows the shape decoder's subdivisions, so "
+                "the texture latent must come from this shape latent. The mesh output is the shape's surface with the base "
+                "colour and alpha as vertex colours and metallic / roughness as vertex attributes.",
+    inputs=[
+        In("decoder", MODEL, description="The texture decoder checkpoint (tex_dec_next_dc_f16c32)."),
+        In("latent", LATENT, description="A texture latent."),
+        In("shape", OVOXEL, description="The O-Voxel of TRELLIS.2 decode shape for the same object."),
+    ],
+    outputs=[Out("ovoxel", OVOXEL), Out("mesh", MESH)],
+    device="gpu", models=["decoder"], chain=True,
+    cache="memory",
+)
+def trellis2_decode_texture(ctx: g.Context, *, decoder, latent, shape) -> dict:
+    _stage(decoder, "tex_decoder", "decoder")
+    if latent.kind != "texture":
+        raise g.UserError("latent must be a texture latent (from TRELLIS.2 texture latent)")
+    if shape.latent_coords is None or not shape.subdivisions:
+        raise g.UserError("shape must be the O-Voxel of TRELLIS.2 decode shape (it carries the subdivisions the texture follows)")
+    if not torch.equal(latent.coords, shape.latent_coords):
+        raise g.UserError("the texture latent was not sampled on the shape latent this O-Voxel was decoded from")
+    h, _, _, device = _decode(ctx, decoder, latent, shape.subdivisions)
+    coords = h.coords.cpu().to(torch.int32)
+    if not torch.equal(coords, shape.coords):
+        raise g.UserError("the texture decoder's cells differ from the shape's; decode the shape with the matching shape decoder")
+    ov = shape.with_attrs(h.feats.cpu() * 0.5 + 0.5)
+    mesh = to_mesh(ov, device)
+    a = ov.attrs.clamp(0, 1)
+    ctx.log.info("PBR voxels: %d cells; mean base colour %s, metallic %.3f, roughness %.3f, alpha %.3f", len(ov),
+                 [round(float(v), 3) for v in a[:, 0:3].mean(0)], float(a[:, 3].mean()), float(a[:, 4].mean()), float(a[:, 5].mean()))
+    return {"ovoxel": ov, "mesh": mesh}
+
+
+@g.node(
+    id="Trellis2UpsampleStructure",
+    version="1.0",
+    title="TRELLIS.2 upsample structure",
+    category="3d/trellis2",
+    keywords=["cascade", "1024", "1536", "high resolution", "shape decoder upsample", "trellis"],
+    description="The first step of the release's 1024 / 1536 cascade: the shape decoder grows the cells of a 512 shape latent "
+                "and they are pooled to the grid of the target resolution (64 for 1024, 96 for 1536). Sample the shape latent "
+                "again on them with the 1024 shape flow and 1024 conditioning. For 1536, the resolution steps down by 128 "
+                "while the cells exceed max_tokens (never below 1024).",
+    inputs=[
+        In("decoder", MODEL, description="The shape decoder checkpoint."),
+        In("latent", LATENT, description="The 512 shape latent."),
+        In("resolution", "Int", default=1024, min=1024, max=1536, step=512, description="1024 or 1536."),
+        In("max_tokens", "Int", default=49152, min=1024, max=262144, advanced=True,
+           description="Largest cell count to sample at the target resolution (the release's default)."),
+    ],
+    outputs=[Out("voxels", VOXELS), Out("resolution", "Int"), Out("count", "Int")],
+    device="gpu", models=["decoder"],
+    cache="memory",
+)
+def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, max_tokens) -> dict:
+    _stage(decoder, "shape_decoder", "decoder")
+    if latent.kind != "shape":
+        raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")
+    resolution = int(resolution)
+    if resolution not in (1024, 1536):
+        raise g.UserError(f"resolution must be 1024 or 1536, got {resolution}")
+    entry = ctx.models.materialize(decoder)
+    with ctx.models.use(entry), torch.no_grad():
+        dec = entry.module
+        device = next(dec.parameters()).device
+        fine = dec.upsample_coords(Sparse(latent.feats.to(device), latent.coords.to(device))).float()
+        up = dec.cfg.upscale
+    lr = latent.grid * up
+    hr = resolution
+    while True:
+        coords = ((fine + 0.5) / lr * (hr // up)).int().unique(dim=0)
+        if coords.shape[0] < int(max_tokens) or hr == 1024:
+            break
+        hr -= 128
+    if hr != resolution:
+        ctx.log.warning("too many cells for %d: the resolution is reduced to %d", resolution, hr)
+    ctx.log.info("cascade: %d latent cells at %d grow to %d cells at %d (grid %d)", len(latent), latent.resolution, coords.shape[0], hr, hr // up)
+    return {"voxels": Voxels(coords.cpu(), hr // up), "resolution": hr, "count": int(coords.shape[0])}
