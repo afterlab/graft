@@ -23,9 +23,10 @@ from graft_core.loras import targets as t
 _CODE = 1 << 20  # row codes: key index * _CODE + row (exact in float64)
 
 
-def trace_rows(table: dict[str, tuple[int, ...]]) -> dict[str, list[tuple[str, int, int, int]]]:
-    """Reference module -> [(diffusers module, target row, source row, count)]."""
-    from graft_flux2.network import convert
+def trace_rows(table: dict[str, tuple[int, ...]], convert: Any = None) -> dict[str, list[tuple[str, int, int, int]]]:
+    """Reference module -> [(diffusers module, target row, source row, count)] through `convert` (FLUX.2's by default)."""
+    if convert is None:
+        from graft_flux2.network import convert
 
     keys = sorted(table)
     probes = {}
@@ -46,12 +47,14 @@ def trace_rows(table: dict[str, tuple[int, ...]]) -> dict[str, list[tuple[str, i
     return out
 
 
-def transformer_index(table: dict[str, tuple[int, ...]]) -> t.ComponentIndex:
-    from graft_flux2.network import build, config_from_shapes
+def transformer_index(table: dict[str, tuple[int, ...]], network: Any = None) -> t.ComponentIndex:
+    """`network`: the family's network module (`build`, `config_from_shapes`, `convert`); FLUX.2's by default."""
+    if network is None:
+        from graft_flux2 import network
 
-    shapes = t.weight_shapes(build(config_from_shapes(table)))
+    shapes = t.weight_shapes(network.build(network.config_from_shapes(table)))
     index = t.direct_index("transformer", shapes)
-    for ref, runs in trace_rows(table).items():
+    for ref, runs in trace_rows(table, network.convert).items():
         by_target: dict[str, list[tuple[int, int, int]]] = {}
         for module, dst, src, n in runs:
             by_target.setdefault(module, []).append((dst, src, n))
