@@ -289,6 +289,7 @@ Added to the closed widget set (plugin-manifest.md §4), drawn by `graft-ui::med
 | `video {}` | `File<video/*>` | pick / drop, poster, inline player (play, pause, scrub, loop, mute), frame-range overlay from sibling `start_frame` / `frame_count` / `every_nth` inputs when present |
 | `audio {}` | `File<audio/*>` | pick / drop, waveform, play / pause / scrub, duration |
 | `text_file {extensions}` | `File<text/*>` | pick / drop, scrollable monospace preview of the first 200 lines |
+| `abc_score {}` | `String` (ABC notation) | lead sheet drawn as the text is typed (staff, notes, chord symbols, section labels), click a note to select its text, structure check (bar lengths, voice bar counts, ties), sine audition from the cursor's bar |
 
 Defaults by type: `File<video/*>` → `video`, `File<audio/*>` → `audio`, `File<text/*>` → `text_file`.
 

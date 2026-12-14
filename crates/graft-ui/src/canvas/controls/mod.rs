@@ -9,6 +9,7 @@
 //! input, created only for nodes drawn as live cards (every visible node at the full level of
 //! detail, the live ones at the compact level) and evicted least recently used.
 
+pub mod abc;
 pub mod kit;
 pub mod rem;
 pub mod rich;
@@ -124,6 +125,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Number { .. }
         | WidgetKind::Seed
         | WidgetKind::Prompt
+        | WidgetKind::Abc
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
@@ -153,7 +155,7 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
         }
-        WidgetKind::Prompt => {
+        WidgetKind::Prompt | WidgetKind::Abc => {
             let text = input_text(value, kind);
             WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }

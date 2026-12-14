@@ -1602,6 +1602,19 @@
           "required": [
             "text_file"
           ]
+        },
+        {
+          "description": "On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click\non a note selects its text, the structure check's problems, and a sine audition.",
+          "type": "object",
+          "properties": {
+            "abc_score": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "abc_score"
+          ]
         }
       ]
     },

@@ -71,7 +71,7 @@ pub fn first_line(row: &InputRow) -> f32 {
 
 /// Whether the control sits under a caption line instead of beside the label.
 pub fn captioned(row: &InputRow) -> bool {
-    matches!(row.widget, Some(WidgetKind::Prompt | WidgetKind::Curve { .. })) && !row.linked
+    matches!(row.widget, Some(WidgetKind::Prompt | WidgetKind::Curve { .. } | WidgetKind::Abc)) && !row.linked
 }
 
 /// Height of one input row.
@@ -89,6 +89,13 @@ pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
             first_line(row) + prompt_field(text, node_width) + gap
         }
         Some(WidgetKind::Curve { .. }) => first_line(row) + tk::size(Size::NodeCurveHeight) + gap,
+        Some(WidgetKind::Abc) => {
+            let text = match &row.value {
+                Value::Text(t) => t.clone(),
+                _ => gpui_kit::SharedString::default(),
+            };
+            first_line(row) + super::controls::abc::height(&text, node_width) + gap
+        }
         _ => self::row(),
     }
 }

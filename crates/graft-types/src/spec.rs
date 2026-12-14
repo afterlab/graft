@@ -410,6 +410,9 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+    /// On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click
+    /// on a note selects its text, the structure check's problems, and a sine audition.
+    AbcScore {},
 }
 
 impl WidgetHint {

@@ -139,6 +139,7 @@ pub fn mime_for_extension(path: &Path) -> &'static str {
         "txt" | "log" => "text/plain",
         "md" => "text/markdown",
         "csv" => "text/csv",
+        "abc" => "text/vnd.abc",
         _ => "application/octet-stream",
     }
 }

@@ -19,6 +19,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Toggle => toggle(&row).into_any_element(),
         WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
         WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text => text_like(&row, window, cx).into_any_element(),
+        WidgetKind::Abc => super::abc::control(&row, window, cx),
         _ => super::rich::control(&row, window, cx),
     }
 }
