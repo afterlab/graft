@@ -14,7 +14,7 @@ from graft_core.loading import vae as kl
 DOWNSCALE = 8
 LATENT_CHANNELS = {"sdxl": 4, "flux1": 16}
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
-METHODS = ["nearest", "bilinear", "bicubic", "area"]
+METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
 def pixel_multiple(arch: str) -> int:
@@ -59,6 +59,10 @@ def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: 
 
 
 def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor:
+    if method == "bislerp":
+        from graft_core.latent.bislerp import bislerp
+
+        return bislerp(t, size)
     kw = {} if method in ("nearest", "area") else {"align_corners": False}
     return F.interpolate(t, size=size, mode=method, **kw)
 

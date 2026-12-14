@@ -1467,7 +1467,8 @@
               "nearest",
               "bilinear",
               "bicubic",
-              "area"
+              "area",
+              "bislerp"
             ]
           },
           "widget": {
@@ -4381,6 +4382,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "d3cffbc1883bc865c8ad1cb43fc539cac4464470f0de70186749a7b7908ab3fc",
-  "code_hash": "2118ac11b240d82143ab37bd48b07a3275a2281e564c5db09667f23eeb3ffe8a"
+  "manifest_hash": "9570cf306a6c5a5e54fae5113f969e039b9ada5364ced710f56c0632b909d78b",
+  "code_hash": "c7dcb5f5062e7fdae6a48d1a464f2e986a5fa6b229a02de7ba8807e59753ea8e"
 }
