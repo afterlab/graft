@@ -16,7 +16,7 @@ DOWNSCALE = 8  # the KL autoencoder's; other VAEs give theirs through the family
 # EmptyLatent's arch choices: the families with an image latent, in registration order (sdxl, flux1, then the rest).
 IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
-METHODS = ["nearest", "bilinear", "bicubic", "area"]
+METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
 def _layout(arch: str):
@@ -75,6 +75,10 @@ def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: 
 
 
 def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor:
+    if method == "bislerp":
+        from graft_core.latent.bislerp import bislerp
+
+        return bislerp(t, size)
     kw = {} if method in ("nearest", "area") else {"align_corners": False}
     return F.interpolate(t, size=size, mode=method, **kw)
 

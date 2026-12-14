@@ -24,6 +24,7 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
+from graft_core.components import attention
 from graft_core.family.registry import find_family
 from graft_core.loras.engine import use_model
 from graft_core.sampling import extensions
@@ -148,7 +149,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
     info, exts = _extensions(ctx, model, spec, ms, sigmas, tuple(samples.shape), [*(positive_entries or []), *(negative_entries or [])],
                              region)
     step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
-    with use_model(ctx, model, joined=[e for ext in exts for e in ext.entries()]) as entry:
+    with use_model(ctx, model, joined=[e for ext in exts for e in ext.entries()]) as entry, attention.using(model.descriptor.get("attention")):
         installed: list[Any] = []
         try:
             if info is not None:
