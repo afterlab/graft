@@ -11,6 +11,7 @@ from graft import In, Out
 
 from graft_media import audio_io, common, sinks, typed_io
 from graft_media import ffmpeg as ff
+from graft_media import lazy_video as lv
 from graft_media import video_formats as vf
 from graft_media import video_io as vio
 
@@ -100,12 +101,15 @@ def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
 
 @g.node(
     id="LoadVideoClip",
-    version="1.0",
+    version="1.1",
     title="Load video clip",
     category="video",
     keywords=["video value", "decode video", "movie"],
-    description="Decode a video file into a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio "
-                "when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video.",
+    description="Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio "
+                "when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video. Mode lazy (the "
+                "default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save and Preview "
+                "video clip stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the "
+                "range here (it must fit the memory budget).",
     inputs=[
         In("file", VIDEO_FILE, widget=g.w.video()),
         In("start_frame", "Int", default=0, min=0, step=1, description="First source frame to keep."),
@@ -115,14 +119,23 @@ def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
         In("width", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1),
         In("height", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1),
         In("force_fps", "Float", label="Force FPS", default=0.0, min=0.0, max=1000.0, advanced=True, description="Resample to this frame rate first; 0 = the source rate."),
+        In("mode", "String", default="lazy", choices=["lazy", "memory"],
+           description="lazy: frames are read from the file when a node needs them; memory: decode them now."),
     ],
     outputs=[Out("video", "Video")],
     device="cpu",
 )
-def load_video_clip(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps) -> dict:
+def load_video_clip(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps, mode="lazy") -> dict:
     src = Path(file.path)
     info = ff.probe(src)
     req = vio.DecodeRequest(int(start_frame), int(frame_count), int(every_nth), resize, int(width), int(height), float(force_fps))
+    if mode not in ("lazy", "memory"):
+        raise g.UserError(f"mode must be lazy or memory, got {mode!r}")
+    if mode == "lazy":
+        lazy = lv.open_clip(src, info, req)
+        if lazy is not None:
+            return {"video": lazy}
+        ctx.log.info("the length of %s is unknown without decoding it; loading it into memory", src.name)
     frames, fps = vio.decode(ctx, info, req)
     audio = None
     if info.has_audio:
@@ -138,6 +151,25 @@ def _frames(video: g.VideoValue):
     return common.frames_of(video.frames, "video frames")
 
 
+def _streamed(ctx: g.Context, video: g.VideoValue, whole: bool = False):
+    """(frames, reader to close): a video still in its file is streamed block by block (bounded memory), unless the whole
+    batch is needed at once (ping-pong)."""
+    if lv.is_lazy(video) and not whole:
+        reader = video.stream(ctx)  # type: ignore[union-attr]
+        return reader, reader
+    return _frames(video), None
+
+
+def _track(ctx: g.Context, video: g.VideoValue) -> Path | None:
+    """The sound as a temp FLAC: cut straight from the source file for a lazy video, else encoded from the Audio value."""
+    rng = video.audio_range() if isinstance(video, lv.LazyVideo) else None
+    if rng is not None:
+        path = ctx.temp_path(".flac")
+        audio_io.extract_flac(ctx, rng[0], path, start=rng[1], duration=rng[2])
+        return path
+    return _audio_file(ctx, video.audio) if video.audio is not None else None
+
+
 @g.node(
     id="SaveVideoClip",
     version="1.0",
@@ -145,7 +177,9 @@ def _frames(video: g.VideoValue):
     category="video",
     keywords=["write video value", "export video", "mp4"],
     description="Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when "
-                "the format carries one, as Save video does. fps 0 writes the clip's own rate.",
+                "the format carries one, as Save video does. fps 0 writes the clip's own rate. A video still in its file (Load video "
+                "clip in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory "
+                "(ping_pong needs every frame in memory).",
     inputs=[
         In("video", "Video"),
         In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, description="Rate written; 0 = the clip's fps (no resampling)."),
@@ -163,12 +197,14 @@ def _frames(video: g.VideoValue):
 )
 def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, format, quality, codec, pixel_format, preset, prores_profile, alpha,
                     loop, ping_pong, dither, lossless) -> dict:
-    batch = _frames(video)
-    track = _audio_file(ctx, video.audio) if video.audio is not None else None
+    batch, reader = _streamed(ctx, video, whole=bool(ping_pong))
+    track = _track(ctx, video)
     opts = vf.Options(format, codec, int(quality), pixel_format, preset, prores_profile, int(loop), bool(ping_pong), dither, bool(lossless))
     try:
         return vf.save(ctx, "SaveVideoClip", batch, float(fps) or float(video.fps), track, alpha, filename_prefix, opts)
     finally:
+        if reader is not None:
+            reader.close()
         if track is not None:
             track.unlink(missing_ok=True)
 
@@ -187,10 +223,12 @@ def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, format, qual
     output_node=True,
 )
 def preview_video_clip(ctx: g.Context, *, video) -> dict:
-    batch = _frames(video)
-    track = _audio_file(ctx, video.audio) if video.audio is not None else None
+    batch, reader = _streamed(ctx, video)
+    track = _track(ctx, video)
     try:
         return {"file": common.encode_preview(ctx, batch, float(video.fps), track)}
     finally:
+        if reader is not None:
+            reader.close()
         if track is not None:
             track.unlink(missing_ok=True)

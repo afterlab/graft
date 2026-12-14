@@ -97,8 +97,9 @@ def decode(ctx: g.Context, info: ff.MediaInfo, req: DecodeRequest) -> tuple[torc
     if expect and batch_bytes(expect, width, height) > limit:
         raise g.UserError(
             f"decoding {expect} frames of {width}x{height} needs {_mb(batch_bytes(expect, width, height))} of memory "
-            f"(limit {_mb(limit)}). Lower frame_count, raise every_nth, or use resize; "
-            f"or raise GRAFT_MEDIA_MEMORY_MB.")
+            f"(limit {_mb(limit)}). Lower frame_count, raise every_nth, or use resize; or raise GRAFT_MEDIA_MEMORY_MB; "
+            f"or keep the clip in its file (Load video clip in mode lazy, or Load video's video output with load_frames off) "
+            f"and process it with Split video into chunks.")
     filters = []
     if req.force_fps:
         filters.append(f"fps={req.force_fps:.6f}")

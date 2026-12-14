@@ -118,6 +118,11 @@ class TaskContext:
         folder.mkdir(parents=True, exist_ok=True)
         return folder / f"t{self.task_id}-{self._temp_seq}{suffix}"
 
+    @property
+    def outputs_dir(self) -> Path:
+        """The output folder of the run (any node; output nodes also get it through `sink()`), e.g. for a chunk job folder."""
+        return Path(self._dirs.outputs)
+
     def sink(self) -> dict[str, Any] | None:
         s = self._task.sink
         if s is None:
