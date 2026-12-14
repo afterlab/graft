@@ -9,6 +9,7 @@ from graft import In, Out
 
 from graft_media import audio_io, common, sinks
 from graft_media import ffmpeg as ff
+from graft_media import video_formats as vf
 from graft_media import video_io as vio
 
 SILENT_RATE = 44100
@@ -68,37 +69,69 @@ def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, res
     title="Save video",
     category="video",
     keywords=["VHS_VideoCombine", "video combine", "export video", "write video", "mp4"],
-    description="Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, "
-                "or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). "
-                "Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
+    description="Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when "
+                "the build has them), webm (VP9), animated gif, animated webp, apng, or ProRes in a mov (alpha plane with 4444 and an alpha mask). "
+                "Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. fps only sets the rate "
+                "written (no resampling). Audio is muxed for mp4, webm and prores and left out, with a note, for gif, webp and apng. "
+                "ping_pong appends the frames reversed (2n-2 frames); loop sets the play count of gif, webp and apng. A preset picks "
+                "a ready-made delivery format.",
     inputs=[
         In("frames", "Image"),
         In("fps", "Float", label="FPS", default=24.0, min=0.01, max=1000.0),
         In("audio", "File<audio/*>", optional=True),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
-        In("format", "String", default="mp4", choices=["mp4", "webm"]),
+        In("format", "String", default="mp4", choices=vf.FORMATS),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="100 is visually lossless, 0 the smallest file."),
         In("codec", "String", default="auto", choices=["auto", "h264", "h265", "vp9", "av1"], advanced=True),
         In("pixel_format", "String", default="yuv420p", choices=["yuv420p", "yuv444p"], advanced=True),
+        *vf.extra_inputs(),
     ],
     outputs=[Out("file", "File<video/*>")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, quality, codec, pixel_format) -> dict:
-    batch = common.frames_of(frames)
-    chosen = vio.choose(format, codec)
-    path = sinks.output_path(ctx, "SaveVideo", filename_prefix, chosen.container)
+def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, quality, codec, pixel_format, preset, prores_profile, alpha,
+               loop, ping_pong, dither, lossless) -> dict:
+    opts = vf.Options(format, codec, int(quality), pixel_format, preset, prores_profile, int(loop), bool(ping_pong), dither, bool(lossless))
+    return vf.save(ctx, "SaveVideo", common.frames_of(frames), float(fps), Path(audio.path) if audio is not None else None, alpha, filename_prefix, opts)
+
+
+@g.node(
+    id="RemuxVideo",
+    version="1.0",
+    title="Remux video",
+    category="video",
+    keywords=["change container", "mkv to mp4", "stream copy", "no re-encode", "trim without re-encoding", "replace audio"],
+    description="Copy a video file into another container (mp4, mov, mkv, webm) without re-encoding the picture: no quality loss and fast. "
+                "The source sound is copied, dropped, or replaced by an audio file (encoded to AAC, Opus for webm). A start or duration "
+                "cuts at the keyframe before it. A codec the container cannot hold is refused; use Save video to re-encode.",
+    inputs=[
+        In("file", "File<video/*>", widget=g.w.video()),
+        In("filename_prefix", "String", default="graft_remux", description="May name sub-folders (a/b/name); only plain names are used."),
+        In("format", "String", default="mp4", choices=vf.REMUX_FORMATS),
+        In("start", "Float", default=0.0, min=0.0, step=0.01, description="Seconds to skip at the start (cuts at the keyframe before it)."),
+        In("duration", "Float", default=0.0, min=0.0, step=0.01, description="Seconds to keep; 0 = to the end."),
+        In("drop_audio", "Bool", default=False, description="Leave the sound out."),
+        In("audio", "File<audio/*>", optional=True, description="Replace the sound with this file."),
+    ],
+    outputs=[Out("file", "File<video/*>")],
+    device="cpu",
+    cache="none",
+    output_node=True,
+)
+def remux_video(ctx: g.Context, *, file, filename_prefix, format, start, duration, drop_audio, audio) -> dict:
+    src = ff.check_input(Path(file.path), "video")
+    path = sinks.output_path(ctx, "RemuxVideo", filename_prefix, format)
     try:
-        vio.encode(ctx, batch, float(fps), path, chosen=chosen, crf=vio.crf_for(chosen.family, quality), pix_fmt=pixel_format,
-                   audio=Path(audio.path) if audio is not None else None)
+        vf.remux(ctx, src, path, format, start=float(start), duration=float(duration), drop_audio=bool(drop_audio),
+                 audio=Path(audio.path) if audio is not None else None)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
     info = ff.probe(path)
     mime = common.video_mime(info)
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime, codec=chosen.encoder))}
+    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime))}
 
 
 @g.node(
