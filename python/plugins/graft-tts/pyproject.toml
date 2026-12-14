@@ -1,0 +1,131 @@
+[project]
+name = "graft-tts-nodes"
+version = "0.1.0"
+description = "Graft text-to-speech nodes: Kokoro (more speech models and speech-to-text land in this pack)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "torch>=2.9",
+    "transformers==5.27.*",
+    "numpy>=2.2",
+    # Kokoro's English grapheme-to-phoneme: bare misaki only. Never the `en` extra (it pulls the GPL phonemizer-fork and
+    # espeakng-loader) and never the `kokoro` package.
+    "misaki>=0.9.4,<0.10",
+    "num2words>=0.5",
+    "spacy>=3.8,<3.9",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.tts"
+title = "Graft speech"
+sdk = ">=0.1, <0.2"
+# Every `nodes` module under graft_tts is imported, so a new model folder needs no edit here.
+modules = ["graft_tts.**.nodes"]
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+archs = [
+    { id = "kokoro", title = "Kokoro" },
+    { id = "spacy_en", title = "spaCy English" },
+]
+
+[[tool.graft.models]]
+id = "kokoro-82m"
+title = "Kokoro 82M (text to speech, 54 voices)"
+description = "Kokoro v1.0 weights, config and every preset voice. English voices (af_, am_, bf_, bm_) work in Graft."
+kind = "tts"
+arch = "kokoro"
+folder = true
+required = true
+license = { name = "apache-2.0", url = "https://huggingface.co/hexgrad/Kokoro-82M" }
+huggingface = { repo = "hexgrad/Kokoro-82M", revision = "f3ff3571791e39611d31c381e3a41a3af07b4987", patterns = ["config.json", "kokoro-v1_0.pth", "voices/a?_*.pt", "voices/b?_*.pt"] }
+files = [
+    { path = "config.json", size = 2351, sha256 = "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f" },
+    { path = "kokoro-v1_0.pth", size = 327212226, sha256 = "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4" },
+    { path = "voices/af_alloy.pt", size = 523425, sha256 = "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3" },
+    { path = "voices/af_aoede.pt", size = 523425, sha256 = "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4" },
+    { path = "voices/af_bella.pt", size = 523425, sha256 = "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6" },
+    { path = "voices/af_heart.pt", size = 523425, sha256 = "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff" },
+    { path = "voices/af_jessica.pt", size = 523435, sha256 = "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87" },
+    { path = "voices/af_kore.pt", size = 523420, sha256 = "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d" },
+    { path = "voices/af_nicole.pt", size = 523430, sha256 = "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da" },
+    { path = "voices/af_nova.pt", size = 523420, sha256 = "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2" },
+    { path = "voices/af_river.pt", size = 523425, sha256 = "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f" },
+    { path = "voices/af_sarah.pt", size = 523425, sha256 = "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9" },
+    { path = "voices/af_sky.pt", size = 523351, sha256 = "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c" },
+    { path = "voices/am_adam.pt", size = 523420, sha256 = "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34" },
+    { path = "voices/am_echo.pt", size = 523420, sha256 = "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8" },
+    { path = "voices/am_eric.pt", size = 523420, sha256 = "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae" },
+    { path = "voices/am_fenrir.pt", size = 523430, sha256 = "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a" },
+    { path = "voices/am_liam.pt", size = 523420, sha256 = "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518" },
+    { path = "voices/am_michael.pt", size = 523435, sha256 = "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37" },
+    { path = "voices/am_onyx.pt", size = 523420, sha256 = "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584" },
+    { path = "voices/am_puck.pt", size = 523420, sha256 = "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223" },
+    { path = "voices/am_santa.pt", size = 523425, sha256 = "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7" },
+    { path = "voices/bf_alice.pt", size = 523425, sha256 = "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3" },
+    { path = "voices/bf_emma.pt", size = 523420, sha256 = "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701" },
+    { path = "voices/bf_isabella.pt", size = 523440, sha256 = "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd" },
+    { path = "voices/bf_lily.pt", size = 523420, sha256 = "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285" },
+    { path = "voices/bm_daniel.pt", size = 523430, sha256 = "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d" },
+    { path = "voices/bm_fable.pt", size = 523425, sha256 = "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c" },
+    { path = "voices/bm_george.pt", size = 523430, sha256 = "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b" },
+    { path = "voices/bm_lewis.pt", size = 523425, sha256 = "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e" },
+]
+
+[[tool.graft.models]]
+id = "spacy-en-core-web-sm"
+title = "spaCy English tagger (en_core_web_sm)"
+description = "Part-of-speech tagger Kokoro's English pronunciation rules read; used offline."
+kind = "g2p_model"
+arch = "spacy_en"
+folder = true
+required = true
+license = { name = "mit", url = "https://huggingface.co/spacy/en_core_web_sm" }
+huggingface = { repo = "spacy/en_core_web_sm", revision = "8fb6f8155286360bf5486fe399e2738d1df7ded2", patterns = ["meta.json", "config.cfg", "tokenizer", "attribute_ruler/*", "lemmatizer/**", "ner/*", "parser/*", "senter/*", "tagger/*", "tok2vec/*", "vocab/*"] }
+files = [
+    { path = "attribute_ruler/patterns", size = 14735, sha256 = "f8b97f7ebef9b8536bba5f0fc1e73af6183563e96e2325bcbb021b8c6dbc6683" },
+    { path = "config.cfg", size = 5527, sha256 = "65c545ca2da5bd4b87b22d4917318605360b37dee6ed6b18516a036f87319f79" },
+    { path = "lemmatizer/lookups/lookups.bin", size = 972893, sha256 = "eb64f40c0f8396d1762730c0ddf4dad2a52d138f5a389f71a1a1d088173b7737" },
+    { path = "meta.json", size = 10085, sha256 = "5fc475fbe5bb0317249fd7e51c22d53052345bb23f13eaf149ff590223964d1c" },
+    { path = "ner/cfg", size = 221, sha256 = "a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d" },
+    { path = "ner/model", size = 6154601, sha256 = "6f47ca062eb419c8ffb7d3023e6fbc4b2eb21dab14c5d49aa5e5586228b87405" },
+    { path = "ner/moves", size = 1064, sha256 = "d82b13473ebd33e0396004dd22f00c71fe3c1251742bf1f7c4554f23fd3b0af4" },
+    { path = "parser/cfg", size = 222, sha256 = "e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780" },
+    { path = "parser/model", size = 319909, sha256 = "a1836fbc02b3924b2fd5f65325c58ae852ff112db1090ca724e5a801e68b85fd" },
+    { path = "parser/moves", size = 1571, sha256 = "ec41318c32eb7f9e4d8f050b2e8466ee67954d2d3455c1aec73abf46c82dd67f" },
+    { path = "senter/cfg", size = 23, sha256 = "2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103" },
+    { path = "senter/model", size = 197089, sha256 = "e62c2504dcdc66144b30c048100af05f12207f933f6d669982b947ae71ffdeef" },
+    { path = "tagger/cfg", size = 615, sha256 = "d484c3d9391f37bf9c727aa2eb4c477a24cb103020f95e52dc37842818b50118" },
+    { path = "tagger/model", size = 19829, sha256 = "fb00ef592a2a464d95dd889ce424952ae7fd64e095153054c310345198cc0fc4" },
+    { path = "tok2vec/cfg", size = 4, sha256 = "f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de" },
+    { path = "tok2vec/model", size = 6269370, sha256 = "42d8414521eaf75f817bd1b351b26039a22a912bb2617f95ead305420f2ebffd" },
+    { path = "tokenizer", size = 77066, sha256 = "b014e8bba4958b120af2d0c1c63eabb7c00379f2bacaf10df7c5325efd2ea467" },
+    { path = "vocab/key2row", size = 1, sha256 = "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71" },
+    { path = "vocab/lookups.bin", size = 70040, sha256 = "fce9c883c56165f29573cc938c2a1c9d417ac61bd8f56b671dd5f7996de70682" },
+    { path = "vocab/strings.json", size = 1103983, sha256 = "b1966d1f07a05b68576df07f43f40203b4e11124ad82cc839e8312ad8d7fdae7" },
+    { path = "vocab/vectors", size = 128, sha256 = "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706" },
+    { path = "vocab/vectors.cfg", size = 22, sha256 = "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5" },
+]
+
+[tool.graft.category_labels]
+"audio/speech" = "Speech"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_tts"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

@@ -1,0 +1,97 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a60",
+  "meta": {
+    "title": "Kokoro text to speech",
+    "description": "Type a line, pick a voice, hear it and save it. English voices, offline.",
+    "tags": [
+      "audio",
+      "speech",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Kokoro speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro"
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en"
+          }
+        },
+        "text": {
+          "value": "Hello from Graft. This voice was made on your own machine, without a network."
+        },
+        "voice": {
+          "value": "af_heart"
+        },
+        "speed": {
+          "value": 1
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "kokoro"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            375,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
