@@ -72,12 +72,115 @@ fn write_with(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        fs::rename(&tmp, path)
+        // Retried on Windows: a reader or a scanner holding `path` makes the replace fail for a moment.
+        rename(&tmp, path)
     })();
     if written.is_err() {
-        let _ = fs::remove_file(&tmp);
+        let _ = remove_file(&tmp);
     }
     written
+}
+
+/// Windows errors that mean "someone has this file open right now": `ERROR_ACCESS_DENIED` (5),
+/// `ERROR_SHARING_VIOLATION` (32) and `ERROR_LOCK_VIOLATION` (33).
+#[cfg(windows)]
+fn busy(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// Runs `op` and, on Windows, runs it again with a growing pause (about 2.5 s in all) while it fails
+/// because the file is busy. Elsewhere `op` runs once.
+///
+/// Why: on Windows a file that is open cannot be replaced, renamed or deleted unless every opener
+/// allowed it, and antivirus scanners, the search indexer and backup tools open a file that was just
+/// written (a downloaded `uv.exe`, a model, a cache entry) for a moment without allowing it. A process
+/// that has just exited (a stopped worker, uv) also releases its handles a little later than it
+/// exits. Linux has no such sharing rule, so the first attempt there is the only one.
+pub fn retry_busy<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    #[cfg(windows)]
+    {
+        use std::time::Duration;
+        let mut pause = Duration::from_millis(20);
+        for _ in 0..9 {
+            match op() {
+                Err(e) if busy(&e) => {
+                    std::thread::sleep(pause);
+                    pause = (pause * 2).min(Duration::from_millis(500));
+                }
+                other => return other,
+            }
+        }
+    }
+    op()
+}
+
+/// `fs::rename`, retried while Windows reports either file busy ([`retry_busy`]).
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    retry_busy(|| fs::rename(from, to))
+}
+
+/// `fs::remove_file`, retried while Windows reports the file busy ([`retry_busy`]).
+pub fn remove_file(path: &Path) -> io::Result<()> {
+    retry_busy(|| fs::remove_file(path))
+}
+
+/// `fs::remove_dir_all`, retried while Windows reports a file in it busy ([`retry_busy`]); a retry
+/// continues with what the last attempt left.
+pub fn remove_dir_all(path: &Path) -> io::Result<()> {
+    retry_busy(|| fs::remove_dir_all(path))
+}
+
+/// `path` without the Windows verbatim prefix (`\\?\C:\…` becomes `C:\…`, `\\?\UNC\server\…`
+/// becomes `\\server\…`) when the plain form means the same file: under 260 characters and free of
+/// the names and trailing dots or spaces only the verbatim form can address. Unchanged elsewhere.
+///
+/// Why: `fs::canonicalize` returns the verbatim form on Windows. Handed to uv (an editable source
+/// in a generated `pyproject.toml`), Python, Explorer or an agent's config, that prefix is either
+/// refused or kept in every path derived from it, so a path that leaves this process is simplified.
+pub fn simplify(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    let (plain, rest) = if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        (format!(r"\\{rest}"), rest.to_owned())
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        let drive = rest.as_bytes();
+        if drive.len() < 3
+            || !drive[0].is_ascii_alphabetic()
+            || drive[1] != b':'
+            || drive[2] != b'\\'
+        {
+            return path.to_path_buf();
+        }
+        (rest.to_owned(), rest[3..].to_owned())
+    } else {
+        return path.to_path_buf();
+    };
+    let reserved = |part: &str| {
+        let stem = part
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase();
+        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || (stem.len() == 4
+                && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.as_bytes()[3].is_ascii_digit())
+    };
+    let plain_ok = plain.len() < 260
+        && rest.split('\\').all(|part| {
+            !part.ends_with(['.', ' '])
+                && !reserved(part)
+                && !part.contains(['/', '<', '>', '"', '|', '?', '*'])
+        });
+    if plain_ok {
+        PathBuf::from(plain)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// `fs::canonicalize` (absolute, links resolved) in the plain form where it can be ([`simplify`]).
+pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path).map(|p| simplify(&p))
 }
 
 /// The current UTC time as RFC 3339 (`2026-12-12T10:30:00Z`).
@@ -121,5 +224,69 @@ pub fn size_label(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{v:.1} {}", UNITS[u])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simplify_drops_the_verbatim_prefix_only_where_it_is_safe() {
+        let s = |p: &str| simplify(Path::new(p)).to_string_lossy().into_owned();
+        assert_eq!(
+            s(r"\\?\C:\Users\a\graft\python"),
+            r"C:\Users\a\graft\python"
+        );
+        assert_eq!(s(r"\\?\UNC\server\share\x"), r"\\server\share\x");
+        // Only the verbatim form can name these.
+        assert_eq!(s(r"\\?\C:\dir\nul"), r"\\?\C:\dir\nul");
+        assert_eq!(s(r"\\?\C:\dir\trailing. "), r"\\?\C:\dir\trailing. ");
+        assert_eq!(s(r"\\?\Volume{0}\x"), r"\\?\Volume{0}\x");
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(s(&long), long);
+        // Plain paths are left alone.
+        assert_eq!(s("/srv/graft"), "/srv/graft");
+        assert_eq!(s(r"C:\x"), r"C:\x");
+    }
+
+    #[test]
+    fn write_atomic_replaces_an_existing_file() {
+        let dir = std::env::temp_dir().join(format!("graft-fs-util-{}", std::process::id()));
+        let file = dir.join("a.json");
+        write_atomic(&file, b"one").unwrap();
+        write_atomic(&file, b"two").unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"two");
+        remove_dir_all(&dir).unwrap();
+    }
+
+    /// The Windows case [`retry_busy`] exists for: the target is held open without delete sharing
+    /// (as a scanner does) and released a moment later; the rename then succeeds.
+    #[cfg(windows)]
+    #[test]
+    fn rename_waits_for_a_file_held_open_without_sharing() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("graft-fs-busy-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("new"), dir.join("target"));
+        fs::write(&from, b"new").unwrap();
+        fs::write(&to, b"old").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&to)
+            .unwrap();
+        assert!(
+            fs::rename(&from, &to).is_err(),
+            "a held file cannot be replaced"
+        );
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        rename(&from, &to).unwrap();
+        release.join().unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"new");
+        remove_dir_all(&dir).unwrap();
     }
 }

@@ -32,7 +32,9 @@ pub fn is_workflow_file(path: &Path) -> bool {
 /// its own folder this way, and the same file opened twice is found as one tab.
 pub fn canonical(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
-    std::fs::canonicalize(path)
+    // The plain form on Windows (not `\\?\C:\…`): this path is shown in titles and recent files and
+    // resolves the document's relative inputs.
+    crate::fs_util::canonicalize(path)
         .or_else(|_| std::path::absolute(path))
         .unwrap_or_else(|_| path.to_path_buf())
 }
