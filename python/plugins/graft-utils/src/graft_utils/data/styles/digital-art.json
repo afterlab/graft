@@ -1,0 +1,5 @@
+{
+  "title": "Digital art",
+  "prompt": "digital painting of {prompt}, concept art, highly detailed, smooth, sharp focus",
+  "negative": "photo, lowres, blurry, noisy, text"
+}

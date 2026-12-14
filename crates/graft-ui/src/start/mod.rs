@@ -3,7 +3,7 @@
 
 mod recent;
 mod screen;
-mod templates;
+pub(crate) mod templates;
 
 pub use recent::{Recent, RecentStore};
 pub use screen::{StartEvent, StartScreen};

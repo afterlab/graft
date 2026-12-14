@@ -1,0 +1,390 @@
+//! Where installed model files came from, and what a workflow needs of them.
+//!
+//! - The origin store (`model-origins.json` next to `network.toml`): sha256 → the download sources an
+//!   install used (a Hugging Face repo, file and commit; a keyless Civitai link; a link without its
+//!   query). [`crate::download::install`] writes it; nothing secret is ever stored.
+//! - [`stamp`]: before a save, every model reference of a workflow gets the hash, size and download
+//!   sources of the file it resolves to (the origin store, the plugin that declares it, a Civitai
+//!   sidecar), so another machine knows where to get it.
+//! - [`needs`]: the models a workflow names that are not installed, with their sources;
+//!   [`find_renamed`] hashes not-yet-hashed files of the same size to find a renamed or moved copy.
+
+use super::SourceInput;
+use graft_graph::{GraphDoc, Input, for_each_node_mut};
+use graft_registry::{ModelEntry, ModelQuery, ModelRegistry, sidecar};
+use graft_types::{ModelRef, ModelSource};
+use serde_json::Value;
+use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
+
+fn store_path() -> PathBuf {
+    super::network::settings_path().with_file_name("model-origins.json")
+}
+
+static LOCK: Mutex<()> = Mutex::new(());
+
+fn load() -> BTreeMap<String, Vec<ModelSource>> {
+    std::fs::read(store_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Remembers that the file with `sha256` was installed from `source` (newest first, no duplicates).
+pub fn record(sha256: &str, source: &ModelSource) {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = load();
+    let list = all.entry(sha256.to_ascii_lowercase()).or_default();
+    if list.contains(source) {
+        return;
+    }
+    list.insert(0, source.clone());
+    let path = store_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let written = serde_json::to_vec_pretty(&all)
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| graft_types::fs_util::write_atomic(&path, &bytes));
+    if let Err(e) = written {
+        tracing::warn!("{}: {e}", path.display());
+    }
+}
+
+/// The recorded sources of the file with `sha256`.
+pub fn of(sha256: &str) -> Vec<ModelSource> {
+    load()
+        .remove(&sha256.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// What to look up for a source (a plugin source downloads through the plugin's declaration instead).
+pub fn input_for(source: &ModelSource) -> Option<SourceInput> {
+    match source {
+        ModelSource::HuggingFace {
+            repo,
+            file,
+            revision,
+        } => Some(SourceInput::HuggingFace {
+            repo: repo.clone(),
+            revision: revision.clone(),
+            path: Some(file.clone()),
+        }),
+        ModelSource::Url { url } => super::parse(url).ok(),
+        ModelSource::Plugin { .. } => None,
+    }
+}
+
+/// One line for a source: `huggingface.co/owner/name`, `civitai.com version 123`, the link's host, or
+/// the plugin.
+pub fn label(source: &ModelSource) -> String {
+    match source {
+        ModelSource::HuggingFace { repo, .. } => format!("huggingface.co/{repo}"),
+        ModelSource::Url { url } => match super::parse(url) {
+            Ok(SourceInput::CivitaiVersion { version }) => format!("civitai.com version {version}"),
+            Ok(SourceInput::CivitaiModel { model }) => format!("civitai.com model {model}"),
+            _ => super::http::host_of(url),
+        },
+        ModelSource::Plugin { plugin, model } => format!("plugin {plugin} ({model})"),
+    }
+}
+
+/// A JSON value that is a model reference (an object with string `name` and `kind`, e.g. a loader
+/// input or a LoRA stack row) and not a pattern (`*`, examples and templates).
+fn model_ref(v: &Value) -> Option<ModelRef> {
+    let o = v.as_object()?;
+    if !(o.get("name")?.is_string() && o.get("kind")?.is_string()) {
+        return None;
+    }
+    serde_json::from_value::<ModelRef>(v.clone())
+        .ok()
+        .filter(|m| !m.name.contains('*'))
+}
+
+/// Visits every model reference in constant inputs (nested ones too) of every scope.
+fn each_ref(doc: &mut GraphDoc, f: &mut dyn FnMut(&mut Value, ModelRef)) {
+    fn walk(v: &mut Value, f: &mut dyn FnMut(&mut Value, ModelRef)) {
+        if let Some(m) = model_ref(v) {
+            f(v, m);
+            return;
+        }
+        match v {
+            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, f)),
+            Value::Object(o) => o.values_mut().for_each(|x| walk(x, f)),
+            _ => {}
+        }
+    }
+    fn node(node: &mut graft_graph::Node, f: &mut dyn FnMut(&mut Value, ModelRef)) {
+        for input in node.inputs.values_mut() {
+            if let Input::Const { value } = input {
+                walk(value, f);
+            }
+        }
+    }
+    for_each_node_mut(&mut doc.nodes, |_, n| node(n, f));
+    for sub in doc.subgraphs.values_mut() {
+        for_each_node_mut(&mut sub.nodes, |_, n| node(n, f));
+    }
+}
+
+/// Every source known for an installed file: the origin store, the declaring plugin, a Civitai sidecar.
+fn sources_of(models: &ModelRegistry, m: &ModelRef, entry: &ModelEntry) -> Vec<ModelSource> {
+    let mut out: Vec<ModelSource> = entry
+        .sha256
+        .as_ref()
+        .map(|h| of(h.as_str()))
+        .unwrap_or_default();
+    if let Some(d) = models.declared_for(m) {
+        out.push(ModelSource::Plugin {
+            plugin: d.plugin.as_str().to_owned(),
+            model: d.model.id.clone(),
+        });
+    }
+    if !entry.is_folder()
+        && let Some(v) = sidecar::read(&entry.path)
+            .civitai
+            .and_then(|c| c.version_id)
+    {
+        out.push(ModelSource::Url {
+            url: format!("https://civitai.com/api/download/models/{v}"),
+        });
+    }
+    out
+}
+
+/// Before a save: each model reference that resolves to an installed file records that file's sha256
+/// and size and every known download source (sources already in the document stay, first). Returns
+/// how many references changed.
+pub fn stamp(doc: &mut GraphDoc, models: &ModelRegistry) -> usize {
+    let mut changed = 0;
+    each_ref(doc, &mut |value, m| {
+        let Some(entry) = models.resolve(&m) else {
+            return;
+        };
+        let mut sources = m.sources.clone();
+        for s in sources_of(models, &m, &entry) {
+            if !sources.contains(&s) {
+                sources.push(s);
+            }
+        }
+        let sha = entry.sha256.clone().or(m.sha256.clone());
+        let size = (!entry.is_folder()).then_some(entry.size).or(m.size);
+        if sources == m.sources && sha == m.sha256 && size == m.size {
+            return;
+        }
+        let Some(o) = value.as_object_mut() else {
+            return;
+        };
+        if let Some(sha) = &sha {
+            o.insert("sha256".into(), Value::String(sha.as_str().to_owned()));
+        }
+        if let Some(size) = size {
+            o.insert("size".into(), Value::from(size));
+        }
+        if !sources.is_empty()
+            && let Ok(v) = serde_json::to_value(&sources)
+        {
+            o.insert("sources".into(), v);
+        }
+        changed += 1;
+    });
+    changed
+}
+
+/// How a model the workflow names stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NeedState {
+    /// No file with its hash or name is installed.
+    Missing,
+    /// A file with its name is installed, but with a different hash.
+    Different,
+}
+
+/// A model the workflow needs, with the sources it records and any the origin store knows by hash.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Need {
+    pub model: ModelRef,
+    pub state: NeedState,
+    pub sources: Vec<ModelSource>,
+}
+
+impl Need {
+    /// The plugin that declares it, as recorded or found by hash or name.
+    pub fn plugin(&self, models: &ModelRegistry) -> Option<(String, String)> {
+        self.sources
+            .iter()
+            .find_map(|s| match s {
+                ModelSource::Plugin { plugin, model } => Some((plugin.clone(), model.clone())),
+                _ => None,
+            })
+            .or_else(|| {
+                models
+                    .declared_for(&self.model)
+                    .map(|d| (d.plugin.as_str().to_owned(), d.model.id.clone()))
+            })
+    }
+
+    /// The first source that can be looked up (Hugging Face or a link).
+    pub fn lookup(&self) -> Option<SourceInput> {
+        self.sources.iter().find_map(input_for)
+    }
+}
+
+/// How the reference stands in the registry now (`None`: installed).
+pub fn state(models: &ModelRegistry, m: &ModelRef) -> Option<NeedState> {
+    use graft_graph::{ModelStatus, ModelTypes};
+    match models.status(m) {
+        ModelStatus::Missing => Some(NeedState::Missing),
+        ModelStatus::HashChanged => Some(NeedState::Different),
+        ModelStatus::Present | ModelStatus::Unsupported(_) => None,
+    }
+}
+
+/// The models `doc` names that are not installed (one row per file: by hash, else by kind and name).
+pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
+    let mut doc = doc.clone();
+    let mut out: Vec<Need> = Vec::new();
+    each_ref(&mut doc, &mut |_, m| {
+        let Some(state) = state(models, &m) else {
+            return;
+        };
+        let same = |n: &Need| match (&n.model.sha256, &m.sha256) {
+            (Some(a), Some(b)) => a == b,
+            _ => n.model.name == m.name && n.model.kind == m.kind,
+        };
+        if out.iter().any(same) {
+            return;
+        }
+        let mut sources = m.sources.clone();
+        for s in m
+            .sha256
+            .as_ref()
+            .map(|h| of(h.as_str()))
+            .unwrap_or_default()
+        {
+            if !sources.contains(&s) {
+                sources.push(s);
+            }
+        }
+        out.push(Need {
+            model: m,
+            state,
+            sources,
+        });
+    });
+    out
+}
+
+/// A renamed or moved copy of `want`: hashes the indexed files not hashed yet whose size matches
+/// (`want` needs its sha256 and size; nothing else is hashed). Blocking: a few seconds per GB.
+pub fn find_renamed(models: &ModelRegistry, want: &ModelRef) -> Option<ModelEntry> {
+    let (sha, size) = (want.sha256.as_ref()?, want.size?);
+    let candidates: Vec<ModelEntry> = models
+        .list(&ModelQuery {
+            folder: Some(want.folder),
+            ..ModelQuery::default()
+        })
+        .into_iter()
+        .filter(|e| e.sha256.is_none() && e.size == size)
+        .collect();
+    for e in candidates {
+        match models.hash_now(&e.path) {
+            Ok(h) if &h == sha => return Some(e),
+            Ok(_) => {}
+            Err(err) => tracing::debug!("{}: {err}", e.path.display()),
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_registry::{ModelRoot, RootLayout};
+
+    fn safetensors(path: &std::path::Path, fill: u8) {
+        let json = br#"{"w":{"dtype":"F16","shape":[4],"data_offsets":[0,8]}}"#;
+        let mut out = (json.len() as u64).to_le_bytes().to_vec();
+        out.extend_from_slice(json);
+        out.extend_from_slice(&[fill; 8]);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn doc(model: Value) -> GraphDoc {
+        GraphDoc::load(
+            &serde_json::json!({
+                "format": "graft.graph", "version": 1, "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a10", "meta": {"title": "t"},
+                "nodes": {"n": {"type": "graft.core@1.0/LoadCheckpoint", "inputs": {"ckpt": {"value": model}}},
+                          "s": {"type": "graft.core@1.0/LoraStack", "inputs": {"rows": {"value": [{"lora": {"name": "*", "kind": "lora"}}]}}}}
+            })
+            .to_string(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn stamp_needs_and_renamed() {
+        let dir = std::env::temp_dir().join(format!("graft-origins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // SAFETY: the only test that reads GRAFT_DATA_DIR in this crate's test binary.
+        unsafe { std::env::set_var("GRAFT_DATA_DIR", dir.join("data")) };
+        let root = dir.join("models");
+        safetensors(&root.join("checkpoints/a.safetensors"), 1);
+        let models = ModelRegistry::open(
+            vec![ModelRoot {
+                path: root.clone(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            dir.join("index.json"),
+        )
+        .unwrap();
+        models.scan().unwrap();
+        let a = models.list(&ModelQuery::default()).pop().unwrap();
+        let sha = models.hash_now(&a.path).unwrap();
+        let hf = ModelSource::HuggingFace {
+            repo: "o/n".into(),
+            file: "a.safetensors".into(),
+            revision: Some("c0".into()),
+        };
+        record(sha.as_str(), &hf);
+        record(sha.as_str(), &hf);
+        assert_eq!(of(sha.as_str()), vec![hf.clone()]);
+
+        // Save: the reference records hash, size and source; the pattern row is left alone.
+        let mut d = doc(serde_json::json!({"name": a.name, "kind": a.detected.kind.as_str()}));
+        assert_eq!(stamp(&mut d, &models), 1);
+        let value = &serde_json::to_value(&d).unwrap()["nodes"]["n"]["inputs"]["ckpt"]["value"];
+        let m: ModelRef = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(m.sha256.as_ref(), Some(&sha));
+        assert_eq!(m.size, Some(a.size));
+        assert_eq!(m.sources, vec![hf.clone()]);
+        assert!(needs(&d, &models).is_empty());
+        assert_eq!(
+            input_for(&hf),
+            Some(SourceInput::HuggingFace {
+                repo: "o/n".into(),
+                revision: Some("c0".into()),
+                path: Some("a.safetensors".into())
+            })
+        );
+
+        // Open elsewhere: the file is gone, a renamed unhashed copy has the same bytes.
+        let mut shared = value.clone();
+        shared["name"] = Value::String("gone.safetensors".into());
+        std::fs::remove_file(&a.path).unwrap();
+        let b = root.join("checkpoints/renamed.safetensors");
+        safetensors(&b, 1);
+        safetensors(&root.join("checkpoints/other.safetensors"), 2);
+        models.scan().unwrap();
+        let d = doc(shared);
+        let n = needs(&d, &models);
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].state, NeedState::Missing);
+        assert_eq!(n[0].lookup(), input_for(&hf));
+        let found = find_renamed(&models, &n[0].model).unwrap();
+        assert_eq!(found.path, b);
+        assert_eq!(state(&models, &n[0].model), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

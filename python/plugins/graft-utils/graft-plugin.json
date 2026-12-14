@@ -17,6 +17,7 @@
       "indexes": [
         "cu130",
         "cu128",
+        "cu126",
         "cpu"
       ]
     }
@@ -1167,6 +1168,136 @@
       }
     },
     {
+      "id": "ResolutionPreset",
+      "version": "1.0",
+      "title": "Resolution preset",
+      "category": "image/size",
+      "description": "Width and height for a model family from an aspect ratio and a size in megapixels (1 = 1024x1024 pixels), both sides rounded to the family's pixel multiple (8 for SD 1.5 and SDXL, 16 for the transformer families). Megapixels 0 uses the family's own size. Connect an image to `match input` to take its aspect ratio instead. `custom` family uses the multiple below. Feed the outputs to Empty latent's width and height.",
+      "inputs": [
+        {
+          "name": "family",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "sd15",
+              "sdxl",
+              "flux1",
+              "flux2",
+              "zimage",
+              "qwen_image",
+              "krea2",
+              "anima",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sdxl"
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "1:1",
+              "4:5",
+              "5:4",
+              "3:4",
+              "4:3",
+              "2:3",
+              "3:2",
+              "9:16",
+              "16:9",
+              "2.39:1",
+              "1.85:1"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "1:1"
+        },
+        {
+          "name": "portrait",
+          "ty": "Bool",
+          "description": "Swap width and height of the chosen aspect.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "megapixels",
+          "ty": "Float",
+          "description": "0 = the family's own size.",
+          "constraints": {
+            "min": 0.0,
+            "max": 64.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "multiple",
+          "ty": "Int",
+          "description": "Pixel multiple of the custom family.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 128
+          },
+          "default": 16
+        },
+        {
+          "name": "match_input",
+          "ty": "Image",
+          "label": "match input",
+          "description": "Take the aspect ratio from this image (its size is not used).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.preset_nodes:resolution_preset",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "aspect ratio",
+        "bucket",
+        "image size",
+        "megapixels",
+        "resolution",
+        "width height"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/size": "Size"
+      }
+    },
+    {
       "id": "Rotate",
       "version": "1.0",
       "title": "Rotate",
@@ -1664,6 +1795,97 @@
       }
     },
     {
+      "id": "StylePreset",
+      "version": "1.0",
+      "title": "Style preset",
+      "category": "text/select",
+      "description": "Wrap a prompt in a named style (a template with a negative prompt). The styles are the JSON files in the pack's data/styles folder. Your own negative prompt, if given, is placed before the style's.",
+      "inputs": [
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "style",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "3d-render",
+              "anime",
+              "cinematic",
+              "comic",
+              "digital-art",
+              "isometric",
+              "line-art",
+              "none",
+              "oil-painting",
+              "pencil-sketch",
+              "photographic",
+              "pixel-art",
+              "product",
+              "watercolor"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "photographic"
+        },
+        {
+          "name": "negative",
+          "ty": "String",
+          "description": "Added before the style's negative prompt.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "String"
+        },
+        {
+          "name": "negative",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.preset_nodes:style_preset",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "negative prompt",
+        "prompt style",
+        "prompt template",
+        "style"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/select": "Select and Random"
+      }
+    },
+    {
       "id": "TagSelector",
       "version": "1.0",
       "title": "Tag selector",
@@ -2024,12 +2246,13 @@
     "image/blend": "Blend and Composite",
     "image/effects": "Effects",
     "image/io": "Load and Save",
+    "image/size": "Size",
     "image/transform": "Transform",
     "text": "Text and Prompts",
     "text/combine": "Combine",
     "text/load": "Load",
     "text/select": "Select and Random"
   },
-  "manifest_hash": "3eafe2b99253ec08419c353ce95cd05d0b3c5f65e1b89a3890f0f46aff9e52f8",
-  "code_hash": "38a94207a7687ba81bc3fa65a1bf487640dbfa8fc3f45dfa28aa0508db8e667c"
+  "manifest_hash": "480d05fa21bd412db536405c6b896ed39d59d00e55ab73a12bcee02fbbe53592",
+  "code_hash": "ec53a62c79ec754dad1eb6849ba89cbc96ca1a20cfe7be3d14e3ef4bf120ad8e"
 }

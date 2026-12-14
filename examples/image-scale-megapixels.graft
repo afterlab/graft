@@ -1,0 +1,76 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b02",
+  "meta": {
+    "title": "Scale image: to a megapixel budget",
+    "description": "Resizes a picture to about one megapixel with the aspect ratio kept and both sides rounded down to a multiple of 64, then reads the new size with Image info.",
+    "tags": [
+      "image",
+      "scale",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1.0
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 64
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_info": {
+      "type": "graft.core@1.0/ImageInfo",
+      "inputs": {
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "megapixels"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

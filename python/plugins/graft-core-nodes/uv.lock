@@ -320,7 +320,7 @@ requires-dist = [
     { name = "torchsde", specifier = ">=0.2.6" },
     { name = "torchvision", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=0.24" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.24", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "transformers", specifier = ">=4.57" },
+    { name = "transformers", specifier = "==5.27.*" },
 ]
 
 [package.metadata.requires-dev]

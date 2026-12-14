@@ -1,0 +1,217 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b03",
+  "meta": {
+    "title": "Folder batch: image to image over every picture of a folder",
+    "description": "Loads every picture of the input folder as a list, scales each to a 1024 longest side (a multiple of 16) and refines it with SDXL image to image through Map, then saves the results.",
+    "tags": [
+      "sdxl",
+      "image",
+      "batch",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a detailed, sharp photograph"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 5
+          }
+        }
+      }
+    },
+    "n_folder": {
+      "type": "graft.core@1.0/LoadImagesFromFolder",
+      "inputs": {
+        "folder": {
+          "value": "input"
+        },
+        "glob": {
+          "value": "*.png"
+        },
+        "sort": {
+          "value": "natural"
+        }
+      }
+    },
+    "n_refine": {
+      "type": "graft.flow@1.0/Map",
+      "inputs": {
+        "image": {
+          "from": "n_folder:images"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_enc:conditioning"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        }
+      },
+      "props": {
+        "body": "sg_refine",
+        "over": [
+          "image"
+        ]
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_refine:image"
+        },
+        "filename_prefix": {
+          "value": "folder-batch"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_refine": {
+      "title": "Refine one picture",
+      "inputs": [
+        {
+          "name": "image",
+          "type": "Image"
+        },
+        {
+          "name": "vae",
+          "type": "Vae<sdxl>"
+        },
+        {
+          "name": "model",
+          "type": "Model<sdxl>"
+        },
+        {
+          "name": "positive",
+          "type": "Conditioning<sdxl>"
+        },
+        {
+          "name": "seed",
+          "type": "Seed"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "Image",
+          "from": "n_d:image"
+        }
+      ],
+      "nodes": {
+        "n_fit": {
+          "type": "graft.core@1.0/ImageScale",
+          "inputs": {
+            "image": {
+              "from": "$in:image"
+            },
+            "mode": {
+              "value": "longest_side"
+            },
+            "size": {
+              "value": 1024
+            },
+            "method": {
+              "value": "lanczos"
+            },
+            "divisible_by": {
+              "value": 16
+            },
+            "round": {
+              "value": "nearest"
+            }
+          }
+        },
+        "n_e": {
+          "type": "graft.core@1.0/VAEEncode",
+          "inputs": {
+            "vae": {
+              "from": "$in:vae"
+            },
+            "image": {
+              "from": "n_fit:image"
+            }
+          }
+        },
+        "n_s": {
+          "type": "graft.core@1.0/Sampler",
+          "inputs": {
+            "model": {
+              "from": "$in:model"
+            },
+            "positive": {
+              "from": "$in:positive"
+            },
+            "latent": {
+              "from": "n_e:latent"
+            },
+            "seed": {
+              "from": "$in:seed"
+            },
+            "denoise": {
+              "value": 0.45
+            }
+          }
+        },
+        "n_d": {
+          "type": "graft.core@1.0/VAEDecode",
+          "inputs": {
+            "vae": {
+              "from": "$in:vae"
+            },
+            "latent": {
+              "from": "n_s:latent"
+            }
+          }
+        }
+      }
+    }
+  }
+}

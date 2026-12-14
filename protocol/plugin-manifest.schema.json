@@ -485,9 +485,34 @@
         "entry"
       ]
     },
+    "LatentKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "image",
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "description": "Joint audio and video (`LatentSpec.parts`).",
+          "type": "string",
+          "const": "av"
+        }
+      ]
+    },
     "LatentSpec": {
+      "description": "The latent an architecture samples (`docs/contracts/types.md` §4): an image latent is\n`[B, C, h, w]` (`channels`, `downscale` pixels per cell); a video latent `[B, C, T, h, w]`\n(`temporal` frames per latent frame, the exact count by `frames_rule`, e.g. `4n+1`); an audio\nlatent `[B, C, L]` (`audio_rate` latent frames per second, decoded at `sample_rate`); a joint\nlatent has one named part each (`parts`), so it never meets an image sampler.",
       "type": "object",
       "properties": {
+        "audio_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "channels": {
           "type": "integer",
           "format": "uint32",
@@ -495,6 +520,37 @@
         },
         "downscale": {
           "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "frames_rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/LatentKind"
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/LatentSpec"
+          }
+        },
+        "sample_rate": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temporal": {
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint32",
           "minimum": 0
         }

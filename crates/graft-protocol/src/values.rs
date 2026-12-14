@@ -3,6 +3,7 @@
 
 use graft_types::{ArchId, OpaqueKind, Type};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub type ValueId = u64;
 
@@ -132,6 +133,8 @@ pub enum ValueMeta {
         height: u32,
         width: u32,
     },
+    /// `height`/`width` are latent cells; a video latent adds `frames` (latent frames), an audio
+    /// latent `length` (latent frames), a joint latent the shape of each named part.
     Latent {
         arch: ArchId,
         batch: u32,
@@ -139,6 +142,12 @@ pub enum ValueMeta {
         height: u32,
         width: u32,
         noise_mask: bool,
+        #[serde(default)]
+        frames: Option<u32>,
+        #[serde(default)]
+        length: Option<u32>,
+        #[serde(default)]
+        parts: BTreeMap<String, Vec<u32>>,
     },
     Conditioning {
         arch: ArchId,
@@ -163,6 +172,12 @@ pub enum ValueMeta {
         sample_rate: u32,
         channels: u32,
         samples: u64,
+        #[serde(default)]
+        batch: Option<u32>,
+        #[serde(default)]
+        duration_ms: Option<u64>,
+        #[serde(default)]
+        labels: Vec<String>,
     },
     Video {
         fps: f32,

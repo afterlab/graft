@@ -1,0 +1,42 @@
+{
+  "sd15": {
+    "title": "SD 1.5",
+    "multiple": 8,
+    "megapixels": 0.25
+  },
+  "sdxl": {
+    "title": "SDXL",
+    "multiple": 8,
+    "megapixels": 1
+  },
+  "flux1": {
+    "title": "FLUX.1",
+    "multiple": 16,
+    "megapixels": 1
+  },
+  "flux2": {
+    "title": "FLUX.2",
+    "multiple": 16,
+    "megapixels": 1
+  },
+  "zimage": {
+    "title": "Z-Image",
+    "multiple": 16,
+    "megapixels": 1
+  },
+  "qwen_image": {
+    "title": "Qwen-Image",
+    "multiple": 16,
+    "megapixels": 1.68
+  },
+  "krea2": {
+    "title": "Krea 2",
+    "multiple": 16,
+    "megapixels": 1
+  },
+  "anima": {
+    "title": "Anima",
+    "multiple": 16,
+    "megapixels": 1
+  }
+}

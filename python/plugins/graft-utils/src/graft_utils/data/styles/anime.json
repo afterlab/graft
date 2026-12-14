@@ -1,0 +1,5 @@
+{
+  "title": "Anime",
+  "prompt": "anime illustration of {prompt}, clean line art, vibrant colors, detailed background",
+  "negative": "photo, realistic, lowres, bad anatomy, blurry"
+}

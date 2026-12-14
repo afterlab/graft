@@ -9,6 +9,7 @@ pub mod approvals;
 pub mod bundle;
 pub mod config;
 pub mod credentials;
+pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
@@ -20,6 +21,7 @@ pub mod plugin_roots;
 pub mod plugins;
 pub mod policy;
 pub mod remembered;
+pub mod sources;
 mod util;
 
 pub use agents::AgentPresence;

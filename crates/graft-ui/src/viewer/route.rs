@@ -17,6 +17,8 @@ pub enum MediaKind {
     Image,
     Video,
     Audio,
+    /// A 3-D mesh (GLB, glTF, OBJ): the mesh viewer.
+    Mesh,
     Text,
     Json,
     /// `application/vnd.graft.value+json`: a typed value a node produced.
@@ -29,6 +31,7 @@ impl MediaKind {
     pub fn for_mime(mime: &str) -> Self {
         match mime {
             "application/vnd.graft.value+json" => Self::Value,
+            m if crate::media::mesh::MIMES.contains(&m) => Self::Mesh,
             "application/json" => Self::Json,
             m if m.starts_with("image/") => Self::Image,
             m if m.starts_with("video/") => Self::Video,
@@ -43,6 +46,7 @@ impl MediaKind {
             Self::Image => "image",
             Self::Video => "video",
             Self::Audio => "audio",
+            Self::Mesh => "3D model",
             Self::Text => "text",
             Self::Json => "JSON",
             Self::Value => "value",
