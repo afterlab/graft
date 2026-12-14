@@ -244,8 +244,20 @@ impl Inliner<'_, '_> {
             );
             failed.insert(id, path);
         }
+        // A non-active frame overrides the modes of the nodes it holds.
+        let framed = owned.frame_modes(scope);
         for id in order {
-            let node = &nodes[&id];
+            let reframed;
+            let node = match framed.get(&id) {
+                Some(&mode) => {
+                    reframed = graft_graph::Node {
+                        mode,
+                        ..nodes[&id].clone()
+                    };
+                    &reframed
+                }
+                None => &nodes[&id],
+            };
             let origin = inherited.cloned().unwrap_or_else(|| Origin {
                 scope: scope.clone(),
                 node: id.clone(),

@@ -16,7 +16,6 @@ const THUMB_SIDE: u32 = 192;
 /// Files larger than this get no thumbnail (still listed).
 const MAX_DECODE_BYTES: u64 = 256 << 20;
 /// Checkerboard cell, in thumbnail pixels (the greys are the viewer's checker tokens).
-const CHECK: u32 = 8;
 /// The manifest written next to every output file.
 pub const SIDECAR_SUFFIX: &str = ".graft-manifest.json";
 
@@ -134,37 +133,11 @@ fn thumbnail(path: &Path, bytes: u64) -> Result<((u32, u32), bool, Arc<RenderIma
     );
     let has_alpha = small.pixels().any(|p| p.0[3] < 255);
     let shown = if has_alpha {
-        over_checkerboard(&small)
+        crate::media::still::image::over_checkerboard(&small)
     } else {
         small
     };
     Ok(((w, h), has_alpha, render_image(shown)))
-}
-
-/// The pixels composited over a grey checkerboard, so transparent parts read as transparent.
-pub fn over_checkerboard(rgba: &RgbaImage) -> RgbaImage {
-    let grey = |role| {
-        let c = graft_tokens::color(role);
-        [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u32)
-    };
-    let (light, dark) = (
-        grey(graft_tokens::ColorRole::ViewerCheckerLight),
-        grey(graft_tokens::ColorRole::ViewerCheckerDark),
-    );
-    let mut out = rgba.clone();
-    for (x, y, p) in out.enumerate_pixels_mut() {
-        let back = if ((x / CHECK) + (y / CHECK)) % 2 == 0 {
-            light
-        } else {
-            dark
-        };
-        let a = p.0[3] as u32;
-        for c in 0..3 {
-            p.0[c] = ((p.0[c] as u32 * a + back[c] * (255 - a) + 127) / 255) as u8;
-        }
-        p.0[3] = 255;
-    }
-    out
 }
 
 /// RGBA pixels to a GPUI image (BGRA in memory).

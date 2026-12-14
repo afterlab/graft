@@ -1,0 +1,204 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-6c7000000002",
+  "meta": {
+    "title": "XY grid: CFG and steps",
+    "description": "One image per CFG scale (x) and step count (y) in a labelled grid. Edit the comma-separated values to change the sweep; the grid is saved as one image.",
+    "tags": [
+      "xy grid",
+      "sweep",
+      "sdxl",
+      "compare"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.utils": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "title": "Checkpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_xy": {
+      "type": "graft.utils@1.0/XYCfg",
+      "title": "XY sweep: CFG and steps",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_xy:image"
+        },
+        "filename_prefix": {
+          "value": "xy-cfg"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, bad anatomy, watermark, signature, jpeg artifacts"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_pos:text"
+        ]
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_neg:text"
+        ]
+      },
+      {
+        "name": "x_values",
+        "type": "String",
+        "label": "X values (cfg)",
+        "group": "Sweep",
+        "default": "3, 5, 7",
+        "bind": [
+          "n_xy:x_values"
+        ]
+      },
+      {
+        "name": "y_values",
+        "type": "String",
+        "label": "Y values (steps)",
+        "group": "Sweep",
+        "default": "12, 20, 28",
+        "bind": [
+          "n_xy:y_values"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "default": {
+          "mode": "fixed",
+          "value": 42
+        },
+        "widget": {
+          "seed": {}
+        },
+        "bind": [
+          "n_xy:seed"
+        ]
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<checkpoint>",
+        "label": "Checkpoint",
+        "group": "Models",
+        "bind": [
+          "n_ckpt:ckpt"
+        ],
+        "widget": {
+          "model": {
+            "kind": "checkpoint",
+            "arch": null
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_xy:image",
+        "label": "Grid"
+      }
+    ]
+  }
+}
