@@ -1,0 +1,182 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000101",
+  "meta": {
+    "title": "Upscale",
+    "description": "Upscale an image with an upscaling model (ESRGAN and similar). The resize factor after the model scales the result again (0.5 after a 4x model gives 2x).",
+    "tags": [
+      "recipe",
+      "upscale"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Image",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_upmodel": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "title": "Upscale model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upmodel:upscale_model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "tile": {
+          "value": 512
+        },
+        "overlap": {
+          "value": 32
+        }
+      }
+    },
+    "n_resize": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_up:image"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "factor": {
+          "value": 1
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_resize:image"
+        },
+        "filename_prefix": {
+          "value": "upscale"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Image",
+        "bind": [
+          "n_image:file"
+        ]
+      },
+      {
+        "name": "factor",
+        "type": "Float",
+        "label": "Resize after the model",
+        "group": "Image",
+        "bind": [
+          "n_resize:factor"
+        ],
+        "default": 1,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.25,
+          "max": 2,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "upscale_model",
+        "type": "ModelFile<upscale>",
+        "label": "Upscale model",
+        "group": "Models",
+        "bind": [
+          "n_upmodel:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "upscale",
+            "arch": null
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_resize:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_upmodel": {
+          "pos": [
+            0,
+            350
+          ]
+        },
+        "n_up": {
+          "pos": [
+            400,
+            100
+          ]
+        },
+        "n_resize": {
+          "pos": [
+            800,
+            100
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1200,
+            100
+          ]
+        }
+      }
+    }
+  }
+}
