@@ -163,28 +163,63 @@ def load_adapter_file(path: Path) -> tuple[dict[str, torch.Tensor], dict[str, ob
         return {k: handle.get_tensor(k) for k in handle.keys()}, dict(handle.metadata() or {})
 
 
-def module_index(table: Mapping[str, TensorInfo]) -> dict[str, str | None]:
-    """Name of a checkpoint weight module as an adapter file may spell it -> the module (None when two modules claim it).
+# Where a text-encoder tensor of a checkpoint lives, by namespace of the adapter file (te1 / te2 / model).
+TE1_PREFIXES = ("conditioner.embedders.0.", "cond_stage_model.", "text_encoders.clip_l.")
+TE2_PREFIXES = ("conditioner.embedders.1.", "text_encoders.clip_g.")
+# OpenCLIP layer parts (SDXL's second text encoder in LDM files) -> the Hugging Face names kohya LoRAs use.
+OPENCLIP_PARTS = {"mlp.c_fc": "mlp.fc1", "mlp.c_proj": "mlp.fc2", "attn.out_proj": "self_attn.out_proj"}
+
+
+def namespace_of(key: str) -> str:
+    if key.startswith(TE2_PREFIXES) or ".embedders.1." in key:
+        return "te2"
+    if key.startswith(TE1_PREFIXES) or ".embedders.0." in key:
+        return "te1"
+    return "model"
+
+
+Target = tuple[str, "tuple[int, int] | None"]  # weight key, rows of it (fused attention projections)
+
+
+def module_index(table: Mapping[str, TensorInfo]) -> dict[str, dict[str, Target | None]]:
+    """Per namespace: name of a checkpoint weight module as an adapter file may spell it -> its weight (None when ambiguous).
 
     Every dot-boundary suffix of the module path is registered in dotted and underscored form, so the kohya name
     `input_blocks_4_1_proj_in` finds `model.diffusion_model.input_blocks.4.1.proj_in` whatever prefix the file drops.
+    A te2 adapter only finds modules of the second text encoder, a te1 adapter only the first. OpenCLIP layers (SDXL
+    in LDM layout) are also registered under their Hugging Face names, the fused q/k/v projection as three row slices.
     """
-    index: dict[str, str | None] = {}
-    for key, info in table.items():
-        if not key.endswith(".weight") or len(info.shape) < 2:
-            continue
-        module = key[: -len(".weight")]
-        parts = module.split(".")
+    index: dict[str, dict[str, Target | None]] = {"model": {}, "te1": {}, "te2": {}}
+
+    def add(ns: str, path: str, target: Target) -> None:
+        parts = path.split(".")
         for i in range(len(parts)):
             tail = ".".join(parts[i:])
             for name in (tail, tail.replace(".", "_")):
-                index[name] = module if index.get(name, module) == module else None
+                cur = index[ns]
+                cur[name] = target if cur.get(name, target) == target else None
+
+    for key, info in table.items():
+        ns = namespace_of(key)
+        if key.endswith(".weight") and len(info.shape) >= 2:
+            add(ns, key[: -len(".weight")], (key, None))
+            hit = ns == "te2" and ".resblocks." in key
+            if hit:
+                head, _, rest = key[: -len(".weight")].partition(".resblocks.")
+                layer, _, part = rest.partition(".")
+                if part in OPENCLIP_PARTS:
+                    add(ns, f"text_model.encoder.layers.{layer}.{OPENCLIP_PARTS[part]}", (key, None))
+        elif ns == "te2" and key.endswith(".attn.in_proj_weight") and len(info.shape) == 2 and info.shape[0] % 3 == 0:
+            layer = key.partition(".resblocks.")[2].partition(".")[0]
+            rows = info.shape[0] // 3
+            for i, name in enumerate(("q_proj", "k_proj", "v_proj")):
+                add(ns, f"text_model.encoder.layers.{layer}.self_attn.{name}", (key, (i * rows, (i + 1) * rows)))
     return index
 
 
 @dataclass
 class BakeJob:
-    adapters: list  # (Adapter, strength) per module
+    adapters: list  # (Adapter, strength, rows or None) per module
     bias: list = field(default_factory=list)
 
 
@@ -205,12 +240,13 @@ def plan_bake(table: Mapping[str, TensorInfo], loras: list[tuple[Path, float]], 
             if kind not in ("lora", "locon_tucker", "loha", "lokr", "diff"):
                 unsupported.append(f"{g.name}: {kind}")
                 continue
-            module = index.get(g.path)
-            if module is None:
+            target = index.get(g.namespace, {}).get(g.path)
+            if target is None:
                 unmapped.append(g.name)
                 continue
+            key, rows = target
             adapter = Adapter(kind, {s: tensors[k] for s, k in g.keys.items()})
-            shape = table[module + ".weight"].shape
+            shape = table[key].shape if rows is None else (rows[1] - rows[0], *table[key].shape[1:])
             n = 1
             for d in shape:
                 n *= d
@@ -218,10 +254,11 @@ def plan_bake(table: Mapping[str, TensorInfo], loras: list[tuple[Path, float]], 
             for d in adapter.delta_shape:
                 m *= d
             if n != m:
-                raise MergeError(f"{path.name}: {g.name} has {tuple(adapter.delta_shape)}, the checkpoint's {module} has {tuple(shape)}")
-            jobs.setdefault(module + ".weight", BakeJob([])).adapters.append((adapter, strength))
-            if adapter.bias_delta() is not None and module + ".bias" in table:
-                jobs.setdefault(module + ".bias", BakeJob([])).bias.append((adapter, strength))
+                raise MergeError(f"{path.name}: {g.name} has {tuple(adapter.delta_shape)}, the checkpoint's {key[: -len('.weight')]} has {tuple(shape)}")
+            jobs.setdefault(key, BakeJob([])).adapters.append((adapter, strength, rows))
+            bias_key = key[: -len(".weight")] + ".bias"
+            if rows is None and adapter.bias_delta() is not None and bias_key in table:
+                jobs.setdefault(bias_key, BakeJob([])).bias.append((adapter, strength))
             mapped += 1
         problems = unmapped + unsupported
         if (problems or strays) and not skip_unmapped:
@@ -248,12 +285,18 @@ def bake_value(a: Source, jobs: dict[str, BakeJob]):
             for adapter, strength in job.bias:
                 w = w + adapter.bias_delta().reshape(w.shape) * strength
             return w
-        for adapter, strength in job.adapters:
-            delta = adapter.delta().reshape(w.shape)
+        for adapter, strength, rows in job.adapters:
+            part = w if rows is None else w[rows[0]:rows[1]]
+            delta = adapter.delta().reshape(part.shape)
             if adapter.dora is not None:
-                w = w + strength * (dora_weight(w, delta, adapter.dora) - w)
+                part = part + strength * (dora_weight(part, delta, adapter.dora) - part)
             else:
-                w = w + delta * strength
+                part = part + delta * strength
+            if rows is None:
+                w = part
+            else:
+                w = w.clone()
+                w[rows[0]:rows[1]] = part
         return w
 
     return value

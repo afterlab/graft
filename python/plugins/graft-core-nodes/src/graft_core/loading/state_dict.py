@@ -181,7 +181,7 @@ def write_safetensors(
             tensor = produce(name)
             if tensor.dtype != dtype or tuple(tensor.shape) != tuple(shape):
                 raise ValueError(f"{name}: produced {tensor.dtype} {tuple(tensor.shape)}, header says {dtype} {shape}")
-            data = tensor.detach().to("cpu").contiguous().view(torch.uint8).numpy()
+            data = tensor.detach().to("cpu").contiguous().reshape(-1).view(torch.uint8).numpy()
             f.write(data.tobytes())
     _replace(tmp, path)
     return 8 + len(blob) + offset
