@@ -1,0 +1,102 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "7a139671-1efa-465b-aa57-b5d6458cbfba",
+  "meta": {
+    "title": "Qwen-Image VAE round trip",
+    "description": "Encodes a picture at 1024x1024 with the Wan 2.1 / Qwen-Image VAE (the VAE Qwen-Image, Krea 2, Anima and Wan 2.1 share) and decodes it again. The run log gives the encode and decode times; set GRAFT_VAE_FAST_FRAME=0 for the engine to time the padded 3-D path instead.",
+    "tags": [
+      "vae",
+      "qwen-image",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-vae-round-trip"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}
