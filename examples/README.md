@@ -21,6 +21,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux-krea-dev` | FLUX.1 Krea dev at 1024x1024, 28 steps, guidance 4.5 |
 | `flux-kontext-edit` | FLUX.1 Kontext dev edits `input/source.png` from an instruction (reference tokens, guidance 2.5) |
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
+| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 0, Qwen3-4B text encoder and the FLUX.1 autoencoder |
+| `zimage-turbo-lora` | Z-Image Turbo with a Z-Image LoRA at strength 0.8, 9 steps |
 | `sdxl-lora-stack` | two LoRAs as chained Load LoRA nodes, as one LoRA stack and as `<lora:name:w>` prompt tags (Prompt LoRAs): the same picture |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |

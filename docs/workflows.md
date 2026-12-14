@@ -134,5 +134,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `flux-krea-dev` | FLUX.1 Krea dev at 1024x1024, 28 steps, guidance 4.5 |
 | `flux-kontext-edit` | FLUX.1 Kontext dev edits a picture from an instruction |
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
+| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 0 |
+| `zimage-turbo-lora` | Z-Image Turbo with a Z-Image LoRA at strength 0.8 |
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

@@ -87,6 +87,14 @@
         "channels": 4,
         "downscale": 8
       }
+    },
+    {
+      "id": "zimage",
+      "title": "Z-Image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
     }
   ],
   "opaque_types": [
@@ -946,6 +954,7 @@
             "choices": [
               "qwen_image21",
               "sd15",
+              "zimage",
               "sdxl",
               "flux1"
             ]
@@ -3530,7 +3539,8 @@
           "const_only": true,
           "constraints": {
             "choices": [
-              "qwen_image21"
+              "qwen_image21",
+              "zimage"
             ]
           },
           "widget": {
@@ -3785,13 +3795,15 @@
         {
           "name": "family",
           "ty": "String",
-          "description": "Which model family the VAE belongs to; auto uses the architecture the registry detected for the file.",
+          "description": "Which model family the VAE serves; auto uses the architecture the registry detected for the file (a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set).",
           "const_only": true,
           "constraints": {
             "choices": [
               "auto",
               "sdxl",
-              "sd15"
+              "sd15",
+              "qwen_image21",
+              "zimage"
             ]
           },
           "widget": {
@@ -3895,6 +3907,169 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/vae": "VAE"
+      }
+    },
+    {
+      "id": "LoadZImageModel",
+      "version": "1.0",
+      "title": "Load Z-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "zimage"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Turbo and Base files have the same shapes; auto takes the variant from the file name.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "cfg_normalization",
+          "ty": "Float",
+          "description": "Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference pipeline's cfg_normalization).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_truncation",
+          "ty": "Float",
+          "description": "Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "zimage"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:load_zimage_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "lumina2",
+        "UNETLoader",
+        "z image base",
+        "z image turbo",
+        "z-image",
+        "zimage"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
       }
     },
     {
@@ -6727,6 +6902,72 @@
       }
     },
     {
+      "id": "TextEncodeZImage",
+      "version": "1.0",
+      "title": "Text encode (Z-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, family zimage): the chat template with thinking on, the second-to-last layer, up to 512 tokens. Chinese and English prompts both work; text to render goes in quotes. A negative prompt (Base with CFG) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<zimage>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<zimage>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:text_encode_zimage",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "qwen3 prompt",
+        "z-image prompt",
+        "zimage"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TiledUpscale",
       "version": "1.0",
       "title": "Tiled upscale",
@@ -7914,6 +8155,176 @@
       "description": "Qwen-Image 2.1 transformer (diffusers)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.q_norm.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.norm_q.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (PEFT, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (diffusers, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya, fused qkv)"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "qwen3vl_32b",
       "prefixes": [
@@ -8802,6 +9213,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "49443b71fa4d291116bbced82b5a6800b2dbb0c60559aae715a1ba53a113183e",
-  "code_hash": "6acb39b762532ac9f8d2283b3805f95e3305c66074eb886ff8fc00bdc0841253"
+  "manifest_hash": "47b2b1997683f109ac6bfb2167198b74947afc1c2fee2a2a3039572a6dd5935a",
+  "code_hash": "d626e3c67ff1d55d3ab3c2d98db9a3838258748d497e6a52f5a32613f93c375d"
 }

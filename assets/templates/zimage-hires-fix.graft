@@ -1,0 +1,301 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c24",
+  "meta": {
+    "title": "Z-Image hires fix",
+    "description": "A Z-Image Turbo pass at 1024x1024, a latent upscale by 1.5, then a second Turbo pass at denoise 0.45 (9 steps, CFG 0 each).",
+    "tags": [
+      "zimage",
+      "hires"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadZImageModel",
+      "title": "Z-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*turbo*",
+            "kind": "diffusion_model",
+            "arch": "zimage"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-4B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeZImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cozy reading corner by a window in autumn, a cat asleep on a knitted blanket, warm lamp light, a mug with the words \"GOOD MORNING\", soft film photograph"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "zimage"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/LatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "method": {
+          "value": "bicubic"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 1.5
+        }
+      }
+    },
+    "n_hires": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Hires sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.45
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_hires:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "zimage-hires"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            1150,
+            775
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            625
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            875
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750,
+            350
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1100,
+            350
+          ]
+        },
+        "n_hires": {
+          "pos": [
+            1450,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1800,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2150,
+            525
+          ]
+        }
+      }
+    }
+  }
+}
