@@ -1042,6 +1042,35 @@
           ]
         },
         {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
+          ]
+        },
+        {
           "description": "On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings\nfor unknown tags and tags not on their own line, an outline, an insert-section menu, and the\ncharacter and line counts (and an estimated token count) against the model's limits.",
           "type": "object",
           "properties": {

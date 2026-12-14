@@ -65,7 +65,7 @@ was wrong).
 | `output_node` | default compile target (save, preview) |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
-| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
+| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video"\|"audio", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion; audio: stacked waveforms with an A/B toggle at the same position), or `{"audio_range": {"source": <output>, "start": <input>, "end": <input>}}` the sound of `source` with a region dragged on its waveform written to the two `Float` seconds inputs in one edit; without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
 
 ### 3.1 Category tree
 
@@ -104,7 +104,8 @@ playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace pre
 `abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
 check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
 checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption
-form whose value is the composed `Label: value` lines, control-media.md §6).
+form whose value is the composed `Label: value` lines, control-media.md §6), `time_range {audio_port, start, end}` (on a `Float` seconds input: a region dragged on the waveform of the
+audio file input `audio_port` writes the `start` and `end` inputs in one edit, beat-snapped to a `bpm` input when there is one).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a

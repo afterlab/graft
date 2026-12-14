@@ -290,6 +290,7 @@ Added to the closed widget set (plugin-manifest.md §4), drawn by `graft-ui::med
 | `audio {}` | `File<audio/*>` | pick / drop, waveform, play / pause / scrub, duration |
 | `text_file {extensions}` | `File<text/*>` | pick / drop, scrollable monospace preview of the first 200 lines |
 | `abc_score {}` | `String` (ABC notation) | lead sheet drawn as the text is typed (staff, notes, chord symbols, section labels), click a note to select its text, structure check (bar lengths, voice bar counts, ties), sine audition from the cursor's bar |
+| `time_range {audio_port, start, end}` | `Float` (seconds) | a number row; the waveform of the audio file input `audio_port` shows the region and dragging on its ruler or edges writes `start` and `end` in one edit (one undo entry), snapped to the beat of a `bpm` input (Shift: free) |
 | `lyrics {max_chars?, max_tokens?}` | `String` (song lyrics) | section tags (`[Verse]`, `[Chorus 2]`) on their own lines highlighted and listed as an outline (click: cursor on the tag), warnings for unknown tags, tags sharing a line with words and unclosed brackets, an insert-section strip, line breaks kept exactly, counts of sections, lines, characters and estimated tokens against the limits given (e.g. 4,096 characters for ACE-Step, 5,000 tokens for MiniMax Music) |
 | `structured_caption {}` | `String` (music caption) | a form of genre, subgenre, BPM, key, scale, time signature, vocals, timbre, instruments, arrangement, mood, language and duration; the value is the composed caption below, shown under the form as it will be sent |
 
@@ -303,8 +304,16 @@ the form (labels case-insensitive).
 Defaults by type: `File<video/*>` → `video`, `File<audio/*>` → `audio`, `File<text/*>` → `text_file`.
 
 New optional `NodeSpec.view` (closed set): `{"compare": {"a": <output port>, "b": <output port>,
-"media": "image"|"video", "mode_input": <input port>?}}`. Output nodes without `view` show their latest
-output files inline, one viewer per mime (lists: a strip with the selected item large).
+"media": "image"|"video"|"audio", "mode_input": <input port>?}}` (audio: both waveforms stacked on one clock, A/B switches
+at the same position, optional loudness matching), or `{"audio_range": {"source": <output port>, "start": <input port>,
+"end": <input port>}}` (the sound of `source` with the region of two `Float` seconds inputs, written back in one edit when
+dragged). Output nodes without `view` show their latest output files inline, one viewer per mime (lists: a strip with the
+selected item large).
+
+The audio viewer (`graft-ui::media::audio`): a peak/RMS pyramid built off the UI thread (any zoom, one column per device
+pixel; it grows in place for a streamed preview), Ctrl+wheel and buttons to zoom, Shift+wheel to pan, a time ruler (drag to
+select a region, drag its edges, beat snap), the region loops while looping is on, a spectrogram toggle, and a readout of
+the region (or the whole sound): timecodes, integrated loudness (BS.1770, gated) and peak and RMS in dBFS.
 
 ## 7. ffmpeg (Python and Rust, Windows-aware)
 

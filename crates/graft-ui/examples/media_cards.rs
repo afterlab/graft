@@ -321,6 +321,9 @@ impl Cards {
                 path.file_name().unwrap_or_default()
             ),
             MediaEvent::Error(why) => format!("Notice {{ node: {node}, error: {why:?} }}"),
+            MediaEvent::RangeChanged { start, end } => format!(
+                "Transaction {{ SetInput {{ node: {node}, input: start, value: {start:.3} }}, SetInput {{ node: {node}, input: end, value: {end:.3} }} }}"
+            ),
         };
         eprintln!("media_cards: {line}");
         if let Some(file) = &mut self.log_file {

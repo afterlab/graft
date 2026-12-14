@@ -377,13 +377,26 @@ fn has_own_dependencies(root: &Path) -> bool {
         })
 }
 
-/// Why a node's `view` cannot be drawn: it must name two of the node's outputs and, for the mode, one
-/// of its inputs.
+/// Why a node's `view` cannot be drawn: a compare must name two of the node's outputs and, for the
+/// mode, one of its inputs; an audio range one output and two inputs.
 fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
-    let graft_types::NodeView::Compare {
-        a, b, mode_input, ..
-    } = spec.view.as_ref()?;
     let output = |p: &graft_types::PortName| spec.outputs.iter().any(|o| &o.name == p);
+    let (a, b, mode_input) = match spec.view.as_ref()? {
+        graft_types::NodeView::Compare {
+            a, b, mode_input, ..
+        } => (a, b, mode_input),
+        graft_types::NodeView::AudioRange { source, start, end } => {
+            if !output(source) {
+                return Some(format!(
+                    "audio_range names {source}, which is not an output"
+                ));
+            }
+            return [start, end]
+                .into_iter()
+                .find(|p| spec.input_port(p).is_none())
+                .map(|p| format!("audio_range names {p}, which is not an input"));
+        }
+    };
     if let Some(p) = [a, b].into_iter().find(|p| !output(p)) {
         return Some(format!("compare names {p}, which is not an output"));
     }

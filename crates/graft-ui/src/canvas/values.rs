@@ -61,6 +61,8 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
         WidgetHint::TextFile { extensions: ext } => WidgetKind::File { kind: FileKind::Text, extensions: extensions(ext) },
         WidgetHint::AbcScore {} => WidgetKind::Abc,
+        // Seconds: a number row; the audio input's waveform draws and edits the region.
+        WidgetHint::TimeRange { .. } => number(port, false),
         WidgetHint::Lyrics { max_chars, max_tokens } => WidgetKind::Lyrics { max_chars: *max_chars, max_tokens: *max_tokens },
         WidgetHint::StructuredCaption {} => WidgetKind::Caption,
     });

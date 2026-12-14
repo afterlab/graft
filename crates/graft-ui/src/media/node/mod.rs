@@ -229,6 +229,14 @@ impl MediaHost {
                     return;
                 }
             },
+            CompareMedia::Audio => match (a.first(), b.first()) {
+                (Some(a), Some(b)) => view.update(cx, |v, cx| v.set_audios(&a.path, &b.path, cx)),
+                _ => {
+                    self.body = Body::Empty;
+                    cx.notify();
+                    return;
+                }
+            },
         }
         self._forward = Some(cx.subscribe(&view, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
         self.apply(cx);
@@ -270,6 +278,42 @@ impl MediaHost {
             self.push_frame(cx);
             cx.notify();
         }
+    }
+
+    /// The region an audio body shows from the node's inputs (`TimeRange` hint or `AudioRange` view),
+    /// in seconds, and the tempo it snaps to; dragging a region emits `MediaEvent::RangeChanged`.
+    pub fn set_audio_region(&mut self, region: Option<(f64, f64)>, bpm: Option<f64>, cx: &mut Context<Self>) {
+        if let Body::Audio(p) = &self.body {
+            p.update(cx, |p, cx| {
+                p.set_region(region, cx);
+                p.set_bpm(bpm, cx);
+            });
+        }
+    }
+
+    /// A streamed preview of the node's sound while it runs: `samples` are the interleaved float
+    /// samples received so far (`channels` wide at `rate`); only the part past what the player has is
+    /// appended. A file that arrives later replaces the stream at the same position.
+    pub fn set_stream(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) {
+        let player = match &self.body {
+            Body::Audio(p) if p.read(cx).is_streaming() => p.clone(),
+            _ => {
+                self.sources.clear();
+                self.loader = None;
+                let player = cx.new(|cx| super::audio::AudioPlayer::new(self.size.audio(), cx));
+                player.update(cx, |p, cx| p.begin_stream(rate, channels, cx));
+                self.body = Body::Audio(player.clone());
+                self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+                self.apply(cx);
+                player
+            }
+        };
+        let have = player.read(cx).pcm().map_or(0, |p| p.frames()) * usize::from(channels.max(1));
+        if samples.len() > have {
+            let channels = usize::from(channels.max(1));
+            player.update(cx, |p, cx| p.push_stream(&samples[have - have % channels..], channels, cx));
+        }
+        cx.notify();
     }
 
     /// Pick another item of a list (a strip for stills, a row of numbers for clips and sounds).
@@ -350,6 +394,9 @@ impl MediaHost {
             Body::Video(p) => Some(cx.observe(p, |_, _, cx| cx.notify())),
             _ => None,
         };
+        if let Body::Audio(p) = &self.body {
+            self._forward = Some(cx.subscribe(p, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+        }
         self.apply(cx);
         cx.notify();
     }
