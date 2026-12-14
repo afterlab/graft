@@ -165,6 +165,11 @@ class w:
         """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
         return {"text_file": {"extensions": list(extensions)}}
 
+    @staticmethod
+    def abc_score() -> dict[str, Any]:
+        """`String` holding ABC notation: lead sheet, click a note to select its text, audition."""
+        return {"abc_score": {}}
+
 
 class views:
     """The closed set of node views (`NodeSpec.view`)."""

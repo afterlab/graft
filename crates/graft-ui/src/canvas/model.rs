@@ -99,6 +99,8 @@ pub enum WidgetKind {
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
     Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
+    /// ABC notation: the lead sheet over the editable text, with a sine audition.
+    Abc,
 }
 
 impl WidgetKind {
@@ -117,6 +119,7 @@ impl WidgetKind {
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Model { .. } => "model",
+            WidgetKind::Abc => "abc",
         }
     }
 }
