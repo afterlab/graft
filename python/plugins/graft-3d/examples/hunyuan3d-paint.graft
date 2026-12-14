@@ -1,0 +1,329 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-7d31-7b52-a4e1-5b7e2c9d4f37",
+  "meta": {
+    "title": "Hunyuan3D 2.1: image to textured mesh",
+    "description": "The shape graph (DINOv2 image prompt, 50-step shape latent, 256^3 marching cubes) followed by Hunyuan3D 2.1 paint: the mesh is rendered from six orthographic views as normal and position maps, the multi-view PBR model paints albedo and metallic-roughness views (30 DDIM steps, CFG 3), Real-ESRGAN x4 upscales them to 2048 px, and they are baked into 2048 px UV textures saved as a PBR GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
+    "tags": [
+      "3d",
+      "hunyuan3d",
+      "texture",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/object.png"
+          }
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadHunyuan3D",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*hunyuan*3d*",
+            "kind": "mesh_model",
+            "arch": "hunyuan3d"
+          }
+        }
+      }
+    },
+    "n_cond": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DEncodeImage",
+      "inputs": {
+        "encoder": {
+          "from": "n_model:encoder"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "mask_is": {
+          "value": "background"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DShapeLatent",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 50
+        },
+        "guidance": {
+          "value": 5
+        }
+      }
+    },
+    "n_mesh": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DDecodeShape",
+      "inputs": {
+        "vae": {
+          "from": "n_model:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "resolution": {
+          "value": 256
+        }
+      }
+    },
+    "n_paint_model": {
+      "type": "graft.mesh3d@1.0/LoadHunyuan3DPaint",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*paintpbr*",
+            "kind": "mesh_model",
+            "arch": "hunyuan3d_paint",
+            "folder": true
+          }
+        },
+        "dino": {
+          "value": {
+            "name": "*dinov2*giant*",
+            "kind": "image_encoder",
+            "arch": "dinov2",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_views": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DPaintViews",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "views": {
+          "value": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"
+        },
+        "front": {
+          "value": "+z"
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_paint": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DPaint",
+      "inputs": {
+        "paint": {
+          "from": "n_paint_model:paint"
+        },
+        "vae": {
+          "from": "n_paint_model:vae"
+        },
+        "encoder": {
+          "from": "n_paint_model:encoder"
+        },
+        "views": {
+          "from": "n_views:views"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "mask_is": {
+          "value": "background"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "guidance": {
+          "value": 3
+        }
+      }
+    },
+    "n_upscaler": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*RealESRGAN*x4*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_up_albedo": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "image": {
+          "from": "n_paint:albedo"
+        }
+      }
+    },
+    "n_up_mr": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "image": {
+          "from": "n_paint:metallic_roughness"
+        }
+      }
+    },
+    "n_bake": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DBakeTexture",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "views": {
+          "from": "n_views:views"
+        },
+        "albedo": {
+          "from": "n_up_albedo:image"
+        },
+        "metallic_roughness": {
+          "from": "n_up_mr:image"
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_bake:mesh"
+        },
+        "filename_prefix": {
+          "value": "hunyuan3d/textured"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            300
+          ]
+        },
+        "n_cond": {
+          "pos": [
+            380,
+            80
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            760,
+            200
+          ]
+        },
+        "n_mesh": {
+          "pos": [
+            1120,
+            200
+          ]
+        },
+        "n_paint_model": {
+          "pos": [
+            1120,
+            520
+          ]
+        },
+        "n_views": {
+          "pos": [
+            1480,
+            200
+          ]
+        },
+        "n_paint": {
+          "pos": [
+            1840,
+            300
+          ]
+        },
+        "n_upscaler": {
+          "pos": [
+            1840,
+            700
+          ]
+        },
+        "n_up_albedo": {
+          "pos": [
+            2200,
+            240
+          ]
+        },
+        "n_up_mr": {
+          "pos": [
+            2200,
+            480
+          ]
+        },
+        "n_bake": {
+          "pos": [
+            2560,
+            300
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2920,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
