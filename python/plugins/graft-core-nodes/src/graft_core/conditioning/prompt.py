@@ -19,9 +19,21 @@ from graft_core.loras.stack.tags import strip_for_encoder
 
 CHUNK_TOKENS = 75
 BREAK = "BREAK"
+_EMBEDDING = re.compile(r"^embedding:([^\s,;!?()]+?)([,;!?]*)$", re.IGNORECASE)
 _WEIGHT = re.compile(r":\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)")
 _BREAK_SPLIT = re.compile(r"(?<!\S)BREAK(?!\S)")
 _UP, _DOWN = 1.1, 1 / 1.1
+
+
+def embedding_ref(word: str) -> tuple[str, str] | None:
+    """`(name, trailing punctuation)` when a prompt word is an `embedding:name` reference (case-insensitive prefix), else None."""
+    m = _EMBEDDING.match(word)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def strip_embeddings(text: str) -> str:
+    """The text without `embedding:name` words (for T5 and LLM encoders, which have no embeddings)."""
+    return " ".join(w for w in text.split(" ") if embedding_ref(w) is None)
 
 
 @dataclass(frozen=True)
