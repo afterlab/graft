@@ -5,6 +5,9 @@
 | `blocks.py` | TRELLIS.2 `trellis2/modules/{attention,transformer,sparse/attention,sparse/transformer,norm}` | MIT (LICENSE.md) |
 | `flow.py` | TRELLIS.2 `trellis2/models/{sparse_structure_flow,structured_latent_flow}.py` | MIT |
 | `ss_vae.py` | TRELLIS.2 `trellis2/models/sparse_structure_vae.py` (decoder only; the checkpoint is TRELLIS's `ss_dec_conv3d_16l8_fp16`) | MIT |
+| `sc_vae.py` | TRELLIS.2 `trellis2/models/sc_vaes/{sparse_unet_vae,fdg_vae}.py` (decoders only: ConvNeXt and channel-to-space blocks) | MIT |
+| `sparse.py` | TRELLIS.2 `trellis2/modules/sparse/{basic,spatial/spatial2channel}.py`; the submanifold convolution follows FlexGEMM's neighbour-map and weight layout (github.com/JeffreyXiang/FlexGEMM, MIT), written as a PyTorch gather | MIT |
+| `ovoxel.py` | o-voxel `o_voxel/convert/flexible_dual_grid.py` (`flexible_dual_grid_to_mesh`, inference path) from the TRELLIS.2 repository | MIT |
 | `sampler.py` | TRELLIS.2 `trellis2/pipelines/samplers/{flow_euler,classifier_free_guidance_mixin,guidance_interval_mixin}.py` | MIT |
 | `dino.py` | TRELLIS.2 `trellis2/modules/image_feature_extractor.py` (`DinoV3FeatureExtractor`) and the image preparation of `trellis2/pipelines/trellis2_image_to_3d.py`; the encoder itself is transformers' `dinov3_vit` (Apache-2.0) | MIT |
 | `configs/pipeline.json` | the sampler parameters and latent normalisation of `microsoft/TRELLIS.2-4B` `pipeline.json` | MIT |
@@ -18,6 +21,11 @@ Changes from upstream:
   (`graft_core.components.attention`), instead of flash-attention / xformers varlen kernels; the computation is the same.
 - No `flex_gemm`, `spconv`, `torchsparse`, `flash_attn`, `xformers`, `utils3d` or `easydict` dependencies; training-only
   code (elastic memory, checkpointing, initialisation) is left out.
+- Sparse convolutions gather the 27 neighbours of every cell (a sorted-key lookup instead of FlexGEMM's CUDA hash map)
+  and run one matrix product per chunk of cells; the result equals a dense `Conv3d` at the occupied cells. The same
+  lookup replaces o-voxel's CUDA hash map in the dual-grid mesh extraction.
+- The SC-VAE encoders (mesh to latent, training and the texturing pipeline) are not ported; nor are o-voxel's
+  mesh-to-voxel conversion and the cumesh hole filling of the release's post-process.
 - Configs come from the tensor shapes (heads from the q/k RMS-norm gains); the sibling `.json` is optional.
 - The release seeds the global generator once per run; here each stage takes its own seed (the sparse structure's noise
   equals the release's for the same seed).

@@ -1,9 +1,11 @@
 """Harness file of TRELLIS.2 for `python -m graft_core_dev.check_family trellis2` (the toy family is the reference).
 
-Tiny random checkpoints in the release's layouts (bf16 flows, an fp16 sparse-structure decoder, a DINOv3 folder saved the
-way transformers 4.56 names its keys), the sparse-structure flow on a 4^3 grid (its sibling .json says so) and a decoder
-that upsamples it 4x. The first chain loads every stage in a worker process; the `full` chains run image -> conditioning ->
-sparse structure -> shape latent -> texture latent -> voxel mesh -> render in-process, with the image passed as a value.
+Tiny random checkpoints in the release's layouts (bf16 flows, fp16 decoders, a DINOv3 folder saved the way transformers
+4.56 names its keys), the sparse-structure flow on a 4^3 grid (its sibling .json says so) and a decoder that upsamples it
+4x, and SC-VAE shape and texture decoders with the release's five levels (16x) at small widths. The first chain loads
+every stage in a worker process; the `full` chains run image -> conditioning -> sparse structure -> shape latent ->
+texture latent -> shape and texture decoding (O-Voxel, dual-grid mesh) -> render in-process, with the image passed as a
+value; `cascade` grows the shape latent's cells with the shape decoder (1024 cascade) and samples the shape again.
 `dry` dry-loads captured headers of every stage and of DINOv3 (`$GRAFT_SCRATCH_DIR/headers/trellis2/`).
 """
 
@@ -14,12 +16,13 @@ from pathlib import Path
 
 NAME = "trellis2"
 PLUGIN = "python/plugins/graft-3d"
-EXAMPLES = ["python/plugins/graft-3d/examples/trellis2-structure-512.graft"]
+EXAMPLES = ["python/plugins/graft-3d/examples/trellis2-structure-512.graft", "python/plugins/graft-3d/examples/trellis2-decode-512.graft"]
 MODEL_FOLDER = "mesh_models"
-DRY = ("ss_flow", "ss_decoder", "shape_flow", "tex_flow")
+DRY = ("ss_flow", "ss_decoder", "shape_flow", "tex_flow", "shape_decoder", "tex_decoder")
 SIZE = 64
 SHAPES = {name: {"render.image": (2, SIZE, SIZE, 3), "render.mask": (2, SIZE, SIZE)} for name in ("full", "full_seed2")}
-DIFFERENT = [("full", "shape.latent", "full_seed2", "shape.latent"), ("full", "texture.latent", "full_seed2", "texture.latent")]
+DIFFERENT = [("full", "shape.latent", "full_seed2", "shape.latent"), ("full", "texture.latent", "full_seed2", "texture.latent"),
+             ("full", "dec_shape.ovoxel", "full_seed2", "dec_shape.ovoxel"), ("full", "dec_tex.mesh", "full_seed2", "dec_tex.mesh")]
 EQUAL = [("full", "ss.voxels", "full_seed2", "ss.voxels")]  # the sparse structure keeps its seed; only the latents' seeds change
 
 C, HEADS, COND, BLOCKS = 64, 4, 32, 2
@@ -74,6 +77,33 @@ def _decoder(gen, channels=(32, 16, 8)) -> dict:
     return sd
 
 
+SC_CHANNELS, SC_BLOCKS = (64, 32, 16, 16, 8), (1, 1, 1, 1, 0)
+
+
+def _sc_vae(gen, out: int, subdiv: bool) -> dict:
+    """An SC-VAE decoder in the release's key layout (sparse conv weights [out, 3, 3, 3, in])."""
+    import torch
+
+    def w(*s, scale=0.05):
+        return torch.randn(*s, generator=gen) * scale
+
+    ch = SC_CHANNELS
+    sd = {"from_latent.weight": w(ch[0], 32, scale=0.2), "from_latent.bias": w(ch[0]), "output_layer.weight": w(out, ch[-1], scale=0.5),
+          "output_layer.bias": w(out, scale=0.5)}
+    for i, c in enumerate(ch):
+        for j in range(SC_BLOCKS[i]):
+            p = f"blocks.{i}.{j}."
+            sd |= {p + "norm.weight": 1 + w(c), p + "norm.bias": w(c), p + "conv.weight": w(c, 3, 3, 3, c), p + "conv.bias": w(c),
+                   p + "mlp.0.weight": w(4 * c, c, scale=0.2), p + "mlp.0.bias": w(4 * c), p + "mlp.2.weight": w(c, 4 * c), p + "mlp.2.bias": w(c)}
+        if i < len(ch) - 1:
+            p, o = f"blocks.{i}.{SC_BLOCKS[i]}.", ch[i + 1]
+            sd |= {p + "norm1.weight": 1 + w(c), p + "norm1.bias": w(c), p + "conv1.weight": w(o * 8, 3, 3, 3, c), p + "conv1.bias": w(o * 8),
+                   p + "conv2.weight": w(o, 3, 3, 3, o), p + "conv2.bias": w(o)}
+            if subdiv:  # mostly the two opposite corner children kept, so the 16x growth stays small on a CPU
+                sd |= {p + "to_subdiv.weight": w(8, c, scale=0.02), p + "to_subdiv.bias": torch.tensor([0.5, -0.4, -0.5, -0.5, -0.5, -0.5, -0.4, 0.5])}
+    return sd
+
+
 def _dinov3(folder: Path, seed: int) -> Path:
     import torch
     from safetensors.torch import save_file
@@ -104,6 +134,8 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         "ss_decoder": writers.write_safetensors(root / "ss_dec_conv3d_tiny_fp16.safetensors", _decoder(gen), dtype=torch.float16),
         "shape_flow": writers.write_safetensors(root / "slat_flow_img2shape_dit_tiny_512_bf16.safetensors", _flow(gen, 32, 32), dtype=torch.bfloat16),
         "tex_flow": writers.write_safetensors(root / "slat_flow_imgshape2tex_dit_tiny_512_bf16.safetensors", _flow(gen, 64, 32), dtype=torch.bfloat16),
+        "shape_decoder": writers.write_safetensors(root / "shape_dec_next_dc_tiny_fp16.safetensors", _sc_vae(gen, 7, True), dtype=torch.float16),
+        "tex_decoder": writers.write_safetensors(root / "tex_dec_next_dc_tiny_fp16.safetensors", _sc_vae(gen, 6, False), dtype=torch.float16),
         "dinov3": _dinov3(root / "dinov3-vit-tiny", seed),
     }
     files["ss_flow"].with_suffix(".json").write_text(json.dumps({"name": "SparseStructureFlowModel", "args": {"resolution": 4}}), encoding="utf-8")
@@ -131,9 +163,10 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": step, "node": "LoadTrellis2Model", "inputs": {"file": _file(files[role], "mesh_model", "trellis2"), "dtype": "auto"}}
 
     loads = [load("ss_flow", "ss_flow"), load("ss_dec", "ss_decoder"), load("shape_flow", "shape_flow"), load("tex_flow", "tex_flow"),
+             load("shape_dec", "shape_decoder"), load("tex_dec", "tex_decoder"),
              {"id": "dino", "node": "LoadDINOv3", "inputs": {"folder": _file(files["dinov3"], "image_encoder", "dinov3")}}]
 
-    def full(seed: int) -> list[dict]:
+    def head(seed: int) -> list[dict]:
         image, mask = _image()
         return [*loads,
                 {"id": "cond", "node": "Trellis2EncodeImage", "inputs": {"encoder": {"$from": "dino.encoder"}, "image": image, "mask": mask,
@@ -142,13 +175,25 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                            "conditioning": {"$from": "cond.conditioning"}, "seed": 7, "steps": 3,
                                                                            "resolution": 8}},
                 {"id": "shape", "node": "Trellis2ShapeLatent", "inputs": {"flow": {"$from": "shape_flow.model"}, "conditioning": {"$from": "cond.conditioning"},
-                                                                          "voxels": {"$from": "ss.voxels"}, "seed": seed, "steps": 3}},
+                                                                          "voxels": {"$from": "ss.voxels"}, "seed": seed, "steps": 3}}]
+
+    def full(seed: int) -> list[dict]:
+        return [*head(seed),
                 {"id": "texture", "node": "Trellis2TextureLatent", "inputs": {"flow": {"$from": "tex_flow.model"}, "conditioning": {"$from": "cond.conditioning"},
                                                                               "shape": {"$from": "shape.latent"}, "seed": seed, "steps": 3}},
                 {"id": "mesh", "node": "VoxelsToMesh", "inputs": {"voxels": {"$from": "ss.voxels"}}},
-                {"id": "render", "node": "RenderMesh", "inputs": {"mesh": {"$from": "mesh.mesh"}, "frames": 2, "width": SIZE, "height": SIZE}}]
+                {"id": "dec_shape", "node": "Trellis2DecodeShape", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"}}},
+                {"id": "dec_tex", "node": "Trellis2DecodeTexture", "inputs": {"decoder": {"$from": "tex_dec.model"}, "latent": {"$from": "texture.latent"},
+                                                                              "shape": {"$from": "dec_shape.ovoxel"}}},
+                {"id": "render", "node": "RenderMesh", "inputs": {"mesh": {"$from": "dec_tex.mesh"}, "frames": 2, "width": SIZE, "height": SIZE}}]
 
-    return {"loaders": loads, "full": full(11), "full_seed2": full(12)}
+    cascade = [*head(11),
+               {"id": "grow", "node": "Trellis2UpsampleStructure", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"},
+                                                                               "resolution": 1024}},
+               {"id": "shape_hr", "node": "Trellis2ShapeLatent", "inputs": {"flow": {"$from": "shape_flow.model"}, "conditioning": {"$from": "cond.conditioning"},
+                                                                             "voxels": {"$from": "grow.voxels"}, "seed": 11, "steps": 2}}]
+
+    return {"loaders": loads, "full": full(11), "full_seed2": full(12), "cascade": cascade}
 
 
 def dry(header: dict):
@@ -167,6 +212,10 @@ def dry(header: dict):
         from graft_3d.trellis2.ss_vae import SparseStructureDecoder
 
         return dry_load(header, lambda s: SparseStructureDecoder(loaders.decoder_config(header)))
+    if stage in loaders.SC_VAES:
+        from graft_3d.trellis2.sc_vae import ScVaeDecoder
+
+        return dry_load(header, lambda s: ScVaeDecoder(loaders.sc_vae_config(header, stage)))
     from graft_3d.trellis2.flow import build
 
     return dry_load(header, lambda s: build(loaders.flow_config(header, stage)))
