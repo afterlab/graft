@@ -10,7 +10,7 @@ use std::{
     time::Instant,
 };
 
-use super::audio::{AudioOutput, DeliveryStats, Pcm};
+use super::audio::{AudioOutput, DeliveryStats, Pcm, Source};
 
 /// A media time one clock publishes and others follow (compare views: two players, one clock).
 #[derive(Default)]
@@ -36,6 +36,8 @@ pub struct PlaybackClock {
     /// Wall-clock start of the running stretch; `None` while stopped or audio-driven.
     anchor: Option<Instant>,
     audio: Option<Arc<Pcm>>,
+    /// Several sounds summed (a stems view): when set, this is what plays instead of `audio`.
+    mix: Option<Vec<Source>>,
     output: Option<AudioOutput>,
     /// Why the output could not start (the clock then runs on the wall clock).
     audio_error: Option<String>,
@@ -59,6 +61,7 @@ impl PlaybackClock {
             base: 0.0,
             anchor: None,
             audio: None,
+            mix: None,
             output: None,
             audio_error: None,
             closed: DeliveryStats::default(),
@@ -113,6 +116,7 @@ impl PlaybackClock {
         let at = self.position();
         self.stop();
         self.audio = pcm;
+        self.mix = None;
         self.audio_error = None;
         self.base = at;
         if was_running {
@@ -127,11 +131,25 @@ impl PlaybackClock {
             return;
         }
         self.gain = gain;
+        self.mix = None;
         if let Some(output) = &self.output {
             output.swap(pcm.clone());
             output.set_gain(gain);
         }
         self.audio = Some(pcm);
+    }
+
+    /// Play the sum of `sources` (each at its linear gain) instead of one sound. A running output
+    /// plays the new mix from the same time on, so solo, mute and gain changes are instant.
+    pub fn set_mix(&mut self, sources: Vec<Source>) {
+        if self.follow.is_some() {
+            return;
+        }
+        if let Some(output) = &self.output {
+            output.swap_mix(sources.clone());
+        }
+        self.audio = sources.first().map(|s| s.pcm.clone());
+        self.mix = Some(sources);
     }
 
     #[cfg(feature = "dev")]
@@ -161,8 +179,13 @@ impl PlaybackClock {
         if self.running() || self.follow.is_some() {
             return;
         }
-        if let Some(pcm) = self.audio.clone() {
-            match AudioOutput::start(pcm, self.base) {
+        let started = match (&self.mix, self.audio.clone()) {
+            (Some(mix), Some(_)) => Some(AudioOutput::start_mix(mix.clone(), self.base)),
+            (None, Some(pcm)) => Some(AudioOutput::start(pcm, self.base)),
+            _ => None,
+        };
+        if let Some(started) = started {
+            match started {
                 Ok(output) => {
                     output.set_gain(self.gain);
                     self.audio_error = None;

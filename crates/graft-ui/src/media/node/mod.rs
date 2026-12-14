@@ -18,6 +18,7 @@ pub use self::loader::FrameRange;
 use super::{
     CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource,
     audio::AudioLayout,
+    stems::{PlacedClip, StemLane},
     video::{self, PlayerLayout},
 };
 use crate::canvas::viewport::Lod;
@@ -124,7 +125,7 @@ impl MediaHost {
             Body::Audio(p) => p.update(cx, |p, cx| p.set_layout({
                 let dock = AudioLayout::dock();
                 // The waveform leaves room for the transport row under it.
-                let wave = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0).clamp(24.0, dock.wave_height);
+                let wave = (height - video::transport_height() - p.stems_height() - tk::space(tk::Space::Xs) * 2.0).clamp(24.0, dock.wave_height);
                 AudioLayout { width: w, wave_height: wave, ..dock }
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
@@ -165,7 +166,7 @@ impl MediaHost {
         let body = match &self.body {
             Body::Still(v) => v.read(cx).overhead(),
             Body::Video(_) => super::video::transport_height(),
-            Body::Audio(_) => super::audio::audio_transport_height(),
+            Body::Audio(p) => p.read(cx).overhead(),
             Body::Compare(v) => v.read(cx).overhead(),
             Body::Empty => 0.0,
         };
@@ -314,6 +315,35 @@ impl MediaHost {
             player.update(cx, |p, cx| p.push_stream(&samples[have - have % channels..], channels, cx));
         }
         cx.notify();
+    }
+
+    /// A stems view: one lane per sound (the node's audio outputs that have a file), on one clock,
+    /// with solo, mute and gain; "Apply" emits `MediaEvent::ApplyStems`. The same lanes again change
+    /// nothing (the mix state stays).
+    pub fn set_stems(&mut self, lanes: Vec<(StemLane, PathBuf)>, cx: &mut Context<Self>) {
+        self.sources.clear();
+        self.loader = None;
+        self.dock_fit = None;
+        let player = match &self.body {
+            Body::Audio(p) if p.read(cx).is_stems() => p.clone(),
+            _ => {
+                let player = cx.new(|cx| super::audio::AudioPlayer::new(self.size.audio(), cx));
+                self.body = Body::Audio(player.clone());
+                self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+                player
+            }
+        };
+        player.update(cx, |p, cx| p.set_stems(lanes, cx));
+        self.apply(cx);
+        cx.notify();
+    }
+
+    /// The clips a `PlaceAt` node puts on the stems, for the read-only lane.
+    pub fn set_placed(&mut self, placed: Vec<PlacedClip>, cx: &mut Context<Self>) {
+        if let Body::Audio(p) = &self.body {
+            p.update(cx, |p, cx| p.set_placed(placed, cx));
+            cx.notify();
+        }
     }
 
     /// Pick another item of a list (a strip for stills, a row of numbers for clips and sounds).
