@@ -1,0 +1,5 @@
+{
+  "title": "Pixel art",
+  "prompt": "pixel art of {prompt}, limited palette, crisp pixels, sprite style",
+  "negative": "photo, blurry, smooth gradients, antialiased, lowres"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Oil painting",
+  "prompt": "oil painting of {prompt}, visible brush strokes, rich texture, classical composition",
+  "negative": "photo, digital, flat, lowres, blurry"
+}

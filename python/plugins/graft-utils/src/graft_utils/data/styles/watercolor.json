@@ -1,0 +1,5 @@
+{
+  "title": "Watercolor",
+  "prompt": "watercolor painting of {prompt}, soft washes, paper texture, delicate pigments",
+  "negative": "photo, harsh lines, oversaturated, lowres"
+}
