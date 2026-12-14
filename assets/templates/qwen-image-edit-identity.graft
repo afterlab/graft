@@ -1,0 +1,313 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "fd71eee7-f415-4d47-a64e-d27fdf44692d",
+  "meta": {
+    "title": "Qwen-Image-Edit identity by editing",
+    "description": "Keep a person from one picture and change the rest by instruction with Qwen-Image-Edit 2511: Picture 1 is the person, Picture 2 an outfit, a place or a style; the instruction names them. 40 steps, true CFG 4.",
+    "tags": [
+      "qwen-image",
+      "edit",
+      "identity"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {}
+    },
+    "n_img2": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {}
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1.05
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_size": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "Output size (the first picture at about 1 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Edit instruction",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the person from Picture 1 wearing the outfit from Picture 2, standing in a sunlit street, same face and hairstyle, photograph"
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "image_2": {
+          "from": "n_img2:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "image_2": {
+          "from": "n_img2:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_size:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 40
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-edit-identity"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            240
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            480
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            380,
+            240
+          ]
+        },
+        "n_img2": {
+          "pos": [
+            380,
+            480
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_size": {
+          "pos": [
+            760,
+            240
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            760,
+            480
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1140,
+            240
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1140,
+            480
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1520,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
