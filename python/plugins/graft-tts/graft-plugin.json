@@ -32,10 +32,292 @@
     {
       "id": "whisper",
       "title": "Whisper"
+    },
+    {
+      "id": "chatterbox",
+      "title": "Chatterbox"
+    },
+    {
+      "id": "chatterbox_turbo",
+      "title": "Chatterbox Turbo"
+    },
+    {
+      "id": "chatterbox_multilingual",
+      "title": "Chatterbox multilingual"
     }
   ],
   "opaque_types": [],
   "nodes": [
+    {
+      "id": "ChatterboxSpeak",
+      "version": "1.0",
+      "title": "Chatterbox speak",
+      "category": "audio/speech",
+      "description": "Speak text with Chatterbox (24 kHz), cloning the voice of a short reference clip. The folder decides the model: English (exaggeration and cfg_weight steer emotion and pacing), Turbo (350M, fast, paralinguistic tags in the text: [laugh], [chuckle], [cough] ...; needs a reference over 5 s; ignores exaggeration, cfg_weight and min_p) and multilingual V3 (23 languages, pick language). Without a reference the model's built-in voice is used. Long text is spoken in pieces at sentence ends. Every clip carries Perth's inaudible watermark, as upstream does; turn watermark off to leave it out. Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "The voice to clone: a clean clip of 6 s or more (Turbo: over 5 s). Empty: built-in voice.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Multilingual model only.",
+          "constraints": {
+            "choices": [
+              "ar",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fi",
+              "fr",
+              "he",
+              "hi",
+              "it",
+              "ja",
+              "ko",
+              "ms",
+              "nl",
+              "no",
+              "pl",
+              "pt",
+              "ru",
+              "sv",
+              "sw",
+              "tr",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "en"
+        },
+        {
+          "name": "exaggeration",
+          "ty": "Float",
+          "description": "Emotion intensity. Higher is more expressive and faster; lower cfg_weight with it.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "cfg_weight",
+          "ty": "Float",
+          "description": "Guidance towards the reference's pacing. 0 also stops an accent from the reference leaking into another language.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.8
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "description": "0 = the model's own default (1.0; Turbo 0.95).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "min_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.5,
+            "step": 0.01
+          },
+          "default": 0.05
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "description": "Turbo only.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 5000,
+            "step": 1
+          },
+          "default": 1000
+        },
+        {
+          "name": "repetition_penalty",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 1.2
+        },
+        {
+          "name": "pause",
+          "ty": "Float",
+          "description": "Seconds of silence between spoken pieces.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "normalize_loudness",
+          "ty": "Bool",
+          "description": "Turbo: level the reference clip to -27 LUFS first.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "watermark",
+          "ty": "Bool",
+          "description": "Add Perth's inaudible watermark (on by default, as upstream). Off leaves the speech unmarked.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.chatterbox.nodes:chatterbox_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chatterbox",
+        "multilingual",
+        "narration",
+        "say",
+        "speech",
+        "text to speech",
+        "tts",
+        "turbo",
+        "voice clone",
+        "voice cloning"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
     {
       "id": "KokoroSpeak",
       "version": "1.0",
@@ -184,6 +466,58 @@
         "text to speech",
         "tts",
         "voice"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "PerthDetect",
+      "version": "1.0",
+      "title": "Perth watermark detect",
+      "category": "audio/speech",
+      "description": "Read Perth's watermark score of a clip (the detector Chatterbox's watermark is made for): about 1 when the clip carries the watermark, about 0 when it does not. Speech only; heavy re-encoding or editing lowers the score.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "score",
+          "ty": "Float"
+        },
+        {
+          "name": "watermarked",
+          "ty": "Bool"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.chatterbox.nodes:perth_detect",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chatterbox",
+        "detect",
+        "perth",
+        "synthetic speech",
+        "watermark"
       ],
       "category_labels": {
         "audio/speech": "Speech"
@@ -472,6 +806,43 @@
     "audio/speech": "Speech"
   },
   "model_rules": [
+    {
+      "kind": "tts",
+      "arch": "chatterbox",
+      "description": "Chatterbox English folder (ve, t3_cfg, s3gen, tokenizer.json)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_cfg.safetensors",
+        "s3gen.safetensors",
+        "tokenizer.json"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "chatterbox_turbo",
+      "description": "Chatterbox Turbo folder (ve, t3_turbo_v1, s3gen_meanflow, GPT-2 tokenizer files)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_turbo_v1.safetensors",
+        "s3gen_meanflow.safetensors",
+        "vocab.json",
+        "merges.txt"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "chatterbox_multilingual",
+      "description": "Chatterbox multilingual V3 folder (ve, t3_mtl23ls_v3, s3gen, grapheme tokenizer)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_mtl23ls_v3.safetensors",
+        "s3gen.safetensors",
+        "grapheme_mtl_merged_expanded_v1.json"
+      ]
+    },
     {
       "kind": "tts",
       "arch": "kokoro",
@@ -905,8 +1276,191 @@
         "name": "mit",
         "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
       }
+    },
+    {
+      "id": "chatterbox-english",
+      "title": "Chatterbox (English voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox",
+        "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+        "patterns": [
+          "conds.pt",
+          "s3gen.safetensors",
+          "t3_cfg.safetensors",
+          "tokenizer.json",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "conds.pt",
+          "size": 107374,
+          "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "size": 1056484620,
+          "sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "t3_cfg.safetensors",
+          "size": 2129653744,
+          "sha256": "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 25470,
+          "sha256": "d71e3a44eabb1784df9a68e9f95b251ecbf1a7af6a9f50835856b2ca9d8c14a5"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Resemble AI Chatterbox 0.5B: English text to speech with emotion exaggeration and voice cloning from a short reference clip.",
+      "arch": "chatterbox",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox"
+      }
+    },
+    {
+      "id": "chatterbox-turbo",
+      "title": "Chatterbox Turbo (350M, paralinguistic tags)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox-turbo",
+        "revision": "749d1c1a46eb10492095d68fbcf55691ccf137cd",
+        "patterns": [
+          "added_tokens.json",
+          "conds.pt",
+          "merges.txt",
+          "s3gen_meanflow.safetensors",
+          "special_tokens_map.json",
+          "t3_turbo_v1.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "size": 418,
+          "sha256": "72e4ab6acb0d9309ac3df4b526ae5fd80a2da5bc5ab7bb02d85096a374f69193"
+        },
+        {
+          "path": "conds.pt",
+          "size": 169454,
+          "sha256": "b1852099306fd6a7814eb9d0bd10186caba7249596cc23868f78a0eefbfa5033"
+        },
+        {
+          "path": "merges.txt",
+          "size": 456318,
+          "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+        },
+        {
+          "path": "s3gen_meanflow.safetensors",
+          "size": 1064875036,
+          "sha256": "d65cb687a2ed581ee6cc297e919ffefa63386944f42364ae13b78a594945514f"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 470,
+          "sha256": "92ba8063bf40aa163eadebbfe0de07c2aebe44cf0d4a9e8726580b0781fd2640"
+        },
+        {
+          "path": "t3_turbo_v1.safetensors",
+          "size": 1915480052,
+          "sha256": "fcf1f8c1d651bb7e3acd69ee5be269b4ac10c02980b7708213d598bc9f7cdf87"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 3878,
+          "sha256": "bca16a2ac1ddbd78b8d6228f0031884cc74b6ea54b967d6f6d2ebae9ccde23e6"
+        },
+        {
+          "path": "vocab.json",
+          "size": 999186,
+          "sha256": "f6bd25a65e4e63ca31360e9fb11c7e4f9a391a78385d640acd814092dd6eee4f"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Chatterbox Turbo: a 350M GPT-2 speech model with a two-step decoder and [laugh], [cough] style tags. Needs a reference clip over 5 s.",
+      "arch": "chatterbox_turbo",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox-turbo"
+      }
+    },
+    {
+      "id": "chatterbox-multilingual",
+      "title": "Chatterbox Multilingual V3 (23 languages)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox",
+        "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+        "patterns": [
+          "Cangjie5_TC.json",
+          "conds.pt",
+          "grapheme_mtl_merged_expanded_v1.json",
+          "s3gen.safetensors",
+          "t3_mtl23ls_v3.safetensors",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "Cangjie5_TC.json",
+          "size": 1920163,
+          "sha256": "7073fd9de919443ae88e0bd2449917a65fe54898a4413ed1edcc4b67f28bce8c"
+        },
+        {
+          "path": "conds.pt",
+          "size": 107374,
+          "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "size": 69989,
+          "sha256": "69632f47220a788a52ce2661d096453c5655e9bf25289d89a8d832c46ee07dbf"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "size": 1056484620,
+          "sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "t3_mtl23ls_v3.safetensors",
+          "size": 2143989928,
+          "sha256": "5abca8321ede76f8e61f1cc0d19aea6c946b28871017ce8726f8a69203f05953"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Chatterbox Multilingual V3: 0.5B text to speech and voice cloning in 23 languages.",
+      "arch": "chatterbox_multilingual",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox"
+      }
     }
   ],
-  "manifest_hash": "1d472f8a69983617a8f1e4f38df2338cfcdeb3772cdcfc1f73d80977eb8d8212",
-  "code_hash": "820060fa8a397f9dfe53522dd14965f694e7337be6a74285884f0396869f33bf"
+  "manifest_hash": "2fbae8d5c404265b32b737bf43d3a0aaf4b8a649339709c7709c2cb577a3c8e7",
+  "code_hash": "bf096364a110dd7658c02e346ad23a514aae7e3f2ee5b6d5361056a1ae9ba10a"
 }
