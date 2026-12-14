@@ -170,6 +170,18 @@ class w:
         """`String` holding ABC notation: lead sheet, click a note to select its text, audition."""
         return {"abc_score": {}}
 
+    @staticmethod
+    def lyrics(max_chars: int | None = None, max_tokens: int | None = None) -> dict[str, Any]:
+        """`String` of song lyrics: section tags highlighted and checked, outline, insert-section,
+        character / line / estimated token counts against the model's limits."""
+        return {"lyrics": {"max_chars": max_chars, "max_tokens": max_tokens}}
+
+    @staticmethod
+    def structured_caption() -> dict[str, Any]:
+        """`String` music caption edited as a form (genre, BPM, key, …); the value is the composed
+        `Label: value` lines (control-media.md §6)."""
+        return {"structured_caption": {}}
+
 
 class views:
     """The closed set of node views (`NodeSpec.view`)."""

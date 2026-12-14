@@ -102,7 +102,9 @@ badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
 playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
 `abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
-check, sine audition).
+check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
+checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption
+form whose value is the composed `Label: value` lines, control-media.md §6).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a
