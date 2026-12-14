@@ -55,7 +55,7 @@ fn placeholder_build(_: &Entity<EngineBridge>, cx: &mut App) -> Arc<dyn BasePane
 }
 
 /// Every sidebar a lane module adds, in tab order.
-pub static ENTRIES: &[&SidebarEntry] = &[&gallery::ENTRY, &library::ENTRY, &crate::models::info::SIDEBAR];
+pub static ENTRIES: &[&SidebarEntry] = &[&gallery::ENTRY, &library::ENTRY, &crate::models::info::SIDEBAR, &crate::models::manage::SIDEBAR, &crate::canvas::frames_panel::SIDEBAR];
 
 /// The enabled entries of one side.
 pub fn on(side: Side) -> impl Iterator<Item = &'static SidebarEntry> {

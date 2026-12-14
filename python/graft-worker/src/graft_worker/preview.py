@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from graft_worker import taesd
+from graft_worker import taehv, taesd
 
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 _LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
@@ -156,7 +156,35 @@ def _taesd_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
     return rgb.shape[1], rgb.shape[0], _to_u8(rgb)
 
 
+def _taehv_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes] | None:
+    name = taehv.weight_name(arch)
+    if name is None or not hasattr(samples, "detach"):
+        return None
+    try:
+        import torch
+
+        dec = taehv.decoder_for(torch, name, samples.device)
+        if dec is None or dec.latent_channels != samples.shape[1]:
+            return None
+        rgb = taehv.first_frame(torch, dec, samples).numpy()
+    except Exception as e:  # a bad or mismatched file never breaks a run
+        if name not in taehv._missing:
+            taehv._missing.add(name)
+            logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
+        return None
+    rgb = _pool(rgb, max_side)
+    return rgb.shape[1], rgb.shape[0], _to_u8(rgb)
+
+
 def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+    """A video latent [B, C, T, h, w] previews batch item 0, latent frame 0 (a tiny video decoder with the
+    `taesd` method where its weights exist, else the same per-architecture map as an image latent)."""
+    if samples.ndim == 5:
+        if _METHOD == "taesd":
+            out = _taehv_rgb(samples, arch, max_side)
+            if out is not None:
+                return out
+        samples = samples[0:1, :, 0]
     if _METHOD == "taesd":
         out = _taesd_rgb(samples, arch, max_side)
         if out is not None:

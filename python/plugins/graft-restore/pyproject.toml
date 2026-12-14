@@ -1,0 +1,55 @@
+[project]
+name = "graft-restore-nodes"
+version = "0.1.0"
+description = "Graft restoration nodes: video pre-pass, perspective correction and face restoration."
+license = "MIT"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "opencv-python-headless>=4.10",
+    # Runs the face detector (a 0.2 MB ONNX graph) on the CPU; the same pins as the control pack, which shares the environment.
+    "onnxruntime-gpu>=1.22; sys_platform == 'linux' or sys_platform == 'win32'",
+    "onnxruntime>=1.22; sys_platform == 'darwin'",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.restore"
+title = "Graft restoration"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect node declarations (python -m graft build-manifest .); every sub-package's nodes module.
+modules = ["graft_restore.**.nodes"]
+# Face restoration reads its network through the core pack's spandrel loader, in the same environment.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.graft.category_labels]
+"restore" = "Restoration"
+"restore/faces" = "Faces"
+"restore/perspective" = "Perspective"
+"restore/prepass" = "Video pre-pass"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_restore"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

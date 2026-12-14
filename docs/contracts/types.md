@@ -126,7 +126,8 @@ ports (`RandomChoice.bank` and `bank_file`), and variants of one model kind are 
 
 Bindings are per node instance. Output types substitute bindings. An arch variable that appears only
 in outputs must be bound by a `TypeParam.bind` rule: `from_input(port)` (a constant, e.g.
-`EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file).
+`EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file) or
+`from_input_or_model_file(input, file)` (the constant input names the arch unless it is `auto`, then the file's: `LoadVAE.family`, since SD 1.x and SDXL autoencoders look alike).
 A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline.
 
 Example (FLUX + LoRA): `LoadLoRA(model: Model<flux1.dev>, clip: Clip<flux1>)` binds `A = flux1.dev`
@@ -157,6 +158,7 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `File<mime>` | `{"path": "<relative to the document's folder, '/' separators>", "sha256"?}`; never absolute in a saved document ([graph-format.md §2](graph-format.md), portable inputs) |
 | `String` + `color` widget | `"#RRGGBB"` or `"#RRGGBBAA"` |
 | `String` + `curve` widget | JSON text `{"master": [[x,y],…]}` or with `"r"`, `"g"`, `"b"` channels, points in 0..1 |
+| `String` + `pose` widget | OpenPose JSON `{"canvas_width", "canvas_height", "people": [{"pose_keypoints_2d": [x,y,c]×18, "hand_left_keypoints_2d", "hand_right_keypoints_2d": ×21, "face_keypoints_2d": ×70}]}` in pixels; an array of them for a batch |
 | `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |
 | `List<T>` | JSON array of T's form |
 

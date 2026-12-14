@@ -1,0 +1,144 @@
+{
+  "manifest_version": 1,
+  "name": "graft.flux2",
+  "version": "0.1.0",
+  "title": "Graft FLUX.2",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "flux2",
+      "title": "FLUX.2",
+      "latent": {
+        "channels": 128,
+        "downscale": 16
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [],
+  "subgraph_nodes": [],
+  "model_rules": [
+    {
+      "kind": "vae",
+      "arch": "flux2",
+      "capabilities": [
+        "encoder"
+      ],
+      "prefixes": [
+        "vae.",
+        "first_stage_model."
+      ],
+      "tensors": [
+        {
+          "name": "bn.running_mean",
+          "shape": [
+            128
+          ]
+        },
+        {
+          "name": "decoder.conv_in.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "encoder.quant_conv.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "FLUX.2 VAE (32 channels, batch-norm statistics)"
+    },
+    {
+      "kind": "vae",
+      "arch": "flux2",
+      "capabilities": [
+        "encoder"
+      ],
+      "prefixes": [
+        "vae.",
+        "first_stage_model."
+      ],
+      "tensors": [
+        {
+          "name": "bn.running_mean",
+          "shape": [
+            128
+          ]
+        },
+        {
+          "name": "decoder.conv_in.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "quant_conv.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "FLUX.2 VAE (32 channels, batch-norm statistics)"
+    },
+    {
+      "kind": "vae",
+      "arch": "flux2",
+      "prefixes": [
+        "vae.",
+        "first_stage_model."
+      ],
+      "tensors": [
+        {
+          "name": "bn.running_mean",
+          "shape": [
+            128
+          ]
+        },
+        {
+          "name": "decoder.conv_in.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "FLUX.2 VAE, decoder only (32 channels, batch-norm statistics)"
+    }
+  ],
+  "manifest_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "code_hash": "f0177740a14797875cb57df8375186afea263b0af5073eb2b5f3dfc57e1a3fae"
+}

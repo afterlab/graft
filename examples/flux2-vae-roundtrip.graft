@@ -1,0 +1,140 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f11",
+  "meta": {
+    "title": "FLUX.2 VAE round trip",
+    "description": "Encode and decode one picture through the FLUX.2 VAE and its small-decoder variant, to compare the two decoders by eye or PSNR.",
+    "tags": [
+      "flux2",
+      "vae",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_vae_full": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*vae.safetensors",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc_full": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae_full:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_dec_full": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae_full:vae"
+        },
+        "latent": {
+          "from": "n_enc_full:latent"
+        }
+      }
+    },
+    "n_save_full": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_full:image"
+        },
+        "filename_prefix": {
+          "value": "flux2-vae-full"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_vae_small": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*small*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc_small": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae_small:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_dec_small": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae_small:vae"
+        },
+        "latent": {
+          "from": "n_enc_small:latent"
+        }
+      }
+    },
+    "n_save_small": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_small:image"
+        },
+        "filename_prefix": {
+          "value": "flux2-vae-small"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 7;
+pub(crate) const DETECT_VERSION: u32 = 8;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -51,6 +51,7 @@ pub(crate) fn detect_with(
     };
     let builtin = detect_control(h)
         .or_else(|| sdxl_checkpoint(h))
+        .or_else(|| sd15_checkpoint(h))
         .or_else(|| other_checkpoint(h))
         .or_else(|| flux_transformer(h))
         .or_else(|| vae(h))
@@ -87,8 +88,8 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
             let rule = "pickle: kind from the folder (the file is never parsed)";
             let d = Detected::new(kind.as_str(), rule);
             match kind.as_str() {
-                "detector" | "sam" | "upscale" | "annotator" => d,
-                _ => d.unsupported("pickle file outside the detector, SAM, upscale and annotator folders (never parsed)"),
+                "detector" | "sam" | "upscale" | "annotator" | "face_restore" => d,
+                _ => d.unsupported("pickle file outside the detector, SAM, upscale, annotator and face restore folders (never parsed)"),
             }
         }
         FileFormat::Onnx => {
@@ -178,16 +179,50 @@ fn prediction(h: &Header) -> (&'static str, &'static str) {
     }
 }
 
-/// Checkpoints of other families (SD 1.x/2.x with a `cond_stage_model`) are recognised so the reason
-/// names them; the file stays unsupported.
+/// SD 1.x checkpoint (LDM layout): the CLIP-L text tower under `cond_stage_model.transformer.` and a UNet
+/// whose cross attention takes 768 inputs. SD 2.x files (OpenCLIP tower, 1024 inputs) fall through to
+/// [`other_checkpoint`].
+fn sd15_checkpoint(h: &Header) -> Option<Detected> {
+    let cross = find(
+        h,
+        MODEL_PREFIXES,
+        "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight",
+    )?
+    .1;
+    if cross.shape.get(1) != Some(&768) || !h.has_prefix("cond_stage_model.transformer.") {
+        return None;
+    }
+    let (prediction, marker) = prediction(h);
+    let mut det = Detected::new(
+        "checkpoint",
+        format!(
+            "SD 1.x checkpoint: cond_stage_model.transformer + input_blocks, cross attention takes 768 inputs; {marker}"
+        ),
+    )
+    .arch("sd15");
+    det.prediction = Some(prediction.to_owned());
+    if h.has_prefix("first_stage_model.decoder.") {
+        let keys = EncoderKeys::of(h, "first_stage_model.");
+        det.capabilities.extend(keys.capabilities());
+        det.rule = format!("{}; embedded VAE: {}", det.rule, keys.note());
+    } else {
+        det.rule = format!("{}; no embedded VAE", det.rule);
+    }
+    Some(det)
+}
+
+/// Checkpoints of other families (SD 2.x with a `cond_stage_model`) are recognised so the reason names
+/// them; the file stays unsupported.
 fn other_checkpoint(h: &Header) -> Option<Detected> {
     (h.has_prefix("model.diffusion_model.input_blocks.") && h.has_prefix("cond_stage_model.")).then(
         || {
             Detected::new(
                 "checkpoint",
-                "SD 1.x/2.x checkpoint: cond_stage_model + input_blocks",
+                "SD 2.x checkpoint: cond_stage_model + input_blocks",
             )
-            .unsupported("SD 1.x/2.x checkpoint (the prototype runs SDXL)")
+            .unsupported(
+                "SD 2.x checkpoint (OpenCLIP text tower, 1024-wide context; SD 1.x and SDXL run)",
+            )
         },
     )
 }

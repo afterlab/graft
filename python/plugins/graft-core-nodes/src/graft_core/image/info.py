@@ -5,6 +5,7 @@ from __future__ import annotations
 import graft as g
 from graft import In, Out
 
+from graft_core.family.latent import latents_to_frames
 from graft_core.image.tensors import mask_of
 
 SPATIAL_DEFAULT = 8  # pixels per latent cell when the architecture's layout is not registered
@@ -15,9 +16,9 @@ def _layout(arch: str):
     try:
         from graft_core.family.registry import family_for
 
-        layout = family_for(arch).latent
-        return layout(arch) if callable(layout) else layout
-    except Exception:  # noqa: BLE001 - no registry in this build, or an architecture it does not know
+        layout = family_for(arch).layout(arch)
+        return (layout.parts or {}).get("video") or layout if layout.kind == "av" else layout
+    except LookupError:  # an architecture no family registered
         return None
 
 
@@ -66,7 +67,7 @@ def mask_info(ctx: g.Context, *, mask) -> dict:
     keywords=["latent size", "width height", "dimensions", "frames", "seconds", "latent batch size"],
     description="The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents "
                 "also report their frame count and length in seconds, read from the architecture's latent layout "
-                "(frames and seconds are 0 for a still-image latent; seconds is 0 when the layout has no frame rate).",
+                "(frames and seconds are 0 for a still-image latent; seconds is reported for audio latents, which have a rate).",
     type_params={"A": g.arch()},
     inputs=[In("latent", "Latent<A>")],
     outputs=[
@@ -91,10 +92,7 @@ def latent_info(ctx: g.Context, *, latent: g.LatentValue) -> dict:
     frames, seconds = 0, 0.0
     if s.ndim == 5:
         cells = int(s.shape[2])
-        temporal = getattr(layout, "temporal", 1) or 1
-        frames = (cells - 1) * temporal + 1 if getattr(layout, "frames_rule", None) else cells * temporal
-        fps = getattr(layout, "fps", None)
-        seconds = frames / fps if fps else 0.0
+        frames = latents_to_frames(layout, cells) if layout else cells
     elif s.ndim == 3 or kind == "audio":
         rate = getattr(layout, "audio_rate", None)
         frames = int(s.shape[-1])

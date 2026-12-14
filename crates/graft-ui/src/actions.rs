@@ -71,6 +71,7 @@ actions!(
         // Run.
         RunGraph,
         RunUntilCancelled,
+        RunToSelected,
         CancelRun,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
@@ -200,6 +201,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
@@ -275,7 +277,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().find(|s| (s.action)().partial_eq(action)).map(|s| keys_text(s.keys))
+    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
@@ -285,14 +287,20 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     #[cfg(not(feature = "dev"))]
     let rows = SHORTCUTS.iter();
     rows
-        .map(|s| {
+        .filter_map(|s| {
+            let keys = crate::prefs::keymap::effective(s);
+            if keys.is_empty() {
+                return None;
+            }
             let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
-            KeyBinding::load(s.keys, (s.action)(), context, false, None, cx).expect("valid keystroke")
+            // A keymap file's keys that gpui rejects fall back to the default.
+            KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|_| KeyBinding::load(s.keys, (s.action)(), context, false, None, cx)).ok()
         })
         .collect()
 }
 
 pub fn install(cx: &mut App) {
+    crate::prefs::keymap::load();
     let bindings = bindings(cx);
     cx.bind_keys(bindings);
 }

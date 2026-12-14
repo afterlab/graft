@@ -18,9 +18,17 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux-dev-gguf-sdxl-detail` | FLUX base pass, SDXL face detail, model upscale (contract example) |
 | `flux-free-vram-sdxl` | FLUX base pass, Free VRAM, SDXL img2img refine (explicit VRAM control between families) |
 | `flux-inpaint` | FLUX masked inpaint: grown and feathered mask, noise mask, composite over the original |
+| `flux2-vae-roundtrip` | A picture through the FLUX.2 VAE and its small-decoder variant (encode, decode, save both) |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |
+| `sdxl-pick` | four SDXL candidates stop at `Pick`; pick by number and run again, the upstream comes from the cache |
 | `folder-batch` | Load images from a folder, then SDXL image to image over every picture with `Map` |
+| `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
+| `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
+| `qwen-image-vae-round-trip` | Encode and decode a picture with the Wan 2.1 / Qwen-Image VAE; the run log times both |
+| `qwen-image-21-vae-alpha` | VAE encode / decode with alpha through the RGBA Qwen-Image 2.1 VAE, alpha shown over a grey copy |
+| `wan22-vae-round-trip` | Encode a picture with the Wan 2.2 VAE and decode it whole and in tiles; the run log gives each plan and time |
+| `wan21-video-vae-tiling` | Encode 49 frames with the Wan 2.1 VAE, decode with the default plan and one latent frame per chunk in tiles (needs graft.media) |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
 [docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that run no model:

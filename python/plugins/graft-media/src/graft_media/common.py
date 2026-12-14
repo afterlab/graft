@@ -11,7 +11,7 @@ from PIL import Image
 from graft_media import ffmpeg as ff
 from graft_media import video_io as vio
 
-VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "gif", "mpg", "mpeg", "ts"]
+VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "gif", "webp", "apng", "mpg", "mpeg", "ts"]
 AUDIO_EXTENSIONS = ["wav", "flac", "mp3", "ogg", "opus", "m4a", "aac", "wma", "mka"]
 
 
@@ -39,6 +39,10 @@ def video_mime(info: ff.MediaInfo) -> str:
         return "video/x-msvideo"
     if "gif" in names:
         return "image/gif"
+    if ext == "webp" or "webp_pipe" in names:
+        return "image/webp"
+    if ext in ("apng", "png") or "apng" in names:
+        return "image/apng"
     return f"video/{ext or 'mp4'}"
 
 

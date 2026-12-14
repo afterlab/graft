@@ -10,6 +10,7 @@ dependencies = [
     "torch>=2.9",
     "numpy>=2.2",
     "pillow>=11",
+    "moderngl>=5.12",
 ]
 
 [tool.uv.sources]
@@ -28,10 +29,17 @@ name = "graft.utils"
 title = "Graft utilities"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
-modules = ["graft_utils.nodes"]
+modules = ["graft_utils.nodes", "graft_utils.*.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's image helpers and numbering.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+subgraph_nodes = [
+    { id = "XYSeed", version = "1.0", file = "subgraphs/xy-seed.graft.json" },
+    { id = "XYCfg", version = "1.0", file = "subgraphs/xy-cfg.graft.json" },
+    { id = "XYSteps", version = "1.0", file = "subgraphs/xy-steps.graft.json" },
+    { id = "XYLora", version = "1.0", file = "subgraphs/xy-lora.graft.json" },
+]
 
 [tool.graft.category_labels]
 "image" = "Image"

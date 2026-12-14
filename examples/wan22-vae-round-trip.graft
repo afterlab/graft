@@ -1,0 +1,151 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "3f6b2c1e-8d4a-4b7e-9c2f-5a1d7e9b0c64",
+  "meta": {
+    "title": "Wan 2.2 VAE round trip, untiled and tiled",
+    "description": "Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other.",
+    "tags": [
+      "vae",
+      "wan",
+      "video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1280
+        },
+        "height": {
+          "value": 704
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan22"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "wan22-vae-round-trip"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_dec_tiled": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "tiled": {
+          "value": true
+        },
+        "tile_size": {
+          "value": 512
+        },
+        "overlap": {
+          "value": 128
+        }
+      }
+    },
+    "n_save_tiled": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_tiled:image"
+        },
+        "filename_prefix": {
+          "value": "wan22-vae-round-trip-tiled"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_input": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "wan22-vae-input"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

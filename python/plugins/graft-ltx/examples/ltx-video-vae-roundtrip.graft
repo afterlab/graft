@@ -1,0 +1,215 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f60",
+  "meta": {
+    "title": "LTX-2.5 video VAE round trip and latent upscale",
+    "description": "Encodes a clip with the LTX-2.5 video VAE and decodes it again, then upscales the latent 2x in space and decodes that too: a check of the VAE and the upscaler alone, no diffusion model. The clip path is a placeholder: pick a file on the Load video node. Swap the VAE file for the diffusion-decoder one to compare decoders.",
+    "tags": [
+      "ltx",
+      "vae",
+      "video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "frame_count": {
+          "value": 49
+        },
+        "resize": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*conv*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_video:frames"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.ltx@1.0/LTXLatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "upscaler": {
+          "value": {
+            "name": "*spatial*",
+            "kind": "latent_upscaler"
+          }
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_dec_up": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "tiled": {
+          "value": true
+        },
+        "tile_size": {
+          "value": 1024
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_dec:image"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "filename_prefix": {
+          "value": "ltx-vae-roundtrip"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 100
+        }
+      }
+    },
+    "n_save_up": {
+      "type": "graft.media@1.0/SaveVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_dec_up:image"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "filename_prefix": {
+          "value": "ltx-vae-upscaled"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 100
+        }
+      }
+    }
+  },
+  "ui": {
+    "nodes": {
+      "n_video": {
+        "pos": [
+          0,
+          0
+        ]
+      },
+      "n_vae": {
+        "pos": [
+          375,
+          0
+        ]
+      },
+      "n_enc": {
+        "pos": [
+          750,
+          0
+        ]
+      },
+      "n_dec": {
+        "pos": [
+          1125,
+          0
+        ]
+      },
+      "n_up": {
+        "pos": [
+          0,
+          260
+        ]
+      },
+      "n_dec_up": {
+        "pos": [
+          375,
+          260
+        ]
+      },
+      "n_save": {
+        "pos": [
+          750,
+          260
+        ]
+      },
+      "n_save_up": {
+        "pos": [
+          1125,
+          260
+        ]
+      }
+    }
+  }
+}

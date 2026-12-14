@@ -1,0 +1,370 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-6b7000000004",
+  "meta": {
+    "title": "XY sweep: LoRA strength",
+    "description": "One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-family checkpoints. Sweep values are numbers separated by commas.",
+    "tags": [
+      "xy grid",
+      "sweep",
+      "compare",
+      "xy plot"
+    ],
+    "category": "sweep",
+    "category_labels": {
+      "sweep": "Sweeps"
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.utils": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_vals": {
+      "type": "graft.utils@1.0/SweepValues",
+      "title": "Sweep values",
+      "inputs": {
+        "x_name": {
+          "value": "strength"
+        },
+        "y_name": {
+          "value": "cfg"
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.flow@1.0/Map",
+      "title": "Render every cell",
+      "props": {
+        "body": "sg_cell",
+        "over": [
+          "x",
+          "y"
+        ]
+      },
+      "inputs": {
+        "x": {
+          "from": "n_vals:x"
+        },
+        "y": {
+          "from": "n_vals:y"
+        }
+      }
+    },
+    "n_grid": {
+      "type": "graft.utils@1.0/XYGrid",
+      "title": "Labelled grid",
+      "inputs": {
+        "images": {
+          "from": "n_map:image"
+        },
+        "x_labels": {
+          "from": "n_vals:x_labels"
+        },
+        "y_labels": {
+          "from": "n_vals:y_labels"
+        },
+        "columns": {
+          "from": "n_vals:columns"
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_cell": {
+      "title": "One cell",
+      "inputs": [
+        {
+          "name": "x",
+          "type": "Float"
+        },
+        {
+          "name": "y",
+          "type": "Float"
+        },
+        {
+          "name": "model",
+          "type": "Model<sdxl>"
+        },
+        {
+          "name": "clip",
+          "type": "Clip<sdxl>"
+        },
+        {
+          "name": "lora",
+          "type": "ModelFile<lora>"
+        },
+        {
+          "name": "positive",
+          "type": "String"
+        },
+        {
+          "name": "negative",
+          "type": "String"
+        },
+        {
+          "name": "latent",
+          "type": "Latent<sdxl>"
+        },
+        {
+          "name": "vae",
+          "type": "Vae<sdxl>"
+        },
+        {
+          "name": "seed",
+          "type": "Seed"
+        },
+        {
+          "name": "steps",
+          "type": "Int"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "Image",
+          "from": "n_dec:image"
+        }
+      ],
+      "nodes": {
+        "n_lora": {
+          "type": "graft.core@1.0/LoadLoRA",
+          "inputs": {
+            "model": {
+              "from": "$in:model"
+            },
+            "clip": {
+              "from": "$in:clip"
+            },
+            "lora": {
+              "from": "$in:lora"
+            },
+            "strength_model": {
+              "from": "$in:x"
+            },
+            "strength_clip": {
+              "from": "$in:x"
+            }
+          }
+        },
+        "n_pos": {
+          "type": "graft.core@1.0/TextEncodeSDXL",
+          "inputs": {
+            "clip": {
+              "from": "n_lora:clip"
+            },
+            "text": {
+              "from": "$in:positive"
+            }
+          }
+        },
+        "n_neg": {
+          "type": "graft.core@1.0/TextEncodeSDXL",
+          "inputs": {
+            "clip": {
+              "from": "n_lora:clip"
+            },
+            "text": {
+              "from": "$in:negative"
+            }
+          }
+        },
+        "n_samp": {
+          "type": "graft.core@1.1/Sampler",
+          "inputs": {
+            "latent": {
+              "from": "$in:latent"
+            },
+            "sampler": {
+              "value": "dpmpp_2m"
+            },
+            "scheduler": {
+              "value": "karras"
+            },
+            "cfg": {
+              "from": "$in:y"
+            },
+            "model": {
+              "from": "n_lora:model"
+            },
+            "positive": {
+              "from": "n_pos:conditioning"
+            },
+            "negative": {
+              "from": "n_neg:conditioning"
+            },
+            "seed": {
+              "from": "$in:seed"
+            },
+            "steps": {
+              "from": "$in:steps"
+            }
+          }
+        },
+        "n_dec": {
+          "type": "graft.core@1.0/VAEDecode",
+          "inputs": {
+            "vae": {
+              "from": "$in:vae"
+            },
+            "latent": {
+              "from": "n_samp:latent"
+            }
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "x_values",
+        "type": "String",
+        "label": "X values",
+        "group": "Sweep",
+        "default": "0, 0.5, 1",
+        "bind": [
+          "n_vals:x_values"
+        ]
+      },
+      {
+        "name": "y_values",
+        "type": "String",
+        "label": "Y values",
+        "group": "Sweep",
+        "default": "4, 6, 8",
+        "bind": [
+          "n_vals:y_values"
+        ]
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "label": "Title",
+        "group": "Sweep",
+        "default": "XY sweep: LoRA strength",
+        "bind": [
+          "n_grid:title"
+        ]
+      },
+      {
+        "name": "model",
+        "type": "Model<A>",
+        "label": "Model",
+        "group": "Inputs",
+        "bind": [
+          "n_map:model"
+        ]
+      },
+      {
+        "name": "clip",
+        "type": "Clip<A>",
+        "label": "Clip",
+        "group": "Inputs",
+        "bind": [
+          "n_map:clip"
+        ]
+      },
+      {
+        "name": "lora",
+        "type": "ModelFile<lora>",
+        "label": "LoRA",
+        "group": "Inputs",
+        "bind": [
+          "n_map:lora"
+        ]
+      },
+      {
+        "name": "positive",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Inputs",
+        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_map:positive"
+        ]
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Inputs",
+        "default": "lowres, bad anatomy, watermark",
+        "widget": {
+          "prompt": {}
+        },
+        "bind": [
+          "n_map:negative"
+        ]
+      },
+      {
+        "name": "latent",
+        "type": "Latent<A>",
+        "label": "Latent",
+        "group": "Inputs",
+        "bind": [
+          "n_map:latent"
+        ]
+      },
+      {
+        "name": "vae",
+        "type": "Vae<A>",
+        "label": "VAE",
+        "group": "Inputs",
+        "bind": [
+          "n_map:vae"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "default": {
+          "mode": "fixed",
+          "value": 42
+        },
+        "widget": {
+          "seed": {}
+        },
+        "bind": [
+          "n_map:seed"
+        ]
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "default": 20,
+        "constraints": {
+          "min": 1,
+          "max": 200,
+          "step": 1
+        },
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "bind": [
+          "n_map:steps"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_grid:image",
+        "label": "Grid"
+      }
+    ]
+  }
+}

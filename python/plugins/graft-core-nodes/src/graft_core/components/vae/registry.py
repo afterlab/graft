@@ -8,10 +8,13 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
   the reason a near miss is not supported (shown when no VAE matches).
 - `load` is the `@g.model_loader` id that rebuilds the module from the descriptor.
 - `encode(module, pixels, *, tile, overlap, check)` / `decode(module, samples, *, tile, overlap, check)`: pixels
-  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents.
+  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents. The Wan family also takes
+  `memory_mode` (the share of free memory its tile planner uses; `graft_core.video.tiling`).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 
-A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here).
+A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
+built-in VAEs (every sibling module of this package, e.g. the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported
+on the first lookup.
 """
 
 from __future__ import annotations
@@ -50,12 +53,14 @@ def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> 
 
 def vaes() -> list[VaeEntry]:
     """Every registered VAE in registration order (the KL autoencoder first)."""
+    _load_builtins()
     with _lock:
         return list(_vaes.values())
 
 
 def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
     """The VAE entry a descriptor names (`"vae"`, default `"kl"`)."""
+    _load_builtins()
     name = str(descriptor.get("vae") or DEFAULT)
     with _lock:
         entry = _vaes.get(name)
@@ -64,11 +69,32 @@ def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
     return entry
 
 
+_builtins_loaded = False
+
+
+def _load_builtins() -> None:
+    """Import every sibling module of this package once (each registers its VAE and loader at import), so a new VAE
+    family is one new file here."""
+    global _builtins_loaded
+    if _builtins_loaded:
+        return
+    import importlib
+    import pkgutil
+
+    from graft_core.components import vae as package
+
+    _builtins_loaded = True
+    for info in pkgutil.iter_modules(package.__path__):
+        if info.name != "registry":
+            importlib.import_module(f"{package.__name__}.{info.name}")
+
+
 def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]]:
     """The first registered VAE whose `detect` claims these shapes, and its descriptor fields. Raises ValueError with
-    the first near-miss reason (or a generic one) when none does."""
+    the last near-miss reason (the most specific VAE's; the KL autoencoder's is first) when none does."""
     reasons = []
-    for entry in vaes():
+    # The KL autoencoder claims any LDM-layout file, so the specific VAEs are asked first.
+    for entry in sorted(vaes(), key=lambda e: e.id == DEFAULT):
         try:
             found = entry.detect(shapes)
         except ValueError as err:
@@ -76,7 +102,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]
             continue
         if found is not None:
             return entry, found
-    raise ValueError(reasons[0] if reasons else "no registered VAE recognises this file")
+    raise ValueError(reasons[-1] if reasons else "no registered VAE recognises this file")
 
 
 def _kl_detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
@@ -100,3 +126,4 @@ def _kl_decode(module, samples, *, tile=None, overlap=0, check=None):
 
 
 register_vae(DEFAULT, detect=_kl_detect, load="graft_core.kl_vae", encode=_kl_encode, decode=_kl_decode)
+_load_builtins()  # last: the sibling modules import this one, and a loader must be registered wherever a descriptor is loaded

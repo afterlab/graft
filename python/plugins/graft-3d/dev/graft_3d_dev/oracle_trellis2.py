@@ -8,8 +8,11 @@ Run in an offline oracle venv (torch, transformers, safetensors, accelerate) wit
 sparse attention, which only has flash-attention / xformers backends, on a small reference softmax written here. For the
 sparse-structure flow, the shape and texture flows (texture with its concatenated shape latent), the sparse-structure
 decoder and both samplers (dense and sparse, CFG + interval + rescale), the official module is built with random weights,
-saved as safetensors, loaded by Graft's loader (config from shapes) and run on the same inputs. Prints the largest
-absolute difference relative to the output's scale per item; exit 1 when any exceeds 1e-4.
+saved as safetensors, loaded by Graft's loader (config from shapes) and run on the same inputs. The SC-VAE shape and
+texture decoders run on a reference sparse-convolution backend written here (a dense `Conv3d` read back at the occupied
+cells, the check FlexGEMM's own tests use), and the flexible-dual-grid mesh extraction of o-voxel on a small Python hash
+map standing in for its CUDA one; cells, subdivisions and faces must match exactly. Prints the largest absolute
+difference relative to the output's scale per item; exit 1 when any exceeds 1e-4.
 """
 
 from __future__ import annotations
@@ -96,6 +99,111 @@ def _official(src: Path):
     from trellis2.pipelines.samplers import FlowEulerGuidanceIntervalSampler
 
     return SparseStructureFlowModel, SLatFlowModel, SparseStructureDecoder, SparseTensor, FlowEulerGuidanceIntervalSampler
+
+
+def _official_sc_vaes(src: Path):
+    """The official SC-VAE decoders and o-voxel's mesh extraction, with stand-ins for the CUDA-only pieces."""
+    import torch
+    import torch.nn as nn
+
+    from trellis2.modules.sparse import config
+
+    config.CONV = "none"
+    conv = types.ModuleType("trellis2.modules.sparse.conv.conv_none")
+
+    def init(self, in_channels, out_channels, kernel_size, stride=1, dilation=1, padding=None, bias=True, indice_key=None):
+        assert stride == 1 and padding is None and dilation == 1
+        self.weight = nn.Parameter(torch.empty(out_channels, kernel_size, kernel_size, kernel_size, in_channels))
+        self.bias = nn.Parameter(torch.empty(out_channels))
+
+    def forward(self, x):
+        c = x.coords.long()
+        size = int(c[:, 1:].max()) + 1
+        dense = torch.zeros(int(c[:, 0].max()) + 1, x.feats.shape[1], size, size, size, dtype=x.feats.dtype)
+        dense[c[:, 0], :, c[:, 1], c[:, 2], c[:, 3]] = x.feats
+        out = torch.nn.functional.conv3d(dense, self.weight.permute(0, 4, 1, 2, 3), self.bias, padding=self.weight.shape[1] // 2)
+        return x.replace(out[c[:, 0], :, c[:, 1], c[:, 2], c[:, 3]])
+
+    conv.sparse_conv3d_init, conv.sparse_conv3d_forward = init, forward
+    sys.modules[conv.__name__] = conv
+
+    class StubMesh:
+        def __init__(self, vertices, faces):
+            self.vertices, self.faces = vertices, faces
+
+    rep = types.ModuleType("trellis2.representations.mesh")
+    rep.Mesh = rep.MeshWithVoxel = StubMesh
+    sys.modules[rep.__name__] = rep
+
+    ov = types.ModuleType("o_voxel")
+    ov.__path__ = [str(src / "o-voxel" / "o_voxel")]
+    tables: dict[int, dict] = {}
+    cext = types.ModuleType("o_voxel._C")
+
+    def insert(keys, vals, coords, w, h, d):
+        tables[keys.data_ptr()] = {tuple(r): i for i, r in enumerate(coords.tolist())}
+
+    def find(keys, vals, coords, w, h, d):
+        t = tables[keys.data_ptr()]
+        return torch.tensor([t.get(tuple(r), 0xFFFFFFFF) for r in coords.tolist()], dtype=torch.int64)
+
+    cext.hashmap_insert_3d_idx_as_val_cuda, cext.hashmap_lookup_3d_cuda = insert, find
+    conv_pkg = types.ModuleType("o_voxel.convert")
+    conv_pkg.__path__ = [str(src / "o-voxel" / "o_voxel" / "convert")]
+    sys.modules.update({"o_voxel": ov, "o_voxel._C": cext, "o_voxel.convert": conv_pkg})
+    from o_voxel.convert.flexible_dual_grid import flexible_dual_grid_to_mesh
+
+    conv_pkg.flexible_dual_grid_to_mesh = flexible_dual_grid_to_mesh
+    from trellis2.models.sc_vaes.fdg_vae import FlexiDualGridVaeDecoder
+    from trellis2.models.sc_vaes.sparse_unet_vae import SparseUnetVaeDecoder
+
+    return FlexiDualGridVaeDecoder, SparseUnetVaeDecoder
+
+
+def _sc_vaes(src: Path, work: Path, SparseTensor, results: list) -> None:
+    import torch
+
+    from graft_3d.trellis2.ovoxel import OVoxel, dual_grid_mesh
+    from graft_3d.trellis2.sc_vae import shape_fields
+    from graft_3d.trellis2.sparse import Sparse
+
+    Fdg, Unet = _official_sc_vaes(src)
+    levels = dict(model_channels=[64, 32, 16, 16, 8], latent_channels=32, num_blocks=[1, 2, 1, 1, 0], block_type=["SparseConvNeXtBlock3d"] * 5,
+                  up_block_type=["SparseResBlockC2S3d"] * 4, block_args=[{}] * 5, use_fp16=False)
+    grid, n = 6, 40
+    cells = torch.randperm(grid**3, generator=torch.Generator().manual_seed(5))[:n]
+    coords = torch.stack([cells // grid**2, cells // grid % grid, cells % grid], dim=1).int()
+    full = torch.cat([torch.zeros(n, 1, dtype=torch.int32), coords], dim=1)
+    feats = torch.randn(n, 32, generator=torch.Generator().manual_seed(6))
+    res = grid * 16
+
+    shape = Fdg(resolution=res, **levels).eval()
+    _randomize(shape, 7)
+    tex = Unet(out_channels=6, pred_subdiv=False, **levels).eval()
+    _randomize(tex, 8)
+    mine_s, mine_t = _ours(_save(shape, work / "shape_dec.safetensors")), _ours(_save(tex, work / "tex_dec.safetensors"))
+    with torch.no_grad():
+        ref_h, ref_subs = Unet.forward(shape, SparseTensor(feats=feats, coords=full), return_subs=True)
+        got_h, got_subs = mine_s(Sparse(feats, coords))
+        same = torch.equal(ref_h.coords[:, 1:].int(), got_h.coords.int()) and all(
+            torch.equal(r.feats > 0, g) for r, g in zip(ref_subs, got_subs))
+        results.append((f"shape decoder cells and subdivisions ({len(got_h)} cells at {res}^3)", 0.0 if same else float("inf")))
+        results.append(("shape decoder forward (7 outputs per cell)", _rel(got_h.feats, ref_h.feats) if same else float("inf")))
+        meshes, _ = shape(SparseTensor(feats=feats, coords=full), return_subs=True)
+        dual, crossed, split = shape_fields(got_h.feats, 0.5)
+        ov = OVoxel(got_h.coords, res, dual, crossed, split)
+        verts, faces = dual_grid_mesh(ov)
+        exact = torch.equal(faces.long(), meshes[0].faces.long())
+        results.append((f"dual-grid mesh faces ({faces.shape[0]} faces)", 0.0 if exact else float("inf")))
+        results.append(("dual-grid mesh vertices", _rel(verts, meshes[0].vertices)))
+        up_ref = shape.upsample(SparseTensor(feats=feats, coords=full), upsample_times=4)
+        results.append(("1024-cascade cell growth (decoder upsample)", 0.0 if torch.equal(up_ref[:, 1:].int(), mine_s.upsample_coords(Sparse(feats, coords)).int())
+                        else float("inf")))
+        guide = [SparseTensor(feats=s.feats, coords=s.coords) for s in ref_subs]
+        ref_t = tex(SparseTensor(feats=feats, coords=full), guide_subs=guide)
+        got_t, _ = mine_t(Sparse(feats, coords), got_subs)
+        results.append(("texture decoder forward on the shape's subdivisions (6 outputs per cell)",
+                        _rel(got_t.feats, ref_t.feats) if torch.equal(ref_t.coords[:, 1:].int(), got_t.coords.int()) else float("inf")))
 
 
 def _randomize(module, seed: int) -> None:
@@ -187,6 +295,8 @@ def main(argv: list[str] | None = None) -> int:
     z = torch.randn(1, 8, 4, 4, 4)
     with torch.no_grad():
         results.append(("sparse-structure decoder forward", _rel(mine(z), dec(z))))
+
+    _sc_vaes(args.trellis2_src.resolve(), work, SparseTensor, results)
 
     from transformers import DINOv3ViTConfig, DINOv3ViTModel
 

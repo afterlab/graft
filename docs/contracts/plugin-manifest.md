@@ -52,7 +52,7 @@ was wrong).
 | `title`, `category`, `description` | palette, inspector, MCP |
 | `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
 | `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
-| `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port}}` |
+| `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
@@ -97,6 +97,7 @@ No category holds more than about 15 nodes directly. Every model loader declares
 (from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
+`pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,

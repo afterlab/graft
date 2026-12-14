@@ -1242,6 +1242,10 @@
           "description": "A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).",
           "type": "boolean"
         },
+        "mode": {
+          "description": "Bypass or mute every node the frame holds ([`ScopeLayout::frame_modes`]); written only when\nnot active.",
+          "$ref": "#/$defs/FrameMode"
+        },
         "rect": {
           "description": "x, y, width, height.",
           "type": "array",
@@ -1260,6 +1264,27 @@
         "rect",
         "title",
         "color"
+      ]
+    },
+    "FrameMode": {
+      "description": "What a frame does to the nodes it holds. Anything but `Active` overrides their own modes.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "active"
+          ]
+        },
+        {
+          "description": "Every node inside is bypassed.",
+          "type": "string",
+          "const": "bypass"
+        },
+        {
+          "description": "Every node inside is muted.",
+          "type": "string",
+          "const": "mute"
+        }
       ]
     },
     "GraphMeta": {
@@ -2066,6 +2091,28 @@
           "additionalProperties": false,
           "required": [
             "curve"
+          ]
+        },
+        {
+          "description": "On a `String` port: OpenPose keypoint JSON (`canvas_width`, `canvas_height`, `people` with body-18,\nhand and face points in pixels), edited in the pose editor over the image the node's `image_port`\ninput holds.",
+          "type": "object",
+          "properties": {
+            "pose": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "pose"
           ]
         },
         {

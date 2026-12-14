@@ -29,7 +29,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 
 - The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
-- Helpers: `g.arch(bound=None, from_input=…, from_model_file=…)`, `g.tvar()`, `g.seed(mode, value)`,
+- Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`),
   `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
@@ -87,7 +87,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 |---|---|
 | `ImageValue` | `tensor` `[B,H,W,C]` float32 0..1, any device |
 | `MaskValue` | `tensor` `[B,H,W]` float32 0..1 |
-| `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `fps`?, `sample_rate`? |
+| `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `part_masks` {name: mask}? (per-part noise masks of a joint latent), `fps`?, `sample_rate`? |
 | `AudioValue` | `waveform` `[B,C,S]` float32 -1..1, `sample_rate`, `labels`? (stem names) |
 | `VideoValue` | `frames` `[F,H,W,C]` float32 0..1 or None, `fps`, `audio: AudioValue`?, `source: VideoSource(path, start, end)`? (frames read on demand), `fps_num`/`fps_den`? |
 | `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |

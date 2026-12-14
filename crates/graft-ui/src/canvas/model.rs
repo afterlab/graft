@@ -95,6 +95,8 @@ pub enum WidgetKind {
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
     Curve { rgb: bool },
+    /// OpenPose keypoint JSON, edited in the pose editor over the image the node's `image_port` input holds.
+    Pose { image_port: Option<SharedString> },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
@@ -116,6 +118,7 @@ impl WidgetKind {
             WidgetKind::File { .. } => "file",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
+            WidgetKind::Pose { .. } => "pose",
             WidgetKind::Model { .. } => "model",
         }
     }
@@ -405,6 +408,8 @@ pub struct Frame {
     pub label: u8,
     /// A locked frame does not move or resize.
     pub locked: bool,
+    /// Bypass or mute applied to the nodes inside (shown in the title band).
+    pub mode: graft_graph::FrameMode,
     /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
     /// `bounds`), so a grown node it holds stays inside.
     pub grown: f32,

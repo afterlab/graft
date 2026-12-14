@@ -143,6 +143,11 @@ class w:
         return {"curve": {"channels": channels}}
 
     @staticmethod
+    def pose(image_port: str | None = None) -> dict[str, Any]:
+        """OpenPose keypoint JSON on a `String` port, edited over the image `image_port` holds."""
+        return {"pose": {"image_port": image_port}}
+
+    @staticmethod
     def file(*extensions: str) -> dict[str, Any]:
         return {"file": {"extensions": list(extensions)}}
 
@@ -183,9 +188,13 @@ class views:
         return {"compare": view}
 
 
-def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None) -> dict[str, Any]:
-    """An architecture type parameter, optionally bound from a constant input or a model file."""
-    bind = {"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else None
+def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None,
+         from_input_or_model_file: tuple[str, str] | None = None) -> dict[str, Any]:
+    """An architecture type parameter, optionally bound from a constant input or a model file.
+    `from_input_or_model_file=(input, file)`: the constant input names the arch unless it is `auto`, then the model file's."""
+    bind = ({"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else
+            {"from_input_or_model_file": {"input": from_input_or_model_file[0], "file": from_input_or_model_file[1]}}
+            if from_input_or_model_file else None)
     return {"kind": {"arch": {"bound": bound}}, "bind": bind}
 
 

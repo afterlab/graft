@@ -1,7 +1,7 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{Fail, Instance, Outs, memory, regions, rust, store, worker};
+use super::{Fail, Instance, Outs, memory, pick, regions, rust, store, worker};
 use crate::{
     CacheMode,
     jobs::*,
@@ -193,6 +193,9 @@ async fn execute(
         }
         ExecTarget::Rust { entry } if entry == graft_std::UNLOAD_MODEL => {
             memory::unload_model(inst, i, inputs, path).await?
+        }
+        ExecTarget::Rust { entry } if entry == graft_std::PICK => {
+            pick::run(inst, n, inputs, path, ident).await?
         }
         ExecTarget::Rust { entry } => rust::run(inst, n, entry, inputs, path, ident).await?,
         ExecTarget::Worker { env, entry, .. } => {
