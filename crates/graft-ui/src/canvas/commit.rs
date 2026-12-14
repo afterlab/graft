@@ -220,6 +220,7 @@ impl CanvasView {
     /// gesture). Widget entities follow their rows by node id and port name at the next frame.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.editor.prune_tabs();
+        self.actions.prompt.note_doc(&self.editor.doc());
         let same_scope = self.seen.1 == *self.editor.scope();
         let old: Vec<(SharedString, Vec<SharedString>)> = if same_scope {
             self.shared.graph.borrow().nodes.iter().map(|n| (n.id.clone(), n.inputs.iter().map(|r| r.port.name.clone()).collect())).collect()

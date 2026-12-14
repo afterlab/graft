@@ -120,6 +120,8 @@ pub struct RowActions {
     pub open_menu: Rc<dyn Fn(Key, &mut Window, &mut App)>,
     /// The row whose option list is open (its trigger shows the Accent border).
     pub menu_open: Rc<Cell<Option<Key>>>,
+    /// What prompt completions draw from (embeddings, LoRAs, wildcard banks) and their Settings toggle.
+    pub prompt: Rc<crate::canvas::prompt::Sources>,
 }
 
 /// Everything one row's control needs.
