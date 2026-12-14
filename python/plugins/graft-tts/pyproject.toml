@@ -1,7 +1,7 @@
 [project]
 name = "graft-tts-nodes"
 version = "0.1.0"
-description = "Graft text-to-speech nodes: Kokoro (more speech models and speech-to-text land in this pack)."
+description = "Graft speech nodes: text to speech (Kokoro) and speech to text (Whisper); more speech models land in this pack."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -35,6 +35,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 archs = [
     { id = "kokoro", title = "Kokoro" },
     { id = "spacy_en", title = "spaCy English" },
+    { id = "whisper", title = "Whisper" },
 ]
 
 [[tool.graft.models]]
@@ -113,6 +114,30 @@ files = [
     { path = "vocab/strings.json", size = 1103983, sha256 = "b1966d1f07a05b68576df07f43f40203b4e11124ad82cc839e8312ad8d7fdae7" },
     { path = "vocab/vectors", size = 128, sha256 = "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706" },
     { path = "vocab/vectors.cfg", size = 22, sha256 = "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5" },
+]
+
+[[tool.graft.models]]
+id = "whisper-large-v3-turbo"
+title = "Whisper large-v3 turbo (speech to text, 99 languages)"
+description = "OpenAI Whisper large-v3 turbo in the transformers layout: transcription with segment or word timestamps."
+kind = "stt"
+arch = "whisper"
+folder = true
+required = true
+license = { name = "mit", url = "https://huggingface.co/openai/whisper-large-v3-turbo" }
+huggingface = { repo = "openai/whisper-large-v3-turbo", revision = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9", patterns = ["*.json", "merges.txt", "model.safetensors"] }
+files = [
+    { path = "added_tokens.json", size = 34648, sha256 = "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0" },
+    { path = "config.json", size = 1256, sha256 = "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a" },
+    { path = "generation_config.json", size = 3772, sha256 = "cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c" },
+    { path = "merges.txt", size = 493869, sha256 = "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6" },
+    { path = "model.safetensors", size = 1617824864, sha256 = "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1" },
+    { path = "normalizer.json", size = 52666, sha256 = "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd" },
+    { path = "preprocessor_config.json", size = 340, sha256 = "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711" },
+    { path = "special_tokens_map.json", size = 2186, sha256 = "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74" },
+    { path = "tokenizer.json", size = 2710337, sha256 = "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd" },
+    { path = "tokenizer_config.json", size = 282843, sha256 = "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389" },
+    { path = "vocab.json", size = 1036558, sha256 = "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387" },
 ]
 
 [tool.graft.category_labels]
