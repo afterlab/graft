@@ -121,7 +121,8 @@ Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/
 main it builds both platforms and packs them, keeping the packages as workflow artifacts for a week. On a tag
 `v<version>` it also downloads the newest earlier release (so the packages include a delta), and a last job
 creates the GitHub Release with every package of both platforms and the version's CHANGELOG section as its notes.
-Versions with `-alpha`, `-beta` or `-rc` are published as pre-releases, which alpha copies follow.
+Alpha versions are published as normal releases; versions with `-beta` or `-rc` are published as pre-releases,
+which copies of a pre-release version also follow.
 
 To release:
 

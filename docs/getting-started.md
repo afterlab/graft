@@ -143,7 +143,7 @@ downloads it in the background. When it is ready, the status bar shows **Update 
 Help > Check for Updates, to install it. Graft never updates while something runs: Restart waits for the queue
 and a Python setup to finish, asks about unsaved work, stops the Python workers, then installs the update and
 starts Graft again. The data folder (Python environments, models, plugins, settings) is never touched. Alpha
-versions follow the pre-releases. A copy built from source has no updates: Help > Check for Updates says that
+versions are normal releases. A copy built from source has no updates: Help > Check for Updates says that
 they come with the installed app.
 
 ## Next

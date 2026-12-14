@@ -168,7 +168,7 @@ while it runs) it looks for a newer version and downloads it in the background; 
   unsaved work, stops the Python workers, then installs the update and starts again.
 - Your data folder is never touched: Python environments, downloaded models, plugins and settings stay as they
   are.
-- Alpha versions follow the pre-releases. A copy built from source does not update itself; Help > Check for
+- Alpha versions are normal releases. A copy built from source does not update itself; Help > Check for
   Updates says so.
 
 ## Plugins
