@@ -13,6 +13,9 @@ their LoRAs use): `video_patch_proj`, `condition_proj`, `token_refiner.blocks.N`
   (`adaln.py`, full or pruned layout); the final norm is modulated per timestep only.
 - RoPE over `(t, h, w)` positions: 16 frequencies per axis from `rope.inv_freq`, the three blocks concatenated twice, so 96
   of the 128 head channels rotate (rotate-half), the rest pass.
+- H3 (video with sound) adds the audio path: `audio_patch_proj` (32 latent channels of one stereo channel at one audio
+  latent -> a row) and `final_layer.audio_out` (row -> 32); the audio rows sit between the conditioning and the generated
+  video rows ([text | conditioning video rows | audio rows | generated video rows]), tag 2.
 - `final_layer.video_out` holds every output head of a step-distilled checkpoint (H3-Image: 6 PDD heads, H3: 1), `patch_dim`
   rows each. Two layouts: `split` (head k = rows k) and `residual` (head 0 = rows 0, head k = rows 0 + rows k), told apart by
   the row norms when the file is loaded (`head_layout`).
@@ -57,6 +60,7 @@ class NetConfig:
     time_hidden: int = 5376
     freq_dim: int = adaln.FREQ_DIM
     eps: float = 1e-5
+    audio_dim: int = 0  # H3: 32 (audio_patch_proj / final_layer.audio_out); 0: no audio path (H3-Image)
 
 
 def config_from(shapes: dict[str, tuple[int, ...]]) -> NetConfig:
@@ -87,7 +91,8 @@ def config_from(shapes: dict[str, tuple[int, ...]]) -> NetConfig:
                      mlp_hidden=shapes["blocks.0.mlp.fc1.weight"][0] // 2, refiner_layers=count("token_refiner.blocks."),
                      patch_dim=patch_dim, text_dim=shapes["condition_proj.weight"][1], out_heads=out_rows // patch_dim,
                      rope_freq_dim=freq, pruned=pruned, time_width=width, table_points=points, time_hidden=time_hidden,
-                     freq_dim=shapes.get("time_embedder.proj_in.weight", (0, adaln.FREQ_DIM))[1])
+                     freq_dim=shapes.get("time_embedder.proj_in.weight", (0, adaln.FREQ_DIM))[1],
+                     audio_dim=shapes.get("audio_patch_proj.weight", (0, 0))[1])
 
 
 def rms_norm(norm: nn.RMSNorm, x: torch.Tensor) -> torch.Tensor:
@@ -202,6 +207,7 @@ class FinalLayer(nn.Module):
         self.norm = nn.RMSNorm(cfg.hidden, eps=cfg.eps)
         self.adaln_proj = adaln.AdaLNProjection(cfg.time_width, 2 * cfg.hidden)
         self.video_out = nn.Linear(cfg.hidden, cfg.patch_dim * cfg.out_heads)
+        self.audio_out = nn.Linear(cfg.hidden, cfg.audio_dim) if cfg.audio_dim else None
 
 
 class MiniMaxDiT(nn.Module):
@@ -211,6 +217,7 @@ class MiniMaxDiT(nn.Module):
         self.head_layout = "split"  # set by the loader from the file (module docstring)
         self.compute_dtype = torch.bfloat16
         self.video_patch_proj = nn.Linear(cfg.patch_dim, cfg.hidden)
+        self.audio_patch_proj = nn.Linear(cfg.audio_dim, cfg.hidden) if cfg.audio_dim else None
         self.condition_proj = nn.Linear(cfg.text_dim, cfg.hidden)
         if cfg.pruned:
             self.register_buffer(adaln.TABLE_KEY, torch.zeros(cfg.table_points, cfg.time_width, dtype=torch.float32))
@@ -249,32 +256,56 @@ class MiniMaxDiT(nn.Module):
         return F.linear(x.to(device=w.device, dtype=torch.float32), w, b)
 
     def forward(self, rows: torch.Tensor, text: torch.Tensor, timesteps: torch.Tensor, timestep_index: torch.Tensor, tags: torch.Tensor,
-                positions: torch.Tensor, *, out_rows: int, head: int = 0, patch_ctx: patches.PatchContext | None = None) -> torch.Tensor:
-        """`rows` [B, N, patch_dim] latent rows (references first, generated last), `text` [B, L, text_dim]; the packed
-        sequence is [text | rows] (S = L + N), `timesteps` [T] the distinct t = 1 - sigma values, `timestep_index` and
-        `tags` [S] per row, `positions` [S, 3]. Returns the data-ward velocity of the last `out_rows` rows, float32
-        [B, out_rows, patch_dim] (x0 = x + sigma * v)."""
+                positions: torch.Tensor, *, out_rows: int, head: int = 0, patch_ctx: patches.PatchContext | None = None,
+                audio: torch.Tensor | None = None, condition_rows: int = 0) -> Any:
+        """`rows` [B, N, patch_dim] latent rows (references / conditioning first, generated last), `text` [B, L, text_dim];
+        the packed sequence is [text | rows] (S = L + N), or with `audio` [B, A, audio_dim] (H3) [text | the first
+        `condition_rows` rows | audio | the other rows] (S = L + N + A). `timesteps` [T] the distinct t = 1 - sigma
+        values, `timestep_index` and `tags` [S] per row, `positions` [S, 3], all in that packed order. Returns the
+        data-ward velocity of the last `out_rows` rows, float32 [B, out_rows, patch_dim] (x0 = x + sigma * v); with
+        `audio` the pair (that, the audio rows' velocity float32 [B, A, audio_dim])."""
         length = text.shape[1]
         dev = rows.device
         dtype = self.compute_dtype
-        proj = self.video_patch_proj
-        image = F.linear(rows.to(proj.weight.device, torch.float32), proj.weight.to(torch.float32),
-                         None if proj.bias is None else proj.bias.to(torch.float32)).to(dtype)
+
+        def fp32(layer: nn.Linear, x: torch.Tensor) -> torch.Tensor:
+            return F.linear(x.to(layer.weight.device, torch.float32), layer.weight.to(torch.float32),
+                            None if layer.bias is None else layer.bias.to(torch.float32)).to(dtype)
+
+        image = fp32(self.video_patch_proj, rows)
         txt = self.token_refiner(self.condition_proj(text.to(dev, dtype)))
-        x = torch.cat([txt.to(dtype), image], dim=1)
+        n_audio = 0
+        if audio is None:
+            x = torch.cat([txt.to(dtype), image], dim=1)
+        else:
+            if self.audio_patch_proj is None:
+                raise ValueError("this MiniMax DiT has no audio path (no audio_patch_proj)")
+            sound = fp32(self.audio_patch_proj, audio.to(dev))
+            n_audio = int(sound.shape[1])
+            x = torch.cat([txt.to(dtype), image[:, :condition_rows], sound.to(image.device), image[:, condition_rows:]], dim=1)
         rope = self.rope(positions.to(dev))
         features = self.time_features(timesteps.to(dev))
         index = adaln.row_index(timestep_index.to(dev), tags.to(dev))
         pctx = patch_ctx or patches.PatchContext()
-        pctx.extras.update(text_tokens=length, image_rows=int(rows.shape[1]))
+        pctx.extras.update(text_tokens=length, image_rows=int(rows.shape[1]), audio_rows=n_audio)
         x = patches.point(f"{PATCH_NAME}.pre_blocks", x, pctx)
         x = patches.run_blocks(PATCH_NAME, x, pctx, self.blocks, lambda block, h, _i: block(h, features, index, rope))
-        x = x[:, -out_rows:]
         shift, scale = adaln.final_params(self.final_layer.adaln_proj, features)
-        last = timestep_index.to(dev)[-out_rows:]
-        x = rms_norm(self.final_layer.norm, x)
-        x = x * (1.0 + scale.to(x.dtype).index_select(0, last)) + shift.to(x.dtype).index_select(0, last)
-        return self.head(x, head)
+        steps = timestep_index.to(dev)
+
+        def final(h: torch.Tensor, at: torch.Tensor) -> torch.Tensor:
+            h = rms_norm(self.final_layer.norm, h)
+            return h * (1.0 + scale.to(h.dtype).index_select(0, at)) + shift.to(h.dtype).index_select(0, at)
+
+        video = self.head(final(x[:, -out_rows:], steps[-out_rows:]), head)
+        if audio is None:
+            return video
+        start = length + condition_rows
+        out = self.final_layer.audio_out
+        sound = final(x[:, start:start + n_audio], steps[start:start + n_audio])
+        sound = F.linear(sound.to(device=out.weight.device, dtype=torch.float32), out.weight.to(torch.float32),
+                         None if out.bias is None else out.bias.to(torch.float32))
+        return video, sound
 
 
 def head_layout(weight: torch.Tensor, patch_dim: int) -> str:
@@ -289,9 +320,11 @@ def head_layout(weight: torch.Tensor, patch_dim: int) -> str:
 
 
 def fp32_linears(module: MiniMaxDiT) -> list[str]:
-    """Linears that run in float32: the patch projection, the output heads, the full layout's time embedder and, in the
+    """Linears that run in float32: the patch projections, the output heads, the full layout's time embedder and, in the
     pruned layout, every 8-input AdaLN projection."""
     names = ["video_patch_proj", "final_layer.video_out"]
+    if module.audio_patch_proj is not None:
+        names += ["audio_patch_proj", "final_layer.audio_out"]
     if module.time_embedder is not None:
         names += ["time_embedder.proj_in", "time_embedder.proj_out"]
     names += [n for n, m in module.named_modules() if n.endswith("adaln_proj.linear") and m.in_features <= 64]

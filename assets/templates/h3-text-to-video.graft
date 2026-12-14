@@ -1,0 +1,390 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c73",
+  "meta": {
+    "title": "MiniMax H3 text to video with sound",
+    "description": "MiniMax H3 (T2VA): Qwen3-VL-32B text encoder, video with stereo 32 kHz sound in one run (video sigma shift 12, sound 3), 8 steps at CFG 1, one pass per step, no negative prompt. 1344x768 is the release's 16:9 canvas; 768p x 15 s is about 108k rows in one sequence (minutes per step on one card), so start at 640x384 and 5 s.",
+    "tags": [
+      "h3",
+      "video",
+      "audio"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "title": "MiniMax H3 model (T2VA / FL2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3",
+      "title": "Prompt (describe the sound too)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "inputs": {
+        "width": {
+          "value": 640
+        },
+        "height": {
+          "value": 384
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (8 steps, one pass)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "h3-t2va"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 640,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 384,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (17n+5, 24 fps)",
+        "group": "Video",
+        "bind": [
+          "n_latent:frames"
+        ],
+        "default": 124,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 22,
+          "max": 345,
+          "step": 17
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 8,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MiniMax H3 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Qwen3-VL-32B text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      }
+    ]
+  }
+}

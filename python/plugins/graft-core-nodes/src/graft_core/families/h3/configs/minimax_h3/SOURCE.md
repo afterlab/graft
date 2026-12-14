@@ -28,4 +28,11 @@ and `transformer_minimax_h3.py` with the single files' module names (fused qkv a
 sampling, canvas, packed sequence, RoPE positions and edit presentation (`families/h3_image/{adapter,config,text}.py`)
 follow `diffusers/modular_pipelines/minimax_h3_image/{before_denoise,denoise,encoders}.py`.
 
+The H3 video-with-sound path (the DiT's audio projections in `families/minimax_dit/network.py`, the packed sequence,
+RoPE positions, row timesteps, keyframe presentation and canvas in `families/h3/{adapter,config,text,nodes}.py`) follows
+`diffusers/models/transformers/transformer_minimax_h3.py`, `diffusers/modular_pipelines/minimax_h3/{modular_pipeline,
+before_encoder,encoders,before_denoise,denoise,decoders}.py` and `diffusers/schedulers/scheduling_minimax_h3.py` (two
+schedules, shift 12 and 3); the audio key names follow `convert_minimax_h3_transformer_checkpoint_to_diffusers` in
+`diffusers/loaders/single_file_utils.py`.
+
 No watermark: the diffusers MiniMax H3 and H3-Image pipelines apply none, so Graft adds none.
