@@ -1,1 +1,1 @@
-"""Graft restoration pack: video pre-pass, perspective correction and face restoration."""
+"""Graft restoration pack: video pre-pass, perspective correction, face restoration and SeedVR2 upscaling."""
