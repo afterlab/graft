@@ -40,18 +40,26 @@ archs = [
     { id = "trellis2", title = "TRELLIS.2", latent = { channels = 32, downscale = 16 } },
     # DINOv3 ViT image encoders (patch tokens, 16 px patches).
     { id = "dinov3", title = "DINOv3", latent = { channels = 1024, downscale = 16 } },
+    # Hunyuan3D 2.1 shape: the flow-matching DiT and the ShapeVAE over 4096 vecset tokens of 64 channels.
+    { id = "hunyuan3d", title = "Hunyuan3D 2.1", latent = { channels = 64, downscale = 1 } },
+    { id = "hunyuan3d_vae", title = "Hunyuan3D 2.1 ShapeVAE", latent = { channels = 64, downscale = 1 } },
+    # DINOv2 ViT image encoders (patch tokens, 14 px patches).
+    { id = "dinov2", title = "DINOv2", latent = { channels = 1024, downscale = 14 } },
 ]
 opaque_types = [
     { kind = "graft.mesh3d.mesh", title = "Mesh", description = "Triangle mesh: vertices, faces, optional normals, UVs, vertex colours, PBR textures and named vertex attributes." },
     { kind = "graft.mesh3d.voxels", title = "Voxels", description = "Occupied cells of a cubic grid (coordinates and resolution)." },
     { kind = "graft.mesh3d.trellis2_cond", title = "TRELLIS.2 conditioning", description = "DINOv3 patch tokens of one image prompt." },
     { kind = "graft.mesh3d.trellis2_latent", title = "TRELLIS.2 latent", description = "A structured latent: features on occupied voxels (shape or texture)." },
+    { kind = "graft.mesh3d.hunyuan3d_cond", title = "Hunyuan3D conditioning", description = "DINOv2 tokens of one image prompt." },
+    { kind = "graft.mesh3d.hunyuan3d_latent", title = "Hunyuan3D latent", description = "The shape latent: 4096 tokens of 64 channels." },
 ]
 
 [tool.graft.category_labels]
 "3d" = "3D"
 "3d/mesh" = "Mesh"
 "3d/trellis2" = "TRELLIS.2"
+"3d/hunyuan3d" = "Hunyuan3D"
 "loaders/3d" = "3D models"
 
 # TRELLIS.2 checkpoints (config from shapes; the release's sibling .json is read when present).
@@ -96,6 +104,13 @@ kind = "image_encoder"
 arch = "dinov3"
 description = "DINOv3 ViT image encoder weights"
 tensors = [{ name = "embeddings.register_tokens" }, { name = "embeddings.patch_embeddings.weight", shape = [-1, 3, 16, 16] }, { name = "layer.0.attention.q_proj.weight" }]
+
+# Hunyuan3D 2.1 shape: one file with the DiT, the ShapeVAE and the DINOv2 conditioner (single-file safetensors or the release's .ckpt).
+[[tool.graft.model_rules]]
+kind = "mesh_model"
+arch = "hunyuan3d"
+description = "Hunyuan3D 2.1 shape model (DiT, ShapeVAE and DINOv2 conditioner)"
+tensors = [{ name = "model.x_embedder.weight" }, { name = "model.blocks.0.attn2.to_k.weight" }, { name = "vae.post_kl.weight" }, { name = "vae.geo_decoder.query_proj.weight" }, { name = "conditioner.main_image_encoder.model.embeddings.patch_embeddings.projection.weight" }]
 
 # Downloads for the TRELLIS.2 stages (MIT) and the DINOv3 ViT-L/16 conditioner (ungated mirror of the official weights).
 [[tool.graft.models]]
@@ -165,6 +180,16 @@ files = [
     { path = "preprocessor_config.json", size = 585, sha256 = "960c41d1f3a7778b936365769a2d90550b318a6c0a53a0296957adacfe5e0dd7" },
     { path = "model.safetensors", size = 1212559808, sha256 = "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179" },
 ]
+
+# Hunyuan3D 2.1 shape, single-file safetensors of the release's shape checkpoint (DiT + ShapeVAE + DINOv2 conditioner).
+[[tool.graft.models]]
+id = "hunyuan3d-2.1-shape"
+title = "Hunyuan3D 2.1 shape (DiT, ShapeVAE, DINOv2)"
+kind = "mesh_model"
+arch = "hunyuan3d"
+license = { name = "Tencent Hunyuan 3D 2.1 Community License", url = "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE" }
+huggingface = { repo = "Comfy-Org/Hunyuan-3D-2.1", revision = "d28dcff0eb85a3740955e24cb1d53def66591278", patterns = ["hunyuan_3d_v2.1.safetensors"] }
+files = [{ path = "hunyuan_3d_v2.1.safetensors", size = 7365943290, sha256 = "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72" }]
 
 [build-system]
 requires = ["hatchling>=1.27"]
