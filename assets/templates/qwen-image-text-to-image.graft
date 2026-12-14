@@ -1,0 +1,426 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000301",
+  "meta": {
+    "title": "Qwen-Image text to image",
+    "description": "Qwen-Image or Qwen-Image 2512 at 1328x1328 (its native square size), 50 steps, true CFG 4 with a negative prompt, Qwen2.5-VL-7B text conditioning; good at text in the picture. On a 24 GB card a Q4 GGUF with CFG runs with part of the model streamed (set the loader's VRAM budget, e.g. 12 GB).",
+    "tags": [
+      "qwen-image",
+      "text-to-image"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cozy bookshop on a rainy evening, warm light spilling onto the wet street, a hand-painted wooden sign above the door that reads \"Paper Moon Books\""
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "qwen_image"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1328
+        },
+        "height": {
+          "value": 1328
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "a cozy bookshop on a rainy evening, warm light spilling onto the wet street, a hand-painted wooden sign above the door that reads \"Paper Moon Books\"",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Image",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 1328,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Image",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 1328,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_base:cfg"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "Qwen-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (Qwen2.5-VL-7B)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            240
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            480
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            240
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            760,
+            240
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1900,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2280,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

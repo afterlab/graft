@@ -62,19 +62,23 @@ pub fn switch(id: impl Into<ElementId>, on: bool, label: impl Into<SharedString>
         .items_center()
         .when(on, |d| d.justify_end())
         .child(knob);
+    let label: SharedString = label.into();
     div()
         .id(id)
+        .role(Role::Switch)
+        .aria_label(label.clone())
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .flex()
         .items_center()
         .gap(theme::px_space(tk::Space::S))
         .cursor_pointer()
         .child(track)
-        .child(div().type_role(tk::TypeRole::Ui).child(label.into()))
+        .child(div().type_role(tk::TypeRole::Ui).child(label))
 }
 
 /// One button of a segmented choice (Ask | Allow, Spline | Angled | Straight).
 pub fn segment(id: impl Into<ElementId>, label: &'static str, active: bool) -> Stateful<Div> {
-    text_button(id, label, active, true).border_1().border_color(theme::color(if active { tk::ColorRole::Accent } else { tk::ColorRole::Border }))
+    text_button(id, label, active, true).role(Role::RadioButton).aria_toggled(if active { Toggled::True } else { Toggled::False }).border_1().border_color(theme::color(if active { tk::ColorRole::Accent } else { tk::ColorRole::Border }))
 }
 
 /// Text to paste somewhere, in the mono face on a field background, wrapping.
