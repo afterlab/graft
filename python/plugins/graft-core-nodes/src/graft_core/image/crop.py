@@ -21,7 +21,9 @@ from graft_core.image.tensors import broadcast_batch, mask_of, rgb_of
     inputs=[
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="Cut with the image and returned as the mask output."),
-        In("x", "Int", default=0, min=0, max=16384),
+        In("x", "Int", default=0, min=0, max=16384, widget=g.w.crop(image_port="image"),
+           description="Left edge of the box (its centre with from center); the draw button beside it sets x, y, width "
+                       "and height on the image."),
         In("y", "Int", default=0, min=0, max=16384),
         In("width", "Int", default=512, min=1, max=16384, step=8),
         In("height", "Int", default=512, min=1, max=16384, step=8),
