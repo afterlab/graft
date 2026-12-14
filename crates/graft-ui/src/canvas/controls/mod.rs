@@ -127,7 +127,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } => false,
     }
 }
 

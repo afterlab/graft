@@ -143,6 +143,11 @@ class w:
         return {"curve": {"channels": channels}}
 
     @staticmethod
+    def pose(image_port: str | None = None) -> dict[str, Any]:
+        """OpenPose keypoint JSON on a `String` port, edited over the image `image_port` holds."""
+        return {"pose": {"image_port": image_port}}
+
+    @staticmethod
     def file(*extensions: str) -> dict[str, Any]:
         return {"file": {"extensions": list(extensions)}}
 
