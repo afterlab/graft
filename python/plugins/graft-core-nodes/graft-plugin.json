@@ -73,6 +73,14 @@
       "title": "FLUX.1 Kontext"
     },
     {
+      "id": "qwen_image21",
+      "title": "Qwen-Image 2.1",
+      "latent": {
+        "channels": 64,
+        "downscale": 16
+      }
+    },
+    {
       "id": "sd15",
       "title": "SD 1.5",
       "latent": {
@@ -100,6 +108,110 @@
     }
   ],
   "nodes": [
+    {
+      "id": "AdaptiveProjectedGuidance",
+      "version": "1.0",
+      "title": "APG (adaptive projected guidance)",
+      "category": "sampling/guidance",
+      "description": "Replace the CFG difference by its part orthogonal to the conditional prediction (plus eta times the parallel part), with momentum and a norm cap: high CFG without the over-saturation. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "eta",
+          "ty": "Float",
+          "description": "Weight of the parallel part (0 drops it).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "norm_threshold",
+          "ty": "Float",
+          "description": "Cap on the norm of the guidance difference (0: no cap).",
+          "constraints": {
+            "min": 0.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "momentum",
+          "ty": "Float",
+          "description": "Running-average weight of the previous steps' difference (negative pushes away from them).",
+          "constraints": {
+            "min": -1.5,
+            "max": 0.5,
+            "step": 0.01
+          },
+          "default": -0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:apg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "APG",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "eta",
+          "norm_threshold",
+          "momentum"
+        ]
+      },
+      "keywords": [
+        "adaptive projected guidance",
+        "APG",
+        "high cfg",
+        "oversaturation"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
     {
       "id": "ApplyLUT",
       "version": "1.0",
@@ -236,6 +348,83 @@
       "category_labels": {
         "image": "Image",
         "image/batch": "Batch and List"
+      }
+    },
+    {
+      "id": "CFGZeroStar",
+      "version": "1.0",
+      "title": "CFG-Zero*",
+      "category": "sampling/guidance",
+      "description": "Scale the unconditional prediction by its least-squares fit to the conditional one before CFG, and give the first steps a zero prediction (flow models). Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "zero_init_steps",
+          "ty": "Int",
+          "description": "Steps at the start with a zero prediction.",
+          "constraints": {
+            "min": 0,
+            "max": 20
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:cfg_zero_star",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CFGZeroStar",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "cfg zero star",
+        "CFG-Zero*",
+        "CFGZeroStar",
+        "optimized scale"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -763,6 +952,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "qwen_image21",
               "sd15",
               "zimage",
               "sdxl",
@@ -1078,6 +1268,217 @@
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/guidance": "Guidance"
+      }
+    },
+    {
+      "id": "FreSca",
+      "version": "1.0",
+      "title": "FreSca (frequency-scaled guidance)",
+      "category": "sampling/guidance",
+      "description": "Scale the CFG difference separately in low and high spatial frequencies. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale_low",
+          "ty": "Float",
+          "constraints": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "scale_high",
+          "ty": "Float",
+          "constraints": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.25
+        },
+        {
+          "name": "freq_cutoff",
+          "ty": "Int",
+          "description": "Half-width of the low-frequency square, in frequency cells of the latent.",
+          "constraints": {
+            "min": 1,
+            "max": 10000
+          },
+          "default": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:fresca",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FreSca",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale_low",
+          "scale_high",
+          "freq_cutoff"
+        ]
+      },
+      "keywords": [
+        "fourier",
+        "frequency guidance",
+        "FreSca"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "FreeU",
+      "version": "1.0",
+      "title": "FreeU",
+      "category": "sampling/guidance",
+      "description": "UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "b1",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.3
+        },
+        {
+          "name": "b2",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.4
+        },
+        {
+          "name": "s1",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 0.9
+        },
+        {
+          "name": "s2",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:freeu",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FreeU",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "b1",
+          "b2",
+          "s1",
+          "s2"
+        ]
+      },
+      "keywords": [
+        "free lunch",
+        "FreeU",
+        "FreeU_V2"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -2969,11 +3370,156 @@
       }
     },
     {
+      "id": "LoadQwenImage21",
+      "version": "1.0",
+      "title": "Load Qwen-Image 2.1 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-8B file) and Load VAE (the Qwen-Image 2.1 VAE).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "qwen_image21"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else base. Pick turbo for a base file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "base",
+              "turbo"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "kv_cache",
+          "ty": "Bool",
+          "description": "Keep the text keys and values of the first step for the later ones (same image, less work per step).",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:load_qwen_image21",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "load unet",
+        "qwen image 2.1",
+        "qwen-image-2.1",
+        "turbo",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadTextEncoder",
       "version": "1.0",
       "title": "Load text encoder",
       "category": "loaders/text-encoders",
-      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; the vision tower and lm_head are not loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
       "inputs": [
         {
           "name": "file",
@@ -2993,13 +3539,14 @@
           "const_only": true,
           "constraints": {
             "choices": [
+              "qwen_image21",
               "zimage"
             ]
           },
           "widget": {
             "select": {}
           },
-          "default": "zimage"
+          "default": "qwen_image21"
         },
         {
           "name": "mmproj",
@@ -3255,6 +3802,7 @@
               "auto",
               "sdxl",
               "sd15",
+              "qwen_image21",
               "zimage"
             ]
           },
@@ -3525,6 +4073,233 @@
       }
     },
     {
+      "id": "LoraStack",
+      "version": "1.0",
+      "title": "LoRA stack",
+      "category": "loaders/lora",
+      "description": "Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "rows",
+          "ty": "String",
+          "label": "LoRAs",
+          "const_only": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "on",
+                  "label": "On",
+                  "cell": {
+                    "toggle": {
+                      "default": true
+                    }
+                  }
+                },
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                },
+                {
+                  "name": "model_strength",
+                  "label": "Model",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                },
+                {
+                  "name": "clip_strength",
+                  "label": "CLIP",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                }
+              ],
+              "files": "loras"
+            }
+          },
+          "constraints": {},
+          "default": "[]"
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "description": "The files of the rows that name a LoRA, in row order (Graft keeps this in step with rows).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "trigger_words",
+          "ty": "List<String>",
+          "label": "Trigger words"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:lora_stack",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lora stack",
+        "LoraLoaderStack",
+        "multiple loras",
+        "Power Lora Loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "MahiroGuidance",
+      "version": "1.0",
+      "title": "Mahiro guidance",
+      "category": "sampling/guidance",
+      "description": "Pull the CFG result toward the scaled conditional prediction by how much the scaled unconditional prediction agrees with it. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:mahiro",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "Mahiro",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "Mahiro",
+        "mahiro cfg"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "MaskFeather",
       "version": "1.0",
       "title": "Feather mask",
@@ -3720,6 +4495,393 @@
       }
     },
     {
+      "id": "ModelSamplingOverride",
+      "version": "1.0",
+      "title": "Model sampling override",
+      "category": "sampling/schedulers",
+      "description": "Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). auto keeps the model's own. Changes the descriptor only.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "prediction",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "eps",
+              "v",
+              "v_ztsnr",
+              "flow"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "shift_mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "none",
+              "fixed",
+              "dynamic",
+              "shift"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "mu when the mode is fixed; the sigma shift s when it is shift.",
+          "constraints": {
+            "min": -4.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "default": 3.0
+        },
+        {
+          "name": "base_shift",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_shift",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:model_sampling_override",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ModelSamplingAuraFlow",
+        "ModelSamplingDiscrete",
+        "ModelSamplingFlux",
+        "ModelSamplingSD3",
+        "shift",
+        "v prediction",
+        "zsnr",
+        "ztsnr"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/schedulers": "Schedulers and Sigmas"
+      }
+    },
+    {
+      "id": "NormalizedAttentionGuidance",
+      "version": "1.0",
+      "title": "NAG (normalized attention guidance)",
+      "category": "sampling/guidance",
+      "description": "A negative prompt that works at CFG 1 (distilled and turbo models): inside every attention layer the result is pushed away from the negative prompt's, with its size capped. Wire the result as the Sampler's positive.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "The prompt to steer away from (its first entry).",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "description": "Extrapolation scale (1: off).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "tau",
+          "ty": "Float",
+          "description": "Cap on the norm ratio to the positive.",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.5
+        },
+        {
+          "name": "alpha",
+          "ty": "Float",
+          "description": "Blend of the guided result.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.25
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:nag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "NAG",
+        "NAGuidance",
+        "negative prompt distilled",
+        "normalized attention guidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "PerpNegGuidance",
+      "version": "1.0",
+      "title": "Perp-Neg",
+      "category": "sampling/guidance",
+      "description": "Use only the part of the negative prompt that does not overlap the positive one (relative to the empty prompt). Wire the result as the Sampler's positive, keep the negative; needs CFG above 1.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "empty",
+          "ty": "Conditioning<A>",
+          "description": "The empty prompt, encoded with the same encoder.",
+          "constraints": {}
+        },
+        {
+          "name": "neg_scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:perp_neg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "Perp-Neg",
+        "perpendicular negative",
+        "PerpNeg",
+        "PerpNegGuider"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "PerturbedAttentionGuidance",
+      "version": "1.0",
+      "title": "PAG (perturbed-attention guidance)",
+      "category": "sampling/guidance",
+      "description": "One more conditional pass per step with the self-attention of some layers replaced by identity; the result is pushed away from it. Works with or without CFG.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "layers",
+          "ty": "String",
+          "description": "auto (a UNet's mid block, else the middle layer), mid, or a comma list of self-attention layer indexes (negative: from the end).",
+          "advanced": true,
+          "constraints": {},
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:pag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "PerturbedAttentionGuidance",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale"
+        ]
+      },
+      "keywords": [
+        "PAG",
+        "perturbed attention",
+        "PerturbedAttentionGuidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "Premultiply",
       "version": "1.0",
       "title": "Premultiply alpha",
@@ -3830,6 +4992,138 @@
       ],
       "category_labels": {
         "preview": "Preview and Compare"
+      }
+    },
+    {
+      "id": "PromptLoras",
+      "version": "1.0",
+      "title": "Prompt LoRAs",
+      "category": "loaders/lora",
+      "description": "Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:clip_weight>) and outputs the prompt without them, for the text encoder. A tag names a file of LoRA files by its file name without the extension; Graft adds the files of the tags you type to that list. Each LoRA is applied like a Load LoRA node, in tag order.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "optional": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                }
+              ],
+              "tags_from": "text"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:prompt_loras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "<lora:",
+        "a1111 lora",
+        "lora tags",
+        "LoraTagLoader",
+        "prompt lora"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
       }
     },
     {
@@ -4000,7 +5294,9 @@
               "ddim",
               "uni_pc",
               "res_multistep",
-              "er_sde"
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -4018,7 +5314,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -4237,7 +5534,9 @@
               "ddim",
               "uni_pc",
               "res_multistep",
-              "er_sde"
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -4255,7 +5554,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -4642,6 +5942,96 @@
       }
     },
     {
+      "id": "SelfAttentionGuidance",
+      "version": "1.0",
+      "title": "SAG (self-attention guidance)",
+      "category": "sampling/guidance",
+      "description": "UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": -2.0,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "blur_sigma",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:sag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SelfAttentionGuidance",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale",
+          "blur_sigma"
+        ]
+      },
+      "keywords": [
+        "blur guidance",
+        "SAG",
+        "self attention guidance",
+        "SelfAttentionGuidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "SetFlowShift",
       "version": "1.1",
       "title": "Set flow shift",
@@ -4822,6 +6212,120 @@
       }
     },
     {
+      "id": "SkipLayerGuidance",
+      "version": "1.0",
+      "title": "SLG (skip layer guidance)",
+      "category": "sampling/guidance",
+      "description": "Within a window of the schedule, one more conditional pass without some layers; the result is pushed away from it. Layers are skipped whole on networks that take a skip list, else their attention is skipped.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "layers",
+          "ty": "String",
+          "description": "Comma list of layer indexes (negative: from the end).",
+          "constraints": {},
+          "default": "7,8,9"
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start of the window (fraction of the schedule).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "description": "End of the window.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:slg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SkipLayerGuidanceSD3",
+        "inputs": {
+          "start_percent": "start",
+          "end_percent": "end"
+        },
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "layers",
+          "scale",
+          "start",
+          "end"
+        ]
+      },
+      "keywords": [
+        "skip layer guidance",
+        "SkipLayerGuidanceDiT",
+        "SkipLayerGuidanceSD3",
+        "SLG"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "StitchCrops",
       "version": "1.0",
       "title": "Stitch crops",
@@ -4891,6 +6395,72 @@
       "category_labels": {
         "detail": "Detail and Restore",
         "detail/crop-stitch": "Crop and Stitch"
+      }
+    },
+    {
+      "id": "TangentialDampingCFG",
+      "version": "1.0",
+      "title": "TCFG (tangential damping CFG)",
+      "category": "sampling/guidance",
+      "description": "Keep only the unconditional prediction's component along the main direction shared with the conditional one before CFG. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:tcfg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "TCFG",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "tangential damping",
+        "TangentialDampingCFG",
+        "TCFG"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -5008,6 +6578,82 @@
         "CLIPTextEncodeFlux",
         "flux prompt",
         "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeQwenImage21",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image 2.1)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Qwen-Image 2.1 with its Qwen3-VL-8B text encoder (the release's template and layer). Plain text: weight markup is removed. The model samples without guidance; a negative prompt is only read with CFG above 1.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image21"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:text_encode_qwen_image21",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen image 2.1",
+        "qwen3-vl"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -5514,7 +7160,9 @@
               "ddim",
               "uni_pc",
               "res_multistep",
-              "er_sde"
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -5532,7 +7180,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -6435,6 +8084,75 @@
         }
       ],
       "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "txt_in.text_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "modulation.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.img_mlp.gate_up.weight"
+        }
+      ],
+      "description": "Qwen-Image 2.1 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image21",
+      "prefixes": [
+        "",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_in.text_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "modulation.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.img_mlp.gate_layer.weight"
+        }
+      ],
+      "description": "Qwen-Image 2.1 transformer (diffusers)"
     },
     {
       "kind": "diffusion_model",
@@ -7495,6 +9213,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "bd05212874c80c483d22dcd5f6dab18f602fde4ffcbb93d8a22cc1085c914100",
-  "code_hash": "b141fd59c301467914d968b75420b9070c1b28beceddff7cda931ed4ea21ba15"
+  "manifest_hash": "47b2b1997683f109ac6bfb2167198b74947afc1c2fee2a2a3039572a6dd5935a",
+  "code_hash": "eadd9521951ee786ba93f1e00f1da130d0171b78c4aeb970b3582598177fb5f2"
 }
