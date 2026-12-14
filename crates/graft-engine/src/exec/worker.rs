@@ -216,6 +216,8 @@ fn forward(
                     height: p.height,
                     rgb: p.rgb,
                 }),
+                // Streamed playback of audio chunks is the audio viewer's (no RunEvent carries them yet).
+                TaskEvent::AudioChunk(_) => {}
                 TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),
             }
         }

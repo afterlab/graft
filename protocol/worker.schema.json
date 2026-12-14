@@ -15,6 +15,41 @@
     "worker_to_host"
   ],
   "$defs": {
+    "AudioChunk": {
+      "description": "A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at\n`sample_rate`, in order per `port`. The host plays or stores it; a task may send none.",
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pcm": {
+          "type": "string",
+          "format": "binary"
+        },
+        "port": {
+          "type": "string"
+        },
+        "sample_rate": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "port",
+        "sample_rate",
+        "channels",
+        "pcm"
+      ]
+    },
     "CancelReason": {
       "type": "string",
       "enum": [
@@ -1923,6 +1958,20 @@
             }
           },
           "$ref": "#/$defs/Preview",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A piece of audio a node produced while it runs (streamed playback, `ctx.audio_chunk`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "audio_chunk"
+            }
+          },
+          "$ref": "#/$defs/AudioChunk",
           "required": [
             "type"
           ]
