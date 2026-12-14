@@ -240,6 +240,9 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
         E::AddFrame { scope, id, frame } => layout::add_frame(w, scope, id, frame),
         E::UpdateFrame { scope, id, frame } => layout::update_frame(w, scope, id, frame),
         E::RemoveFrames { scope, ids } => layout::remove_frames(w, scope, ids),
+        E::AddNote { scope, id, note } => layout::add_note(w, scope, id, note),
+        E::UpdateNote { scope, id, note } => layout::update_note(w, scope, id, note),
+        E::RemoveNotes { scope, ids } => layout::remove_notes(w, scope, ids),
         E::SetMeta { meta } => Ok(vec![E::SetMeta {
             meta: std::mem::replace(&mut w.doc.meta, meta.clone()),
         }]),

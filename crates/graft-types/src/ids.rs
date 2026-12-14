@@ -24,6 +24,10 @@ string_id!(
     FrameId
 );
 string_id!(
+    /// Sticky note id: `sn_*` (layout only).
+    NoteId
+);
+string_id!(
     /// Type variable name in a node spec (`A`, `T`).
     VarName
 );

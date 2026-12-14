@@ -143,6 +143,8 @@ pub struct CanvasView {
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// Sticky notes: the open text editor and the drag of one.
+    pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
@@ -316,6 +318,7 @@ impl CanvasView {
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            notes: Default::default(),
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
@@ -631,6 +634,7 @@ impl Render for CanvasView {
         let history: Option<AnyElement> = None;
         self.node_actions(root, cx)
             .child(element)
+            .children(self.notes_elements(cx))
             .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
             .children(history)

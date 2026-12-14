@@ -215,3 +215,11 @@ pub mod run_pill {
         (THICKNESS - BUTTON) + BUTTON + PITCH * (ITEMS as f32 - 1.0)
     }
 }
+
+/// Sticky notes: the size a new note gets and the least a resize leaves (graph units), and how far
+/// the label colour tints a note's body (its title band uses `NODE_TINT_TITLE`).
+pub const NOTE_WIDTH: f32 = 240.0;
+pub const NOTE_HEIGHT: f32 = 160.0;
+pub const NOTE_MIN_WIDTH: f32 = 120.0;
+pub const NOTE_MIN_HEIGHT: f32 = 72.0;
+pub const NOTE_TINT_BODY: f32 = 0.22;

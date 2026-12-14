@@ -842,6 +842,80 @@
           ]
         },
         {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "note": {
+              "$ref": "#/$defs/Note"
+            },
+            "op": {
+              "type": "string",
+              "const": "add_note"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "note"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "note": {
+              "$ref": "#/$defs/Note"
+            },
+            "op": {
+              "type": "string",
+              "const": "update_note"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "note"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_notes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
           "description": "Selection → subgraph + one call node (\"Convert to Subgraph\").",
           "type": "object",
           "properties": {
@@ -1647,6 +1721,35 @@
         }
       ]
     },
+    "Note": {
+      "description": "A sticky note: a Markdown text box on the canvas. It belongs to the document, not to any node.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "A label-colour token (`label3`).",
+          "type": "string"
+        },
+        "rect": {
+          "description": "x, y, width, height (graph units).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "text": {
+          "description": "Markdown source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rect",
+        "text",
+        "color"
+      ]
+    },
     "PluginPin": {
       "description": "A plugin as it was installed when the document was saved.",
       "type": "object",
@@ -1762,6 +1865,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/NodeLayout"
+          }
+        },
+        "notes": {
+          "description": "Sticky notes: Markdown text on the canvas, saved with the workflow, never run.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Note"
           }
         },
         "reroutes": {

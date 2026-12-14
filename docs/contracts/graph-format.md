@@ -126,6 +126,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   nodes it holds: a node belongs to every frame whose rectangle holds its position (the top-left
   corner), innermost (smallest) first, and the innermost frame that is not active sets its mode, overriding
   the node's own (computed by the compiler, the validator and the editor; never stored on the nodes).
+  Sticky notes (`notes`: `sn_*` id → `rect`, Markdown `text`, label-colour token `color`; written only when the scope has any)
+  are text boxes on the canvas, saved with the workflow and ignored by the engine and the validator; edited by `add_note`,
+  `update_note` and `remove_notes`.
   Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
