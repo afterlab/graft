@@ -16,6 +16,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from graft_core.components.attention import attention
+
 SIZE = 448
 RATING, GENERAL, CHARACTER = 9, 0, 4
 
@@ -50,7 +52,7 @@ class Attention(nn.Module):
         sin, cos = (t.to(x.dtype) for t in rope)
         q = torch.cat([q[:, :, :1], rotate(q[:, :, 1:], sin, cos)], dim=2)  # the class token has no position
         k = torch.cat([k[:, :, :1], rotate(k[:, :, 1:], sin, cos)], dim=2)
-        out = F.scaled_dot_product_attention(q, k, v)
+        out = attention(q, k, v)
         return self.proj(out.transpose(1, 2).reshape(b, n, d))
 
 
