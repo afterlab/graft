@@ -213,6 +213,11 @@ pub(super) fn resolve(
                 encode(&sha),
                 encode_path(&file_path)
             ),
+            origin: Some(graft_types::ModelSource::HuggingFace {
+                repo: repo.to_owned(),
+                file: file_path.clone(),
+                revision: Some(sha.clone()),
+            }),
         }],
     };
     Ok(Resolution::Ready { model })

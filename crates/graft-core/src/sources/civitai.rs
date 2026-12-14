@@ -71,6 +71,29 @@ pub(super) fn resolve_model(auth: &Auth, model: u64) -> Result<Resolution, Downl
     resolve_version(auth, version)
 }
 
+/// The model version whose file has this sha256 (`/model-versions/by-hash/<sha256>`; only the hash
+/// is sent), then that version as [`resolve_version`] reads it.
+pub(super) fn resolve_hash(auth: &Auth, sha256: &str) -> Result<Resolution, DownloadError> {
+    let hex = sha256.trim().to_ascii_lowercase();
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(DownloadError::new(
+            ErrorKind::Other,
+            format!("{hex:?} is not a sha256"),
+        ));
+    }
+    let v = http::get_json(
+        &format!("{API}/model-versions/by-hash/{hex}"),
+        &bearer(auth),
+    )?;
+    let version = v["id"].as_u64().ok_or_else(|| {
+        DownloadError::new(
+            ErrorKind::NotFound,
+            "Civitai knows no model file with this hash".to_owned(),
+        )
+    })?;
+    resolve_version(auth, version)
+}
+
 pub(super) fn resolve_version(auth: &Auth, version: u64) -> Result<Resolution, DownloadError> {
     let v = http::get_json(&format!("{API}/model-versions/{version}"), &bearer(auth))?;
     let files = v["files"].as_array().cloned().unwrap_or_default();
@@ -136,6 +159,10 @@ pub(super) fn resolve_version(auth: &Auth, version: u64) -> Result<Resolution, D
             size,
             sha256,
             url,
+            // The keyless download link of this version (`parse` reads it back).
+            origin: Some(graft_types::ModelSource::Url {
+                url: format!("https://civitai.com/api/download/models/{version}"),
+            }),
         }],
     };
     Ok(Resolution::Ready { model })

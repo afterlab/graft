@@ -55,7 +55,11 @@ pub(super) fn set_bridge(bridge: &Entity<EngineBridge>) {
     });
 }
 
-fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
+pub(super) fn bridge() -> Option<Entity<EngineBridge>> {
+    BRIDGE.with(|b| b.borrow().clone())
+}
+
+pub(super) fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
     BRIDGE.with(|b| {
         b.borrow()
             .as_ref()
@@ -79,7 +83,7 @@ const FOLDERS: [(&str, &str); 9] = [
 /// Row ids of this card's downloads sit above the bridge board's.
 const ROW_BASE: usize = 10_000;
 
-const NO_ENGINE: &str =
+pub(super) const NO_ENGINE: &str =
     "Installing models needs Graft's own engine; this window is attached to another one.";
 
 enum Lookup {
@@ -131,7 +135,7 @@ impl Default for GetModels {
 }
 
 /// The secrets a step may use, from the OS keychain (a keychain error reads as "none").
-async fn read_auth(store: &CredentialStore, hf: bool, civitai: bool) -> Auth {
+pub(super) async fn read_auth(store: &CredentialStore, hf: bool, civitai: bool) -> Auth {
     let get = |account: &'static str| {
         let store = store.clone();
         async move {
@@ -230,7 +234,9 @@ impl GetModels {
         let store = engine.credentials().clone();
         let (hf, civitai) = match &input {
             SourceInput::HuggingFace { .. } => (true, false),
-            SourceInput::CivitaiVersion { .. } | SourceInput::CivitaiModel { .. } => (false, true),
+            SourceInput::CivitaiVersion { .. }
+            | SourceInput::CivitaiModel { .. }
+            | SourceInput::CivitaiHash { .. } => (false, true),
             SourceInput::Url { .. } => (false, false),
         };
         crate::rt::call(
@@ -256,7 +262,7 @@ impl GetModels {
         );
     }
 
-    fn start(&mut self, model: ResolvedModel, cx: &mut Context<Self>) {
+    pub(super) fn start(&mut self, model: ResolvedModel, cx: &mut Context<Self>) {
         if self
             .installs
             .iter()

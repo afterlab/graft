@@ -11,6 +11,7 @@ mod civitai;
 mod hf;
 mod http;
 pub mod network;
+pub mod origins;
 pub mod starters;
 mod web;
 
@@ -41,6 +42,8 @@ pub enum SourceInput {
     CivitaiModel { model: u64 },
     /// Any other HTTPS link to one file.
     Url { url: String },
+    /// The Civitai model version whose file has this sha256 (only the hash is sent).
+    CivitaiHash { sha256: String },
 }
 
 /// Where the files of a resolved model come from (also the progress key's first half).
@@ -75,6 +78,10 @@ pub struct ResolvedFile {
     pub sha256: Option<String>,
     /// Where it is fetched from (never carries a key: the installer adds the Civitai key itself).
     pub url: String,
+    /// What a workflow records as this file's download source once it is installed
+    /// ([`origins`]); never carries a key or a link's query.
+    #[serde(default)]
+    pub origin: Option<graft_types::ModelSource>,
 }
 
 impl ResolvedFile {
@@ -230,6 +237,7 @@ pub fn resolve(
         } => hf::resolve(net, auth, repo, revision.as_deref(), path.as_deref()),
         SourceInput::CivitaiVersion { version } => civitai::resolve_version(auth, *version),
         SourceInput::CivitaiModel { model } => civitai::resolve_model(auth, *model),
+        SourceInput::CivitaiHash { sha256 } => civitai::resolve_hash(auth, sha256),
         SourceInput::Url { url } => web::resolve(url),
     }
 }
