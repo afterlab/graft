@@ -55,11 +55,431 @@
   "opaque_types": [],
   "nodes": [
     {
-      "id": "LTXLatentUpscale",
+      "id": "EmptyLTXLatent",
       "version": "1.0",
+      "title": "Empty LTX-2.5 latent",
+      "category": "latent/empty",
+      "description": "A zero audio-video latent for LTX-2.5: video of `frames` (8n+1, rounded down) at width x height (multiples of 32), with audio of the same length (25 audio latents per second). Give the Sampler this latent; Split audio-video latent separates the parts for the two VAE decodes.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 8192,
+            "step": 32
+          },
+          "default": 768
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 8192,
+            "step": 32
+          },
+          "default": 512
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Pixel frames (8n+1: 9, 17, ..., 121, ...).",
+          "constraints": {
+            "min": 1,
+            "max": 4096
+          },
+          "default": 121
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "The audio lasts frames / fps seconds.",
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:empty_ltx_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "EmptyAVLatent",
+        "EmptyLTXVLatentVideo",
+        "ltx latent",
+        "text to video with sound",
+        "video with audio"
+      ]
+    },
+    {
+      "id": "LTXApplyGuides",
+      "version": "1.0",
+      "title": "LTX frame guides",
+      "category": "conditioning/video",
+      "description": "Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (the LoRA's own factor when it records one). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<ltx2>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<ltx2>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>",
+          "description": "The latent to sample (its size and frame count place the guides).",
+          "constraints": {}
+        },
+        {
+          "name": "guides",
+          "ty": "Opaque<graft.core.frame_guides>",
+          "label": "Frame guides",
+          "constraints": {}
+        },
+        {
+          "name": "crf",
+          "ty": "Int",
+          "description": "H.264 CRF for picture guides (18 for LTX-2.5; 0 skips).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 51
+          },
+          "default": 18
+        },
+        {
+          "name": "downscale",
+          "ty": "Int",
+          "description": "Reference / control guides at 1/downscale of the clip's size (IC-LoRA reference_downscale_factor).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<ltx2>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<ltx2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_apply_guides",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control video",
+        "first frame",
+        "ic-lora",
+        "image to video",
+        "keyframes",
+        "last frame",
+        "LTXVAddGuide",
+        "LTXVImgToVideo"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "LTXDuration",
+      "version": "1.0",
+      "title": "LTX duration from the prompt",
+      "category": "conditioning/video",
+      "description": "Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of its own): the prompt's text features go through the model's text connectors, the head gives seconds, and frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames into Empty LTX-2.5 latent.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<ltx2>",
+          "description": "The LTX-2.5 model (its text connectors are used).",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<ltx2>",
+          "description": "The encoded prompt (Text encode (LTX-2.5)).",
+          "constraints": {}
+        },
+        {
+          "name": "duration_head",
+          "ty": "ModelFile<model_patch>",
+          "label": "Duration head",
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "frame_rate",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "min_seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.5,
+            "max": 120.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "max_seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.5,
+            "max": 120.0,
+            "step": 0.1
+          },
+          "default": 20.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Int"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_duration",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "auto duration",
+        "clip length",
+        "duration head",
+        "ltx",
+        "LTXVDurationPredictor",
+        "num_frames"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "LTXGuidance",
+      "version": "1.0",
+      "title": "LTX guidance",
+      "category": "sampling/guidance",
+      "description": "LTX-2 guidance for the dev model (the Sampler's CFG is the video's): spatio-temporal guidance (one more pass with the self-attention of the listed blocks perturbed), modality guidance (one more pass with the audio and video streams cut apart) and the audio's own CFG. The release defaults: CFG 3, STG 1 at block 28, modality 3, audio CFG 7.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "stg",
+          "ty": "Float",
+          "description": "Video STG scale (0 off).",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "modality",
+          "ty": "Float",
+          "description": "Video modality scale (1 off).",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 3.0
+        },
+        {
+          "name": "audio_cfg",
+          "ty": "Float",
+          "description": "Audio CFG (0: the Sampler's CFG).",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 7.0
+        },
+        {
+          "name": "audio_stg",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "audio_modality",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 3.0
+        },
+        {
+          "name": "stg_blocks",
+          "ty": "String",
+          "description": "Blocks perturbed by STG, comma separated (0-47).",
+          "advanced": true,
+          "constraints": {},
+          "default": "28"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_guidance",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio cfg",
+        "ltx cfg",
+        "LTXVApplySTG",
+        "modality guidance",
+        "MultimodalGuider",
+        "spatio-temporal guidance",
+        "STG"
+      ]
+    },
+    {
+      "id": "LTXLatentUpscale",
+      "version": "1.1",
       "title": "LTX latent upscale",
       "category": "video/ltx",
-      "description": "Double an LTX-2.5 video latent with a latent upscaler: the spatial upscaler doubles height and width (run the second sampling stage at 2x), the temporal one doubles the frames. The latent is denormalised with the VAE's statistics, upscaled and normalised again, so give the VAE the latent came from.",
+      "description": "Double an LTX-2.5 video latent with a latent upscaler: the spatial upscaler doubles height and width (run the second sampling stage at 2x), the temporal one doubles the frames. The latent is denormalised with the VAE's statistics, upscaled and normalised again, so give the VAE the latent came from. A joint audio-video latent keeps its audio part.",
       "inputs": [
         {
           "name": "latent",
@@ -146,12 +566,327 @@
         "LTXVLatentUpsampler",
         "spatial upscale",
         "temporal upscale",
+        "two stage",
         "x2"
       ],
       "category_labels": {
         "video": "Video",
         "video/ltx": "LTX"
       }
+    },
+    {
+      "id": "LoadLTXModel",
+      "version": "1.0",
+      "title": "Load LTX-2.5 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load an LTX-2.5 audio-video transformer (22B, distilled or dev) from a single file: GGUF, fp8 or bf16 safetensors, kept in the file's format. The text connectors in the file run with it. The distilled file samples 8 steps at CFG 1 on its saved schedule; dev about 30 steps at CFG 3 with LTX guidance and a negative prompt. variant auto reads 'distilled' in the file name.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "distilled: the 8 saved sigmas; dev: the token-count shift (sampling defaults only, same network).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "distilled",
+              "dev"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:load_ltx_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio video model",
+        "ltx",
+        "ltx 2.5",
+        "ltx-2",
+        "ltxv",
+        "LTXVModelLoader",
+        "UNETLoader",
+        "video model"
+      ]
+    },
+    {
+      "id": "LoadLTXTextEncoder",
+      "version": "1.0",
+      "title": "Load LTX-2.5 text encoder",
+      "category": "loaders/text-encoder",
+      "description": "Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text projection; bf16, fp8 or int8 layouts). All 48 blocks are built (the conditioning reads every hidden state); the vision and audio towers are never loaded. device stream runs it block by block from the memory-mapped file (no RAM copy of the 26 GB file), gpu casts it to the storage asked.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; stream runs it block by block; cpu is very slow.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<ltx2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:load_ltx_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "gemma 3",
+        "gemma 4",
+        "gemma4",
+        "ltx text encoder",
+        "LTXVGemmaCLIPModelLoader"
+      ]
+    },
+    {
+      "id": "TextEncodeLTX",
+      "version": "1.0",
+      "title": "Text encode (LTX-2.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all 49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection in the text-encoder file). Describe the picture and the sound together; frame_rate is the clip's (the model times its positions in seconds). A negative prompt (dev) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<ltx2>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "frame_rate",
+          "ty": "Float",
+          "description": "Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps.",
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<ltx2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:text_encode_ltx",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "gemma prompt",
+        "ltx prompt",
+        "LTXVConditioning",
+        "negative prompt",
+        "video prompt"
+      ]
     }
   ],
   "subgraph_nodes": [],
@@ -291,8 +1026,65 @@
         }
       ],
       "description": "LTX-2.5 latent upscaler"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "ltx2",
+      "prefixes": [
+        "model.diffusion_model.duration_head.",
+        "diffusion_model.duration_head.",
+        "duration_head."
+      ],
+      "tensors": [
+        {
+          "name": "video_modality_emb",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "video_input_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "audio_input_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "LTX-2.5 duration head"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "ltx2",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "audio_patchify_proj.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "patchify_proj.weight",
+          "shape": [
+            null,
+            128
+          ]
+        }
+      ],
+      "description": "LTX-2.x audio-video transformer"
     }
   ],
-  "manifest_hash": "5c03b836578a4ee4ed88c5eed45f400f5bacaa318bd8a7f420e913343b17024d",
-  "code_hash": "9396855307d6c145fe12d8e4b51ce1228bc5f77dc209c2966a5731ec4dd81f48"
+  "manifest_hash": "1b3b43c328c210dd590e19ded93f9acc09307fa17b73ff612d36298b8ecd773e",
+  "code_hash": "0c2a7c943bcba425cc723427b136ce5afbd25475228b57c7b483850dd73b3d58"
 }

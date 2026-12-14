@@ -1,0 +1,409 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f71",
+  "meta": {
+    "title": "LTX-2.5 distilled: image to video, two stages",
+    "description": "Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture path is a placeholder: pick a file on Load image.",
+    "tags": [
+      "ltx",
+      "video",
+      "audio",
+      "image to video",
+      "two stage",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*gemma*",
+            "kind": "text_encoder"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, still frame, watermark, text, distorted audio"
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "First frame",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/first-frame.png"
+          }
+        }
+      }
+    },
+    "n_guide": {
+      "type": "graft.core@1.0/FrameGuide",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptyLTXLatent",
+      "inputs": {
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "frames": {
+          "value": 49
+        },
+        "fps": {
+          "value": 24
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_apply": {
+      "type": "graft.ltx@1.0/LTXApplyGuides",
+      "title": "Guides (stage 1)",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "guides": {
+          "from": "n_guide:guides"
+        },
+        "crf": {
+          "value": 18
+        },
+        "downscale": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Stage 1",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_apply:positive"
+        },
+        "negative": {
+          "from": "n_apply:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.ltx@1.0/LTXLatentUpscale",
+      "title": "Latent upscale x2",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "upscaler": {
+          "value": {
+            "name": "*spatial*",
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
+          }
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_apply2": {
+      "type": "graft.ltx@1.0/LTXApplyGuides",
+      "title": "Guides (stage 2)",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "guides": {
+          "from": "n_guide:guides"
+        },
+        "crf": {
+          "value": 18
+        },
+        "downscale": {
+          "value": 1
+        }
+      }
+    },
+    "n_sigmas": {
+      "type": "graft.core@1.0/CustomSigmas",
+      "title": "Stage 2 sigmas",
+      "inputs": {
+        "text": {
+          "value": "0.909375, 0.725, 0.421875, 0.0"
+        }
+      }
+    },
+    "n_sample2": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Stage 2",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_apply2:positive"
+        },
+        "negative": {
+          "from": "n_apply2:negative"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        "steps": {
+          "value": 3
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "sigmas": {
+          "from": "n_sigmas:sigmas"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample2:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-2.5-i2v-two-stage"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}
