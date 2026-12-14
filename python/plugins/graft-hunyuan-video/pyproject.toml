@@ -1,0 +1,47 @@
+[project]
+name = "graft-hunyuan-video-nodes"
+version = "0.1.0"
+description = "Graft HunyuanVideo 1.5 pack: text and image to video on the core pack's shared nodes."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.hunyuan_video"
+title = "Graft HunyuanVideo"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect declarations (python -m graft build-manifest .).
+modules = ["graft_hunyuan_video.nodes"]
+# Shares the core pack's environment group: the family reuses its shared nodes, VAE registry and text runtimes.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.graft.category_labels]
+"conditioning/video" = "Video"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_hunyuan_video"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]
