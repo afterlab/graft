@@ -1299,11 +1299,17 @@ class ValueMetaMask:
 
 @dataclass(kw_only=True, slots=True)
 class ValueMetaLatent:
+    """`height`/`width` are latent cells; a video latent adds `frames` (latent frames), an audio
+    latent `length` (latent frames), a joint latent the shape of each named part."""
+
     arch: str
     batch: int
     channels: int
+    frames: int | None = None
     height: int
+    length: int | None = None
     noise_mask: bool
+    parts: dict[str, list[int]] = field(default_factory=lambda: _map(_list(_int))(_json.loads("{}")))
     width: int
 
     @classmethod
@@ -1313,8 +1319,11 @@ class ValueMetaLatent:
             arch=_field(d, "arch", _str, "ValueMetaLatent"),
             batch=_field(d, "batch", _int, "ValueMetaLatent"),
             channels=_field(d, "channels", _int, "ValueMetaLatent"),
+            frames=_field_or(d, "frames", _opt(_int), "ValueMetaLatent", None),
             height=_field(d, "height", _int, "ValueMetaLatent"),
+            length=_field_or(d, "length", _opt(_int), "ValueMetaLatent", None),
             noise_mask=_field(d, "noise_mask", _bool, "ValueMetaLatent"),
+            parts=_field_or(d, "parts", _map(_list(_int)), "ValueMetaLatent", lambda: _map(_list(_int))(_json.loads("{}"))),
             width=_field(d, "width", _int, "ValueMetaLatent"),
         )
 
@@ -1323,8 +1332,11 @@ class ValueMetaLatent:
             "arch": self.arch,
             "batch": self.batch,
             "channels": self.channels,
+            "frames": self.frames,
             "height": self.height,
+            "length": self.length,
             "noise_mask": self.noise_mask,
+            "parts": self.parts,
             "width": self.width,
         }
 
@@ -1405,7 +1417,10 @@ class ValueMetaVae:
 
 @dataclass(kw_only=True, slots=True)
 class ValueMetaAudio:
+    batch: int | None = None
     channels: int
+    duration_ms: int | None = None
+    labels: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     sample_rate: int
     samples: int
 
@@ -1413,14 +1428,20 @@ class ValueMetaAudio:
     def from_wire(cls, d: Any) -> ValueMetaAudio:
         d = _map_of(d)
         return cls(
+            batch=_field_or(d, "batch", _opt(_int), "ValueMetaAudio", None),
             channels=_field(d, "channels", _int, "ValueMetaAudio"),
+            duration_ms=_field_or(d, "duration_ms", _opt(_int), "ValueMetaAudio", None),
+            labels=_field_or(d, "labels", _list(_str), "ValueMetaAudio", lambda: _list(_str)(_json.loads("[]"))),
             sample_rate=_field(d, "sample_rate", _int, "ValueMetaAudio"),
             samples=_field(d, "samples", _int, "ValueMetaAudio"),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "batch": self.batch,
             "channels": self.channels,
+            "duration_ms": self.duration_ms,
+            "labels": self.labels,
             "sample_rate": self.sample_rate,
             "samples": self.samples,
         }

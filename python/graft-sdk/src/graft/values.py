@@ -1,6 +1,9 @@
 """Value classes nodes receive and return. Tensors use torch when the worker provides it; the SDK
-itself imports nothing heavy. Layouts: Image [B,H,W,C] float32 0..1, Mask [B,H,W], Latent [B,C,h,w]
-in model space (VAE scale/shift already applied; VAE nodes own the conversion).
+itself imports nothing heavy. Layouts: Image [B,H,W,C] float32 0..1 (straight RGB; transparency is an Image plus a
+Mask, 1 = opaque), Mask [B,H,W], Latent N-D in model space (VAE scale/shift already applied; VAE nodes own the
+conversion): [B,C,h,w] image, [B,C,T,h,w] video, [B,C,L] or [B,C,L,F] audio, joint latents as named `parts`.
+Audio [B,C,S] float32 -1..1 at `sample_rate`; Video frames [F,H,W,C] float32 0..1 at `fps`, with optional audio
+and an optional lazy `source` (a file and a frame range read on demand).
 """
 
 from __future__ import annotations
@@ -29,6 +32,42 @@ class LatentValue:
     arch: str
     noise_mask: "torch.Tensor | None" = None
     batch_index: list[int] | None = None
+    # A joint latent (audio + video): one tensor per part ("video", "audio"); `samples` is then the main part.
+    parts: "dict[str, torch.Tensor] | None" = None
+    # Bookkeeping for video and audio latents: the pixel frame rate and the audio sample rate they decode to.
+    fps: float | None = None
+    sample_rate: int | None = None
+
+
+@dataclass
+class AudioValue:
+    """`waveform` [B, C, S] float32 in -1..1; `labels` names the channels' stems (`["vocals", "drums"]`) when set."""
+
+    waveform: "torch.Tensor"
+    sample_rate: int
+    labels: list[str] | None = None
+
+
+@dataclass
+class VideoSource:
+    """A video kept on disk: frames `start` .. `end` (exclusive; None = to the end) of `path`, decoded on demand."""
+
+    path: Path
+    start: int = 0
+    end: int | None = None
+
+
+@dataclass
+class VideoValue:
+    """`frames` [F, H, W, C] float32 0..1 (storage may be uint8 or fp16 behind it) at `fps` (exact rate
+    `fps_num / fps_den` when known), optional `audio`; `frames` may be None while `source` names the frames lazily."""
+
+    frames: "torch.Tensor | None"
+    fps: float
+    audio: AudioValue | None = None
+    source: VideoSource | None = None
+    fps_num: int | None = None
+    fps_den: int | None = None
 
 
 @dataclass

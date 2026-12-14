@@ -60,7 +60,7 @@ pub struct PlanStep {
     pub needed: bool,
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct SetupPlan {
     pub steps: Vec<PlanStep>,
     pub envs: Vec<EnvId>,
@@ -70,6 +70,12 @@ pub struct SetupPlan {
     pub disk_free: Option<u64>,
     pub disk_path: PathBuf,
     pub notes: Vec<String>,
+    /// Things the user should read before setting up (shown above the button, not in Details).
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    /// No ffmpeg was found: the setup offers one. Not part of `is_ready` (ffmpeg is optional).
+    #[serde(default)]
+    pub ffmpeg: Option<super::ffmpeg::FfmpegOffer>,
 }
 
 impl SetupPlan {
@@ -220,6 +226,39 @@ impl EnvManager {
     /// sizes and the disk check. `probe` measures wheels the locks list without a size (one HEAD
     /// request each).
     pub async fn setup_plan(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
+        let mut plan = self.plan_downloads(probe, only).await;
+        if let crate::host::Driver::Found { version, .. } = crate::host::driver_async().await
+            && let Some(w) = crate::host::sysmem_fallback_warning(&version, cfg!(windows))
+        {
+            plan.warnings.push(w);
+        }
+        plan.ffmpeg = super::ffmpeg::offer(&self.bin_dir());
+        plan
+    }
+
+    /// Downloads ffmpeg into Graft's own folder (Windows) when the user accepted the offer; returns
+    /// the `ffmpeg` and `ffprobe` paths.
+    pub async fn install_ffmpeg(&self) -> Result<(PathBuf, PathBuf), SetupFailure> {
+        let bin = self.bin_dir();
+        let dir = bin.clone();
+        tokio::task::spawn_blocking(move || {
+            super::ffmpeg::install(
+                &dir,
+                &|_, _| {},
+                &|line| tracing::info!(target: "graft::setup", "ffmpeg: {line}"),
+            )
+        })
+        .await
+        .unwrap_or_else(|e| {
+            Err(failure::failure(
+                FailureKind::Other,
+                format!("the ffmpeg download stopped: {e}"),
+                &bin,
+            ))
+        })
+    }
+
+    async fn plan_downloads(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
         let envs: Vec<EnvInfo> = self
             .status()
             .into_iter()
@@ -231,6 +270,7 @@ impl EnvManager {
             .collect();
         let mut steps = Vec::new();
         let mut notes = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
         let uv_needed = self.find_uv().is_none() && !envs.is_empty();
         let archive = uv_pin::this_platform();
         steps.push(PlanStep {
@@ -285,12 +325,18 @@ impl EnvManager {
         let cached = tokio::task::spawn_blocking(move || sizes::cached(&cache))
             .await
             .unwrap_or_default();
+        let machine = project::Machine::probe().await;
         for env in &envs {
-            let set = project::choose_torch_index(&env.torch_indexes).await;
+            let set = project::choose_torch_index(&env.torch_indexes, &machine);
             let env_cuda = set.as_deref().is_some_and(|s| s.starts_with("cu"));
             let env_wants_gpu = env.torch_indexes.iter().any(|s| s.starts_with("cu"));
             if env_wants_gpu && !env_cuda && no_cuda.is_none() {
-                no_cuda = Some(project::no_cuda_reason(&env.torch_indexes).await);
+                no_cuda = Some(project::no_cuda_reason(&env.torch_indexes, &machine));
+            }
+            if let Some(note) = project::arch_note(&env.torch_indexes, set.as_deref(), &machine)
+                && !notes.contains(&note)
+            {
+                notes.push(note);
             }
             cuda |= env_cuda;
             wants_gpu |= env_wants_gpu;
@@ -354,7 +400,9 @@ impl EnvManager {
         })
         .await;
         if let Some(why) = no_cuda {
-            notes.push(format!("PyTorch CPU build: {why}"));
+            warnings.push(format!(
+                "Graft is installing the CPU build of PyTorch, which is many times slower than a GPU: {why}"
+            ));
         }
         let Ok((torch, torch_exact, deps, deps_exact)) = measured else {
             notes.push("sizes could not be measured".into());
@@ -364,7 +412,7 @@ impl EnvManager {
         let torch_detail = if cuda {
             "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries"
         } else if wants_gpu {
-            "No supported NVIDIA driver found (why: see Details): the CPU build"
+            "No usable NVIDIA GPU or driver found (the reason is shown above the button): the CPU build"
         } else if torch.is_empty() {
             "Not needed: the plugins being set up do not use the GPU"
         } else {
@@ -436,6 +484,8 @@ impl EnvManager {
             disk_free: graft_registry::download::free_bytes(&self.data_dir),
             disk_path: self.data_dir.clone(),
             notes,
+            warnings,
+            ..Default::default()
         }
     }
 
@@ -448,6 +498,7 @@ impl EnvManager {
             disk_free: graft_registry::download::free_bytes(&self.data_dir),
             disk_path: self.data_dir.clone(),
             notes,
+            ..Default::default()
         }
     }
 

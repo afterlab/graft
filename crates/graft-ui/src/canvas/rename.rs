@@ -124,7 +124,7 @@ impl CanvasView {
                 }
                 // The title's room in the header the card laid out (the category keeps its place).
                 let room = super::header::cached(n).map_or_else(|| super::header::fallback_title_width(n), |f| f.title_width);
-                (point(n.pos.x + pad, n.pos.y), room, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
+                (point(n.pos.x + super::geometry::title_left(), n.pos.y), room, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
             }
             RenameTarget::Frame(id) => {
                 let f = graph.frames.iter().find(|f| f.id.as_ref() == id.as_str())?;

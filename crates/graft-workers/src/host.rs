@@ -211,6 +211,53 @@ pub async fn driver_async() -> Driver {
         .unwrap_or_else(|e| Driver::Missing(format!("the driver check stopped: {e}")))
 }
 
+/// The lowest CUDA compute capability (`6.1`, `7.5`, `8.9`) among the NVIDIA GPUs in the `nvidia-smi`
+/// `--query-gpu=compute_cap` output; the PyTorch build has to run on every one of them.
+pub fn parse_compute_cap(text: &str) -> Option<(u32, u32)> {
+    text.lines()
+        .filter_map(|l| {
+            let (major, minor) = l.trim().split_once('.')?;
+            Some((major.trim().parse().ok()?, minor.trim().parse().ok()?))
+        })
+        .min()
+}
+
+/// The lowest compute capability of this machine's GPUs, or `None` when `nvidia-smi` cannot say
+/// (no driver, or a driver older than 510 that has no `compute_cap` field).
+pub fn compute_cap() -> Option<(u32, u32)> {
+    let args = ["--query-gpu=compute_cap", "--format=csv,noheader"];
+    parse_compute_cap(&run_from(&smi_candidates(), &args, SMI_TIMEOUT).ok()?)
+}
+
+/// [`compute_cap`] off the async runtime's threads.
+pub async fn compute_cap_async() -> Option<(u32, u32)> {
+    tokio::task::spawn_blocking(compute_cap)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// The first NVIDIA Windows driver with the "CUDA - Sysmem Fallback Policy" (536.40).
+const SYSMEM_FALLBACK_DRIVER: (u32, u32) = (536, 40);
+
+/// Windows only: from driver 536.40 the NVIDIA driver, by default, lets a CUDA program that runs out
+/// of video memory spill into system RAM instead of failing. Generation then keeps running but slows
+/// down by an order of magnitude, with no error. The setting lives in the driver's profile, which
+/// `nvidia-smi` cannot read, so the warning is shown for every such driver. `None` elsewhere and for
+/// older drivers.
+pub fn sysmem_fallback_warning(driver_version: &str, windows: bool) -> Option<String> {
+    let mut parts = driver_version.trim().split('.');
+    let major: u32 = parts.next()?.parse().ok()?;
+    let minor: u32 = parts.next()?.parse().ok()?;
+    (windows && (major, minor) >= SYSMEM_FALLBACK_DRIVER).then(|| {
+        "The NVIDIA driver may use system memory when video memory runs out, which makes generation \
+         many times slower instead of failing. To get an error (and Graft's memory modes) instead, \
+         open the NVIDIA Control Panel, Manage 3D settings, Global Settings, and set \"CUDA - Sysmem \
+         Fallback Policy\" to \"Prefer No Sysmem Fallback\"."
+            .into()
+    })
+}
+
 /// Used and total bytes of the first line of `--query-gpu=memory.used,memory.total --format=csv,noheader,nounits`.
 pub fn parse_vram(text: &str) -> Option<(u64, u64)> {
     let mut it = text

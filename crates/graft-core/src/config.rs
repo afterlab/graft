@@ -66,6 +66,17 @@ pub struct MediaSection {
 }
 
 impl MediaSection {
+    /// Fills the paths still unset with the ffmpeg and ffprobe the setup downloaded into `bin`
+    /// (`<data>/bin`), when they are there.
+    pub fn with_managed(&self, bin: &std::path::Path) -> MediaSection {
+        let mut out = self.clone();
+        if let Some((ffmpeg, ffprobe)) = graft_workers::ffmpeg::managed(bin) {
+            out.ffmpeg.get_or_insert(ffmpeg);
+            out.ffprobe.get_or_insert(ffprobe);
+        }
+        out
+    }
+
     /// The variables a worker process gets: the configured path, else the host's own variable.
     pub fn worker_env(&self, host: impl Fn(&str) -> Option<OsString>) -> Vec<(String, String)> {
         [

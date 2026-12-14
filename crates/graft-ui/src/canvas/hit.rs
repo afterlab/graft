@@ -97,8 +97,19 @@ impl CanvasView {
             return Hit::NodeSize(ix, Handle::Corner);
         }
         if lod != Lod::Silhouette {
+            // The header's chevron and info icon are buttons of their own (a collapsed node's too).
+            if let Some(ix) = node {
+                let n = &graph.nodes[ix as usize];
+                if geometry::chevron_rect(n).contains(&p) || geometry::info_rect(n).is_some_and(|b| b.contains(&p)) {
+                    return Hit::Widget((ix, 0));
+                }
+            }
             if let Some(ix) = node.filter(|i| !graph.nodes[*i as usize].collapsed) {
                 let n = &graph.nodes[ix as usize];
+                // A changed row's reset button (shown while the row is hovered).
+                if let Some(i) = (0..n.inputs.len()).find(|i| geometry::reset_rect(n, *i).is_some_and(|b| b.contains(&p))) {
+                    return Hit::Widget((ix, i as u16));
+                }
                 for (i, row) in n.inputs.iter().enumerate() {
                     let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none() && geometry::input_visible(n, i);
                     if open && geometry::control_rect(n, i).contains(&p) {
