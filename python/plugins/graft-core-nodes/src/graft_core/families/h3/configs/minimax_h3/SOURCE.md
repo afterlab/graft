@@ -1,0 +1,20 @@
+# MiniMax H3 VAEs: sources and licence
+
+The video VAE (`video_vae.py`), the audio VAE (`audio_vae.py`), their shared encoder and ViT decoder (`vae_parts.py`) and
+the H3-Image VAE (`families/h3_image/vae.py`) are ports of diffusers 0.43.0:
+
+- `diffusers/models/autoencoders/autoencoder_kl_minimax_h3.py`
+- `diffusers/models/autoencoders/autoencoder_kl_minimax_h3_audio.py`
+- `diffusers/models/autoencoders/autoencoder_kl_minimax_h3_image.py`
+- `diffusers/modular_pipelines/minimax_h3/{encoders,decoders,before_encoder}.py` (pixel and latent normalisation, the
+  conditioning recipe, the stereo layout)
+
+Copyright 2025-2026 The MiniMax authors and The HuggingFace Team, licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0). MiniMax's own repositories were not used.
+
+Changes from the diffusers modules: module names follow the published single-file checkpoints, so their weights load
+without renaming; fused `to_qkv` (rows interleaved per head) and `ff.w1` (`[gate; value]`) are used as stored; sizes are
+read from the file's shapes; the latent statistics come from the file's metadata; attention runs through Graft's
+shared call site; tiling, chunking and normalisation are plain functions.
+
+No watermark: the diffusers MiniMax H3 and H3-Image pipelines apply none, so Graft adds none.
