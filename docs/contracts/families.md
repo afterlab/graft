@@ -104,7 +104,11 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 
 - **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
   `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
-  audio-video) is handed to `graft_core.sampling.state.sample_parts`. The sampled latent comes back on the CPU.
+  audio-video) is handed to `graft_core.sampling.state.sample_parts`: one ModelSampling and sigma schedule per part (the
+  descriptor's `sampling.per_part.<name>`, the family's `SamplingDefaults.per_part`), a shared step index, one network call
+  per step with `x_in` / `t` as `PartState`s (returns a dict per part), per-part denoise (node `AVPartSampling`) and noise
+  masks (`LatentValue.part_masks`; a part at denoise 0 or mask 0 is given clean at model time 0 and kept); part k > 0
+  draws its noise from `state.part_seed(seed, k)`. Nodes: `SplitAVLatent`, `JoinAVLatent`, `EmptyAVLatent` (`CN/latent/av`). The sampled latent comes back on the CPU.
 - **Flow shift modes** (`SamplingDefaults.shift` or a descriptor's `sampling.shift`): `none`, `fixed{mu}`,
   `dynamic{base_shift, max_shift, base_seq, max_seq, terminal}` (mu linear in `family.latent.token_count`),
   `empirical{fn: flux2}`, `shift{shift}` (Wan / SD3 sigma shift), `sigmas{list}` (a saved schedule that replaces the
