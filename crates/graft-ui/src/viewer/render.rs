@@ -51,6 +51,9 @@ impl OutputsPanel {
         }
         if viewing {
             tools = tools.child(super::guides::toggle(cx));
+            if self.mode == ViewMode::Single {
+                tools = tools.child(super::scopes::toggle(cx));
+            }
         }
         tools = tools.child(icon_text_button("open", Icon::FolderOpen, "Open", true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_dialog(cx))));
         modes.child(div().flex_1()).child(tools)
@@ -144,6 +147,7 @@ impl Render for OutputsPanel {
         let body = self.body(cx);
         let header = self.header(cx);
         let guide_row = if matches!(self.mode, ViewMode::Single | ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Mask) { super::guides::controls(cx) } else { None };
+        let scope_row = if self.mode == ViewMode::Single { super::scopes::controls(cx) } else { None };
         let info = self.info_strip(cx);
         let notice = self.notice_line(cx);
         let gallery = self.gallery(cx);
@@ -187,6 +191,7 @@ impl Render for OutputsPanel {
             .child(measure)
             .child(header)
             .children(guide_row)
+            .children(scope_row)
             .child(
                 div()
                     .flex_1()

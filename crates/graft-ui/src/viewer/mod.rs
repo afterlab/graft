@@ -17,6 +17,7 @@ mod options;
 pub(crate) mod overlay;
 mod route;
 mod panel;
+mod scopes;
 mod pixel_diff;
 pub mod png_meta;
 mod render;
