@@ -5371,6 +5371,127 @@
       }
     },
     {
+      "id": "LoadMiniMaxH3Image",
+      "version": "1.0",
+      "title": "Load MiniMax H3-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. The model is step-distilled: it samples its own 6-step grid (one output head per step) without guidance, so steps 6 and no negative prompt. Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file) and Load VAE (the H3-Image VAE).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "h3_image"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3_image.nodes:load_minimax_h3_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "h3 image",
+        "h3-image",
+        "load unet",
+        "minimax",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadQwenImage",
       "version": "1.0",
       "title": "Load Qwen-Image model",
@@ -6655,6 +6776,99 @@
       ],
       "category_labels": {
         "mask": "Mask"
+      }
+    },
+    {
+      "id": "MiniMaxH3ImageCanvas",
+      "version": "1.0",
+      "title": "Canvas (MiniMax H3-Image)",
+      "category": "latent",
+      "description": "The empty latent MiniMax H3-Image generates on. An image smaller than min_megapixels is generated on a larger canvas of the same aspect (the release renders at 4 MP and more) and resized back: scale the decoded image to width x height (the outputs) with Scale image. Canvas sides are multiples of 32.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 2048
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 2048
+        },
+        {
+          "name": "min_megapixels",
+          "ty": "Float",
+          "description": "Smallest area generated at; 0.001 generates at the requested size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.001,
+            "max": 16.77,
+            "step": 0.01
+          },
+          "default": 4.19
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<h3_image>"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3_image.nodes:minimax_h3_image_canvas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "canvas",
+        "empty latent",
+        "EmptyLatentImage",
+        "h3-image",
+        "minimax",
+        "size"
+      ],
+      "category_labels": {
+        "latent": "Latent"
       }
     },
     {
@@ -9482,6 +9696,101 @@
       }
     },
     {
+      "id": "TextEncodeMiniMaxH3ImageEdit",
+      "version": "1.0",
+      "title": "Text encode with pictures (MiniMax H3-Image edit)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<h3_image>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3_image>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "picture_1",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "picture_2",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "picture_3",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<h3_image>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3_image.nodes:text_encode_minimax_h3_image_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit",
+        "h3-image",
+        "image edit",
+        "minimax",
+        "picture",
+        "qwen3-vl",
+        "reference",
+        "TextEncodeQwenImageEditPlus"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImage",
       "version": "1.0",
       "title": "Text encode (Qwen-Image)",
@@ -11980,6 +12289,35 @@
     },
     {
       "kind": "diffusion_model",
+      "arch": "h3_image",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "video_patch_proj.weight",
+          "shape": [
+            null,
+            96
+          ]
+        },
+        {
+          "name": "final_layer.video_out.weight",
+          "shape": [
+            576,
+            null
+          ]
+        },
+        {
+          "name": "token_refiner.final_norm.weight"
+        }
+      ],
+      "description": "MiniMax H3-Image transformer"
+    },
+    {
+      "kind": "diffusion_model",
       "arch": "krea2",
       "prefixes": [
         "",
@@ -13351,6 +13689,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "ed776b7ca680f089b28780d673b61f2311c782d9ddf1d3c31039645370b124cc",
-  "code_hash": "2491f6610ce0739fab62ce8a6ba30aab6d020ec29a64265186429fa31ad5367f"
+  "manifest_hash": "c513e91ac622ca9048e4d62475ada8073e83c324c1c1be96d2e600274ffdf373",
+  "code_hash": "6575cac61d334537280b2ed1618b70f399cb1e463b740b16796887f05fb773eb"
 }
