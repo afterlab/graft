@@ -91,7 +91,10 @@ def quant_name(tensor: torch.Tensor) -> str:
 
 
 def dequantize(tensor: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
-    """A plain tensor of `dtype` (dequantising GGUF blocks when needed)."""
+    """A plain tensor of `dtype` (dequantising GGUF blocks, or a QuantLinear's stand-in weight, when needed)."""
+    marker = getattr(tensor, "quant_type", None)
+    if marker is not None and hasattr(marker, "dense"):  # components.quant.QuantMarker
+        return marker.dense(dtype, tensor.device)
     if is_quantized(tensor):
         from diffusers.quantizers.gguf.utils import dequantize_gguf_tensor
 

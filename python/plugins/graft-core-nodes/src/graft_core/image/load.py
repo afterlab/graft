@@ -73,16 +73,20 @@ def load_painted_mask(path: Path) -> torch.Tensor:
     category="image/io",
     keywords=["LoadImage", "open image", "import image"],
     description="Read an image file. The mask comes from the painted mask file when there is one (painted or white = "
-                "selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
+                "selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when "
+                "the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' "
+                "returns transparent = selected, empty when there is no transparency.",
     inputs=[
         In("file", "File<image/*>", widget=g.w.image()),
         In("mask_file", "File<image/png>", optional=True, widget=g.w.mask_painter("file")),
+        In("mask_from", "String", default="alpha", choices=["alpha", "selection"], advanced=True,
+           description="alpha: the file's alpha as the mask (1 = opaque). selection: transparent pixels are selected."),
     ],
     outputs=[Out("image", "Image"), Out("mask", "Mask")],
     device="cpu",
     comfy=g.comfy("LoadImage", inputs={"image": "file"}, outputs=["image", "mask"], widgets=["file", "~upload"]),
 )
-def load_image(ctx: g.Context, *, file, mask_file) -> dict:
+def load_image(ctx: g.Context, *, file, mask_file, mask_from="alpha") -> dict:
     image, alpha = load_frames(Path(file.path))
     b, h, w, _ = image.shape
     if mask_file is not None:
@@ -90,6 +94,8 @@ def load_image(ctx: g.Context, *, file, mask_file) -> dict:
         if tuple(mask.shape[1:]) != (h, w):
             mask = resize_mask(mask, w, h)
         mask = mask.expand(b, h, w).contiguous()
+    elif mask_from == "alpha":
+        mask = alpha if alpha is not None else torch.ones(b, h, w)
     elif alpha is not None:
         mask = 1.0 - alpha
     else:

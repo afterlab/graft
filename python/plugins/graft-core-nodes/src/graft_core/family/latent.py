@@ -54,6 +54,17 @@ def shape_for(layout: LatentLayout, *, batch: int = 1, width: int = 0, height: i
     raise ValueError("an av layout has one shape per part: use shapes_for")
 
 
+def token_count(layout: LatentLayout, shape: tuple[int, ...]) -> int:
+    """Tokens a family's network sees for a latent of `shape` (the flow shift's sequence length): the latent cells over
+    the 2-D patch `pixel_multiple // spatial` (FLUX.1: 2x2, SDXL: 1), times the latent frames of a video latent; an
+    audio latent's length."""
+    if len(shape) == 3:
+        return int(shape[-1])
+    p = max(1, layout.pixel_multiple // max(1, layout.spatial))
+    n = (int(shape[-2]) // p) * (int(shape[-1]) // p)
+    return n * int(shape[2]) if len(shape) == 5 else n
+
+
 def shapes_for(layout: LatentLayout, **size) -> dict[str, tuple[int, ...]]:
     if layout.kind != "av":
         return {"samples": shape_for(layout, **size)}

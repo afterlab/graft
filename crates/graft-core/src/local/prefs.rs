@@ -68,7 +68,18 @@ impl LocalEngine {
                     .join(", ")
             }
         );
-        *lock(&self.runtime.workers.config.live_env) = env;
+        let mut live = lock(&self.runtime.workers.config.live_env);
+        let kept: Vec<_> = live.iter().filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str())).cloned().collect();
+        *live = env;
+        live.extend(kept);
+    }
+
+    /// The attention backend and torch.compile mode every worker started from now on gets (`GRAFT_ATTENTION`
+    /// / `GRAFT_COMPILE`); a running worker keeps what it started with.
+    pub fn set_worker_env(&self, workers: &crate::config::WorkersSection) {
+        let mut live = lock(&self.runtime.workers.config.live_env);
+        live.retain(|(k, _)| !crate::config::WORKER_SETTING_VARS.contains(&k.as_str()));
+        live.extend(workers.worker_env());
     }
 
     /// Stops the environment's worker and forgets its build, so the setup screen builds it again.

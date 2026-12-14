@@ -32,14 +32,21 @@ class Nf4Report:
 
 
 def dense_weight(module: nn.Module, dtype: torch.dtype) -> torch.Tensor:
-    """The linear's weight as a plain tensor (fp8 cast up, GGUF blocks dequantised)."""
+    """The linear's weight as a plain tensor (fp8 cast up, GGUF blocks and QuantWeights dequantised)."""
+    from graft_core.components.quant import QuantLinear
     from graft_core.loading.gguf import dequantize
 
+    if isinstance(module, QuantLinear):
+        return module.qweight.dense(dtype)
     return dequantize(module.weight.data, dtype)
 
 
-def quantize_nf4(model: nn.Module, *, compute_dtype: torch.dtype = torch.bfloat16, device: str | torch.device = "cuda") -> Nf4Report:
-    """Replace the block linears of `model` with NF4 layers (in place); the model stays on the CPU."""
+def quantize_nf4(model: nn.Module, *, compute_dtype: torch.dtype = torch.bfloat16, device: str | torch.device = "cuda",
+                 prefixes: tuple[str, ...] = BLOCK_PREFIXES) -> Nf4Report:
+    """Replace the linears under `prefixes` (default: the FLUX double and single blocks) with NF4 layers (in place);
+    the model stays on the CPU."""
+    from graft_core.components.quant import QuantLinear
+
     try:
         import bitsandbytes as bnb
     except ImportError as err:  # pragma: no cover - the plugin environment pins bitsandbytes
@@ -48,7 +55,7 @@ def quantize_nf4(model: nn.Module, *, compute_dtype: torch.dtype = torch.bfloat1
         raise Nf4Unavailable("NF4 quantisation needs a CUDA device")
     report = Nf4Report()
     for name, child in list(model.named_modules()):
-        if not (name.startswith(BLOCK_PREFIXES) and isinstance(child, nn.Linear)):
+        if not (name.startswith(prefixes) and isinstance(child, (nn.Linear, QuantLinear))):
             continue
         weight = dense_weight(child, compute_dtype)
         bias = None if child.bias is None else nn.Parameter(child.bias.data.to(compute_dtype), requires_grad=False)

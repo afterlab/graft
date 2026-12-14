@@ -18,7 +18,9 @@ use super::view::CanvasView;
 pub(super) struct JobOwners {
     owner: HashMap<JobId, u64>,
     /// One entry per Run in flight, oldest first: the workflow that started it.
-    claims: VecDeque<u64>,
+    claims: VecDeque<Claim>,
+    /// The nodes a Run to Here runs to, by job (its other jobs run every output).
+    targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
 }
@@ -39,6 +41,12 @@ impl JobOwners {
             None => self.titles.borrow().get(&key).cloned(),
         }
     }
+}
+
+/// A Run in flight: its workflow, and the node paths it runs to (none: every output).
+struct Claim {
+    uid: u64,
+    targets: Option<Vec<String>>,
 }
 
 /// The job an event is about (log lines and worker states belong to no job).
@@ -68,6 +76,25 @@ impl CanvasView {
         self.begin_run_of(uid, count).expect("the workflow on screen is open")
     }
 
+    /// Run to Here: one run of the workflow on screen that executes only `targets` and what they read.
+    pub fn begin_run_to(&mut self, targets: Vec<String>) -> RunTicket {
+        let uid = self.editor.uid();
+        let ticket = self.begin_run_of(uid, 0).expect("the workflow on screen is open");
+        self.owners.claims.push_back(Claim { uid, targets: Some(targets) });
+        ticket
+    }
+
+    /// The engine paths of the selected nodes (one per call of the group on screen), muted and bypassed
+    /// ones left out: what Run to Here targets.
+    pub fn run_targets(&self) -> Vec<String> {
+        let doc = self.editor.doc();
+        let scope = self.editor.scope();
+        let Some(nodes) = doc.scope_nodes(scope) else { return Vec::new() };
+        let ids: Vec<_> = self.selected_nodes().into_iter().filter(|id| nodes.get(id).is_some_and(|n| n.mode == graft_graph::NodeMode::Active)).collect();
+        let prefixes = runpaths::scope_prefixes(&doc, scope);
+        prefixes.iter().flat_map(|p| ids.iter().map(move |id| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") })).collect()
+    }
+
     /// The same for the workflow `uid`, on screen or not (Run Until Cancelled queues its next run); none
     /// once it has been closed.
     pub fn begin_run_of(&mut self, uid: u64, count: u32) -> Option<RunTicket> {
@@ -79,7 +106,7 @@ impl CanvasView {
         // The queue names the run as the engine names every run (graph title, else file name).
         let title = graft_types::docfile::run_title(&editor.doc().meta.title, editor.path().as_deref());
         for _ in 0..count {
-            self.owners.claims.push_back(uid);
+            self.owners.claims.push_back(Claim { uid, targets: None });
         }
         Some(RunTicket { source, title })
     }
@@ -128,11 +155,11 @@ impl CanvasView {
 
     /// The engine named the jobs of the Run `begin_run` claimed.
     pub fn run_accepted(&mut self, jobs: &[JobId]) {
-        let uid = self.owners.claims.front().copied().unwrap_or_else(|| self.editor.uid());
+        let uid = self.owners.claims.front().map_or_else(|| self.editor.uid(), |c| c.uid);
         for job in jobs {
             // A job whose first event came before this answer is owned already (and its claim spent).
             if self.owners.owner.insert(job.clone(), uid).is_none() {
-                self.spend_claim(uid);
+                self.spend_claim(uid, job);
             }
         }
     }
@@ -144,9 +171,10 @@ impl CanvasView {
         }
     }
 
-    fn spend_claim(&mut self, uid: u64) {
-        if let Some(at) = self.owners.claims.iter().position(|c| *c == uid) {
-            self.owners.claims.remove(at);
+    fn spend_claim(&mut self, uid: u64, job: &JobId) {
+        let Some(at) = self.owners.claims.iter().position(|c| c.uid == uid) else { return };
+        if let Some(Claim { targets: Some(targets), .. }) = self.owners.claims.remove(at) {
+            self.owners.targets.insert(job.clone(), targets);
         }
     }
 
@@ -156,9 +184,9 @@ impl CanvasView {
         if let Some(uid) = self.owners.owner(job) {
             return uid;
         }
-        let uid = match (event, self.owners.claims.front().copied()) {
+        let uid = match (event, self.owners.claims.front().map(|c| c.uid)) {
             (RunEvent::JobQueued { .. }, Some(uid)) => {
-                self.spend_claim(uid);
+                self.spend_claim(uid, job);
                 uid
             }
             _ => self.editor.uid(),
@@ -171,7 +199,12 @@ impl CanvasView {
     pub fn on_run_event(&mut self, event: &RunEvent, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
-        let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| self.doc_of(uid).map(|d| runpaths::pending_paths(&d, self.editor.catalog())));
+        let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
+            self.doc_of(uid).map(|d| match self.owners.targets.get(job) {
+                Some(targets) => runpaths::paths_to(&d, self.editor.catalog(), targets),
+                None => runpaths::pending_paths(&d, self.editor.catalog()),
+            })
+        });
         let on_screen = uid == self.editor.uid();
         let Some((log, _)) = self.state_of(uid) else { return };
         let failures = log.failures().len();
@@ -184,6 +217,7 @@ impl CanvasView {
         self.parked_retired.extend(retired);
         if matches!(event, RunEvent::JobFinished { .. }) {
             self.owners.owner.remove(job);
+            self.owners.targets.remove(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
         // A failure joins (or leaves) the node's issues (its title accent and hover card).
