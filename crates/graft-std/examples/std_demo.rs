@@ -17,6 +17,34 @@ fn here() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples")
 }
 
+fn text_tools() {
+    println!("== 8. text, path, logic and math nodes (every output; invalid regex)");
+    let env = Env::new();
+    let text = std::fs::read_to_string(here().join("text-tools.graft")).expect("graph");
+    let mut doc = GraphDoc::load(&text).expect("graph parses");
+    let plan = env
+        .compile(&doc, &folder_for(&doc), None)
+        .unwrap_or_else(|d| {
+            print_errors(&d);
+            panic!("compile failed")
+        });
+    for n in plan.nodes.iter().filter(|n| n.path.0.starts_with("s_")) {
+        println!("   {:<14} {}", &n.path.0[2..], show(&plan, &n.path.0));
+    }
+    doc.node_mut(&Scope::Root, &NodeId::new("match"))
+        .expect("node")
+        .inputs
+        .insert(
+            PortName::new("pattern"),
+            Input::Const {
+                value: json!("(unclosed"),
+            },
+        );
+    if let Err(d) = env.compile(&doc, &folder_for(&doc), None) {
+        print_errors(&d);
+    }
+}
+
 fn graph() -> GraphDoc {
     GraphDoc::load(&std::fs::read_to_string(here().join("primitives.graft")).expect("graph"))
         .expect("graph parses")
@@ -434,4 +462,5 @@ fn main() {
     symlink_escape();
     refusals();
     runtime();
+    text_tools();
 }
