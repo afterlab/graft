@@ -6,12 +6,25 @@ selected by the worker itself."""
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from graft_worker import _protocol as p
 from graft_worker.models import offload
 
 log = logging.getLogger("graft.models")
+
+
+def _fp16_accumulation(torch: Any) -> None:
+    """Opt-in worker setting `GRAFT_FP16_ACCUMULATION=1`: fp16 matmuls accumulate in fp16 (faster on fp16-compute
+    families; off by default; never used for training)."""
+    if os.environ.get("GRAFT_FP16_ACCUMULATION", "0").strip().lower() not in ("1", "true", "on"):
+        return
+    if hasattr(torch.backends.cuda.matmul, "allow_fp16_accumulation"):
+        torch.backends.cuda.matmul.allow_fp16_accumulation = True
+        log.info("fp16 accumulation on (GRAFT_FP16_ACCUMULATION)")
+    else:
+        log.warning("GRAFT_FP16_ACCUMULATION is set but this torch has no allow_fp16_accumulation: ignored")
 
 
 class Backend:
@@ -70,6 +83,7 @@ class TorchBackend(Backend):
             if budget:
                 total = torch.cuda.get_device_properties(device_index).total_memory
                 torch.cuda.set_per_process_memory_fraction(min(1.0, budget / total), device_index)
+            _fp16_accumulation(torch)
         else:
             self.device = torch.device("cpu") if torch is not None else "cpu"
 
