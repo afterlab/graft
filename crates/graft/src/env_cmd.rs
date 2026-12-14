@@ -82,6 +82,7 @@ fn label(key: StepKey) -> &'static str {
 fn print_plan(plan: &SetupPlan) {
     if plan.is_ready() {
         eprintln!("Python environments are ready; nothing to download.");
+        print_offers(plan);
         return;
     }
     eprintln!("Graft Python setup: what will be downloaded");
@@ -115,8 +116,27 @@ fn print_plan(plan: &SetupPlan) {
             plan.disk_path.display()
         ),
     }
+    for warning in &plan.warnings {
+        eprintln!("warning: {warning}");
+    }
     for note in &plan.notes {
         eprintln!("note: {note}");
+    }
+    print_offers(plan);
+}
+
+/// The optional extras the app's setup screen offers (today ffmpeg, for video and audio).
+fn print_offers(plan: &SetupPlan) {
+    if let Some(offer) = &plan.ffmpeg {
+        let size = if offer.downloadable && offer.bytes > 0 {
+            format!(" (about {})", size_label(offer.bytes))
+        } else {
+            String::new()
+        };
+        eprintln!(
+            "ffmpeg: not found; video and audio nodes need it{size}. {}",
+            offer.hint
+        );
     }
 }
 
