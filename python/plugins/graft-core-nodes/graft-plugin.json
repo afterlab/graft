@@ -527,6 +527,91 @@
       }
     },
     {
+      "id": "CompileModel",
+      "version": "1.0",
+      "title": "Compile model",
+      "category": "sampling/advanced",
+      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "off",
+              "blocks"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "blocks"
+        },
+        {
+          "name": "dynamic",
+          "ty": "Bool",
+          "description": "Compile for any size and frame count, so a new size does not recompile.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.compile.nodes:compile_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compile",
+        "inductor",
+        "regional",
+        "speed",
+        "torch.compile",
+        "triton"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
       "id": "ConditioningCombine",
       "version": "1.0",
       "title": "Combine conditioning",
@@ -7018,6 +7103,161 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "gemma3_12b",
+      "prefixes": [
+        "model.",
+        "model.language_model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            262208,
+            3840
+          ]
+        },
+        {
+          "name": "layers.47.pre_feedforward_layernorm.weight"
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight",
+          "shape": [
+            256
+          ]
+        }
+      ],
+      "description": "Gemma 3 12B text encoder (LTX-2)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "gemma4u_12b",
+      "prefixes": [
+        "model.",
+        "model.language_model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            262144,
+            3840
+          ]
+        },
+        {
+          "name": "layers.47.layer_scalar"
+        }
+      ],
+      "description": "Gemma 4 12B text encoder (LTX-2.5)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "mistral3_24b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        "language_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            131072,
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.k_proj.weight"
+        },
+        {
+          "name": "layers.0.post_attention_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        }
+      ],
+      "description": "Mistral-Small-3 24B text encoder (FLUX.2 dev)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "umt5_xxl",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared.weight",
+          "shape": [
+            256384,
+            4096
+          ]
+        },
+        {
+          "name": "encoder.block.1.layer.0.SelfAttention.relative_attention_bias.weight",
+          "shape": [
+            32,
+            64
+          ]
+        }
+      ],
+      "description": "umT5-XXL text encoder (Wan)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "t5gemma_b",
+      "prefixes": [
+        "model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "encoder.embed_tokens.weight",
+          "shape": [
+            256000,
+            768
+          ]
+        },
+        {
+          "name": "encoder.layers.0.pre_self_attn_layernorm.weight",
+          "shape": [
+            768
+          ]
+        }
+      ],
+      "description": "T5Gemma b-b encoder (Stable Audio 3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "byt5_small",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared.weight",
+          "shape": [
+            null,
+            1472
+          ]
+        },
+        {
+          "name": "encoder.block.0.layer.0.SelfAttention.relative_attention_bias.weight",
+          "shape": [
+            32,
+            6
+          ]
+        },
+        {
+          "name": "encoder.block.11.layer.1.DenseReluDense.wo.weight",
+          "shape": [
+            1472,
+            3584
+          ]
+        }
+      ],
+      "description": "byT5-small text encoder (HunyuanVideo 1.5 glyphs)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen3vl_32b",
       "prefixes": [
         "model."
@@ -7905,6 +8145,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "693ead184d07cbeb6194bfe3ea99bd0f69bdc6f6c7e1c8d1a5c73de5652b80f7",
-  "code_hash": "6302c1b714e917d3a90d4a76514a18754e0f777f74c9271593fad3ec5455cad5"
+  "manifest_hash": "c09dd0aba46431724d5d194f6bfa198471f162a812f9d95b2c2f3fabe5b72da5",
+  "code_hash": "d8def26264780caa4fab3a07d5857003d8c57cb786a09c195432f695e3696f58"
 }

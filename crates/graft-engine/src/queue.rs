@@ -9,7 +9,7 @@ use crate::{
     jobs::*,
     manifest::*,
     outputs,
-    runtime::{Inner, Queued},
+    runtime::{Inner, Queued, Runtime},
 };
 use graft_compile::{Body, ExecTarget, Plan, PlanNode};
 use graft_types::{ConstValue, ModelRef};
@@ -53,6 +53,58 @@ fn pop(inner: &Inner) -> Option<Queued> {
     let mut q = crate::lock(&inner.queue);
     let best = (0..q.len()).max_by_key(|&i| (q[i].state.priority, std::cmp::Reverse(q[i].seq)))?;
     Some(q.remove(best))
+}
+
+/// Where to put a waiting job in the queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueueMove {
+    /// First to run among the jobs of its priority.
+    Front,
+    /// One place earlier.
+    Up,
+    /// One place later.
+    Down,
+}
+
+impl Runtime {
+    /// The jobs still waiting to be taken from the queue, in the order they will be taken.
+    pub fn queued(&self) -> Vec<JobId> {
+        let q = crate::lock(&self.inner.queue);
+        let mut order: Vec<&Queued> = q.iter().collect();
+        order.sort_by_key(|j| (std::cmp::Reverse(j.state.priority), j.seq));
+        order.into_iter().map(|j| j.state.id.clone()).collect()
+    }
+
+    /// Moves a waiting job among the waiting jobs of its priority (the order inside a priority is the
+    /// jobs' sequence numbers, so the numbers are handed out again in the new order). False when the
+    /// job is not waiting any more or is already at that end.
+    pub fn move_queued(&self, job: &JobId, to: QueueMove) -> bool {
+        let mut q = crate::lock(&self.inner.queue);
+        let Some(me) = q.iter().position(|j| &j.state.id == job) else {
+            return false;
+        };
+        let prio = q[me].state.priority;
+        let mut group: Vec<usize> = (0..q.len())
+            .filter(|&i| q[i].state.priority == prio)
+            .collect();
+        group.sort_by_key(|&i| q[i].seq);
+        let slots: Vec<u64> = group.iter().map(|&i| q[i].seq).collect();
+        let at = group.iter().position(|&i| i == me).unwrap_or(0);
+        let target = match to {
+            QueueMove::Front => 0,
+            QueueMove::Up => at.saturating_sub(1),
+            QueueMove::Down => (at + 1).min(group.len() - 1),
+        };
+        if target == at {
+            return false;
+        }
+        let item = group.remove(at);
+        group.insert(target, item);
+        for (i, seq) in group.into_iter().zip(slots) {
+            q[i].seq = seq;
+        }
+        true
+    }
 }
 
 pub(crate) async fn dispatch(inner: Arc<Inner>) {
