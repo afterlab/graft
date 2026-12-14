@@ -207,10 +207,13 @@ class Run:
         self.detach: list[Callable[[], None]] = []
         self.calls = 0
         self.b = int(info.latent_shape[0])
+        dtype = info.dtype
         for c in controls:
             path = Path(c.record["file"]["path"])
-            c.entry = info.ctx.models.get(model_patch.patch_key(c.record["file"], c.kind.name),
-                                          load=lambda path=path, kind=c.kind: kind.load(path).eval().requires_grad_(False),
+            # Plain patch weights are cast to the network's compute dtype when loaded (never in place later: a streamed
+            # entry's tensors belong to its streamer), so the entry is per dtype.
+            key = f"{model_patch.patch_key(c.record['file'], c.kind.name)}:{str(dtype).removeprefix('torch.')}"
+            c.entry = info.ctx.models.get(key, load=lambda path=path, kind=c.kind: _loaded(kind, path, dtype),
                                           label=f"{c.record['file'].get('name') or path.name} (control patch)")
 
     def entries(self) -> list[Any]:
@@ -218,10 +221,7 @@ class Run:
 
     def install(self) -> None:
         for i, c in enumerate(self.controls):
-            module = c.entry.module
-            if not _quantised(module) and _float_dtype(module) not in (None, self.info.dtype):
-                module.to(self.info.dtype)  # plain patch weights follow the network's compute dtype
-            self.detach += c.kind.controller(module, self, i).install()
+            self.detach += c.kind.controller(c.entry.module, self, i).install()
         names = ", ".join(f"{c.record['file'].get('name')} ({c.kind.title}, strength {c.strength:g})" for c in self.controls)
         self.info.ctx.log.info("control patches on %s: %s", self.info.arch, names)
 
@@ -251,6 +251,13 @@ class Run:
             vals = [c.strength if c.key in keys[r] and self._window(c.record).active(per_row[r]) else 0.0 for r in range(len(rows))]
             c.scales = None if not any(vals) else torch.tensor(vals, dtype=torch.float32).repeat_interleave(b)
         return {}
+
+
+def _loaded(kind: ControlKind, path: Path, dtype: torch.dtype) -> Any:
+    module = kind.load(path).eval().requires_grad_(False)
+    if not _quantised(module) and _float_dtype(module) not in (None, dtype):
+        module.to(dtype)  # plain patch weights follow the network's compute dtype
+    return module
 
 
 def _quantised(module: Any) -> bool:
