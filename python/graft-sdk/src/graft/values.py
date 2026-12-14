@@ -70,12 +70,81 @@ class VideoValue:
     fps_den: int | None = None
 
 
+REGIONAL = "regional"  # CondEntry extras key of the regional fields (JSON: area, area_unit, mask_strength, set_cond_area)
+REGIONAL_MASK = "regional_mask"  # CondEntry extras key of the regional mask tensor
+
+
 @dataclass
 class CondEntry:
+    """One conditioning entry. Regional fields (`mask`, `area`, `area_unit`, `mask_strength`, `set_cond_area`) live in
+    `extras` (keys `REGIONAL`, `REGIONAL_MASK`), so every copy, device upload and worker transfer of the entry keeps
+    them; setting one writes the entry's `extras` in place (copy the entry and its extras first). Families never read
+    them: the sampler composites regional entries (graft.core `sampling/ext/regional`)."""
+
     cross_attn: "torch.Tensor"
     pooled: "torch.Tensor | None" = None
-    # time_ids, guidance, mask, area, strength, ...
+    # time_ids, guidance, strength, regional, ...
     extras: dict[str, Any] = field(default_factory=dict)
+
+    def _regional(self) -> dict[str, Any]:
+        return self.extras.get(REGIONAL) or {}
+
+    def _set_regional(self, key: str, value: Any) -> None:
+        self.extras[REGIONAL] = {**self._regional(), key: value}
+
+    @property
+    def mask(self) -> "torch.Tensor | None":
+        """Where the entry applies, in pixel space (`[H, W]`, `[N, H, W]` or per frame); resized to the latent."""
+        return self.extras.get(REGIONAL_MASK)
+
+    @mask.setter
+    def mask(self, value: "torch.Tensor | None") -> None:
+        if value is None:
+            self.extras.pop(REGIONAL_MASK, None)
+        else:
+            self.extras[REGIONAL_MASK] = value
+            self._set_regional("mask", True)
+
+    @property
+    def area(self) -> "tuple[float, float, float, float] | None":
+        """`(x, y, width, height)` in latent cells, or fractions of the frame when `area_unit` is `"fraction"`."""
+        area = self._regional().get("area")
+        return None if area is None else tuple(float(v) for v in area)  # type: ignore[return-value]
+
+    @area.setter
+    def area(self, value: "tuple[float, float, float, float] | None") -> None:
+        self._set_regional("area", None if value is None else [float(v) for v in value])
+
+    @property
+    def area_unit(self) -> str:
+        """`"latent"` (cells) or `"fraction"`."""
+        return str(self._regional().get("area_unit", "latent"))
+
+    @area_unit.setter
+    def area_unit(self, value: str) -> None:
+        if value not in ("latent", "fraction"):
+            raise ValueError(f"area_unit must be 'latent' or 'fraction', got {value!r}")
+        self._set_regional("area_unit", value)
+
+    @property
+    def mask_strength(self) -> float:
+        """The region's weight (1 = the entry alone where its mask is 1)."""
+        return float(self._regional().get("mask_strength", 1.0))
+
+    @mask_strength.setter
+    def mask_strength(self, value: float) -> None:
+        self._set_regional("mask_strength", float(value))
+
+    @property
+    def set_cond_area(self) -> str:
+        """`"default"` (the network sees the whole latent) or `"mask_bounds"` (it sees the mask's bounding box)."""
+        return str(self._regional().get("set_cond_area", "default"))
+
+    @set_cond_area.setter
+    def set_cond_area(self, value: str) -> None:
+        if value not in ("default", "mask_bounds"):
+            raise ValueError(f"set_cond_area must be 'default' or 'mask_bounds', got {value!r}")
+        self._set_regional("set_cond_area", value)
 
 
 @dataclass
