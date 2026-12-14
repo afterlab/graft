@@ -154,11 +154,12 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
         return None;
     }
     let job = &inst.job;
-    let cfg = &job.rt.config;
     let dir = if n.spec.id.starts_with("Preview") {
         job.temp_dir()
     } else {
-        cfg.outputs_dir.clone()
+        let d = job.outputs_dir();
+        let _ = std::fs::create_dir_all(&d);
+        d
     };
     let safe: String = path
         .chars()

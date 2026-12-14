@@ -132,6 +132,8 @@ pub(crate) struct JobCtx {
     pub cache: crate::CacheMode,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
+    /// A project folder's outputs folder, when the workflow lives in one (else the configured outputs folder).
+    pub outputs_dir: Option<PathBuf>,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
@@ -149,6 +151,13 @@ pub(crate) struct JobCtx {
 impl JobCtx {
     pub fn id(&self) -> &JobId {
         &self.state.id
+    }
+
+    /// Where this job's saved files go.
+    pub fn outputs_dir(&self) -> PathBuf {
+        self.outputs_dir
+            .clone()
+            .unwrap_or_else(|| self.rt.config.outputs_dir.clone())
     }
 
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).

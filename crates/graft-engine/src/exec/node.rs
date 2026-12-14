@@ -99,7 +99,8 @@ fn saved_key(
     if !save || job.cache != CacheMode::Use {
         return None;
     }
-    let dir = job.rt.config.outputs_dir.to_string_lossy();
+    let dir = job.outputs_dir();
+    let dir = dir.to_string_lossy();
     Some(hex(&digest(&[
         b"saved",
         path.as_bytes(),

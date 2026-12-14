@@ -128,6 +128,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         let bits = Bits {
             cache: spec.cache,
             input_dir: spec.input_dir,
+            outputs_dir: spec.outputs_dir,
         };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
@@ -206,6 +207,7 @@ fn needs_worker(inner: &Inner, plan: &Plan, cache: CacheMode) -> bool {
 struct Bits {
     cache: CacheMode,
     input_dir: Option<std::path::PathBuf>,
+    outputs_dir: Option<std::path::PathBuf>,
 }
 
 fn walk<'a>(
@@ -296,6 +298,7 @@ async fn run_job(
         cache: bits.cache,
         banks,
         input_dir: bits.input_dir,
+        outputs_dir: bits.outputs_dir,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),
