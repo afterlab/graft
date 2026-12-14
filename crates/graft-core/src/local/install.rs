@@ -386,13 +386,26 @@ fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// A symbolic link where Windows allows one (Developer Mode, an administrator), else a junction, which
 /// every user may make: without Developer Mode `--link` used to fail with ERROR_PRIVILEGE_NOT_HELD.
+/// A junction only points at a local drive, so a network folder still needs Developer Mode.
 #[cfg(windows)]
 fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+    const ASK: &str = "turn on Developer Mode (Settings > System > For developers) or use an administrator prompt, or add the folder without --link (Graft keeps a copy)";
     match std::os::windows::fs::symlink_dir(from, to) {
         Err(e) if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => {
+            if let Some(what) = super::junction::not_local(from) {
+                return Err(std::io::Error::new(
+                    e.kind(),
+                    format!(
+                        "Windows allows a folder link to {what} only with Developer Mode on; {ASK}"
+                    ),
+                ));
+            }
             super::junction::create(from, to).map_err(|j| {
-                std::io::Error::new(j.kind(), format!("Windows refused a folder link ({e}) and a junction ({j}); add the folder without --link (Graft keeps a copy)"))
+                std::io::Error::new(
+                    j.kind(),
+                    format!("Windows refused a folder link ({e}) and a junction ({j}); {ASK}"),
+                )
             })
         }
         other => other,

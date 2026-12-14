@@ -3,12 +3,20 @@
 //! Why: a symbolic link to a folder needs Developer Mode or an administrator on Windows
 //! (ERROR_PRIVILEGE_NOT_HELD), so `graft plugin add --link` failed for most users. A junction needs
 //! no privilege and works for any folder on a local drive; Graft and Python follow it like a link.
+//! It cannot point at a network folder (a `\\server\share` path or a mapped network drive): Windows
+//! makes one but never follows it, so [`not_local`] is asked first.
 
-use std::{ffi::c_void, io, os::windows::ffi::OsStrExt, path::Path};
+use std::{
+    ffi::c_void,
+    io,
+    os::windows::ffi::OsStrExt,
+    path::{Component, Path, Prefix},
+};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE},
     Storage::FileSystem::{
-        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, OPEN_EXISTING,
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, GetDriveTypeW,
+        OPEN_EXISTING,
     },
     System::{IO::DeviceIoControl, Ioctl::FSCTL_SET_REPARSE_POINT},
 };
@@ -16,6 +24,30 @@ use windows_sys::Win32::{
 const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
 /// MAXIMUM_REPARSE_DATA_BUFFER_SIZE.
 const MAX_REPARSE: usize = 16 * 1024;
+/// GetDriveTypeW's answer for a network drive.
+const DRIVE_REMOTE: u32 = 4;
+
+/// What `target` is when a junction cannot point at it: "a network share" (`\\server\share\…`) or "a
+/// mapped network drive" (`Z:\…` mapped to one); `None` for a folder on a local drive.
+pub(crate) fn not_local(target: &Path) -> Option<&'static str> {
+    let abs = std::path::absolute(target).ok()?;
+    let Some(Component::Prefix(prefix)) = abs.components().next() else {
+        return None;
+    };
+    match prefix.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => Some("a network share"),
+        Prefix::Disk(d) | Prefix::VerbatimDisk(d) => {
+            let root: Vec<u16> = format!("{}:\\", d as char)
+                .encode_utf16()
+                .chain([0])
+                .collect();
+            // SAFETY: `root` is a NUL-terminated drive root such as `C:\`.
+            (unsafe { GetDriveTypeW(root.as_ptr()) } == DRIVE_REMOTE)
+                .then_some("a mapped network drive")
+        }
+        _ => None,
+    }
+}
 
 /// The reparse data of a junction to `target` (an absolute, plain `C:\…` path).
 fn reparse_data(target: &str) -> io::Result<Vec<u8>> {
@@ -46,6 +78,12 @@ fn reparse_data(target: &str) -> io::Result<Vec<u8>> {
 
 /// Makes `link` (which must not exist) a junction to the folder `target`.
 pub(crate) fn create(target: &Path, link: &Path) -> io::Result<()> {
+    if let Some(what) = not_local(target) {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("a junction cannot point at {what}"),
+        ));
+    }
     let target = graft_types::fs_util::simplify(&std::path::absolute(target)?);
     let data = reparse_data(&target.to_string_lossy())?;
     std::fs::create_dir(link)?;
@@ -108,5 +146,25 @@ mod tests {
         super::super::install::remove_link(&link).unwrap();
         assert!(!link.exists() && target.join("graft-plugin.json").is_file());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn network_folders_are_not_local() {
+        use std::path::Path;
+        assert_eq!(
+            super::not_local(Path::new(r"\\srv\share\plugin")),
+            Some("a network share")
+        );
+        assert_eq!(
+            super::not_local(Path::new(r"\\?\UNC\srv\share\plugin")),
+            Some("a network share")
+        );
+        assert_eq!(super::not_local(&std::env::temp_dir()), None);
+        let err = super::create(
+            Path::new(r"\\srv\share\plugin"),
+            &std::env::temp_dir().join("never"),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::Unsupported, "{err}");
     }
 }
