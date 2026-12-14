@@ -171,7 +171,7 @@ impl OutputsPanel {
             Slot::Ready(l, alpha) => {
                 let dims = l.rgba.dimensions();
                 let spec = self.spec(dims, vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
-                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform }, cx);
+                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform, rgba: l.rgba.clone(), bounds: self.bounds.get(), hover: self.hover }, cx);
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
             other => self.slot_message(&other, "Select an output in the gallery.", cx).unwrap_or_else(|| div().into_any_element()),
