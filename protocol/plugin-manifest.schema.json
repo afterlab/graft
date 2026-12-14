@@ -1508,6 +1508,28 @@
           ]
         },
         {
+          "description": "On a `String` port: OpenPose keypoint JSON (`canvas_width`, `canvas_height`, `people` with body-18,\nhand and face points in pixels), edited in the pose editor over the image the node's `image_port`\ninput holds.",
+          "type": "object",
+          "properties": {
+            "pose": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "pose"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "file": {
