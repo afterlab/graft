@@ -1,0 +1,585 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "b8440b73-1f3e-49e5-ae62-e153aebcd51d",
+ "meta": {
+  "title": "Wan 2.2 Fun Control 5B video to video",
+  "description": "Wan 2.2 Fun Control 5B: a clip's control map (depth by default, or canny, lines, pose ...) drives the motion of a new 81-frame clip at 1280x704 (24 fps) from the prompt, 40 Euler steps, CFG 6. Add a reference or start picture on Wan Fun control to set the look.",
+  "tags": [
+   "wan",
+   "video",
+   "control"
+  ]
+ },
+ "requires": {
+  "plugins": {
+   "graft.core": "^0.1",
+   "graft.control": "^0.1",
+   "graft.media": "^0.1",
+   "graft.std": "^0.1"
+  }
+ },
+ "interface": {
+  "inputs": [
+   {
+    "name": "prompt",
+    "type": "String",
+    "label": "Prompt",
+    "group": "Prompt",
+    "bind": [
+     "n_pos:text"
+    ],
+    "default": "a dancer in a flowing white dress turns slowly in a sunlit studio",
+    "widget": {
+     "prompt": {}
+    }
+   },
+   {
+    "name": "negative",
+    "type": "String",
+    "label": "Negative prompt",
+    "group": "Prompt",
+    "bind": [
+     "n_neg:text"
+    ],
+    "default": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+    "widget": {
+     "prompt": {}
+    },
+    "advanced": true
+   },
+   {
+    "name": "seed",
+    "type": "Seed",
+    "label": "Seed",
+    "group": "Prompt",
+    "bind": [
+     "n_seed:seed"
+    ],
+    "widget": {
+     "seed": {}
+    }
+   },
+   {
+    "name": "width",
+    "type": "Int",
+    "label": "Width",
+    "group": "Video",
+    "bind": [
+     "n_fc:width"
+    ],
+    "default": 1280,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 256,
+     "max": 1920,
+     "step": 32
+    }
+   },
+   {
+    "name": "height",
+    "type": "Int",
+    "label": "Height",
+    "group": "Video",
+    "bind": [
+     "n_fc:height"
+    ],
+    "default": 704,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 256,
+     "max": 1920,
+     "step": 32
+    }
+   },
+   {
+    "name": "frames",
+    "type": "Int",
+    "label": "Frames (4n+1)",
+    "group": "Video",
+    "bind": [
+     "n_fc:length"
+    ],
+    "default": 81,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 5,
+     "max": 161,
+     "step": 4
+    }
+   },
+   {
+    "name": "steps",
+    "type": "Int",
+    "label": "Steps",
+    "group": "Sampling",
+    "bind": [
+     "n_sample:steps"
+    ],
+    "default": 40,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 1,
+     "max": 100,
+     "step": 1
+    }
+   },
+   {
+    "name": "guidance",
+    "type": "Float",
+    "label": "Guidance",
+    "group": "Sampling",
+    "bind": [
+     "n_sample:cfg"
+    ],
+    "default": 6,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 1,
+     "max": 15,
+     "step": 0.1
+    }
+   },
+   {
+    "name": "model",
+    "type": "ModelFile<diffusion_model>",
+    "label": "Wan Fun model (Wan 2.2 Fun Control 5B)",
+    "group": "Models",
+    "bind": [
+     "n_model:file"
+    ],
+    "widget": {
+     "model": {
+      "kind": "diffusion_model",
+      "arch": "wan22"
+     }
+    }
+   },
+   {
+    "name": "text_encoder",
+    "type": "ModelFile<text_encoder>",
+    "label": "Text encoder (umT5-XXL)",
+    "group": "Models",
+    "bind": [
+     "n_te:file"
+    ],
+    "widget": {
+     "model": {
+      "kind": "text_encoder"
+     }
+    }
+   },
+   {
+    "name": "vae",
+    "type": "ModelFile<vae>",
+    "label": "VAE",
+    "group": "Models",
+    "bind": [
+     "n_vae:vae"
+    ],
+    "widget": {
+     "model": {
+      "kind": "vae",
+      "arch": "wan22"
+     }
+    }
+   },
+   {
+    "name": "clip",
+    "type": "File<video/*>",
+    "label": "Control clip",
+    "group": "Input",
+    "bind": [
+     "n_clip:file"
+    ],
+    "widget": {
+     "video": {}
+    }
+   },
+   {
+    "name": "mode",
+    "type": "String",
+    "label": "Control",
+    "group": "Input",
+    "bind": [
+     "n_pre:mode"
+    ],
+    "default": "depth",
+    "constraints": {
+     "choices": [
+      "depth",
+      "canny",
+      "lineart",
+      "softedge",
+      "normal",
+      "mlsd"
+     ]
+    }
+   },
+   {
+    "name": "annotator",
+    "type": "ModelFile<annotator>",
+    "label": "Annotator (depth, lines, pose detector)",
+    "group": "Models",
+    "bind": [
+     "n_pre:model"
+    ],
+    "widget": {
+     "model": {
+      "kind": "annotator"
+     }
+    }
+   }
+  ],
+  "outputs": [
+   {
+    "name": "video",
+    "from": "n_decode:video",
+    "label": "Video"
+   }
+  ]
+ },
+ "nodes": {
+  "n_model": {
+   "type": "graft.core@1.0/LoadWanFun",
+   "title": "Wan Fun model (Wan 2.2 Fun Control 5B)",
+   "inputs": {
+    "file": {
+     "value": {
+      "name": "*fun*control*",
+      "kind": "diffusion_model",
+      "arch": "wan22"
+     }
+    },
+    "expert": {
+     "value": "auto"
+    }
+   }
+  },
+  "n_te": {
+   "type": "graft.core@1.0/LoadWanTextEncoder",
+   "title": "Text encoder (umT5-XXL)",
+   "inputs": {
+    "file": {
+     "value": {
+      "name": "*",
+      "kind": "text_encoder",
+      "arch": "umt5_xxl"
+     }
+    },
+    "family": {
+     "value": "wan22"
+    }
+   }
+  },
+  "n_vae": {
+   "type": "graft.core@1.0/LoadVAE",
+   "title": "VAE (Wan 2.2)",
+   "inputs": {
+    "vae": {
+     "value": {
+      "name": "*",
+      "kind": "vae",
+      "arch": "wan22"
+     }
+    },
+    "family": {
+     "value": "wan22"
+    },
+    "dtype": {
+     "value": "auto"
+    }
+   }
+  },
+  "n_pos": {
+   "type": "graft.core@1.0/TextEncodeWan",
+   "title": "Prompt",
+   "inputs": {
+    "clip": {
+     "from": "n_te:clip"
+    },
+    "text": {
+     "value": ""
+    }
+   }
+  },
+  "n_neg": {
+   "type": "graft.core@1.0/TextEncodeWan",
+   "title": "Negative prompt",
+   "inputs": {
+    "clip": {
+     "from": "n_te:clip"
+    },
+    "text": {
+     "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+    }
+   }
+  },
+  "n_seed": {
+   "type": "graft.std@1.0/Seed",
+   "inputs": {
+    "seed": {
+     "value": {
+      "mode": "random",
+      "value": 0
+     }
+    }
+   }
+  },
+  "n_clip": {
+   "type": "graft.media@1.0/LoadVideoClip",
+   "title": "Control clip",
+   "inputs": {
+    "file": {
+     "value": {
+      "path": "input/clip.mp4"
+     }
+    },
+    "start_frame": {
+     "value": 0
+    },
+    "frame_count": {
+     "value": 81
+    },
+    "every_nth": {
+     "value": 1
+    },
+    "resize": {
+     "value": "none"
+    }
+   }
+  },
+  "n_frames": {
+   "type": "graft.core@1.0/VideoFrames",
+   "inputs": {
+    "video": {
+     "from": "n_clip:video"
+    }
+   }
+  },
+  "n_pre": {
+   "type": "graft.control@1.0/Preprocessor",
+   "title": "Control map",
+   "inputs": {
+    "image": {
+     "from": "n_frames:images"
+    },
+    "mode": {
+     "value": "depth"
+    },
+    "model": {
+     "value": {
+      "name": "*",
+      "kind": "annotator"
+     }
+    },
+    "resolution": {
+     "value": 512
+    }
+   }
+  },
+  "n_fc": {
+   "type": "graft.core@1.0/WanFunControl",
+   "inputs": {
+    "positive": {
+     "from": "n_pos:conditioning"
+    },
+    "negative": {
+     "from": "n_neg:conditioning"
+    },
+    "vae": {
+     "from": "n_vae:vae"
+    },
+    "control_video": {
+     "from": "n_pre:map"
+    },
+    "width": {
+     "value": 1280
+    },
+    "height": {
+     "value": 704
+    },
+    "length": {
+     "value": 81
+    },
+    "batch": {
+     "value": 1
+    }
+   }
+  },
+  "n_sample": {
+   "type": "graft.core@1.0/Sampler",
+   "title": "Sampler",
+   "inputs": {
+    "model": {
+     "from": "n_model:model"
+    },
+    "positive": {
+     "from": "n_fc:positive"
+    },
+    "negative": {
+     "from": "n_fc:negative"
+    },
+    "latent": {
+     "from": "n_fc:latent"
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    },
+    "steps": {
+     "value": 40
+    },
+    "cfg": {
+     "value": 6
+    },
+    "sampler": {
+     "value": "euler"
+    },
+    "scheduler": {
+     "value": "simple"
+    },
+    "denoise": {
+     "value": 1
+    }
+   }
+  },
+  "n_decode": {
+   "type": "graft.core@1.0/VAEDecodeVideo",
+   "inputs": {
+    "vae": {
+     "from": "n_vae:vae"
+    },
+    "latent": {
+     "from": "n_sample:latent"
+    },
+    "fps": {
+     "value": 0
+    },
+    "tiled": {
+     "value": false
+    },
+    "temporal_chunk": {
+     "value": 0
+    }
+   }
+  },
+  "n_save": {
+   "type": "graft.media@1.0/SaveVideoClip",
+   "inputs": {
+    "video": {
+     "from": "n_decode:video"
+    },
+    "filename_prefix": {
+     "value": "wan22-fun-control"
+    },
+    "format": {
+     "value": "mp4"
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "n_model": {
+     "pos": [
+      0,
+      0
+     ]
+    },
+    "n_te": {
+     "pos": [
+      0,
+      250
+     ]
+    },
+    "n_vae": {
+     "pos": [
+      0,
+      500
+     ]
+    },
+    "n_pos": {
+     "pos": [
+      0,
+      750
+     ]
+    },
+    "n_neg": {
+     "pos": [
+      350,
+      0
+     ]
+    },
+    "n_seed": {
+     "pos": [
+      350,
+      250
+     ]
+    },
+    "n_clip": {
+     "pos": [
+      350,
+      500
+     ]
+    },
+    "n_frames": {
+     "pos": [
+      350,
+      750
+     ]
+    },
+    "n_pre": {
+     "pos": [
+      700,
+      0
+     ]
+    },
+    "n_fc": {
+     "pos": [
+      700,
+      250
+     ]
+    },
+    "n_sample": {
+     "pos": [
+      700,
+      500
+     ]
+    },
+    "n_decode": {
+     "pos": [
+      700,
+      750
+     ]
+    },
+    "n_save": {
+     "pos": [
+      1050,
+      0
+     ]
+    }
+   }
+  }
+ }
+}

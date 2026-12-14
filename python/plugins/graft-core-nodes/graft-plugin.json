@@ -213,6 +213,20 @@
         "channels": 16,
         "downscale": 8
       }
+    },
+    {
+      "id": "whisper",
+      "title": "Whisper"
+    },
+    {
+      "id": "wan21.humo17b",
+      "title": "HuMo 17B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.humo1_7b",
+      "title": "HuMo 1.7B",
+      "parent": "wan21"
     }
   ],
   "opaque_types": [
@@ -6060,6 +6074,115 @@
       }
     },
     {
+      "id": "LoadScail",
+      "version": "1.0",
+      "title": "Load SCAIL-2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single file: fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as stored. Its DPO and relight LoRAs load with Load LoRA. Condition it with SCAIL-2 animate.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "wan21"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<wan21>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.scail.nodes:load_scail",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character animation",
+        "pose to video",
+        "replace character",
+        "scail",
+        "scail-2",
+        "scail2",
+        "UNETLoader",
+        "wan animate"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadTextEncoder",
       "version": "1.0",
       "title": "Load text encoder",
@@ -6621,6 +6744,268 @@
         "wan 2.2",
         "wan2.1",
         "wan2.2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanFun",
+      "version": "1.0",
+      "title": "Load Wan Fun model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "expert",
+          "ty": "String",
+          "description": "A14B only: auto reads high_noise / low_noise from the file name (high when it says neither).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "high_noise",
+              "low_noise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.fun.nodes:load_wan_fun",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera control",
+        "control camera",
+        "control video",
+        "fun camera",
+        "fun control",
+        "UNETLoader",
+        "videox-fun",
+        "wan fun",
+        "wan2.2 fun"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanHuMo",
+      "version": "1.0",
+      "title": "Load Wan HuMo model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:load_wan_humo",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "human video",
+        "HuMo",
+        "humo",
+        "lip sync",
+        "talking",
+        "UNETLoader",
+        "wan"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -9101,6 +9486,178 @@
       "category_labels": {
         "image": "Image",
         "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "ScailAnimate",
+      "version": "1.0",
+      "title": "SCAIL-2 animate",
+      "category": "conditioning/video",
+      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames from OpenPose (DWPose) or another pose render of the driving clip). Masks tie the character to the motion: character_mask marks the character on the reference picture (drawn blue on white, white = its background shows), or wire reference_mask, a colour-coded picture (white background shows, black does not, one colour per character); driving_mask is the colour-coded clip of where each character moves (default: the drawn pose in blue on black). replace: put the character into the driving clip instead (replacement mode; the pose video is then the driving clip itself and driving_mask the region to replace). Sides are multiples of 32.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<wan21>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<wan21>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<wan21>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "reference_image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "pose_video",
+          "ty": "Image",
+          "description": "One picture per frame; fewer than length: the last one is held.",
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h): the reference picture's features.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "character_mask",
+          "ty": "Mask",
+          "description": "The character on the reference picture (from Remove background or a segmenter).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_mask",
+          "ty": "Image",
+          "description": "Colour-coded reference mask (overrides character_mask).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "driving_mask",
+          "ty": "Image",
+          "description": "Colour-coded driving mask frames (default: the pose in blue).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "replace",
+          "ty": "Bool",
+          "description": "Replacement mode.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 5,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<wan21>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<wan21>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<wan21>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.scail.nodes:scail_animate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate character",
+        "character replacement",
+        "dance",
+        "motion transfer",
+        "pose to video",
+        "scail",
+        "scail-2",
+        "WanSCAILToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
       }
     },
     {
@@ -12430,6 +12987,587 @@
       }
     },
     {
+      "id": "WanFunCamera",
+      "version": "1.0",
+      "title": "Wan Fun camera",
+      "category": "conditioning/video",
+      "description": "A camera trajectory for Wan Fun Control-Camera: one preset move, or two at once (their rotations and translations add), reached at the end of the clip at speed 1. Wire it to camera on Wan Fun control. The trajectory text can also be written by hand: JSON rows of fx fy cx cy 0 0 and a 3 x 4 world-to-camera matrix.",
+      "inputs": [
+        {
+          "name": "move",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "static",
+              "pan up",
+              "pan down",
+              "pan left",
+              "pan right",
+              "zoom in",
+              "zoom out",
+              "rotate anticlockwise",
+              "rotate clockwise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "zoom in"
+        },
+        {
+          "name": "move_2",
+          "ty": "String",
+          "description": "A second move made at the same time (static: none).",
+          "constraints": {
+            "choices": [
+              "static",
+              "pan up",
+              "pan down",
+              "pan left",
+              "pan right",
+              "zoom in",
+              "zoom out",
+              "rotate anticlockwise",
+              "rotate clockwise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "static"
+        },
+        {
+          "name": "speed",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Pixel frames (the clip's length).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "fx",
+          "ty": "Float",
+          "description": "Focal length / width (1280 x 720 frame).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 10.0,
+            "step": 0.001
+          },
+          "default": 0.474812461
+        },
+        {
+          "name": "fy",
+          "ty": "Float",
+          "description": "Focal length / height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 10.0,
+            "step": 0.001
+          },
+          "default": 0.844111024
+        },
+        {
+          "name": "cx",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "cy",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera trajectory"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.fun.nodes:wan_fun_camera",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera control",
+        "camera move",
+        "camera trajectory",
+        "CameraBasic",
+        "fun camera",
+        "orbit",
+        "pan",
+        "rotate",
+        "zoom"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanFunControl",
+      "version": "1.0",
+      "title": "Wan Fun control",
+      "category": "conditioning/video",
+      "description": "Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_video: the control frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does not read is ignored. The latent is the clip to sample: length pixel frames (4n+1).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "control_video",
+          "ty": "Image",
+          "description": "Control frames; fewer than length: the last one is held.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "start_image",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "end_image",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_image",
+          "ty": "Image",
+          "description": "Fun Control: the look to follow (a zero latent when absent, as upstream).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "description": "Control-Camera: a camera trajectory (Wan Fun camera).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.fun.nodes:wan_fun_control",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera",
+        "control video",
+        "depth video",
+        "fun control",
+        "pose video",
+        "reference image",
+        "wan fun",
+        "Wan22FunControlToVideo",
+        "WanCameraImageToVideo",
+        "WanFunControlToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanHuMoToVideo",
+      "version": "1.0",
+      "title": "Wan HuMo to video",
+      "category": "conditioning/video",
+      "description": "Conditioning for HuMo: up to four reference pictures of the person (or props) and an audio track (speech or singing, encoded with Whisper-large-v3) on the positive prompt, and HuMo's guidance mix of text, picture and audio passes (the Sampler's cfg is the text scale; audio_scale and image_scale are the others). Without pictures the clip follows text and audio; without audio, text and pictures. The latent holds the clip and one latent frame per picture after it: sample it, then Wan HuMo trim references before VAE decode video. HuMo was trained on 97-frame clips at 25 fps (480p and 720p).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio_encoder",
+          "ty": "ModelFile<audio_encoder>",
+          "label": "audio encoder",
+          "description": "Whisper-large-v3 (whisper_large_v3): needed with audio.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "audio_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Image",
+          "description": "Reference pictures (at most 4 in all; a batch counts as several), each fitted to the video size on white.",
+          "optional": true,
+          "variadic": {
+            "min": 1,
+            "max": 4
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1) at 25 fps.",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 97
+        },
+        {
+          "name": "audio_scale",
+          "ty": "Float",
+          "description": "Audio guidance (HuMo 17B 5.5, HuMo 1.7B 7.5).",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 5.5
+        },
+        {
+          "name": "image_scale",
+          "ty": "Float",
+          "description": "Picture guidance, HuMo 1.7B only (4.0); HuMo 17B mixes the pictures through the text scale.",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "step_change",
+          "ty": "Float",
+          "description": "HuMo 17B: above this model time (of 1000) the negative pass keeps the pictures; below it the text scale is lowered by 2 (the release's rule).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0,
+            "step": 1.0
+          },
+          "default": 980.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:wan_humo_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to video",
+        "human video",
+        "HuMo",
+        "humo",
+        "lip sync",
+        "speech driven",
+        "subject reference",
+        "talking head",
+        "text image audio",
+        "wan"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanHuMoTrimLatent",
+      "version": "1.0",
+      "title": "Wan HuMo trim references",
+      "category": "latent/video",
+      "description": "Drop the reference pictures' latent frames that Wan HuMo to video appends after the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan HuMo node.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:wan_humo_trim_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "drop reference frames",
+        "HuMo",
+        "humo",
+        "trim latent",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "video": "Video"
+      }
+    },
+    {
       "id": "WanImageToVideo",
       "version": "1.1",
       "title": "Wan image to video",
@@ -12590,6 +13728,163 @@
         "wan",
         "WanFirstLastFrameToVideo",
         "WanImageToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanMagrefToVideo",
+      "version": "1.0",
+      "title": "Wan MAGREF reference to video",
+      "category": "conditioning/video",
+      "description": "Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it with Load Wan model). Up to eight subject pictures (people, objects, a background) are laid out on one white canvas at the video size, in the order given, each scaled to fit its block with white padding; the canvas is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch, on both prompts. Describe how the subjects appear and move in the prompt. The latent is the clip to sample.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h), as for Wan 2.1 image to video.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Image",
+          "description": "Subject pictures, at most 8 in all (a batch counts as several); a transparent background is made white.",
+          "variadic": {
+            "min": 1,
+            "max": 8
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "canvas",
+          "ty": "Image",
+          "label": "reference canvas"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.magref.nodes:wan_magref_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "any reference",
+        "character reference",
+        "MAGREF",
+        "magref",
+        "multi subject",
+        "reference to video",
+        "subject consistency",
+        "subject to video",
+        "wan"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -13998,6 +15293,242 @@
       "description": "Z-Image LoRA (kohya, fused qkv)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            52,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "ref_conv.weight",
+          "shape": [
+            null,
+            16,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control A14B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            148,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "ref_conv.weight",
+          "shape": [
+            null,
+            48,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control 5B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "control_adapter.conv.weight",
+          "shape": [
+            null,
+            null,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control-Camera A14B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            100,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "control_adapter.conv.weight",
+          "shape": [
+            null,
+            null,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control-Camera 5B"
+    },
+    {
+      "kind": "audio_encoder",
+      "arch": "whisper",
+      "prefixes": [
+        "",
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            null,
+            3
+          ]
+        },
+        {
+          "name": "encoder.conv2.weight",
+          "shape": [
+            null,
+            null,
+            3
+          ]
+        },
+        {
+          "name": "encoder.embed_positions.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "encoder.layer_norm.weight",
+          "shape": [
+            null
+          ]
+        }
+      ],
+      "description": "Whisper encoder (HuMo audio)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding_pose.weight",
+          "shape": [
+            null,
+            20,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "patch_embedding_mask.weight",
+          "shape": [
+            null,
+            null,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "SCAIL-2 (Wan 2.1 14B)"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "gemma3_12b",
       "prefixes": [
@@ -15041,6 +16572,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "fa99e9b7dab68db766eebe2f3080677f6c581d19f93020ba7ecc60763447018c",
-  "code_hash": "0d4780c15e80cea69d7e3b9bc01b37f4f41a53c89195ab4a3be156985a29297b"
+  "manifest_hash": "a741f995543ea5ee3ab26fd939b1d8753bb2f40418afab38d8e02fbeb22a88ae",
+  "code_hash": "38eb6f654221435ceb874771f341987748070e6c73009ae81c3477724304d86e"
 }
