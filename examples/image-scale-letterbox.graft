@@ -1,0 +1,93 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b01",
+  "meta": {
+    "title": "Scale image: letterbox to an exact size",
+    "description": "Fits a picture inside 1024x1024 with the aspect ratio kept, pads it with its edge pixels to the exact size (a multiple of 16) and saves the padded picture; the padding mask and the picture's box come out as numbers.",
+    "tags": [
+      "image",
+      "scale",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "fit_inside"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "nearest"
+        },
+        "pad": {
+          "value": true
+        },
+        "pad_mode": {
+          "value": "edge"
+        }
+      }
+    },
+    "n_info": {
+      "type": "graft.core@1.0/ImageInfo",
+      "inputs": {
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_pad": {
+      "type": "graft.core@1.0/PreviewImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "letterbox"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

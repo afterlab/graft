@@ -66,61 +66,95 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     });
 }
 
+/// A glyph of `side` graph units centred on `c` (skipped when too small to see).
+fn glyph(window: &mut Window, cx: &mut App, icon: crate::icons::Icon, c: Point<f32>, side: f32, ink: Hsla, pen: &Pen) {
+    if side * pen.vp.zoom < tk::canvas::MIN_TEXT_PX {
+        return;
+    }
+    let r = pen.rect(Bounds::new(point(c.x - side / 2.0, c.y - side / 2.0), size(side, side)));
+    window.paint_svg(r, icon.path().into(), Some(icon.svg_bytes()), TransformationMatrix::unit(), ink, cx).ok();
+}
+
 fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen: &Pen) {
     let y = node.pos.y + geo::title_band() / 2.0;
-    let pad = tk::space(Space::S);
     let (title_role, cat_role) = (tk::canvas::NODE_TITLE_TYPE, tk::canvas::NODE_CATEGORY_TYPE);
-    let lock = if node.locked { tk::size(Size::IconSmall) + pad } else { 0.0 };
     let band = |x0: f32, x1: f32| {
         let r = Bounds::from_corners(pen.s(point(node.pos.x + x0, node.pos.y)), pen.s(point(node.pos.x + x1, node.pos.y + geo::title_band())));
         ContentMask { bounds: r }
     };
+    let muted = theme::color(ColorRole::Muted);
+    // The same parts as the live card's header: chevron, title, category, info icon, then the hairline.
+    let caret = if node.collapsed { crate::icons::Icon::CaretRight } else { crate::icons::Icon::CaretDown };
+    let small = tk::size(Size::IconSmall);
+    glyph(window, cx, caret, point(node.pos.x + geo::header_pad() + small / 2.0, y), small, muted, pen);
+    if let Some(b) = geo::info_rect(node) {
+        glyph(window, cx, crate::icons::Icon::Info, b.center(), tk::size(Size::Icon), muted, pen);
+    }
     // The same split as the live card's header; both texts end in an ellipsis where they do not fit.
     let fit = super::header::fit(window, node);
-    let title_end = pad + fit.title_width;
-    let cat_end = node.width - pad - lock;
+    let left = geo::title_left();
+    let title_end = left + fit.title_width;
+    let cat_end = node.width - geo::header_tail(node);
     let z = pen.vp.zoom;
     if title {
-        window.with_content_mask(Some(band(0.0, title_end)), |window| {
-            text_fit(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false, Some(scaled(fit.title_width, z)));
+        window.with_content_mask(Some(band(left, title_end)), |window| {
+            text_fit(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, left, y), theme::color(ColorRole::Foreground), false, Some(scaled(fit.title_width, z)));
         });
     }
     if !fit.category.is_empty() {
+        let pad = tk::space(Space::S);
         window.with_content_mask(Some(band(cat_end - fit.category_width - pad / 2.0, cat_end + pad / 2.0)), |window| {
-            text_fit(window, cx, &fit.category, cat_role, pen.font(cat_role), pen.at(node, cat_end, y), theme::color(ColorRole::Muted), true, Some(scaled(fit.category_width, z)));
+            text_fit(window, cx, &fit.category, cat_role, pen.font(cat_role), pen.at(node, cat_end, y), muted, true, Some(scaled(fit.category_width, z)));
         });
+    }
+    if !node.collapsed {
+        let r = pen.rect(geo::node_bounds(node));
+        let bottom = pen.s(point(node.pos.x, node.pos.y + geo::title_band())).y;
+        let line = px(tk::size(Size::Hairline));
+        window.paint_quad(fill(Bounds::new(point(r.origin.x, bottom - line), size(r.size.width, line)), theme::color(tk::canvas::NODE_RULE_ROLE)));
     }
 }
 
 fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &InputRow, pen: &Pen) {
     let z = pen.vp.zoom;
-    let y = geo::input_y(node, i);
+    let label_y = geo::input_y(node, i);
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
     let muted = theme::color(ColorRole::Muted);
-    text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), y), muted, false);
+    let gap = tk::space(Space::Xs);
+    text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), label_y), muted, false);
+    // The required mark and the changed dot follow the label, as on the live card's caption line.
+    let mut x = node.pos.x + geo::row_inset() + super::header::measure(window, &row.port.label, label_role) + gap;
+    if rows::required(row) {
+        let mark: SharedString = tk::canvas::NODE_REQUIRED_MARK.into();
+        let role = tk::canvas::NODE_REQUIRED_TYPE;
+        text(window, cx, &mark, role, pen.font(role), pen.s(point(x, label_y)), theme::color(tk::canvas::NODE_REQUIRED_ROLE), false);
+        x += super::header::measure(window, &mark, role) + gap;
+    }
     if row.changed && !row.linked {
         let d = tk::size(Size::NodeChangedDot);
-        let x = node.pos.x + geo::changed_dot_left(node, i);
-        let dot = Bounds::from_corners(pen.s(point(x, y - d / 2.0)), pen.s(point(x + d, y + d / 2.0)));
+        let dot = Bounds::from_corners(pen.s(point(x, label_y - d / 2.0)), pen.s(point(x + d, label_y + d / 2.0)));
         window.paint_quad(rounded(dot, scaled(tk::radius(Radius::Full), z), theme::color(ColorRole::Accent), None));
     }
-    let (left, right) = geo::widget_span(node);
-    if row.linked {
+    if !rows::captioned(row) {
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };
-    let field = pen.rect(geo::control_rect(node, i));
-    let radius = scaled(tk::radius(Radius::Small), z);
+    // The control sits full width under the label.
+    let b = geo::control_rect(node, i);
+    let field = pen.rect(b);
+    let (left, right, y) = (b.origin.x, b.origin.x + b.size.width, b.center().y);
+    let radius = scaled(tk::canvas::NODE_CONTROL_RADIUS, z);
     let value = row.value.display(Some(kind));
     let value_ink = theme::color(ColorRole::Foreground);
-    let pad = tk::space(Space::Xs);
+    let pad = gap;
     let draw_field = |window: &mut Window| window.paint_quad(rounded(field, radius, theme::color(ColorRole::Field), None));
     match kind {
         WidgetKind::Slider { min, max, .. } => {
             let (t0, t1) = geo::slider_track_span(node);
             let th = tk::size(Size::SliderTrack);
             let track = Bounds::from_corners(pen.s(point(t0, y - th / 2.0)), pen.s(point(t1, y + th / 2.0)));
-            let full = scaled(tk::radius(Radius::Full), z);
+            // Pills round by half their height (a larger radius is not drawn).
+            let full = track.size.height / 2.0;
             window.paint_quad(rounded(track, full, theme::color(ColorRole::Field), None));
             let frac = slider_frac(row.value.as_f64(), *min, *max);
             let filled = Bounds::new(track.origin, size(track.size.width * frac, track.size.height));
@@ -130,14 +164,13 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         WidgetKind::Toggle => {
             let (tw, tt, kd) = (tk::size(Size::ToggleTrackWidth), tk::size(Size::ToggleTrackHeight), tk::size(Size::ToggleKnob));
             let on = row.value == Value::Bool(true);
-            let track = Bounds::from_corners(pen.s(point(right - tw, y - tt / 2.0)), pen.s(point(right, y + tt / 2.0)));
+            let track = Bounds::from_corners(pen.s(point(left, y - tt / 2.0)), pen.s(point(left + tw, y + tt / 2.0)));
             let ink = if on { ColorRole::Accent } else { ColorRole::Field };
-            let full = scaled(tk::radius(Radius::Full), z);
-            window.paint_quad(rounded(track, full, theme::color(ink), None));
+            window.paint_quad(rounded(track, track.size.height / 2.0, theme::color(ink), None));
             let inset = (tt - kd) / 2.0;
-            let kx = if on { right - inset - kd } else { right - tw + inset };
+            let kx = if on { left + tw - inset - kd } else { left + inset };
             let knob = Bounds::from_corners(pen.s(point(kx, y - kd / 2.0)), pen.s(point(kx + kd, y + kd / 2.0)));
-            window.paint_quad(rounded(knob, full, theme::color(ColorRole::Foreground), None));
+            window.paint_quad(rounded(knob, knob.size.height / 2.0, theme::color(ColorRole::Foreground), None));
         }
         WidgetKind::Prompt => {
             draw_field(window);
@@ -172,7 +205,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             let sw = tk::size(Size::NodeColorSwatch);
             let (cx0, cy) = (left + pad, y);
             let swatch = Bounds::from_corners(pen.s(point(cx0, cy - sw / 2.0)), pen.s(point(cx0 + sw, cy + sw / 2.0)));
-            window.paint_quad(rounded(swatch, radius, parse_hex(&value).unwrap_or_else(|| theme::color(ColorRole::Muted)), Some(theme::color(ColorRole::BorderHover))));
+            window.paint_quad(rounded(swatch, scaled(tk::radius(Radius::Small), z), parse_hex(&value).unwrap_or_else(|| theme::color(ColorRole::Muted)), Some(theme::color(ColorRole::BorderHover))));
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 text(window, cx, &value, value_role, pen.font(value_role), pen.s(point(cx0 + sw + pad, y)), value_ink, false);
             });

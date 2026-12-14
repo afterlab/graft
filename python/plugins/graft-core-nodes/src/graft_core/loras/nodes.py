@@ -5,10 +5,9 @@ from __future__ import annotations
 import graft as g
 from graft import In, Out
 
+from graft_core.family.registry import find_family
 from graft_core.loras.engine import plan, require_ok, with_patch
 from graft_core.sdxl.descriptors import file_identity
-
-_TARGETS = {"sdxl": "unet", "flux1": "transformer"}
 
 
 @g.node(
@@ -46,13 +45,13 @@ def load_lora(ctx: g.Context, *, model: g.ModelHandle, clip: g.ModelHandle | Non
         raise g.UserError(f"apply must be auto or side_path, got {apply!r}")
     path = ctx.resolve_model(lora)
     name = lora.name or path.name
-    family = model.arch.split(".")[0]
-    if family not in _TARGETS:
+    family = find_family(model.arch)
+    if family is None or family.lora is None:
         raise g.Unsupported(f"{name}: no LoRA support for {model.arch} models")
     file = {"sha256": file_identity(lora, path), "path": str(path), "name": name}
     reports = {}
     out = {"model": model, "clip": clip}
-    for role, handle, strength, target in (("model", model, strength_model, _TARGETS[family]), ("clip", clip, strength_clip, "clip")):
+    for role, handle, strength, target in (("model", model, strength_model, family.lora_component), ("clip", clip, strength_clip, "clip")):
         if handle is None:
             continue
         patch = {"kind": "lora", "file": file, "strength": float(strength), "targets": target,

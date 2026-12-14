@@ -23,6 +23,7 @@ from graft_core.loading.memory import make_room, memory_override, resolve_mode
 from graft_core.loras.apply import Patch, sync
 from graft_core.loras.files import LoraFileError, read_lora
 from graft_core.loras.mapping import MappingReport, Planned
+from graft_core.family.registry import find_family
 from graft_core.loras.targets import TargetIndex, clip_indexes, family_of, model_index
 
 CLIP_PARTS = ("clip_l", "clip_g", "t5")
@@ -65,7 +66,8 @@ def components(root: nn.Module, arch: str) -> dict[str, nn.Module]:
     towers = {n: getattr(root, n) for n in CLIP_PARTS if isinstance(getattr(root, n, None), nn.Module)}
     if towers:
         return towers
-    return {"transformer" if family_of(arch) == "flux1" else "unet": root}
+    spec = find_family(arch)
+    return {spec.lora_component if spec is not None else "unet": root}
 
 
 def _patches(handle: g.ModelHandle, clip: bool) -> list[Patch]:

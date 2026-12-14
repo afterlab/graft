@@ -37,12 +37,23 @@ pub fn grid_vignette(u: f32, v: f32) -> f32 {
 
 /// Node cards and frames: the corner radius (of the outer edge; the inner curve is the radius less the
 /// border) and border width (graph units, so both scale with the zoom), the border ink at rest and hovered,
-/// and the card fill.
-pub const NODE_RADIUS: f32 = 22.0;
-pub const NODE_BORDER: f32 = 3.0;
-pub const NODE_BORDER_INK: Rgba = Rgba::hex(0x444444);
-pub const NODE_BORDER_HOVER: Rgba = Rgba::hex(0x5c5c5c);
+/// and the card fill. A subtle 1 px border and an 8 px corner; selection draws an Accent border over it.
+pub const NODE_RADIUS: f32 = 8.0;
+pub const NODE_BORDER: f32 = 1.0;
+pub const NODE_BORDER_INK: Rgba = Rgba::hex(0x333333);
+pub const NODE_BORDER_HOVER: Rgba = Rgba::hex(0x4a4a4a);
 pub const NODE_FILL: Rgba = Rgba::hex(0x1a1a1a);
+/// Fields, selects and plots inside a node card: their corner radius (graph units).
+pub const NODE_CONTROL_RADIUS: f32 = 6.0;
+/// Space between the header's hairline and the first row of the body (graph units).
+pub const NODE_BODY_PAD: f32 = 4.0;
+/// The hairline between a card's header and its body.
+pub const NODE_RULE_ROLE: ColorRole = ColorRole::Border;
+/// The small asterisk after the label of a required input.
+pub const NODE_REQUIRED_ROLE: ColorRole = ColorRole::Accent;
+pub const NODE_REQUIRED_MARK: &str = "*";
+/// The mark's type role: semibold, so it reads apart from the round changed-from-default dot.
+pub const NODE_REQUIRED_TYPE: crate::TypeRole = crate::TypeRole::NodeTitle;
 
 /// Bézier handle length as a share of the horizontal distance between the two ends …
 pub const WIRE_HANDLE_RATIO: f32 = 0.5;
@@ -107,14 +118,13 @@ pub const HISTORY_ROWS: usize = 24;
 pub const WIDGET_CACHE_MAX: usize = 400;
 
 /// Node title band fill on the surface ladder (the body is `NODE_FILL`).
-pub const NODE_TITLE_ROLE: ColorRole = ColorRole::SurfaceRaised;
+pub const NODE_TITLE_ROLE: ColorRole = ColorRole::Surface;
 
-/// Type roles of node text: the title, the muted category at the title's right, row labels and
-/// the painted values. Row labels use the interface role, not the small one, so they stay readable
-/// at zoom 1.0.
-pub const NODE_TITLE_TYPE: crate::TypeRole = crate::TypeRole::Title;
+/// Type roles of node text: the title (semibold), the muted category at the title's right, row labels
+/// and the painted values.
+pub const NODE_TITLE_TYPE: crate::TypeRole = crate::TypeRole::NodeTitle;
 pub const NODE_CATEGORY_TYPE: crate::TypeRole = crate::TypeRole::UiSmall;
-pub const NODE_LABEL_TYPE: crate::TypeRole = crate::TypeRole::Ui;
+pub const NODE_LABEL_TYPE: crate::TypeRole = crate::TypeRole::NodeLabel;
 
 /// The header's category always gets at least this share of the header; it takes whatever more the
 /// title leaves free, and a path that still does not fit drops whole leading segments.
@@ -141,10 +151,6 @@ pub const CURVE_GRAB: f32 = 8.0;
 pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
 pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
-/// Share of a node row given to the input's label at full and compact level of detail. At the
-/// default card width this leaves a seed field room for all 16 digits of the largest seed.
-pub const LABEL_SHARE: f32 = 0.40;
-
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.
 pub const SEED_DIGITS: usize = 16;
@@ -156,6 +162,12 @@ pub const MINIMAP_MIN_CANVAS: f32 = 1000.0;
 
 /// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
 pub mod socket {
+    /// A hovered socket, or the one a dragged wire would connect to: a soft halo of its own colour
+    /// (diameter as a share of the dot, opacity), and a dark ring of the card fill around every dot so
+    /// it reads against the card edge (stroke as a share of the dot).
+    pub const HALO: f32 = 1.9;
+    pub const HALO_ALPHA: f32 = 0.28;
+    pub const EDGE_STROKE: f32 = 0.16;
     /// Corner radius of a square socket (opaque and file types).
     pub const SQUARE_RADIUS: f32 = 1.0 / 6.0;
     /// Stroke of a ring socket …

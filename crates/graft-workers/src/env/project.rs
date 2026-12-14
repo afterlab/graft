@@ -28,24 +28,38 @@ const CUDA_DRIVERS: [(&str, u32); 7] = [
     ("cu118", 520),
 ];
 
-/// Pick the wheel set from the plugins' preference list: `GRAFT_TORCH_INDEX` if set, else the first
-/// CUDA set the installed driver supports, else `cpu` (when listed).
-pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
-    if preferred.is_empty() {
-        return None;
-    }
-    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX")
-        .ok()
-        .filter(|v| !v.is_empty())
-    {
-        return Some(forced);
-    }
-    let driver = match crate::host::driver_async().await {
-        crate::host::Driver::Found { major, .. } => Some(major),
-        crate::host::Driver::Missing(_) => None,
+/// The CUDA number of a wheel set (`cu126` is 126).
+fn cuda_number(set: &str) -> Option<u32> {
+    set.strip_prefix("cu")?.parse().ok()
+}
+
+/// Whether the wheel set `set` has kernels for a GPU of compute capability `cap`. PyTorch's CUDA
+/// 12.8 and newer builds dropped Maxwell, Pascal and Volta (below 7.5), so those GPUs need `cu126`;
+/// Blackwell (10.0 and up) needs 12.8 or newer. `cpu` and sets this does not know always pass; an
+/// unknown capability does not exclude anything.
+pub(crate) fn arch_supports(set: &str, cap: Option<(u32, u32)>) -> bool {
+    let (Some(n), Some(cap)) = (cuda_number(set), cap) else {
+        return true;
     };
+    if cap < (7, 5) {
+        n <= 126
+    } else if cap.0 >= 10 {
+        n >= 128
+    } else {
+        true
+    }
+}
+
+/// The wheel set to use, from the plugins' preference list `preferred`, the driver's major version and
+/// the lowest GPU compute capability: the first CUDA set both the driver and the GPU support, else
+/// `cpu` (when listed), else the first listed.
+pub(crate) fn pick_torch_index(
+    preferred: &[String],
+    driver: Option<u32>,
+    cap: Option<(u32, u32)>,
+) -> Option<String> {
     let supported = |ix: &str| match CUDA_DRIVERS.iter().find(|(name, _)| *name == ix) {
-        Some((_, min)) => driver.is_some_and(|d| d >= *min),
+        Some((_, min)) => driver.is_some_and(|d| d >= *min) && arch_supports(ix, cap),
         None => ix == "cpu",
     };
     preferred
@@ -56,34 +70,104 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// Why [`choose_torch_index`] picked no CUDA build for `preferred`, for the setup's Details: no driver
-/// (and why: not found, failed, timed out), a driver too old for every CUDA build listed, or
-/// `GRAFT_TORCH_INDEX`.
-pub(crate) async fn no_cuda_reason(preferred: &[String]) -> String {
-    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX")
-        .ok()
-        .filter(|v| !v.is_empty())
-    {
-        return format!("GRAFT_TORCH_INDEX chooses the {forced} build");
+/// What the wheel-set choice looks at on this machine.
+pub(crate) struct Machine {
+    pub driver: crate::host::Driver,
+    pub cap: Option<(u32, u32)>,
+}
+
+impl Machine {
+    pub(crate) async fn probe() -> Self {
+        let (driver, cap) = tokio::join!(
+            crate::host::driver_async(),
+            crate::host::compute_cap_async()
+        );
+        Self { driver, cap }
     }
-    match crate::host::driver_async().await {
-        crate::host::Driver::Missing(why) => why,
-        crate::host::Driver::Found { version, .. } => {
-            let oldest = preferred
-                .iter()
-                .filter_map(|ix| CUDA_DRIVERS.iter().find(|(name, _)| name == ix))
-                .map(|(_, min)| *min)
-                .min();
-            match oldest {
-                Some(min) => format!(
-                    "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again"
-                ),
-                None => {
-                    format!("NVIDIA driver {version} found, but the plugins list no CUDA build")
-                }
-            }
+
+    fn driver_major(&self) -> Option<u32> {
+        match &self.driver {
+            crate::host::Driver::Found { major, .. } => Some(*major),
+            crate::host::Driver::Missing(_) => None,
         }
     }
+}
+
+/// Pick the wheel set from the plugins' preference list: `GRAFT_TORCH_INDEX` if set, else the first
+/// CUDA set the installed driver and GPU support, else `cpu` (when listed).
+pub(crate) fn choose_torch_index(preferred: &[String], machine: &Machine) -> Option<String> {
+    if preferred.is_empty() {
+        return None;
+    }
+    if let Some(forced) = forced_index() {
+        return Some(forced);
+    }
+    pick_torch_index(preferred, machine.driver_major(), machine.cap)
+}
+
+fn forced_index() -> Option<String> {
+    std::env::var("GRAFT_TORCH_INDEX")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
+
+/// Why [`choose_torch_index`] picked no CUDA build for `preferred`, for the setup's Details: no driver
+/// (and why: not found, failed, timed out), a driver too old for every CUDA build listed, a GPU too
+/// old or too new for every one, or `GRAFT_TORCH_INDEX`.
+pub(crate) fn no_cuda_reason(preferred: &[String], machine: &Machine) -> String {
+    if let Some(forced) = forced_index() {
+        return format!("GRAFT_TORCH_INDEX chooses the {forced} build");
+    }
+    let (version, major) = match &machine.driver {
+        crate::host::Driver::Found { version, major } => (version, major),
+        crate::host::Driver::Missing(why) => return why.clone(),
+    };
+    let listed: Vec<(&str, u32)> = preferred
+        .iter()
+        .filter_map(|ix| CUDA_DRIVERS.iter().find(|(name, _)| name == ix))
+        .map(|(name, min)| (*name, *min))
+        .collect();
+    let for_driver: Vec<&str> = listed
+        .iter()
+        .filter(|(_, min)| major >= min)
+        .map(|(name, _)| *name)
+        .collect();
+    match (
+        listed.iter().map(|(_, min)| *min).min(),
+        for_driver.is_empty(),
+    ) {
+        (None, _) => format!("NVIDIA driver {version} found, but the plugins list no CUDA build"),
+        (Some(min), true) => format!(
+            "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again"
+        ),
+        (Some(_), false) => {
+            let cap = machine
+                .cap
+                .map_or(String::new(), |(a, b)| format!(" {a}.{b}"));
+            format!(
+                "this GPU (compute capability{cap}) is not supported by the CUDA builds of PyTorch the plugins list for driver {version}"
+            )
+        }
+    }
+}
+
+/// A line for the setup's Details when the GPU, not the driver, decided the build: a Pascal or Volta
+/// card gets the CUDA 12.6 build because newer ones dropped it.
+pub(crate) fn arch_note(
+    preferred: &[String],
+    chosen: Option<&str>,
+    machine: &Machine,
+) -> Option<String> {
+    let (chosen, cap) = (chosen?, machine.cap?);
+    let by_driver = pick_torch_index(preferred, machine.driver_major(), None)?;
+    (by_driver != chosen && cuda_number(chosen).is_some()).then(|| {
+        format!(
+            "this GPU (compute capability {}.{}) needs the {} build of PyTorch: newer CUDA builds no longer include it",
+            cap.0,
+            cap.1,
+            crate::env::torch_set_label(chosen)
+        )
+    })
 }
 
 /// Accumulates one environment project.
@@ -419,5 +503,33 @@ mod tests {
             .unwrap()["s"]
             .clone();
         assert!(names_index(&spec, "pytorch") && !names_index(&spec, "other"));
+    }
+}
+
+#[cfg(test)]
+mod torch_choice_tests {
+    use super::pick_torch_index;
+
+    fn pick(driver: Option<u32>, cap: Option<(u32, u32)>) -> String {
+        let list = ["cu130", "cu128", "cu126", "cpu"].map(String::from);
+        pick_torch_index(&list, driver, cap).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_wheel_set_follows_driver_and_gpu_architecture() {
+        assert_eq!(pick(Some(581), Some((8, 9))), "cu130");
+        assert_eq!(pick(Some(575), Some((8, 9))), "cu128");
+        assert_eq!(pick(Some(565), Some((8, 6))), "cu126");
+        assert_eq!(pick(Some(581), Some((7, 5))), "cu130");
+        // Pascal and Volta: only the CUDA 12.6 build still has their kernels.
+        assert_eq!(pick(Some(581), Some((6, 1))), "cu126");
+        assert_eq!(pick(Some(581), Some((7, 0))), "cu126");
+        // Blackwell needs 12.8 or newer.
+        assert_eq!(pick(Some(581), Some((12, 0))), "cu130");
+        assert_eq!(pick(Some(565), Some((12, 0))), "cpu");
+        // Too old a driver for the build the GPU needs, no driver, or an unknown GPU.
+        assert_eq!(pick(Some(555), Some((6, 1))), "cpu");
+        assert_eq!(pick(None, Some((8, 9))), "cpu");
+        assert_eq!(pick(Some(581), None), "cu130");
     }
 }

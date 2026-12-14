@@ -120,6 +120,10 @@ impl Updates {
 
     /// Look for a newer release and download it; `asked` says the outcome on the canvas.
     pub(crate) fn check(&mut self, asked: bool, cx: &mut Context<Self>) {
+        // Preferences > Network and privacy can turn the background check off (or work offline).
+        if !asked && !graft_core::sources::NetworkSettings::load().updates_allowed() {
+            return;
+        }
         let Some(manager) = self.manager.clone() else {
             if asked {
                 cx.emit(UpdateNotice(UNAVAILABLE.into()));

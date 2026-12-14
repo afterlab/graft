@@ -24,6 +24,7 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
+from graft_core.family.registry import find_family
 from graft_core.loras.engine import use_model
 from graft_core.sampling import extensions
 from graft_core.sampling.extensions import Region, SampleInfo
@@ -33,7 +34,6 @@ from graft_core.sampling.models import adapter_for, compute_dtype
 from graft_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
-LATENT_CHANNELS = {"discrete": 4, "flow": 16}
 
 
 @dataclass
@@ -121,12 +121,16 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         raise g.UserError(f"scheduler must be one of {list(SCHEDULERS)}, got {req.scheduler!r}")
     if req.denoise <= 0.0:
         return latent
+    family = find_family(model.arch)
+    if family is None:
+        raise g.Unsupported(f"no model family is registered for the {model.arch} architecture")
     spec = SamplingSpec.of(model.descriptor, model.arch)
+    layout = family.layout(model.arch)
     samples = latent.samples
     b, c, h, w = samples.shape
-    if c != LATENT_CHANNELS[spec.kind]:
-        raise g.UserError(f"a {model.arch} model samples {LATENT_CHANNELS[spec.kind]}-channel latents, this latent has {c}")
-    ms = spec.build(width=w * 8, height=h * 8)
+    if c != layout.channels:
+        raise g.UserError(f"a {model.arch} model samples {layout.channels}-channel latents, this latent has {c}")
+    ms = spec.build(width=w * layout.spatial, height=h * layout.spatial)
     sigmas = sliced_sigmas(ms, req)
     if len(sigmas) < 2:
         return latent

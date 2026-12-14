@@ -12,13 +12,17 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 | `Mask` | batch tensor `[B,H,W]` float32 0..1 |
 | `Model<arch>`, `Clip<arch>`, `Vae<arch>` | model handles (descriptors; see worker protocol §Values) |
 | `Conditioning<arch>` | list of conditioning entries |
-| `Latent<arch>` | `[B,C,h,w]` in model space + optional noise mask |
+| `Latent<arch>` | N-D in model space + optional noise mask: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` or `[B,C,L,F]` audio, or named `parts` for a joint audio + video latent; which form is the arch's `LatentSpec` (§2), so a joint latent never meets an image sampler |
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
-| `Audio`, `Video` | declared for product scope; Graft's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
+| `Audio` | `[B,C,S]` float32 -1..1 at a `sample_rate`, optional stem `labels`; clips of different lengths or rates are a `List<Audio>` |
+| `Video` | frames `[F,H,W,C]` float32 0..1 (uint8 / fp16 storage behind it) at `fps` (`fps_num/fps_den` when exact), optional `audio: Audio`, or a lazy source (a file and a frame range) the frames are read from on demand |
+
+**Alpha convention:** there is no RGBA image type. Transparency is an `Image` (straight RGB, not premultiplied) plus a
+`Mask` (alpha, 1 = opaque); RGBA VAEs encode `Image + Mask?` and decode to `Image + Mask`.
 
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
@@ -50,6 +54,10 @@ already be registered, so the registry and the dotted rule of `ArchId::is_within
 duplicate id, a mismatched or unknown parent and an id that is not a dotted lower-case path are
 refused with an `ArchError` (reported as a plugin diagnostic). A child inherits the nearest
 ancestor's `latent` layout.
+
+`LatentSpec`: `channels`, `downscale`, and for other latents `kind` (`image` default, `video`, `audio`, `av`),
+`temporal`, `frames_rule` (`4n+1`), `audio_rate` (latent frames per second), `sample_rate`, `parts` ({name: LatentSpec});
+the extra fields are omitted when unset, so image archs serialise as before.
 
 Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
 guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a

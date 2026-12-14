@@ -66,13 +66,30 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   implementation cannot serve); never catch `g.Cancelled`. The mapping to protocol error kinds is in
   [worker-protocol.md](worker-protocol.md).
 
+## 1a. Declarations in code and module globs
+
+Next to `@g.node`, a module may declare at import what `[tool.graft]` otherwise lists; the manifest builder merges them
+after the pyproject entries for the plugin whose modules made them (an arch declared twice is an error):
+
+| Call | Same as |
+|---|---|
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, kind, temporal, frames_rule, audio_rate, sample_rate, parts})` | `archs` |
+| `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
+| `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
+| `g.category_label(path, label)` | `[tool.graft.category_labels]` |
+
+`modules` entries may be globs over the plugin's `src` (`*` one name part, `**` any number):
+`modules = ["graft_core.**.nodes"]` imports every `nodes` module, so a new folder needs no pyproject edit.
+
 ## 2. Value classes (`graft.values`)
 
 | Class | Fields |
 |---|---|
 | `ImageValue` | `tensor` `[B,H,W,C]` float32 0..1, any device |
 | `MaskValue` | `tensor` `[B,H,W]` float32 0..1 |
-| `LatentValue` | `samples` `[B,C,h,w]` in model space (VAE scale/shift applied), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`? |
+| `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `fps`?, `sample_rate`? |
+| `AudioValue` | `waveform` `[B,C,S]` float32 -1..1, `sample_rate`, `labels`? (stem names) |
+| `VideoValue` | `frames` `[F,H,W,C]` float32 0..1 or None, `fps`, `audio: AudioValue`?, `source: VideoSource(path, start, end)`? (frames read on demand), `fps_num`/`fps_den`? |
 | `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |
 | `ModelHandle` | `descriptor`, `key`, `arch` — models, CLIPs, VAEs, upscalers; derive new descriptors, never mutate |
 | `ModelFileRef` | `path`, `sha256`, `name`, `kind`, `arch` |

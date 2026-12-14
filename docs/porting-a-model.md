@@ -70,7 +70,16 @@ the uv cache).
 ## 3. Architecture id and types
 
 - [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`;
-      dotted children for variants: `myfam.v2`). Reuse an existing id when the model really is that family.
+      dotted children for variants: `myfam.v2`), or `g.arch_spec(...)` in its own module. Reuse an existing id when
+      the model really is that family.
+- [ ] A family the shared latent, sampling, LoRA and VAE nodes serve registers a `FamilySpec`
+      (docs/contracts/families.md) from its own folder: `family.py` (spec + `register`), `inspect.py` (header-only
+      variant, storage, config from shapes), `network.py` (build on meta, key conversion, quantised load), `text.py`,
+      `adapter.py`, `lora_keys.py`, `nodes.py`, `configs/<id>/{config.json, LICENSE.md, SOURCE.md}`,
+      `preview_matrices.json`, and `dev/graft_core_dev/families/<family>.py` for the checks. **Config from shapes:** the
+      loader infers hidden size, heads and block counts from the tensors and takes from the vendored config only what
+      shapes cannot give, so tiny files run the real code path. Networks call
+      `graft_core.components.attention.attention()` and wrap their block loop in `graft_core.patches.run_blocks`.
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
       wrong-family link is refused while editing. Bind `A` from the file (`g.arch(from_model_file=...)`) in
       loaders and bound it (`g.arch(bound="myfam")`) in nodes that only serve that family.
@@ -206,6 +215,13 @@ code 3.
       on the plugin's line (`graft env status | grep <name> | cut -f4`).
 
 Check: both commands print ok; `graft plugin reload` reports no manifest errors.
+
+- [ ] Family checks: `python -m graft_core_dev.check_family <family>` with the family's harness file
+      (`dev/graft_core_dev/families/<family>.py`, the toy one is the reference): tiny writers, chains (finite, shapes,
+      same seed -> same output, LoRA 0 = none), one worker-process run, the scan of the tiny files and of sparse files
+      from captured headers (`$GRAFT_SCRATCH_DIR/headers/<family>/*.header.json`), dry loads, the cross-family
+      `checks/*.py`, and `graft validate` on the examples (`GRAFT_BIN`). A change to the shared nodes that must keep
+      SDXL and FLUX.1 outputs identical: `python -m graft_core_dev.tiny.legacy --save` before, `--compare` after.
 
 ## 12. Install from git
 
