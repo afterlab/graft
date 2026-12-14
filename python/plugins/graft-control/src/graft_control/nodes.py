@@ -3,5 +3,7 @@ the sampler extension."""
 
 from graft_control import apply, loaders, sampling  # noqa: F401  (ApplyControlNet, the ControlNet loader, the extension)
 from graft_control.ipadapter import extension, node  # noqa: F401  (ApplyIPAdapter and the ip_adapter extension)
-from graft_control.preprocess import canny, depth, depth3, lineart, openpose, softedge, tile  # noqa: F401
+from graft_control.preprocess import (  # noqa: F401
+    anime, canny, depth, depth3, lineart, mlsd, normal, openpose, scribble, seg, softedge, switch, tile,
+)
 from graft_control.keypoints import nodes as _keypoints  # noqa: F401  (Pose Editor, Render Pose)

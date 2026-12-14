@@ -987,6 +987,363 @@
       }
     },
     {
+      "id": "LineartAnime",
+      "version": "1.0",
+      "title": "Line art (anime)",
+      "category": "control/preprocessors",
+      "description": "Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "Anime2Sketch generator weights.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "invert",
+          "ty": "Bool",
+          "description": "White lines on black (the ControlNet convention); off = dark lines on white.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.anime:lineart_anime",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "anime",
+        "anime2sketch",
+        "AnimeLineArtPreprocessor",
+        "illustration",
+        "lineart anime",
+        "LineartStandardPreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "MLSD",
+      "version": "1.0",
+      "title": "Line segments (M-LSD)",
+      "category": "control/preprocessors",
+      "description": "Straight line segment map for the MLSD ControlNet (rooms, buildings, furniture): white lines on black, from the M-LSD large network. Raise score_thr or dist_thr to keep fewer, longer lines.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "M-LSD large annotator weights (mlsd_large_512_fp32).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "score_thr",
+          "ty": "Float",
+          "description": "Minimum line score.",
+          "constraints": {
+            "min": 0.01,
+            "max": 0.9,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "dist_thr",
+          "ty": "Float",
+          "description": "Minimum segment length, in pixels of the network's 512x512 input.",
+          "constraints": {
+            "min": 0.01,
+            "max": 400.0,
+            "step": 0.5
+          },
+          "default": 20.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.mlsd:mlsd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "architecture",
+        "m-lsd",
+        "M-LSDPreprocessor",
+        "mlsd",
+        "straight lines"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "NormalMap",
+      "version": "1.0",
+      "title": "Normal map",
+      "category": "control/preprocessors",
+      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours. Strength scales the relief; OpenGL has green up, DirectX green down. Runs on the CPU.",
+      "inputs": [
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "A depth map, near = white (Depth map or Depth map (Depth Anything 3) output).",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "How slopes are measured.",
+          "constraints": {
+            "choices": [
+              "sobel"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sobel"
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "description": "Relief: a depth change of 1 over this many short sides of the image is a 45 degree slope. Negative flips it.",
+          "constraints": {
+            "min": -64.0,
+            "max": 64.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "convention",
+          "ty": "String",
+          "description": "opengl: green = up. directx: green = down.",
+          "constraints": {
+            "choices": [
+              "opengl",
+              "directx"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "opengl"
+        },
+        {
+          "name": "smooth",
+          "ty": "Float",
+          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (removes 8-bit banding).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 32.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.normal:normal_map",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bae",
+        "normal",
+        "normal map",
+        "NormalMapPreprocessor",
+        "surface normals"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
       "id": "OpenPose",
       "version": "1.0",
       "title": "OpenPose (DWPose)",
@@ -1213,6 +1570,151 @@
       }
     },
     {
+      "id": "Preprocessor",
+      "version": "1.0",
+      "title": "Preprocessor",
+      "category": "control/preprocessors",
+      "description": "Every control preprocessor behind one mode switch: canny, depth, lineart, lineart_anime, openpose, softedge, tile, normal, scribble, mlsd, seg. Each mode runs with its node's defaults; weights go in model (openpose also pose_model). Use the single nodes for their other settings.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "Which preprocessor to run.",
+          "constraints": {
+            "choices": [
+              "canny",
+              "depth",
+              "lineart",
+              "lineart_anime",
+              "openpose",
+              "softedge",
+              "tile",
+              "normal",
+              "scribble",
+              "mlsd",
+              "seg"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "canny"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "The annotator weights of the mode (none for canny, tile, scribble without HED).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "pose_model",
+          "ty": "ModelFile<annotator>",
+          "description": "openpose only: the whole-body pose model (model is the person detector).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.switch:preprocessor",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "AIO_Preprocessor",
+        "all preprocessors",
+        "annotator",
+        "control map",
+        "preprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
       "id": "RenderPose",
       "version": "1.0",
       "title": "Render Pose",
@@ -1303,6 +1805,271 @@
       "category_labels": {
         "control": "Control",
         "control/pose": "Pose"
+      }
+    },
+    {
+      "id": "Scribble",
+      "version": "1.0",
+      "title": "Scribble",
+      "category": "control/preprocessors",
+      "description": "Scribble map for ControlNets: white strokes on black. hed and pidinet use soft-edge weights (HED or PiDiNet) and the reference non-maximum suppression; xdog needs no weights. Thin keeps one-pixel lines.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "Where the strokes come from.",
+          "constraints": {
+            "choices": [
+              "hed",
+              "pidinet",
+              "xdog"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hed"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "HED or PiDiNet weights for the mode (not used by xdog).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Edge strength a stroke must reach (xdog: how strong a line must be).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "thin",
+          "ty": "Bool",
+          "description": "Reduce strokes to one-pixel lines.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.scribble:scribble",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hed scribble",
+        "pidinet scribble",
+        "scribble",
+        "ScribblePreprocessor",
+        "sketch",
+        "xdog"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "Segmentation",
+      "version": "1.0",
+      "title": "Segmentation (ADE20K)",
+      "category": "control/preprocessors",
+      "description": "Semantic segmentation map for segmentation ControlNets: each pixel drawn in the colour of its ADE20K class. Needs UperNet ConvNeXt weights in Hugging Face layout (config.json next to the weights).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model_type",
+          "ty": "String",
+          "description": "The network family of the weights.",
+          "constraints": {
+            "choices": [
+              "upernet_convnext_small"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "upernet_convnext_small"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "UperNet ConvNeXt annotator (Hugging Face layout).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.seg:segmentation",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ade20k",
+        "seg",
+        "segmentation",
+        "semantic",
+        "upernet",
+        "UperNetSegPreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
       }
     },
     {
@@ -1524,6 +2291,6 @@
     "control": "Control",
     "control/preprocessors": "Preprocessors"
   },
-  "manifest_hash": "e91e8fdeb09f6ec7bcb62a64f442af65b97ef99cfa9dc903a971e5a73324c465",
-  "code_hash": "e35e8462062cdcdc04acc0cc59e60802e09b550acc6fef92ee2e2a7a44d610eb"
+  "manifest_hash": "830ce6e8e164b3911f7fef736a543cba59b8125fb52878a93a8f9f399ffec16d",
+  "code_hash": "f717e18aacbb79704240cd48ddbe96ee2582d5e265bfe90a3066d5250d13d8a2"
 }
