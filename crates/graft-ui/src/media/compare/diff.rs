@@ -84,7 +84,9 @@ pub fn compute(a: Pixels, b: Pixels, gain: Gain) -> Diff {
         let (ra, rb) = (row_of(&a, y, w_us), row_of(&b, y, w_us));
         let ro = &mut out[y * w_us * 4..(y + 1) * w_us * 4];
         for ((pa, pb), po) in ra
-            .as_chunks::<4>().0.iter()
+            .as_chunks::<4>()
+            .0
+            .iter()
             .zip(rb.chunks_exact(4))
             .zip(ro.chunks_exact_mut(4))
         {

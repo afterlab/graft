@@ -41,6 +41,8 @@ pub struct PlaybackClock {
     audio_error: Option<String>,
     /// Totals of outputs already closed.
     closed: DeliveryStats,
+    /// Linear gain of the sound (loudness matching).
+    gain: f32,
 }
 
 impl Default for PlaybackClock {
@@ -60,6 +62,7 @@ impl PlaybackClock {
             output: None,
             audio_error: None,
             closed: DeliveryStats::default(),
+            gain: 1.0,
         }
     }
 
@@ -117,6 +120,20 @@ impl PlaybackClock {
         }
     }
 
+    /// Replace the sound without stopping: a running output plays `pcm` from the same time on (an A/B
+    /// toggle, a streamed preview that grew). `gain` is linear.
+    pub fn swap_audio(&mut self, pcm: Arc<Pcm>, gain: f32) {
+        if self.follow.is_some() {
+            return;
+        }
+        self.gain = gain;
+        if let Some(output) = &self.output {
+            output.swap(pcm.clone());
+            output.set_gain(gain);
+        }
+        self.audio = Some(pcm);
+    }
+
     #[cfg(feature = "dev")]
     pub fn has_audio(&self) -> bool {
         self.audio.is_some()
@@ -147,6 +164,7 @@ impl PlaybackClock {
         if let Some(pcm) = self.audio.clone() {
             match AudioOutput::start(pcm, self.base) {
                 Ok(output) => {
+                    output.set_gain(self.gain);
                     self.audio_error = None;
                     self.output = Some(output);
                     return;

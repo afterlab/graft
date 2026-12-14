@@ -14,11 +14,15 @@ use std::rc::Rc;
 pub enum MediaSpec {
     /// An output node: one viewer for the files of its latest run.
     Output,
-    /// `NodeSpec.view = Compare`: the ports holding sides A and B, image or video, and the input that
-    /// holds the mode with its value now.
-    Compare { a: SharedString, b: SharedString, video: bool, mode_input: Option<SharedString>, mode: Option<SharedString> },
-    /// A `video`, `audio` or `text_file` widget: the input's index, the family and the extensions.
-    Loader { input: usize, kind: FileKind, extensions: Rc<[String]> },
+    /// `NodeSpec.view = Compare`: the ports holding sides A and B, image, video or audio, and the input
+    /// that holds the mode with its value now.
+    Compare { a: SharedString, b: SharedString, video: bool, audio: bool, mode_input: Option<SharedString>, mode: Option<SharedString> },
+    /// A `video`, `audio` or `text_file` widget: the input's index, the family and the extensions;
+    /// `range`: the start and end inputs a `time_range` hint ties to this audio input.
+    Loader { input: usize, kind: FileKind, extensions: Rc<[String]>, range: Option<(usize, usize)> },
+    /// `NodeSpec.view = AudioRange`: the sound of output `source` with a region kept in the inputs
+    /// `start` and `end` (row indices).
+    AudioRange { source: SharedString, start: usize, end: usize },
 }
 
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.

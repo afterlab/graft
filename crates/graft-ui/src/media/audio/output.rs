@@ -1,11 +1,13 @@
 //! The audio output: a cpal stream on the default device, or a null sink when `GRAFT_AUDIO_OUT=null`
 //! (evidence and test runs never play sound). Both pull samples through one fill routine that
 //! advances a cursor in output frames; that cursor is the audio clock the video player follows.
-//! An output exists only while playing: pausing drops it and the clock keeps the position.
+//! An output exists only while playing: pausing drops it and the clock keeps the position. The
+//! sound can be replaced while it plays ([`AudioOutput::swap`]: an A/B toggle, a stream that grew):
+//! the cursor keeps its time, so the switch is instant and at the same position.
 
 use std::{
     sync::{
-        Arc,
+        Arc, RwLock,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
     },
     thread,
@@ -40,7 +42,10 @@ pub struct DeliveryStats {
 
 /// State shared between the owner, the sink's callback and the null sink's thread.
 struct Shared {
-    pcm: Arc<Pcm>,
+    /// The sound being played; replaced in place by `swap`.
+    pcm: RwLock<Arc<Pcm>>,
+    /// Linear gain (f32 bits): loudness matching of an A/B compare.
+    gain_bits: AtomicU32,
     out_rate: u32,
     /// Next output frame to deliver: the clock.
     cursor: AtomicU64,
@@ -58,7 +63,11 @@ impl Shared {
     fn fill(&self, out: &mut [f32], channels: usize) {
         let frames = out.len() / channels;
         let start = self.cursor.load(Relaxed);
-        let pcm = &self.pcm;
+        let pcm = match self.pcm.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        let gain = f32::from_bits(self.gain_bits.load(Relaxed));
         let n_src = pcm.frames();
         let ratio = f64::from(pcm.rate) / f64::from(self.out_rate);
         let mut peak = 0.0f32;
@@ -74,7 +83,7 @@ impl Shared {
                     } else {
                         a
                     };
-                    *v = a + (b - a) * frac;
+                    *v = (a + (b - a) * frac) * gain;
                 }
             }
             match channels {
@@ -199,7 +208,8 @@ impl AudioOutput {
 
     fn shared(pcm: Arc<Pcm>, out_rate: u32, from_s: f64) -> Arc<Shared> {
         Arc::new(Shared {
-            pcm,
+            pcm: RwLock::new(pcm),
+            gain_bits: AtomicU32::new(1.0f32.to_bits()),
             out_rate,
             cursor: AtomicU64::new((from_s.max(0.0) * f64::from(out_rate)) as u64),
             closed: AtomicBool::new(false),
@@ -217,6 +227,19 @@ impl AudioOutput {
         let base = s.cursor.load(Relaxed) as f64 / f64::from(s.out_rate);
         let since = s.origin.elapsed().as_secs_f64() - s.stamp_ns.load(Relaxed) as f64 * 1e-9;
         base + since.clamp(0.0, MAX_EXTRAPOLATION_S)
+    }
+
+    /// Play `pcm` from the current position on (the time is kept, so the switch is instant).
+    pub fn swap(&self, pcm: Arc<Pcm>) {
+        match self.shared.pcm.write() {
+            Ok(mut guard) => *guard = pcm,
+            Err(poisoned) => *poisoned.into_inner() = pcm,
+        }
+    }
+
+    /// Linear gain applied to every sample (1 = as decoded).
+    pub fn set_gain(&self, gain: f32) {
+        self.shared.gain_bits.store(gain.to_bits(), Relaxed);
     }
 
     pub fn stats(&self) -> DeliveryStats {

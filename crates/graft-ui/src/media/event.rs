@@ -12,4 +12,7 @@ pub enum MediaEvent {
     FileChosen(PathBuf),
     /// Something the user should see went wrong (the viewer also says so itself).
     Error(String),
+    /// The user dragged a region on an audio waveform (seconds): the host writes the node's
+    /// `TimeRange` inputs or `AudioRange` view inputs, both in one edit.
+    RangeChanged { start: f64, end: f64 },
 }
