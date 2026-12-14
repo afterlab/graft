@@ -619,6 +619,9 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
+            .on_action(
+                cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::RunUntilCancelled, _, cx| {
                 this.run_until_cancelled(cx)
             }))
