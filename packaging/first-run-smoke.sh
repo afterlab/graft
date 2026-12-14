@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # First-run smoke test of an installed Graft, headless: a fresh data folder, then what a new user's first
-# start does. `graft env plan`, `graft env sync` (uv, the managed Python and the CPU build of PyTorch, all
-# fetched by Graft's own downloader and uv), then a graph with a Python node (the Vignette of
-# examples/plugins/hello-image) that must write a PNG. CI runs it on Windows and Linux against the staged
-# program (packaging/stage.sh); any failing step fails it.
+# start does. `graft env plan`, `graft env sync` (uv through Graft's own downloader, the step that failed on
+# Windows in 0.1.0-alpha.1; the managed Python, the CPU build of PyTorch and the plugins' packages through
+# uv's downloader), then a graph with a Python node (the Vignette of examples/plugins/hello-image) that must
+# write a PNG, then removing the linked plugin again. It also fails when a committed plugin manifest is out
+# of date in the package (line endings changed by the checkout, say). CI runs it on Windows and Linux
+# against the staged program (packaging/stage.sh); any failing step fails it.
 #
 # usage: packaging/first-run-smoke.sh <staged folder> <scratch folder>
 # (CLI output goes to stderr as well as stdout, so each step's output is kept with 2>&1.)
@@ -40,18 +42,32 @@ graft() { PATH=$clean_path "$exe" "$@"; }
 if [ -n "${SMOKE_TORCH_INDEX:-}" ]; then export GRAFT_TORCH_INDEX=$SMOKE_TORCH_INDEX; fi
 
 step() { printf '\n== %s\n' "$*"; }
+# A package whose committed manifests do not match its code warns on every start and rebuilds them.
+no_stale_manifests() {
+  if grep -E "manifest is out of date|does not match its code" "$1"; then
+    echo "a committed plugin manifest is out of date in the package (see above)"
+    exit 1
+  fi
+}
 
 step "graft --version"
 graft --version
 
 step "graft plugin add --link examples/plugins/hello-image"
-graft plugin add --link --yes "$(native "$staged/examples/plugins/hello-image")"
+graft plugin add --link --yes "$(native "$staged/examples/plugins/hello-image")" 2>&1 | tee "$scratch/add.txt"
+no_stale_manifests "$scratch/add.txt"
 
 step "graft env plan"
 graft env plan 2>&1 | tee "$scratch/plan.txt"
 grep -q "uv .*(package manager).*Downloaded once" "$scratch/plan.txt"
-# No NVIDIA driver on the runner: the plan must say why the CPU build was chosen (the setup's Details).
-grep -q "PyTorch CPU build: " "$scratch/plan.txt"
+no_stale_manifests "$scratch/plan.txt"
+# No NVIDIA driver on the runner: the plan must say why the CPU build was chosen (the setup's Details), and
+# the reason must be that none was found (not a time-out, not a leaked GRAFT_TORCH_INDEX).
+if [ -n "${SMOKE_TORCH_INDEX:-}" ]; then
+  grep -q "PyTorch CPU build: GRAFT_TORCH_INDEX chooses" "$scratch/plan.txt"
+else
+  grep -q "PyTorch CPU build: nvidia-smi was not found" "$scratch/plan.txt"
+fi
 
 step "graft env sync"
 graft env sync 2>&1 | tee "$scratch/sync.txt"
@@ -77,4 +93,18 @@ if [ -z "$found" ]; then
   exit 1
 fi
 head -c 8 "$found" | od -An -tx1 | grep -q "89 50 4e 47"
+echo "the run wrote $found"
+
+# Removing a linked plugin removes the link only (it failed with "Access is denied" on Windows), never the
+# developer's folder it points at.
+step "graft plugin remove example.image"
+graft plugin remove example.image 2>&1 | tee "$scratch/remove.txt"
+grep -q "^removed" "$scratch/remove.txt"
+link="$scratch/data/plugins/example.image"
+if [ -e "$link" ] || [ -L "$link" ]; then
+  echo "the link $link is still there after the remove"
+  exit 1
+fi
+[ -f "$staged/examples/plugins/hello-image/vignette.graft" ]
+[ -f "$staged/examples/plugins/hello-image/graft-plugin.json" ]
 echo "first run OK: $found"

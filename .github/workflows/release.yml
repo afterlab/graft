@@ -6,9 +6,10 @@
 #
 # Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
-# graph with a Python node that must write a PNG. The tests job runs the downloader tests (first download,
-# resume, a server that ignores the range) and the Windows file-handling tests on both systems. A release
-# is published only when both pass.
+# graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
+# stand-in nvidia-smi, which must choose the CUDA build. The tests job runs the downloader tests (first
+# download, resume, a server that ignores the range), the nvidia-smi lookup and the Windows file-handling
+# tests on both systems. A release is published only when both pass.
 name: Release
 
 on:
@@ -208,6 +209,31 @@ jobs:
       - name: First run in a fresh data folder
         run: packaging/first-run-smoke.sh staged "$RUNNER_TEMP/first-run"
 
+      # The GPU half of the Windows bug: a machine with an NVIDIA driver must get the CUDA build. The runner
+      # has no GPU, so a stand-in nvidia-smi (examples/fake_nvidia_smi.rs: driver 581.57) goes into
+      # System32, and Graft runs with a PATH that does not hold System32: it must find it there itself.
+      - name: A GPU machine gets the CUDA build (stand-in nvidia-smi)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          exe="$GITHUB_WORKSPACE/staged/graft.exe"
+          logs="$RUNNER_TEMP/first-run"
+          cd "$RUNNER_TEMP"
+          rustc --edition 2021 -O -o fake-smi.exe "$GITHUB_WORKSPACE/crates/graft-workers/examples/fake_nvidia_smi.rs"
+          smi=/c/Windows/System32/nvidia-smi.exe
+          if [ -e "$smi" ]; then echo "this runner already has $smi"; exit 1; fi
+          cp fake-smi.exe "$smi"
+          trap 'rm -f "$smi"' EXIT
+          rm -rf fake-gpu && mkdir -p fake-gpu/data fake-gpu/outputs
+          env -u GRAFT_TORCH_INDEX -u GRAFT_UV -u GRAFT_PYTHON_ROOT \
+            GRAFT_DATA_DIR="$(cygpath -m fake-gpu/data)" GRAFT_OUTPUT_DIR="$(cygpath -m fake-gpu/outputs)" \
+            PATH=/usr/bin "$exe" env plan 2>&1 | tee "$logs/plan-fake-gpu.txt"
+          grep -q "CUDA 13.0 build, cu130" "$logs/plan-fake-gpu.txt"
+          if grep -q "PyTorch CPU build" "$logs/plan-fake-gpu.txt"; then
+            echo "the CPU build was chosen with a driver present"
+            exit 1
+          fi
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -251,10 +277,15 @@ jobs:
         with:
           key: tests
 
-      # The downloader against a local HTTP server, the busy-file retries, nvidia-smi lookup and parsing,
-      # host RAM, and (Windows) folder junctions for linked plugins.
+      # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
+      # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
+      # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
+      # plugin manifests against their code as checked out, and (Windows) folder junctions for linked plugins.
       - name: Downloader and file handling
+        env:
+          GRAFT_TEST_EXPECT_NO_GPU: "1"
         run: |
+          cargo build --locked -p graft-workers --example fake_nvidia_smi
           cargo test --locked -p graft-types -p graft-registry -p graft-workers --lib
           cargo test --locked -p graft-core --lib junction
 
