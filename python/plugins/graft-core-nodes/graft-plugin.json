@@ -519,6 +519,91 @@
       }
     },
     {
+      "id": "CompileModel",
+      "version": "1.0",
+      "title": "Compile model",
+      "category": "sampling/advanced",
+      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "off",
+              "blocks"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "blocks"
+        },
+        {
+          "name": "dynamic",
+          "ty": "Bool",
+          "description": "Compile for any size and frame count, so a new size does not recompile.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.compile.nodes:compile_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compile",
+        "inductor",
+        "regional",
+        "speed",
+        "torch.compile",
+        "triton"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
       "id": "ConditioningCombine",
       "version": "1.0",
       "title": "Combine conditioning",
@@ -1488,9 +1573,15 @@
         {
           "name": "x",
           "ty": "Int",
+          "description": "Left edge of the box (its centre with from center); the draw button beside it sets x, y, width and height on the image.",
           "constraints": {
             "min": 0,
             "max": 16384
+          },
+          "widget": {
+            "crop": {
+              "image_port": "image"
+            }
           },
           "default": 0
         },
@@ -4028,6 +4119,12 @@
           "ty": "String",
           "description": "The part of the reference meant: x0, y0, x1, y1 in 0..1.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -4036,6 +4133,12 @@
           "ty": "String",
           "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
           "constraints": {},
           "default": ""
         }
@@ -7610,6 +7713,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "94acad40ccf8e6c6fe92f5b23bdb51bcfb0ca2590eaf0aa75da430045190c8ac",
-  "code_hash": "f5e06d74b195ce27d3e4fc3335c7b2b8ea112328f677b311ec24b00ff01a9c48"
+  "manifest_hash": "e945ddf0f1f51cf3a415c4b2d1eadf824f6b08fe17357cd833e77a21e0b607ba",
+  "code_hash": "11e750ec5754b20383cd91ba57e19fb2799030b8aabb61b441cc7cad52c1c7a7"
 }

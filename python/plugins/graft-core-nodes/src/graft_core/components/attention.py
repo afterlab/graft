@@ -22,6 +22,11 @@ without a GPU.
   context is skipped (cuDNN first in the order slows decode-sized calls). The decision is cached per dtype, device and shape class.
 - Masks are passed on as given (broadcastable), never expanded.
 
+Compiled models (X5). The call traces under torch.compile without a graph break: the decision reads a capability table that
+`prime()` filled before the trace (the compile wrapper does it), logging is skipped while tracing, and sage and flash run as the
+custom ops `graft::sage_attn` and `graft::flash_attn` (each with a fake implementation), so the compiled graph holds one opaque
+node for them and never imports the backend. The ops fall back to sdpa on a runtime error, as the eager call does.
+
 Encoders built from transformers classes take `attn_implementation=hf_impl()`.
 """
 
@@ -40,6 +45,7 @@ import torch
 import torch.nn.functional as F
 
 log = logging.getLogger("graft.attention")
+_compiling = torch.compiler.is_compiling  # True while torch.compile traces a call (see "Compiled models" in the module docstring)
 
 USER_CHOICES = ("auto", "sdpa", "sage", "flash")
 INTERNAL = ("sdpa_flash", "sdpa_efficient", "sdpa_math")
@@ -76,11 +82,30 @@ def _installed() -> tuple[bool, bool, bool]:
     return _has("sageattention"), _has("flash_attn"), _has("triton")
 
 
+_caps: dict[str, Caps] = {}
+
+
 def caps_for(device: torch.device) -> Caps:
-    sage, flash, triton = _installed()
-    if device.type != "cuda":
-        return Caps(device="cpu" if device.type == "cpu" else "other")
-    return Caps(device="cuda", capability=torch.cuda.get_device_capability(device), sage=sage, flash=flash, triton=triton)
+    """The capabilities for `device`, computed once per device. While tracing only the table is read: an unprimed CUDA device
+    counts as "other" (every call runs on sdpa) instead of querying the driver inside the trace."""
+    key = str(device)
+    caps = _caps.get(key)
+    if caps is None:
+        if device.type != "cuda":
+            caps = Caps(device="cpu" if device.type == "cpu" else "other")
+        elif _compiling():
+            return Caps(device="other")
+        else:
+            sage, flash, triton = _installed()
+            caps = Caps(device="cuda", capability=torch.cuda.get_device_capability(device), sage=sage, flash=flash, triton=triton)
+        if not _compiling():
+            _caps[key] = caps
+    return caps
+
+
+def prime(device: torch.device) -> None:
+    """Fill the capability table for `device` (call before a compiled model runs)."""
+    caps_for(device)
 
 
 # ---------------------------------------------------------------------------------------------------------------------- choice
@@ -125,6 +150,8 @@ _logged: set[tuple] = set()
 
 
 def _once(key: tuple, message: str) -> None:
+    if _compiling():
+        return
     if key not in _logged:
         _logged.add(key)
         log.info(message)
@@ -253,7 +280,8 @@ def _sdpa(q, k, v, mask, causal, scale, gqa: bool, variant: str | None = None) -
                 "sdpa_math": SDPBackend.MATH}[variant]
         with sdpa_kernel([kind]):
             return F.scaled_dot_product_attention(q, k, v, **kwargs)
-    if _sdpa_uses_priority(q.dtype, str(q.device), _shape_class(q)):
+    if (q.numel() >= SDPA_FUSED_MIN_ELEMENTS and q.device.type == "cuda") if _compiling() else _sdpa_uses_priority(
+            q.dtype, str(q.device), _shape_class(q)):
         from torch.nn.attention import SDPBackend, sdpa_kernel
 
         order = [SDPBackend.FLASH_ATTENTION, SDPBackend.CUDNN_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]
@@ -273,6 +301,40 @@ def _run_flash(q, k, v, causal, scale) -> torch.Tensor:
 
     out = flash_attn_func(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), softmax_scale=scale, causal=causal)
     return out.transpose(1, 2)
+
+
+def _guarded(backend: str, run, q, k, v, causal, scale) -> torch.Tensor:
+    """`run` (the backend) and, when it raises anything but out-of-memory, sdpa (logged once). Only calls the dispatcher has
+    already checked reach here, so sdpa takes them unmasked and with the same head counts."""
+    error = None
+    try:
+        return run(q, k, v, causal, scale)
+    except torch.OutOfMemoryError:
+        raise
+    except (RuntimeError, ValueError, TypeError, ImportError, AssertionError) as err:
+        error = f"{type(err).__name__}: {err}"
+    _once((backend, error), f"attention backend {backend} failed ({error}): using sdpa")  # outside the except block: no tensors held
+    return _sdpa_call(q, k, v, None, causal, scale, None)
+
+
+@torch.library.custom_op("graft::sage_attn", mutates_args=())
+def _sage_op(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, causal: bool, scale: float | None) -> torch.Tensor:
+    return _guarded("sage", _run_sage, q, k, v, causal, scale)
+
+
+@_sage_op.register_fake
+def _(q, k, v, causal, scale):
+    return torch.empty_like(q)
+
+
+@torch.library.custom_op("graft::flash_attn", mutates_args=())
+def _flash_op(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, causal: bool, scale: float | None) -> torch.Tensor:
+    return _guarded("flash", _run_flash, q, k, v, causal, scale)
+
+
+@_flash_op.register_fake
+def _(q, k, v, causal, scale):
+    return torch.empty_like(q)
 
 
 def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.Tensor | None = None, causal: bool = False,
@@ -300,18 +362,10 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.
         backend, why = decide(choice, call, caps_for(q.device))
         if why is not None:
             _once((choice, why), f"attention backend {choice} cannot take this call ({why}): using sdpa")
-        if backend in ("sage", "flash"):
-            run = _run_sage if backend == "sage" else _run_flash
-            error = None
-            try:
-                out = run(q, k, v, causal, scale)
-            except torch.OutOfMemoryError:
-                raise
-            except (RuntimeError, ValueError, TypeError, ImportError, AssertionError) as err:
-                error = f"{type(err).__name__}: {err}"
-            if error is not None:  # outside the except block, so its traceback holds no tensors while sdpa runs
-                _once((backend, error), f"attention backend {backend} failed ({error}): using sdpa")
-                out = None
+        if backend == "sage":
+            out = _sage_op(q, k, v, causal, scale)
+        elif backend == "flash":
+            out = _flash_op(q, k, v, causal, scale)
     if out is None:
         out = _sdpa_call(q, k, v, mask, causal, scale, None)
     return out.transpose(1, 2) if layout == "bshd" else out
