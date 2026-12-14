@@ -1303,6 +1303,176 @@
       }
     },
     {
+      "id": "ImageConcat",
+      "version": "1.0",
+      "title": "Image concat",
+      "category": "image/transform",
+      "description": "Join a list of images into one, side by side (right) or stacked (down). `resize` scales every image to the first one's height (right) or width (down); `pad` keeps sizes and centres each image on the background. Spacing is the gap in pixels.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "direction",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "right",
+              "down"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "right"
+        },
+        {
+          "name": "match",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "resize",
+              "pad"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "resize"
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "description": "Colour name or hex value.",
+          "constraints": {},
+          "default": "#000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:image_concat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "append",
+        "combine images",
+        "join images",
+        "side by side",
+        "stitch"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "ImageGrid",
+      "version": "1.0",
+      "title": "Image grid",
+      "category": "image/transform",
+      "description": "Lay a list of images out in rows of `columns`, left to right then top to bottom. Every cell has the size of the largest image; smaller ones are centred. The last row may be short (the rest is background).",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "columns",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64,
+            "step": 1
+          },
+          "default": 3
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "description": "Colour name or hex value.",
+          "constraints": {},
+          "default": "#202020"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:image_grid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "contact sheet",
+        "grid",
+        "image grid",
+        "montage",
+        "tile images"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
       "id": "Invert",
       "version": "1.0",
       "title": "Invert",
@@ -2282,6 +2452,113 @@
       }
     },
     {
+      "id": "SweepValues",
+      "version": "1.0",
+      "title": "Sweep values",
+      "category": "image/transform",
+      "description": "Turn two comma-separated lists of numbers (the x and y axis of a sweep) into the lists a Map node needs: one entry per grid cell, row by row (every y with every x). `x`/`y` are the values as decimals, `x int`/`y int` as whole numbers, and the labels (one per axis value) and the column count go to XY grid. Leave y empty for a single row.",
+      "inputs": [
+        {
+          "name": "x_values",
+          "ty": "String",
+          "label": "x values",
+          "description": "Numbers separated by commas.",
+          "constraints": {},
+          "default": "1, 2, 3"
+        },
+        {
+          "name": "y_values",
+          "ty": "String",
+          "label": "y values",
+          "description": "Numbers separated by commas; empty = one row.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "x_name",
+          "ty": "String",
+          "label": "x name",
+          "description": "Put before each x label, for example cfg.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "y_name",
+          "ty": "String",
+          "label": "y name",
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "y",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "x_int",
+          "ty": "List<Int>",
+          "label": "x int"
+        },
+        {
+          "name": "y_int",
+          "ty": "List<Int>",
+          "label": "y int"
+        },
+        {
+          "name": "x_labels",
+          "ty": "List<String>",
+          "label": "x labels"
+        },
+        {
+          "name": "y_labels",
+          "ty": "List<String>",
+          "label": "y labels"
+        },
+        {
+          "name": "columns",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:sweep_values",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "axis values",
+        "parameter sweep",
+        "values list",
+        "xy sweep",
+        "xy values"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
       "id": "TagSelector",
       "version": "1.0",
       "title": "Tag selector",
@@ -2633,9 +2910,149 @@
         "image": "Image",
         "image/effects": "Effects"
       }
+    },
+    {
+      "id": "XYGrid",
+      "version": "1.0",
+      "title": "XY grid",
+      "category": "image/transform",
+      "description": "An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read row by row; the column count is `columns`, or the number of x labels when `columns` is 0. With no y labels there is one label row only. An optional title sits on top.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "x_labels",
+          "ty": "List<String>",
+          "label": "x labels",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "y_labels",
+          "ty": "List<String>",
+          "label": "y labels",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "columns",
+          "ty": "Int",
+          "description": "0 = the number of x labels (or 3 without labels).",
+          "constraints": {
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "font_size",
+          "ty": "Int",
+          "label": "font size",
+          "constraints": {
+            "min": 8,
+            "max": 256,
+            "step": 1
+          },
+          "default": 32
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Optional line above the grid.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "spacing",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#202020"
+        },
+        {
+          "name": "text_colour",
+          "ty": "String",
+          "label": "text colour",
+          "advanced": true,
+          "constraints": {},
+          "default": "#f0f0f0"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.grid_nodes:xy_grid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compare",
+        "labelled grid",
+        "parameter comparison",
+        "sweep",
+        "xy grid",
+        "xy plot"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
     }
   ],
-  "subgraph_nodes": [],
+  "subgraph_nodes": [
+    {
+      "id": "XYSeed",
+      "version": "1.0",
+      "file": "subgraphs/xy-seed.graft.json"
+    },
+    {
+      "id": "XYCfg",
+      "version": "1.0",
+      "file": "subgraphs/xy-cfg.graft.json"
+    },
+    {
+      "id": "XYSteps",
+      "version": "1.0",
+      "file": "subgraphs/xy-steps.graft.json"
+    },
+    {
+      "id": "XYLora",
+      "version": "1.0",
+      "file": "subgraphs/xy-lora.graft.json"
+    }
+  ],
   "category_labels": {
     "image": "Image",
     "image/adjust": "Adjust",
@@ -2650,6 +3067,6 @@
     "text/select": "Select and Random",
     "video/effects": "Effects"
   },
-  "manifest_hash": "9e7d5a96e375b802154304b20373d530a6ed070d1f5bc4c3981a30305cf8a850",
-  "code_hash": "996b5d058328d64561811c91480dd9948e4b80aab02ad9d3c221b43fdbf49d4e"
+  "manifest_hash": "136f5219f70e8cba3930acef1d1e5f7ba1b7b85e4bba401fc3f7f42a7ef8763c",
+  "code_hash": "1ef668efc47f0333f8173f4d6a83e4a764c2ed85417244ebde64953f6fbce8c5"
 }
