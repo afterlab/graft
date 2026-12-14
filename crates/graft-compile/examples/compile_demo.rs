@@ -737,6 +737,317 @@ fn main() {
         "13. frame modes: a bypassed or muted frame compiles like bypassing or muting its nodes",
     );
     frame_modes(&env, &flux);
+
+    section("14. named wires: Set/Get compile to the plan of the wired twin; their diagnostics");
+    named_wires(&env, &flux, &graph("regions.graft"));
+}
+
+/// Named wires on the FLUX + SDXL detail example: the most-read output gets a Set, each of its readers a
+/// Get, and the plan (nodes, keys) equals the wired one's; bypass changes nothing, a muted Set drops its
+/// readers as a muted node would; then each diagnostic (duplicate name, missing Set, empty name, a cycle
+/// through a Set, a type mismatch at a Get's reader, a Get in a subgraph with the Set outside) and the
+/// editor's typing of a Get.
+fn named_wires(env: &Env, flux: &GraphDoc, regions: &GraphDoc) {
+    use graft_graph::{NodeMode, Severity};
+    let root = Scope::Root;
+    let std_ref = |name: &str| NodeTypeRef::Plugin {
+        plugin: PluginName::new("graft.std"),
+        version: "1.0".parse().expect("version"),
+        name: name.to_owned(),
+    };
+    let node = |ty: &str, inputs: Vec<(&str, Input)>| graft_graph::Node {
+        ty: std_ref(ty),
+        inputs: inputs
+            .into_iter()
+            .map(|(p, i)| (PortName::new(p), i))
+            .collect(),
+        title: None,
+        mode: NodeMode::Active,
+        props: Default::default(),
+        extra: Default::default(),
+    };
+    let name = |s: &str| Input::Const { value: json!(s) };
+    let from = |s: &str| Input::Link {
+        from: s.parse().expect("node:port"),
+    };
+    let outcome = |r: Result<Plan, graft_graph::Diagnostics>| match r {
+        Ok(p) => (p.render(), keys(&p)),
+        Err(d) => (
+            d.0.iter()
+                .map(|x| {
+                    format!(
+                        "{} at {}: {}",
+                        x.code,
+                        x.node.as_ref().map_or("-", |n| n.as_str()),
+                        x.message
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            BTreeMap::new(),
+        ),
+    };
+    // The output with the most readers that is not a graft.std constant (those fold away).
+    let mut readers: BTreeMap<String, Vec<InPortRef>> = BTreeMap::new();
+    for (to, f) in flux.links(&root) {
+        let std_node = matches!(&flux.nodes[&f.node].ty, NodeTypeRef::Plugin { plugin, .. } if plugin.as_str() == "graft.std");
+        if !std_node {
+            readers.entry(f.to_string()).or_default().push(to);
+        }
+    }
+    let (src, tos) = readers
+        .into_iter()
+        .max_by_key(|(_, t)| t.len())
+        .expect("links");
+    println!(
+        "   {src} feeds {} inputs: {}",
+        tos.len(),
+        tos.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let mut named = flux.clone();
+    named.nodes.insert(
+        NodeId::new("n_set"),
+        node("Set", vec![("name", name("shared")), ("value", from(&src))]),
+    );
+    for (i, to) in tos.iter().enumerate() {
+        let get = format!("n_get{i}");
+        named.nodes.insert(
+            NodeId::new(&get),
+            node("Get", vec![("name", name(" shared "))]),
+        );
+        link(
+            &mut named,
+            to.node.as_str(),
+            to.port.as_str(),
+            &format!("{get}:value"),
+        );
+    }
+    let wired = outcome(env.compile(flux, &[], 0));
+    let via = outcome(env.compile(&named, &[], 0));
+    println!(
+        "   Set/Get == wired: plan {} keys {} ({} nodes keyed)",
+        wired.0 == via.0,
+        wired.1 == via.1,
+        via.1.len()
+    );
+    for (a, b) in wired
+        .0
+        .lines()
+        .zip(via.0.lines())
+        .filter(|(a, b)| a != b)
+        .take(6)
+    {
+        println!("     wired: {a}\n     named: {b}");
+    }
+    let mut bypassed = named.clone();
+    bypassed
+        .nodes
+        .get_mut(&NodeId::new("n_set"))
+        .expect("set")
+        .mode = NodeMode::Bypass;
+    let b = outcome(env.compile(&bypassed, &[], 0));
+    println!(
+        "   bypassed Set == wired: plan {} keys {}",
+        wired.0 == b.0,
+        wired.1 == b.1
+    );
+    let mut muted = named.clone();
+    muted
+        .nodes
+        .get_mut(&NodeId::new("n_set"))
+        .expect("set")
+        .mode = NodeMode::Muted;
+    let m = outcome(env.compile(&muted, &[], 0));
+    let gone: Vec<&String> = wired.1.keys().filter(|k| !m.1.contains_key(*k)).collect();
+    println!(
+        "   muted Set: {} of {} keyed nodes left, gone: {gone:?}",
+        m.1.len(),
+        wired.1.len()
+    );
+    println!("     {}", m.0.lines().next().unwrap_or_default());
+    let mut muted_get = named.clone();
+    muted_get
+        .nodes
+        .get_mut(&NodeId::new("n_get0"))
+        .expect("get")
+        .mode = NodeMode::Muted;
+    let mg = outcome(env.compile(&muted_get, &[], 0));
+    let gone: Vec<&String> = wired.1.keys().filter(|k| !mg.1.contains_key(*k)).collect();
+    println!("   muted Get n_get0: gone: {gone:?}");
+    // Run to Here on a Get plans what its Set holds.
+    let t = env
+        .compile_with(
+            &named,
+            &[],
+            0,
+            Targets::Nodes(vec![NodePath("n_get0".into())]),
+            Vec::new(),
+        )
+        .map(|p| keys(&p).into_keys().collect::<Vec<_>>());
+    println!("   target n_get0 plans {t:?}");
+
+    let show = |label: &str, doc: &GraphDoc| {
+        println!("   {label}: {}", outcome(env.compile(doc, &[], 0)).0)
+    };
+    let mut dup = named.clone();
+    dup.nodes.insert(
+        NodeId::new("n_set2"),
+        node("Set", vec![("name", name("shared")), ("value", from(&src))]),
+    );
+    show("duplicate name", &dup);
+    let mut missing = named.clone();
+    missing.nodes.insert(
+        NodeId::new("n_get0"),
+        node("Get", vec![("name", name("shraed"))]),
+    );
+    show("Get without Set", &missing);
+    let mut empty = named.clone();
+    empty
+        .nodes
+        .insert(NodeId::new("n_get0"), node("Get", vec![]));
+    show("empty name", &empty);
+    let mut cycle = named.clone();
+    cycle.nodes.insert(
+        NodeId::new("n_set"),
+        node(
+            "Set",
+            vec![("name", name("shared")), ("value", from("n_get0:value"))],
+        ),
+    );
+    show("Set fed by its own Get", &cycle);
+    // The Get's value lands on an input of another type (the first reader's first other link input).
+    let first = &tos[0];
+    let other = flux.nodes[&first.node]
+        .inputs
+        .iter()
+        .find(|(p, i)| **p != first.port && matches!(i, Input::Link { .. }))
+        .map(|(p, _)| p.clone());
+    if let Some(port) = other {
+        let mut mismatch = named.clone();
+        mismatch.nodes.insert(
+            NodeId::new("n_getx"),
+            node("Get", vec![("name", name("shared"))]),
+        );
+        link(
+            &mut mismatch,
+            first.node.as_str(),
+            port.as_str(),
+            "n_getx:value",
+        );
+        show(&format!("Get into {}.{port}", first.node), &mismatch);
+    }
+
+    // The editor's view (Session::validate, port_types).
+    let shared: std::sync::Arc<dyn graft_graph::SpecSource> =
+        std::sync::Arc::new(Specs::load(plugins_arg()));
+    let validate = |label: &str, doc: GraphDoc| {
+        let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
+        let errors: Vec<String> = session
+            .validate()
+            .0
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| {
+                format!(
+                    "{} at {}{}: {}",
+                    d.code,
+                    d.scope,
+                    d.node.map_or_else(String::new, |n| format!("/{n}")),
+                    d.message
+                )
+            })
+            .collect();
+        println!(
+            "   validate {label}: {}",
+            if errors.is_empty() {
+                "no errors".to_owned()
+            } else {
+                errors.join("; ")
+            }
+        );
+        session
+    };
+    let s = validate("Set/Get graph", named.clone());
+    let ports = s.port_types(&root, &NodeId::new("n_get0"));
+    println!("   n_get0 typed: {:?}", ports.outputs);
+    validate("duplicate", dup);
+    validate("missing", missing);
+    validate("empty name", empty);
+    validate("cycle", cycle);
+    // Names stay inside their scope: a Set at the root, a Get in a subgraph.
+    let mut scoped = regions.clone();
+    let sg = scoped.subgraphs.keys().next().cloned().expect("a subgraph");
+    let first_out = scoped.nodes.iter().find_map(|(id, n)| {
+        let spec = graft_graph::resolve_spec(&*shared, &Models, &n.ty)?;
+        spec.outputs.first().map(|o| format!("{id}:{}", o.name))
+    });
+    scoped.nodes.insert(
+        NodeId::new("n_set"),
+        node(
+            "Set",
+            vec![
+                ("name", name("outer")),
+                ("value", from(&first_out.expect("an output"))),
+            ],
+        ),
+    );
+    scoped
+        .subgraphs
+        .get_mut(&sg)
+        .expect("subgraph")
+        .nodes
+        .insert(
+            NodeId::new("n_get"),
+            node("Get", vec![("name", name("outer"))]),
+        );
+    validate(&format!("Get in subgraph {sg}, Set at the root"), scoped);
+
+    // The shipped example against its wired twin (each Get's readers linked to what feeds its Set).
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/sdxl-named-wires.graft");
+    let example = GraphDoc::load(&std::fs::read_to_string(&path).expect("named-wires example"))
+        .expect("example parses");
+    let mut twin = example.clone();
+    let wires = graft_graph::named::ScopeWires::of(&example.nodes);
+    let held = |get: &NodeId| {
+        let set = wires.set_of(get)?;
+        example.nodes[set]
+            .inputs
+            .get(&PortName::new("value"))
+            .cloned()
+    };
+    twin.nodes = example
+        .nodes
+        .iter()
+        .filter(|(_, n)| graft_graph::named::kind(&n.ty).is_none())
+        .map(|(id, n)| {
+            let mut n = n.clone();
+            for input in n.inputs.values_mut() {
+                if let Input::Link { from } = input.clone()
+                    && let Some(v) = held(&from.node)
+                {
+                    *input = v;
+                }
+            }
+            (id.clone(), n)
+        })
+        .collect();
+    let (a, b) = (
+        outcome(env.compile(&example, &[], 0)),
+        outcome(env.compile(&twin, &[], 0)),
+    );
+    println!(
+        "   examples/sdxl-named-wires.graft ({} Sets, {} Gets) == wired twin: plan {} keys {} ({} nodes keyed)",
+        wires.sets.len(),
+        wires.gets.len(),
+        a.0 == b.0,
+        a.1 == b.1,
+        a.1.len()
+    );
+    validate("examples/sdxl-named-wires.graft", example);
 }
 
 /// Frame modes against per-node modes on the FLUX + SDXL detail example: a bypassed frame around the

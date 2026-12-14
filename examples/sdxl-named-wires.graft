@@ -1,0 +1,258 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-5a7e-7b21-8c3d-4e5f6071a4e4",
+  "meta": {
+    "title": "SDXL with named wires",
+    "description": "sdxl-basic with the checkpoint's model, clip and vae carried by Set and Get (named wires) instead of long links: it compiles to the same plan as the wired graph.",
+    "tags": ["sdxl", "named-wires", "example"]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_set_model": {
+      "type": "graft.std@1.0/Set",
+      "inputs": {
+        "name": {
+          "value": "model"
+        },
+        "value": {
+          "from": "n_ckpt:model"
+        }
+      }
+    },
+    "n_set_clip": {
+      "type": "graft.std@1.0/Set",
+      "inputs": {
+        "name": {
+          "value": "clip"
+        },
+        "value": {
+          "from": "n_ckpt:clip"
+        }
+      }
+    },
+    "n_set_vae": {
+      "type": "graft.std@1.0/Set",
+      "inputs": {
+        "name": {
+          "value": "vae"
+        },
+        "value": {
+          "from": "n_ckpt:vae"
+        }
+      }
+    },
+    "n_get_clip": {
+      "type": "graft.std@1.0/Get",
+      "inputs": {
+        "name": {
+          "value": "clip"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_get_clip:value"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_get_clip:value"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_get_model": {
+      "type": "graft.std@1.0/Get",
+      "inputs": {
+        "name": {
+          "value": "model"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_get_model:value"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_get_vae": {
+      "type": "graft.std@1.0/Get",
+      "inputs": {
+        "name": {
+          "value": "vae"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_get_vae:value"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-named-wires"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [0, 0],
+          "width": 300
+        },
+        "n_set_model": {
+          "pos": [375, 0],
+          "width": 200
+        },
+        "n_set_clip": {
+          "pos": [375, 125],
+          "width": 200
+        },
+        "n_set_vae": {
+          "pos": [375, 250],
+          "width": 200
+        },
+        "n_get_clip": {
+          "pos": [700, 125],
+          "width": 200
+        },
+        "n_pos": {
+          "pos": [975, 0],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [975, 250],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [975, 500],
+          "width": 300
+        },
+        "n_get_model": {
+          "pos": [1100, -150],
+          "width": 200
+        },
+        "n_samp": {
+          "pos": [1400, 100],
+          "width": 300
+        },
+        "n_get_vae": {
+          "pos": [1475, -100],
+          "width": 200
+        },
+        "n_dec": {
+          "pos": [1775, 100],
+          "width": 250
+        },
+        "n_save": {
+          "pos": [2100, 25],
+          "width": 300
+        }
+      }
+    }
+  }
+}
