@@ -23,4 +23,9 @@ The text recipe (`families/h3/text.py`) follows `diffusers/modular_pipelines/min
 the timestep embedding) and `schedulers/scheduling_minimax_h3.py` (`t = 1 - sigma`). The release's tokenizer config was
 compared with the vendored Qwen3-VL tokenizer; nothing of it is vendored.
 
+The shared DiT (`families/minimax_dit/network.py`) follows `diffusers/models/transformers/transformer_minimax_h3_image.py`
+and `transformer_minimax_h3.py` with the single files' module names (fused qkv and SwiGLU rows as stored). The H3-Image
+sampling, canvas, packed sequence, RoPE positions and edit presentation (`families/h3_image/{adapter,config,text}.py`)
+follow `diffusers/modular_pipelines/minimax_h3_image/{before_denoise,denoise,encoders}.py`.
+
 No watermark: the diffusers MiniMax H3 and H3-Image pipelines apply none, so Graft adds none.
