@@ -6211,7 +6211,7 @@
       "version": "1.0",
       "title": "Load text encoder",
       "category": "loaders/text-encoders",
-      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
       "inputs": [
         {
           "name": "file",
@@ -6246,7 +6246,7 @@
         {
           "name": "mmproj",
           "ty": "ModelFile<text_encoder>",
-          "description": "Vision projector of a GGUF encoder (GGUF text encoders land later).",
+          "description": "Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded.",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -13394,6 +13394,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "d1a7ba6a9c214b935d4218e286a70e009ef0c7bd05301a6e2991864e08042902",
-  "code_hash": "47195833ea722bc20436de2357946a4587aa95c9a7c7ef321554fcc22ce76eb0"
+  "manifest_hash": "0499940508c96a9d7a5c5d76c2868c4bcec080f310f49e1ef04c83739976c517",
+  "code_hash": "15666d74a4b13e6f5677534185cbbea5ee16ae242af0124d77d51f6170baee7b"
 }
