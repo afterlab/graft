@@ -1,0 +1,211 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "c0a6f4bd-f805-42be-8f50-3d7529adc970",
+  "meta": {
+    "title": "Wan 2.2 TI2V 5B image to video",
+    "description": "Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/source.png becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps.",
+    "tags": [
+      "wan",
+      "video",
+      "image-to-video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "Wan model (Wan 2.2 TI2V 5B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan22"
+          }
+        },
+        "expert": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan22"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.2)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan22"
+          }
+        },
+        "family": {
+          "value": "wan22"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Start picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_i2v": {
+      "type": "graft.core@1.0/WanImageToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "start_image": {
+          "from": "n_image:image"
+        },
+        "width": {
+          "value": 1280
+        },
+        "height": {
+          "value": 704
+        },
+        "length": {
+          "value": 41
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_i2v:positive"
+        },
+        "negative": {
+          "from": "n_i2v:negative"
+        },
+        "latent": {
+          "from": "n_i2v:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-ti2v-5b"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

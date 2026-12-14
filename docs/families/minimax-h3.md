@@ -48,7 +48,8 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Memory: the encoder needs about 16 GB on the card. Set `residency` on LoadTextEncoder to `unload_after_use` so it
   leaves before the DiT loads; the encode output is cached on disk, so it only loads again when a prompt changes.
   `device = cpu` or `stream` run it on smaller cards (slow).
-- Limits: image and video inputs to the encoder (keyframe and reference vision blocks) are not wired yet.
+- Limits: H3-Image edit pictures go through the encoder (see below); H3 video keyframe and reference vision blocks are
+  not wired yet.
 
 ## Timestep modulation (pruned files)
 
@@ -57,4 +58,39 @@ every AdaLN projection is `[out, 8]` instead of `[out, 2688]` (`families/minimax
 `t = 1 - sigma` in `[0, 1]`, table row `i` is `t = i / 1024`, values in between are interpolated linearly, and the row
 takes the place of `silu(temb)`, so a block's parameters are `W @ row + bias`. The full (unpruned) layout runs through
 the same projection with the time embedder.
+
+## Transformer (H3-Image)
+
+| File (placeholder name) | Arch | What it is |
+|---|---|---|
+| `h3-image-pruned-w4a8.safetensors` (12.6 GB) | `h3_image` | the H3-Image DiT, pruned timestep modulation, w4a8 block linears, 6 PDD output heads |
+
+- Network (`families/minimax_dit/network.py`, shared with H3): 50 blocks, width 5376, 56 heads of 128, fused
+  `qkv_proj` (`[q; k; v]`) with q/k RMSNorm, SwiGLU 14336 (`fc1` = `[gate; value]`), a 2-block token refiner on the
+  text after `condition_proj` (5120 -> 5376), one packed sequence `[text | reference rows | generated rows]` with full
+  self-attention, modality AdaLN (row = timestep index x 3 + tag: 0 image, 1 text, 2 audio), 3-axis RoPE over
+  (t, h, w). Sizes are read from the file; full and pruned modulation both load. Patch projection, timestep table and
+  output heads run in float32, the rest in bf16.
+- Nodes: `LoadMiniMaxH3Image` (the transformer; quantised and GGUF files stay as stored), `LoadTextEncoder` (family
+  `h3_image`), `LoadVAE` (the H3-Image VAE), `TextEncodeMiniMaxH3Image`, `TextEncodeMiniMaxH3ImageEdit`,
+  `MiniMaxH3ImageCanvas`, then the shared `Sampler`, `VAEDecode` and `ImageScale`.
+- Sampling: step-distilled (Parallel Decoding Distillation): the saved grid `1.0, 0.9675, 0.8875, 0.75, 0.5328, 0.2320,
+  0.0` (from the file's metadata when present), 6 steps, Euler, one forward per step without guidance (CFG 1, no negative
+  prompt), output head i for step i (the head is chosen by sigma, so img2img and hires passes on the grid's tail use
+  the matching heads).
+- Canvas: `MiniMaxH3ImageCanvas` generates an image under `min_megapixels` (default 4.19, as the release) on a larger
+  canvas of the same aspect, sides multiples of 32; scale the decoded image back with `ImageScale` to the node's width and
+  height outputs. RoPE h/w positions are centred on the unit interval over the square root of the latent area, times 32.
+- Edit: `TextEncodeMiniMaxH3ImageEdit` takes up to three pictures. Each is read by the encoder ("Picture i: " then a
+  vision block, short edge 1024) and by the VAE as a reference latent at its own size (short edge 1024-2048, sides
+  multiples of 32; the posterior mean, where diffusers samples the posterior). Reference rows are noised to t = 0.999 with a
+  fixed seeded noise per reference and held there; diffusers draws that noise from the request's generator, so an edit
+  matches diffusers in distribution, not bit for bit.
+- LoRA: the release's module names; ai-toolkit (`diffusion_model.`), bare, musubi-tuner (`lora_unet_` flattened) and
+  DiffSynth-Studio (per-head interleaved fused qkv rows) files, and diffusers-named files through the MiniMax-H3 key map.
+  No text-encoder LoRA.
+- Templates: `h3-image-text-to-image`, `h3-image-img2img`, `h3-image-hires-fix`; examples `h3-image`, `h3-image-edit`.
+- Output heads: stored as head 0 plus small offsets (the published file) or as six independent heads; the layout is read
+  from the weights' norms when the file loads.
+- Limits: the release's prompt enhancer is not wired (write the prompt in full).
 
