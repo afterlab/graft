@@ -33,8 +33,9 @@
   weights are the entries' own (`strength`, `mask`, `area` extras above; equal weights for plain entries).
   `CondEntry` fields beyond these extras are carried, never interpreted here.
 - Guider hook: a hook or extension with `guide(step)` (`GuideStep`) may replace the guided x0 after the CFG mix (None
-  keeps it); guiders run in order, each seeing the previous result in `step.guided`; `step.predict(entries, extra)` runs
-  one more network pass (perturbed or extra conditioning) and returns its combined x0.
+  keeps it); guiders run in order, each seeing the previous result in `step.guided`; `step.predict(entries, extra, x_in)` runs
+  one more network pass (perturbed or extra conditioning; `x_in` a degraded input instead of the step's) and returns its
+  combined x0.
 - Experts (two-expert MoE models): `on_sigma(guided, sigma)`, set by the run, may swap `model` and `cfg` before a step.
 """
 
@@ -310,7 +311,8 @@ class Guided:
         if self.guiders:
             step = GuideStep(x=x, sigma=sigma, cfg=self.cfg, cond=cond, uncond=uncond, guided=guided, ms=self.ms,
                              positive=self.positive, negative=self.negative,
-                             predict=lambda entries, extra=None: self.predict(x, sigma, entries, extra))
+                             predict=lambda entries, extra=None, x_in=None: self.predict(x if x_in is None else x_in, sigma, entries,
+                                                                                 extra))
             for guider in self.guiders:
                 out = guider.guide(step)
                 if out is not None:

@@ -428,3 +428,10 @@ DETERMINISTIC = frozenset({"euler", "dpmpp_2m", "ddim", "uni_pc", "res_multistep
 # Samplers whose schedule is built one step longer with the second-to-last sigma dropped.
 DISCARD_PENULTIMATE = frozenset({"uni_pc"})
 CALLS_PER_STEP = {"dpmpp_sde": 2}
+
+# Samplers written in the SMX lane's sampling/ext/guiders/solvers.py (heun, lcm), registered here (seam).
+from graft_core.sampling.ext.guiders.solvers import EXTRA_CALLS, EXTRA_DETERMINISTIC, EXTRA_SAMPLERS  # noqa: E402
+
+SAMPLERS.update(EXTRA_SAMPLERS)
+DETERMINISTIC = DETERMINISTIC | EXTRA_DETERMINISTIC
+CALLS_PER_STEP.update(EXTRA_CALLS)
