@@ -1413,6 +1413,167 @@
       }
     },
     {
+      "id": "DeepShrink",
+      "version": "1.0",
+      "title": "Deep Shrink",
+      "category": "sampling/resolution",
+      "description": "Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the features after one input block are downscaled, so the deep blocks lay out one subject at the size they know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "block",
+          "ty": "Int",
+          "description": "Input block (skip output) after which to shrink: 0 is conv_in; 3 is the first downsampler of SD 1.5 and SDXL.",
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 3
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Run progress where shrinking starts.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "description": "Run progress where it stops.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "after_skip",
+          "ty": "Bool",
+          "description": "Keep that block's own skip output at full size (only what the next block reads is shrunk).",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "downscale_method",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bicubic",
+              "bilinear",
+              "area",
+              "nearest-exact"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bicubic"
+        },
+        {
+          "name": "upscale_method",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bicubic",
+              "bilinear",
+              "nearest-exact"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bicubic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.hires.nodes:deep_shrink",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "PatchModelAddDownscale",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "block",
+          "factor",
+          "start",
+          "end",
+          "after_skip",
+          "downscale_method",
+          "upscale_method"
+        ]
+      },
+      "keywords": [
+        "beyond native",
+        "Deep Shrink",
+        "downscale",
+        "high resolution fix",
+        "hires",
+        "kohya",
+        "PatchModelAddDownscale"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "DetailDaemon",
       "version": "1.0",
       "title": "Detail Daemon",
@@ -1773,6 +1934,130 @@
       "category_labels": {
         "image": "Image",
         "image/adjust": "Adjust"
+      }
+    },
+    {
+      "id": "DyPE",
+      "version": "1.0",
+      "title": "DyPE (beyond-native resolution)",
+      "category": "sampling/resolution",
+      "description": "Render a rotary DiT (FLUX.1, FLUX.2, Krea 2, Qwen-Image, Z-Image) above the size it was trained at: the position embedding is extrapolated (YaRN, NTK or position interpolation) for each axis larger than the base size, strongly at the noisy start and back to native for the last steps (kappa = lambda_s * t^lambda_t), so the layout stays one picture and the detail stays sharp. At or below the base size on both sides the model runs unchanged.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "yarn: interpolate only the slow frequencies (best); ntk: raise the rotary base; pi: shrink positions.",
+          "constraints": {
+            "choices": [
+              "yarn",
+              "ntk",
+              "pi"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "yarn"
+        },
+        {
+          "name": "base_size",
+          "ty": "Int",
+          "description": "The model's native side in pixels (1024 for most; Qwen-Image 1328).",
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 1024
+        },
+        {
+          "name": "lambda_s",
+          "ty": "Float",
+          "description": "Strength of the extrapolation at the first step (kappa at t = 1).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "lambda_t",
+          "ty": "Float",
+          "description": "How fast it falls back to native over the run (0 keeps it constant).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "attention_scale",
+          "ty": "Bool",
+          "description": "YaRN's attention temperature 0.1 ln(s) + 1, decaying with kappa.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.hires.nodes:dype_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2048",
+        "4K",
+        "beyond native",
+        "DyPE",
+        "high resolution",
+        "NTK",
+        "position extrapolation",
+        "upscale",
+        "YaRN"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -2448,6 +2733,130 @@
         "free lunch",
         "FreeU",
         "FreeU_V2"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "HyperTile",
+      "version": "1.0",
+      "title": "HyperTile",
+      "category": "sampling/resolution",
+      "description": "Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it needs max_depth 1 or more. A tile size as large as the picture leaves the model unchanged.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "Smallest tile side in pixels.",
+          "constraints": {
+            "min": 32,
+            "max": 2048,
+            "step": 8
+          },
+          "default": 256
+        },
+        {
+          "name": "swap_size",
+          "ty": "Int",
+          "description": "How many of the smallest tile layouts each call picks from at random (seeded).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 128
+          },
+          "default": 2
+        },
+        {
+          "name": "max_depth",
+          "ty": "Int",
+          "description": "Deepest UNet level tiled (0: the full-size level only).",
+          "constraints": {
+            "min": 0,
+            "max": 10
+          },
+          "default": 1
+        },
+        {
+          "name": "scale_depth",
+          "ty": "Bool",
+          "description": "Halve the tile side per level, so deeper levels get as many tiles as the top one.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2147483647
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.hires.nodes:hypertile",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "HyperTile",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "tile_size",
+          "swap_size",
+          "max_depth",
+          "scale_depth"
+        ]
+      },
+      "keywords": [
+        "beyond native",
+        "high resolution",
+        "HyperTile",
+        "self-attention",
+        "speed",
+        "tiled attention"
       ],
       "category_labels": {
         "sampling": "Sampling"
@@ -11070,6 +11479,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "2dbab642ea3095fc8e9d8caaa4cdb554798ad34809a015f85875aa4e13d920e2",
-  "code_hash": "f657f358728208bcc0d218f64da15b56a20ec3497793940c968cf5423b3933b3"
+  "manifest_hash": "795bbc2597bb6278de1c69c40a0fea2cd1d7905f07aef3c80015bf7dffb5c349",
+  "code_hash": "3bdae86d3c4c8c8f8a42dee76ec947b3c0c25ec8b2b9d72a00636246e439bbe8"
 }
