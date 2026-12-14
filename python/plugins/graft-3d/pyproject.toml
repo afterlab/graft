@@ -46,6 +46,8 @@ opaque_types = [
     { kind = "graft.mesh3d.voxels", title = "Voxels", description = "Occupied cells of a cubic grid (coordinates and resolution)." },
     { kind = "graft.mesh3d.trellis2_cond", title = "TRELLIS.2 conditioning", description = "DINOv3 patch tokens of one image prompt." },
     { kind = "graft.mesh3d.trellis2_latent", title = "TRELLIS.2 latent", description = "A structured latent: features on occupied voxels (shape or texture)." },
+    # Pixal3D (graft_3d/pixal3d; its archs, model rules and downloads are declared in pixal3d/nodes.py).
+    { kind = "graft.mesh3d.pixal3d_prompt", title = "Pixal3D prompt", description = "Prepared object views and the cameras Pixal3D projects through." },
 ]
 
 [tool.graft.category_labels]
