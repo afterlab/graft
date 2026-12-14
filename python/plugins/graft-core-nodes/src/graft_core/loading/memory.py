@@ -1,8 +1,10 @@
 """Per-model memory overrides for nodes that run a model (python-sdk.md section 4).
 
 A model descriptor may carry `memory_mode` (`gpu | model_offload | sequential_offload`; `auto` or absent follows the
-worker's setting) and a text-encoder descriptor `device` (`auto | gpu | cpu`). The override lasts for one use of the
-model: the manager's task mode is switched for the call and put back after it.
+worker's setting) and `budget_gb` (the accelerator bytes its entry may hold: a larger model streams with partial
+residency inside it). A text-encoder descriptor carries `device` (`auto | gpu | stream | cpu`) and optionally
+`free_after_encode` (`auto | true | false`); the manager reads both (`ModelManager._configure`). The mode override
+lasts for one use of the model: the manager's task mode is switched for the call and put back after it.
 """
 
 from __future__ import annotations
@@ -14,24 +16,24 @@ from typing import Any
 import torch
 
 OVERRIDES = ("gpu", "model_offload", "sequential_offload")
-AUTO_CPU_SHARE = 0.5  # `device = auto`: encoders larger than this share of the card's capacity run on the CPU
+ENCODER_DEVICES = ("auto", "gpu", "stream", "cpu")
 
 
 def resolve_mode(ctx: Any, descriptor: dict[str, Any]) -> str | None:
     """The memory mode a model runs under: its own `memory_mode` override, else None (the worker's mode). NF4
-    weights cannot be group-offloaded (their quantisation state stays behind on the host), so sequential
+    weights cannot be streamed (their quantisation state stays behind on the host), so sequential
     offload, whether asked by the model or by the worker, becomes model offload for them."""
     mode = descriptor.get("memory_mode")
     if descriptor.get("quantize") == "nf4":
         effective = mode if mode in OVERRIDES else getattr(ctx, "memory_mode", "auto")
         if effective == "sequential_offload":
-            ctx.log.info("%s holds NF4 weights, which group offloading cannot move: using model_offload instead", descriptor.get("name", "model"))
+            ctx.log.info("%s holds NF4 weights, which streaming cannot move: using model_offload instead", descriptor.get("name", "model"))
             return "model_offload"
     return mode
 
 
 def release_pinned_memory() -> None:
-    """Hand the host's cached pinned allocations back (group offloading with streams pins a copy of the model)."""
+    """Hand the host's cached pinned allocations back to the system."""
     if hasattr(torch._C, "_host_emptyCache"):
         torch._C._host_emptyCache()
 
@@ -69,17 +71,15 @@ def make_room(ctx: Any, entry: Any, mode: str | None, device: Any = None, *, joi
 
 
 def encoder_device(ctx: Any, descriptor: dict[str, Any]) -> torch.device | None:
-    """`cpu` when the encoder descriptor asks for it, or for `auto` when its weights are too big for the card or
-    do not fit the accelerator memory free now (another program may hold part of the card), else None: the
-    manager places it like any model."""
+    """`cpu` when the encoder descriptor asks for it, else None: the manager places the encoder like any model. In
+    `auto` it runs whole on the accelerator when it fits the memory free now (other programs' share counted), else it
+    streams with as many blocks resident as fit (it no longer falls back to the CPU because it is large); `stream`
+    always streams, `gpu` places it whole."""
     want = descriptor.get("device", "auto")
     if want == "cpu":
         return torch.device("cpu")
-    if want != "auto":
-        return None
-    capacity = ctx.models.backend.capacity() if hasattr(ctx.models, "backend") else None
-    size = int(descriptor.get("bytes") or 0)
-    if capacity is not None and (size > AUTO_CPU_SHARE * capacity or not ctx.models.fits(size)):
-        ctx.log.info("%s (%d MB) runs on the CPU: it does not fit the accelerator memory free now", descriptor.get("name", "text encoder"), size // 1_000_000)
-        return torch.device("cpu")
+    if want == "auto" and hasattr(ctx.models, "fits"):
+        size = int(descriptor.get("bytes") or 0)
+        if size and not ctx.models.fits(size):
+            ctx.log.info("%s (%d MB) streams on the accelerator: it does not fit the memory free now", descriptor.get("name", "text encoder"), size // 1_000_000)
     return None

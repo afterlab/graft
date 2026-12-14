@@ -70,4 +70,7 @@ def to_pil_rgba(frame: torch.Tensor, alpha: torch.Tensor) -> Image.Image:
 
 def pil_to_tensor(image: Image.Image) -> torch.Tensor:
     """An RGB PIL image as a `[H, W, 3]` float32 tensor in 0..1."""
+    if image.mode.startswith("I;16") or image.mode == "I":  # 16-bit grayscale: convert() would clip it to 8 bits
+        gray = torch.from_numpy(np.asarray(image, dtype=np.float32).copy()).div_(65535.0).clamp_(0.0, 1.0)
+        return gray.unsqueeze(-1).expand(-1, -1, 3).contiguous()
     return torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.uint8).copy()).float().div_(255.0)
