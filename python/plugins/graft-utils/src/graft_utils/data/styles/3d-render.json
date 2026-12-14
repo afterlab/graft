@@ -1,0 +1,5 @@
+{
+  "title": "3D render",
+  "prompt": "3D render of {prompt}, physically based materials, soft studio lighting, high detail",
+  "negative": "photo, drawing, flat, lowres, noisy"
+}

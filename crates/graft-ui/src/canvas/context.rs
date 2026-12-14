@@ -430,6 +430,9 @@ impl CanvasView {
 
     /// Whether Paste has Graft nodes to paste (the system clipboard, else the last copy).
     fn can_paste(&self, cx: &App) -> bool {
+        if Self::clipboard_has_media(cx) {
+            return true;
+        }
         let system = cx.read_from_clipboard().and_then(|c| c.text()).is_some_and(|t| graft_graph::Fragment::from_json(&t).is_ok());
         system || self.clipboard.as_deref().is_some_and(|t| graft_graph::Fragment::from_json(t).is_ok())
     }

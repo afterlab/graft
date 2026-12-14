@@ -1,0 +1,5 @@
+{
+  "title": "Product shot",
+  "prompt": "studio product photograph of {prompt}, seamless backdrop, softbox lighting, crisp detail",
+  "negative": "clutter, people, lowres, blurry, watermark"
+}
