@@ -5,6 +5,9 @@ Families (contract control-media.md section 3):
 - `sdxl_base`: `image_proj.proj.weight` + `ip_adapter.1.to_k_ip.weight` with 2048 inputs (ViT-H image embeds, 4 tokens);
 - `sdxl_plus`: `image_proj.latents` + `image_proj.proj_in.weight` + `ip_adapter.1.to_k_ip.weight` with 2048 inputs
   (penultimate ViT-H hidden states through the resampler, 16 tokens; plus and plus-face share the layout);
+- `sd15_base` / `sd15_plus`: the same two layouts with a cross-attention width of 768 (SD 1.x: ViT-H image embeds to 4 tokens for the
+  base and light releases, the penultimate hidden states through a 12-head resampler to 16 tokens for plus and plus-face; the
+  ViT-bigG release is the base layout with 1280-wide embeds); the full-face MLP release is not supported;
 - `flux_xlabs` (FLUX.1, the XLabs v2 layout): `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` +
   `ip_adapter_proj_model.proj.weight`. Verified from the release's shapes: the projection is the base `ImageProj`
   (`proj` 768 -> 16 x 4096 and `norm` 4096: ViT-L/14 image embeds to 16 tokens of the T5 width), and each of the 19
@@ -36,12 +39,16 @@ from graft_core.loading.state_dict import open_state_dict, read_header
 PROJ_LOADER = "graft_control.ip_adapter_proj"
 LAYERS_LOADER = "graft_control.ip_adapter_layers"
 SDXL_BASE, SDXL_PLUS, FLUX_XLABS = "sdxl_base", "sdxl_plus", "flux_xlabs"
+SD15_BASE, SD15_PLUS = "sd15_base", "sd15_plus"
 SDXL_FAMILIES = (SDXL_BASE, SDXL_PLUS)
-SDXL_CROSS = 2048
+SD15_FAMILIES = (SD15_BASE, SD15_PLUS)
+PLUS_FAMILIES = (SDXL_PLUS, SD15_PLUS)
+SDXL_CROSS, SD15_CROSS = 2048, 768
 FLUX_DOUBLE = "double_blocks."
 FLUX_K, FLUX_V = "ip_adapter_double_stream_k_proj", "ip_adapter_double_stream_v_proj"
 # family -> (arch, projection key prefix)
-LAYOUT = {SDXL_BASE: ("sdxl", "image_proj."), SDXL_PLUS: ("sdxl", "image_proj."), FLUX_XLABS: ("flux1", "ip_adapter_proj_model.")}
+LAYOUT = {SDXL_BASE: ("sdxl", "image_proj."), SDXL_PLUS: ("sdxl", "image_proj."), SD15_BASE: ("sd15", "image_proj."),
+          SD15_PLUS: ("sd15", "image_proj."), FLUX_XLABS: ("flux1", "ip_adapter_proj_model.")}
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
 
 
@@ -53,11 +60,12 @@ def _shape(shapes: Mapping[str, Any], key: str) -> tuple[int, ...] | None:
 def detect_ipadapter(shapes: Mapping[str, Any]) -> str | None:
     """The family of an IP-Adapter file from its tensor names and shapes, else None."""
     k = _shape(shapes, "ip_adapter.1.to_k_ip.weight")
-    if k is not None and k[-1] == SDXL_CROSS:
+    if k is not None and k[-1] in (SDXL_CROSS, SD15_CROSS):
+        sdxl = k[-1] == SDXL_CROSS
         if "image_proj.latents" in shapes and "image_proj.proj_in.weight" in shapes:
-            return SDXL_PLUS
+            return SDXL_PLUS if sdxl else SD15_PLUS
         if "image_proj.proj.weight" in shapes:
-            return SDXL_BASE
+            return SDXL_BASE if sdxl else SD15_BASE
     if f"{FLUX_DOUBLE}0.processor.{FLUX_K}.weight" in shapes and "ip_adapter_proj_model.proj.weight" in shapes:
         return FLUX_XLABS
     return None
@@ -124,7 +132,7 @@ def ipadapter_descriptors(path: str | Path, *, sha256: str | None = None, dtype:
     header, _ = read_header(path)
     family = detect_ipadapter(header)
     if family is None:
-        raise g.UserError(f"{path.name} is not an IP-Adapter file (SDXL base / plus or FLUX XLabs layout)")
+        raise g.UserError(f"{path.name} is not an IP-Adapter file (SDXL or SD 1.x base / plus, or FLUX XLabs layout)")
     dtype = dtype or ("bf16" if family == FLUX_XLABS else "fp16")
     proj_dtype = proj_dtype or dtype
     for d in (dtype, proj_dtype):
@@ -132,7 +140,7 @@ def ipadapter_descriptors(path: str | Path, *, sha256: str | None = None, dtype:
             raise g.UserError(f"IP-Adapter dtype must be one of {list(DTYPES)}, got {d!r}")
     arch, prefix = LAYOUT[family]
     shapes = {k[len(prefix):]: tuple(v.shape) for k, v in header.items() if k.startswith(prefix)}
-    kind = "plus" if family == SDXL_PLUS else "base"
+    kind = "plus" if family in PLUS_FAMILIES else "base"
     identity = file_hash(path, sha256)
     common = {"arch": arch, "name": name or path.stem, "path": str(path), "file": {"sha256": identity, "path": str(path)},
               "family": family}
