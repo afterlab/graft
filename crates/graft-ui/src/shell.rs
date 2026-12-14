@@ -105,7 +105,10 @@ impl Shell {
         }
         for entry in crate::sidebar::enabled() {
             let (set, name) = (panels.clone(), entry.name);
-            register_panel(cx, name, move |_, _, _| set.sidebar(name).expect("an enabled sidebar entry has a view"));
+            register_panel(cx, name, move |_, _, _| {
+                set.sidebar(name)
+                    .expect("an enabled sidebar entry has a view")
+            });
         }
         let (area, skin): (Entity<DockArea>, Rc<DockSkin>) =
             DockSkin::dock_area("graft", Some(LAYOUT_VERSION), window, cx);

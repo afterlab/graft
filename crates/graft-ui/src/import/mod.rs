@@ -32,6 +32,7 @@ pub(crate) fn menu_items(_section: Section) -> Vec<MenuItem> {
 }
 
 /// What an image carries besides its pixels.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Found {
     /// A Graft graph (opened by the shell as a workflow).
     Graft,

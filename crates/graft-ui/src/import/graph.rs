@@ -150,6 +150,7 @@ pub fn build(p: &Params, plan: &Plan) -> Result<Value, String> {
     let x = |col: i32| col * 375;
 
     // Model, CLIP and VAE outputs as (node, port) after the loaders, LoRAs and clip skip.
+    #[allow(clippy::type_complexity)]
     let (mut model, mut clip, mut vae): ((String, &str), (String, &str), (String, &str));
     let mut row = 0;
     match &plan.base {

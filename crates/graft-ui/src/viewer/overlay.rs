@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use super::surface::Xform;
 
+#[allow(dead_code)]
 pub struct OverlayCtx {
     /// The image size in pixels.
     pub dims: (u32, u32),

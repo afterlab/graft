@@ -135,7 +135,10 @@ pub fn run_with(launch: Launch) {
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
-                let media = engine.config.media.with_managed(&engine.config.data_dir.join("bin"));
+                let media = engine
+                    .config
+                    .media
+                    .with_managed(&engine.config.data_dir.join("bin"));
                 media::ffmpeg::configure(media::MediaConfig {
                     ffmpeg: media.ffmpeg,
                     ffprobe: media.ffprobe,

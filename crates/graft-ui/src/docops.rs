@@ -194,7 +194,10 @@ impl Shell {
         }
         // The canvas takes what it handles (images become nodes); the outputs panel gets the rest.
         let at = window.mouse_position();
-        let rest = self.panels.graph().update(cx, |canvas, cx| canvas.drop_files(rest, at, cx));
+        let rest = self
+            .panels
+            .graph()
+            .update(cx, |canvas, cx| canvas.drop_files(rest, at, cx));
         if !rest.is_empty() {
             self.show_panel_pub(PanelKind::Outputs, window, cx);
             self.panels.drop_files(&rest, cx);

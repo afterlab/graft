@@ -113,7 +113,10 @@ pub struct PanelSet {
     log: Entity<LogPanel>,
     queue: Entity<QueuePanel>,
     /// The enabled sidebar entries and their views (the sidebar host).
-    sidebars: Vec<(&'static crate::sidebar::SidebarEntry, Arc<dyn gpui_kit::component::dock::BasePanelView>)>,
+    sidebars: Vec<(
+        &'static crate::sidebar::SidebarEntry,
+        Arc<dyn gpui_kit::component::dock::BasePanelView>,
+    )>,
     /// The mask input the painter was opened from; a saved mask goes there.
     mask_target: Rc<RefCell<Option<InputTarget>>>,
 }
@@ -170,7 +173,9 @@ impl PanelSet {
             other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
         .detach();
-        let sidebars = crate::sidebar::enabled().map(|e| (e, (e.build)(bridge, cx))).collect();
+        let sidebars = crate::sidebar::enabled()
+            .map(|e| (e, (e.build)(bridge, cx)))
+            .collect();
         Self {
             graph,
             outputs,
@@ -257,7 +262,10 @@ impl PanelSet {
 
     /// The view of an enabled sidebar entry.
     pub fn sidebar(&self, name: &str) -> Option<Arc<dyn gpui_kit::component::dock::BasePanelView>> {
-        self.sidebars.iter().find(|(e, _)| e.name == name).map(|(_, v)| v.clone())
+        self.sidebars
+            .iter()
+            .find(|(e, _)| e.name == name)
+            .map(|(_, v)| v.clone())
     }
 
     pub fn handle(&self, kind: PanelKind) -> Arc<dyn gpui_kit::component::dock::BasePanelView> {

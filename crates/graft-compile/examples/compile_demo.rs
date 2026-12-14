@@ -874,6 +874,6 @@ fn frame_modes(env: &Env, flux: &GraphDoc) {
     println!(
         "   f_detail written as {}, round trip equal {}",
         json["f_detail"]["mode"],
-        &back == &framed.scope_layout(&root).expect("layout").frames
+        back == framed.scope_layout(&root).expect("layout").frames
     );
 }
