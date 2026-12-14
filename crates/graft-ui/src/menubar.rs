@@ -547,6 +547,9 @@ impl Render for MenuBar {
                 let bounds = self.bounds.clone();
                 div()
                     .id(("menu-name", i))
+                    .role(Role::MenuItem)
+                    .aria_label(name.clone())
+                    .aria_expanded(open_top == Some(i))
                     .relative()
                     .h_full()
                     .px(px_space(Space::S))
@@ -592,6 +595,9 @@ impl Render for MenuBar {
             None => Vec::new(),
         };
         div()
+            .id("menu-bar")
+            .role(Role::MenuBar)
+            .aria_label("Main menu")
             .h_full()
             .flex()
             .items_center()
