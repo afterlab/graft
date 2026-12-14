@@ -7,7 +7,8 @@ its transformers class on the meta device from the header's sizes plus the relea
 (`make`), names the file's tensors as the model's (`rename`), and drives one forward (`parts`, `call`).
 
 Tokenizers come from the file when it embeds one (`spiece_model`, `tekken_model` or `tokenizer_json` U8 tensors, as
-the ComfyUI and LTX single files do), else from tokenizer files next to the weights (`tokenize.from_files`); they are
+the ComfyUI and LTX single files do), else from tokenizer files next to the weights (`tokenize.from_files`), else from a GGUF
+file's own vocabulary (transformers' GGUF tokenizer reader); they are
 never vendored.
 
 - `inspect(path) -> EncoderInfo`: family, prefix, depth, sizes, storage, quant format, subtype; no tensor data read.
@@ -24,7 +25,8 @@ never vendored.
 `encoders.nodes` (imported with the core nodes) declares the registry header rules of these files (subtypes
 `gemma3_12b`, `gemma4u_12b`, `mistral3_24b`, `umt5_xxl`, `t5gemma_b`, `byt5_small`); importing this package registers
 the model loader. Family lanes own their recipes (SM8); each module offers the reference pipeline's format as a
-starting point. Owner: the TXB lane.
+starting point. GGUF files (llama.cpp or Hugging Face names) are read through `text.gguf` in Hugging Face names, so
+every family module sees one naming. Owner: the TXB lane.
 """
 
 from __future__ import annotations
@@ -147,11 +149,15 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None) -> Encode
 
 
 def inspect(path: str | Path) -> EncoderInfo:
-    from graft_core.loading.state_dict import is_gguf, read_header
+    """`detect` on a file's header; GGUF files are read in Hugging Face names (`text.gguf`)."""
+    from graft_core.text.gguf import is_gguf, read_header
 
     header, meta = read_header(path)
     info = detect(header, meta)
     info.gguf = is_gguf(path)
+    if info.gguf:
+        info.quant = "gguf"
+        info.meta["gguf.architecture"] = meta.get("gguf.architecture")
     return info
 
 
@@ -215,9 +221,9 @@ def build_model(info: EncoderInfo, layers: int) -> nn.Module:
 def load(path: str | Path, *, layers: int | None = None, device: str | torch.device = "cpu", storage: torch.dtype | None = None,
          compute_dtype: torch.dtype = torch.bfloat16, info: EncoderInfo | None = None) -> Encoder:
     """Build the encoder of `path` with `layers` blocks (default: all the file has)."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import load_quantized
     from graft_core.loading.meta import LoadError
-    from graft_core.loading.state_dict import read_header
+    from graft_core.text.gguf import read_header, read_quant_state
 
     info = info or inspect(path)
     mod = _kind(info.kind)
@@ -246,7 +252,7 @@ def dry_report(path: str | Path, layers: int | None = None) -> dict[str, Any]:
     (a captured header file works too). Quantised linears are compared by their logical shape."""
     from graft_core.components.quant import detect_scheme
     from graft_core.components.quant.formats import WEIGHT_CLASSES
-    from graft_core.loading.state_dict import read_header
+    from graft_core.text.gguf import read_header
 
     info = inspect(path)
     n = info.layers if layers is None else min(int(layers), info.layers)
@@ -329,6 +335,13 @@ def files_tokenizer(path: Path) -> Any:
             return from_files(folder)
         except TokenizerError:
             continue
+    if path.suffix.lower() == ".gguf":  # the vocabulary llama.cpp's converter stored in the file's metadata
+        from transformers import AutoTokenizer
+
+        try:
+            return AutoTokenizer.from_pretrained(str(path.parent), gguf_file=path.name)
+        except Exception as err:  # noqa: BLE001 - transformers reads only some GGUF tokenizer models
+            raise TokenizerError(f"{path.name}: no tokenizer files next to it and its GGUF vocabulary is not readable ({err})") from err
     raise TokenizerError(f"{path.name} embeds no tokenizer and no tokenizer files (tokenizer.json, tokenizer.model, "
                          "spiece.model) are next to it")
 
@@ -542,8 +555,8 @@ def load_handle(ctx: Any, file: Any, *, arch: str, slot: str = "text", layers: i
     desc = g.with_residency(desc, residency)
     ctx.log.info("text encoder %s: %s %s, %d of %d blocks, file storage %s%s, about %.2f GB, device %s", path.name, info.title,
                  info.subtype, n, info.layers, info.storage, f" ({info.quant})" if info.quant else "", size / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=size, label=desc["name"], arch=arch,
-                   residency=residency)
+    # No `ctx.models.get` here: the encoder is built by `use_model` (`models.materialize`) when an encode needs it, so an
+    # all-hit run of the text-encoder cache (text.cache) never loads it.
     return handle(desc)
 
 
@@ -551,10 +564,14 @@ def encode_with(ctx: Any, clip: Any, recipe: Recipe, prompts: list[str]) -> Text
     """`encode` through the model manager for a `load_handle` handle (device policy, patches)."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
+    from graft_core.text.cache import cached_encode
 
-    slot = clip.descriptor.get("slot", "text")
-    with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
-        return encode(getattr(entry.module, slot), recipe, prompts)
+    def run() -> TextOutput:
+        slot = clip.descriptor.get("slot", "text")
+        with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
+            return encode(getattr(entry.module, slot), recipe, prompts)
+
+    return cached_encode(ctx, clip, recipe, prompts, None, None, run)
 
 
 def declare_rules() -> None:

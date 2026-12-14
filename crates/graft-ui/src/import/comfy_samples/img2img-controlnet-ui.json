@@ -1,0 +1,603 @@
+{
+ "last_node_id": 12,
+ "last_link_id": 16,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "CheckpointLoaderSimple",
+   "pos": [
+    0,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      1
+     ]
+    },
+    {
+     "name": "CLIP",
+     "type": "CLIP",
+     "links": [
+      2,
+      3
+     ]
+    },
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      4,
+      5,
+      13
+     ]
+    }
+   ],
+   "widgets_values": [
+    "my-sdxl-checkpoint.safetensors"
+   ]
+  },
+  {
+   "id": 2,
+   "type": "LoadImage",
+   "pos": [
+    0,
+    450
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      6,
+      7
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "photo.png",
+    "image"
+   ]
+  },
+  {
+   "id": 3,
+   "type": "VAEEncode",
+   "pos": [
+    380,
+    500
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "pixels",
+     "type": "IMAGE",
+     "link": 6
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT",
+     "links": [
+      8
+     ]
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 4,
+   "type": "CLIPTextEncode",
+   "pos": [
+    380,
+    100
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "CONDITIONING",
+     "type": "CONDITIONING",
+     "links": [
+      9
+     ]
+    }
+   ],
+   "widgets_values": [
+    "the same scene in watercolor"
+   ]
+  },
+  {
+   "id": 5,
+   "type": "CLIPTextEncode",
+   "pos": [
+    380,
+    300
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "CONDITIONING",
+     "type": "CONDITIONING",
+     "links": [
+      10
+     ]
+    }
+   ],
+   "widgets_values": [
+    "photo, harsh shadows"
+   ]
+  },
+  {
+   "id": 6,
+   "type": "ControlNetLoader",
+   "pos": [
+    380,
+    700
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "CONTROL_NET",
+     "type": "CONTROL_NET",
+     "links": [
+      11
+     ]
+    }
+   ],
+   "widgets_values": [
+    "sdxl-canny-controlnet.safetensors"
+   ]
+  },
+  {
+   "id": 7,
+   "type": "ControlNetApplyAdvanced",
+   "pos": [
+    760,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "link": 9
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "link": 10
+    },
+    {
+     "name": "control_net",
+     "type": "CONTROL_NET",
+     "link": 11
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 7
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 13
+    }
+   ],
+   "outputs": [
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "links": [
+      12
+     ]
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "links": [
+      14
+     ]
+    }
+   ],
+   "widgets_values": [
+    0.7,
+    0,
+    0.8
+   ]
+  },
+  {
+   "id": 8,
+   "type": "KSampler",
+   "pos": [
+    1140,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 1
+    },
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "link": 12
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "link": 14
+    },
+    {
+     "name": "latent_image",
+     "type": "LATENT",
+     "link": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT",
+     "links": [
+      15
+     ]
+    }
+   ],
+   "widgets_values": [
+    5,
+    "increment",
+    30,
+    5,
+    "dpmpp_2m",
+    "karras",
+    0.6
+   ]
+  },
+  {
+   "id": 9,
+   "type": "VAEDecode",
+   "pos": [
+    1500,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "samples",
+     "type": "LATENT",
+     "link": 15
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 5
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      16
+     ]
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 10,
+   "type": "UpscaleModelLoader",
+   "pos": [
+    1500,
+    400
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "UPSCALE_MODEL",
+     "type": "UPSCALE_MODEL",
+     "links": [
+      17
+     ]
+    }
+   ],
+   "widgets_values": [
+    "4x-upscaler.safetensors"
+   ]
+  },
+  {
+   "id": 11,
+   "type": "ImageUpscaleWithModel",
+   "pos": [
+    1860,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "upscale_model",
+     "type": "UPSCALE_MODEL",
+     "link": 17
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 16
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      18
+     ]
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 12,
+   "type": "SaveImage",
+   "pos": [
+    2220,
+    200
+   ],
+   "size": [
+    315,
+    120
+   ],
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 18
+    }
+   ],
+   "outputs": [],
+   "widgets_values": [
+    "watercolor"
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   8,
+   0,
+   "MODEL"
+  ],
+  [
+   2,
+   1,
+   1,
+   4,
+   0,
+   "CLIP"
+  ],
+  [
+   3,
+   1,
+   1,
+   5,
+   0,
+   "CLIP"
+  ],
+  [
+   4,
+   1,
+   2,
+   3,
+   1,
+   "VAE"
+  ],
+  [
+   5,
+   1,
+   2,
+   9,
+   1,
+   "VAE"
+  ],
+  [
+   6,
+   2,
+   0,
+   3,
+   0,
+   "IMAGE"
+  ],
+  [
+   7,
+   2,
+   0,
+   7,
+   3,
+   "IMAGE"
+  ],
+  [
+   8,
+   3,
+   0,
+   8,
+   3,
+   "LATENT"
+  ],
+  [
+   9,
+   4,
+   0,
+   7,
+   0,
+   "CONDITIONING"
+  ],
+  [
+   10,
+   5,
+   0,
+   7,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   11,
+   6,
+   0,
+   7,
+   2,
+   "CONTROL_NET"
+  ],
+  [
+   12,
+   7,
+   0,
+   8,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   13,
+   1,
+   2,
+   7,
+   4,
+   "VAE"
+  ],
+  [
+   14,
+   7,
+   1,
+   8,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   15,
+   8,
+   0,
+   9,
+   0,
+   "LATENT"
+  ],
+  [
+   16,
+   9,
+   0,
+   11,
+   1,
+   "IMAGE"
+  ],
+  [
+   17,
+   10,
+   0,
+   11,
+   0,
+   "UPSCALE_MODEL"
+  ],
+  [
+   18,
+   11,
+   0,
+   12,
+   0,
+   "IMAGE"
+  ]
+ ],
+ "groups": [
+  {
+   "title": "Control",
+   "bounding": [
+    360,
+    620,
+    400,
+    200
+   ],
+   "color": "#8A8",
+   "font_size": 24
+  }
+ ],
+ "config": {},
+ "extra": {},
+ "version": 0.4
+}

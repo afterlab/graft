@@ -25,9 +25,13 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
 | `anima` | Anima base text to image at 1024x1024: Qwen3 0.6B prompt and negative, 30 er_sde steps, CFG 4.5 |
 | `anima-turbo` | An Anima turbo model or a turbo-style merge: 12 Euler steps at CFG 1 |
+| `krea-2-turbo` | Krea 2 Turbo at 1024x1024, 8 steps, no guidance |
+| `krea-2-raw-turbo-lora` | Krea 2 Raw with the Turbo LoRA, sampled as Turbo (8 steps, no guidance) |
+| `krea-2-edit` | Krea 2 Turbo with a Krea 2 edit LoRA edits `input/source.png` from an instruction (grounded prompt, reference fitted to the output) |
 | `flux2-klein-4b` | FLUX.2 klein 4B: Qwen3-4B text encoder, 1024x1024, 4 steps at CFG 1 |
 | `flux2-klein-edit` | FLUX.2 klein two-reference edit: two pictures as references 1 and 2 (`input/source.png` and a crop of it) |
 | `flux2-klein-9b-gguf` | FLUX.2 klein 9B from a Q4_K_M GGUF with the Qwen3-8B text encoder, 4 steps |
+| `flux2-dev` | FLUX.2 dev from a Q3 GGUF with the Mistral-Small-3 text encoder (4-bit), guidance 4, 20 steps |
 | `flux2-vae-roundtrip` | A picture through the FLUX.2 VAE and its small-decoder variant (encode, decode, save both) |
 | `sdxl-lora-stack` | two LoRAs as chained Load LoRA nodes, as one LoRA stack and as `<lora:name:w>` prompt tags (Prompt LoRAs): the same picture |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
@@ -41,7 +45,13 @@ running an example fills each one with an installed file of that kind (pick anot
 | `qwen-image-21-turbo` | Qwen-Image 2.1 Turbo text to image at 1024x1024, 8 saved sigmas, decoded with alpha and saved as a transparent PNG |
 | `qwen-image-21-turbo-lora` | the Qwen-Image 2.1 base model with a Turbo (step-distillation) LoRA on the Turbo schedule |
 | `qwen-image-21-vae-alpha` | VAE encode / decode with alpha through the RGBA Qwen-Image 2.1 VAE, alpha shown over a grey copy |
+| `image-captions` | Describe (Qwen3-VL), Caption (Florence-2) and Tag image (WD tagger) of one picture, saved as a `.txt` beside the saved picture and as numbered text files |
+| `prompt-enhancer-qwen-image-21` | the Qwen-Image 2.1 prompt enhancer rewrites a short prompt (greedy), saved with Save text |
 | `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
+| `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
+| `qwen-image-fun-controlnet` | Qwen-Image 2512 (Q4_K_M GGUF) following a canny map through the 2512 Fun ControlNet Union patch on both prompts, true CFG 4 |
+| `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
+| `anima-lllite` | Anima following a Depth Anything 3 depth map through an Anima ControlNet-LLLite depth patch, CFG 4.5 |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
 [docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that run no model:

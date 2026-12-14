@@ -5,6 +5,7 @@
 use crate::diags::Diags;
 use crate::flat::{Deferred, DocRef, FIn, FNode, Flat, FlowInfo, Origin, join};
 use crate::{Ctx, NodePath};
+use graft_graph::named::{self, NamedKind, ScopeWires};
 use graft_graph::{
     GraphDoc, Input, InterfacePort, NodeMode, Scope, Severity, SpecSource, Subgraph, flow_ports,
 };
@@ -21,6 +22,17 @@ enum Resolved {
     Local(SubgraphId),
     Plugin(Arc<GraphDoc>),
     Unknown,
+}
+
+/// A named-wire node of the scope being inlined, and where it comes from.
+struct Site<'s> {
+    doc: &'s DocRef,
+    owned: &'s GraphDoc,
+    inherited: Option<&'s Origin>,
+    id: &'s NodeId,
+    node: &'s graft_graph::Node,
+    path: &'s NodePath,
+    origin: &'s Origin,
 }
 
 /// What a scope's node id stands for after inlining.
@@ -218,7 +230,10 @@ impl Inliner<'_, '_> {
             self.stack.pop();
             return entries;
         };
-        let (order, cyclic) = scope_order(nodes);
+        let wires = ScopeWires::of(nodes);
+        let (order, cyclic) = scope_order(nodes, &wires);
+        // The Sets of this scope inlined so far: what each holds (its `value` input) and its mode.
+        let mut sets: BTreeMap<NodeId, (Option<FIn>, NodeMode)> = BTreeMap::new();
         // Nodes that could not be inlined, so links that read them can be traced to their readers.
         let mut failed: BTreeMap<NodeId, NodePath> = BTreeMap::new();
         for id in cyclic {
@@ -279,6 +294,27 @@ impl Inliner<'_, '_> {
             }
             for (to, v) in overrides.iter().filter(|(to, _)| to.node == id) {
                 inputs.insert(to.port.clone(), v.clone());
+            }
+            if let Some(kind) = named::kind(&node.ty) {
+                let site = Site {
+                    doc,
+                    owned: &owned,
+                    inherited,
+                    id: &id,
+                    node,
+                    path: &path,
+                    origin: &origin,
+                };
+                let entry = self.named(kind, site, inputs, &wires, &mut sets, &failed);
+                match entry {
+                    Some(e) => {
+                        entries.insert(id.clone(), e);
+                    }
+                    None => {
+                        failed.insert(id.clone(), path);
+                    }
+                }
+                continue;
             }
             let entry = match self.resolve(&owned, &node.ty) {
                 Resolved::Unknown => {
@@ -383,6 +419,130 @@ impl Inliner<'_, '_> {
             alive: true,
         });
         Some(Entry::Node(self.flat.nodes.len() - 1))
+    }
+
+    /// A Set or Get (named wires, `graft_graph::named`): neither becomes a plan node. A Set records what
+    /// feeds its `value`; a Get stands for that, so its readers link straight to it and the plan is the
+    /// wired graph's. A muted Set or Get leaves a muted Get node, whose readers lose the link as a muted
+    /// node's do; bypass changes nothing (a named wire passes its value through anyway).
+    #[allow(clippy::too_many_arguments)]
+    fn named(
+        &mut self,
+        kind: NamedKind,
+        site: Site<'_>,
+        inputs: BTreeMap<PortName, FIn>,
+        wires: &ScopeWires,
+        sets: &mut BTreeMap<NodeId, (Option<FIn>, NodeMode)>,
+        failed: &BTreeMap<NodeId, NodePath>,
+    ) -> Option<Entry> {
+        let what = if kind == NamedKind::Set { "Set" } else { "Get" };
+        let name_port = PortName::new(named::NAME);
+        let value = PortName::new(named::VALUE);
+        let name = match named::name_of(site.node) {
+            Some(n) if !n.is_empty() => n,
+            linked => {
+                let why = if linked.is_none() {
+                    "takes its name as a constant, not from a link"
+                } else {
+                    "needs a name"
+                };
+                let message = format!("{what} {why}");
+                self.defer(
+                    Severity::Error,
+                    "named.name",
+                    message,
+                    site.origin,
+                    site.path,
+                    Some(&name_port),
+                    Some(false),
+                );
+                return None;
+            }
+        };
+        match kind {
+            NamedKind::Set => {
+                if wires.sets.get(&name).is_some_and(|all| all.len() > 1) {
+                    let message = format!("the name {name:?} is set more than once in this graph");
+                    self.defer(
+                        Severity::Error,
+                        "named.duplicate",
+                        message,
+                        site.origin,
+                        site.path,
+                        Some(&name_port),
+                        Some(false),
+                    );
+                    return None;
+                }
+                let held = inputs.get(&value).cloned();
+                let Some(fin) = held.clone() else {
+                    let message = format!("Set {name:?} has no value to give");
+                    self.defer(
+                        Severity::Error,
+                        "input.required",
+                        message,
+                        site.origin,
+                        site.path,
+                        Some(&value),
+                        Some(false),
+                    );
+                    return None;
+                };
+                sets.insert(site.id.clone(), (held, site.node.mode));
+                // A Set as a run target stands for the value it holds.
+                self.flat
+                    .calls
+                    .insert(site.path.0.clone(), BTreeMap::from([(value, fin)]));
+                Some(Entry::Call(BTreeMap::new()))
+            }
+            NamedKind::Get => {
+                let Some(set_ids) = wires.sets.get(&name) else {
+                    let message = format!("no Set gives the name {name:?} in this graph");
+                    self.defer(
+                        Severity::Error,
+                        "named.missing",
+                        message,
+                        site.origin,
+                        site.path,
+                        Some(&name_port),
+                        Some(false),
+                    );
+                    return None;
+                };
+                // A Set that could not be inlined reports when this Get is needed.
+                for s in set_ids {
+                    if let Some(p) = failed.get(s) {
+                        self.flat.dangling.push((site.path.clone(), p.clone()));
+                    }
+                }
+                let set = wires.set_of(site.id)?;
+                let (held, set_mode) = sets.get(set)?.clone();
+                if set_mode == NodeMode::Muted || site.node.mode == NodeMode::Muted {
+                    let Resolved::Spec(plugin, spec) = self.resolve(site.owned, &site.node.ty)
+                    else {
+                        return None;
+                    };
+                    let muted = graft_graph::Node {
+                        mode: NodeMode::Muted,
+                        ..site.node.clone()
+                    };
+                    return self.node(
+                        site.doc,
+                        site.owned,
+                        &muted,
+                        plugin,
+                        spec,
+                        BTreeMap::new(),
+                        site.path.clone(),
+                        site.origin.clone(),
+                        site.inherited,
+                    );
+                }
+                let outs = BTreeMap::from([(value, held?)]);
+                self.flat.calls.insert(site.path.0.clone(), outs.clone());
+                Some(Entry::Call(outs))
+            }
+        }
     }
 
     /// A local subgraph call: `$in:x` reads the caller's input `x` (or the interface default).
@@ -574,9 +734,10 @@ fn interface_values(
 }
 
 /// A scope's node ids with every link source before its consumers (id order breaks ties), and the
-/// nodes on or behind a cycle, which are left out.
-fn scope_order(nodes: &graft_graph::NodeMap) -> (Vec<NodeId>, Vec<NodeId>) {
-    let deps: BTreeMap<&NodeId, BTreeSet<&NodeId>> = nodes
+/// nodes on or behind a cycle, which are left out. A Get comes after the Sets of its name.
+fn scope_order(nodes: &graft_graph::NodeMap, wires: &ScopeWires) -> (Vec<NodeId>, Vec<NodeId>) {
+    let edges = wires.edges();
+    let mut deps: BTreeMap<&NodeId, BTreeSet<&NodeId>> = nodes
         .iter()
         .map(|(id, n)| {
             let from = n.inputs.values().filter_map(|i| match i {
@@ -590,6 +751,9 @@ fn scope_order(nodes: &graft_graph::NodeMap) -> (Vec<NodeId>, Vec<NodeId>) {
             (id, from.collect())
         })
         .collect();
+    for (set, get) in &edges {
+        deps.entry(get).or_default().insert(set);
+    }
     let mut done: BTreeSet<&NodeId> = BTreeSet::new();
     let mut order = Vec::new();
     loop {
@@ -611,5 +775,34 @@ fn scope_order(nodes: &graft_graph::NodeMap) -> (Vec<NodeId>, Vec<NodeId>) {
         .filter(|id| !done.contains(id))
         .cloned()
         .collect();
+    if edges.is_empty() {
+        return (order, cyclic);
+    }
+    // Named wires take no step of their own, so the order is the wired graph's: a node's layer is one
+    // more than its deepest source's, a Set or Get sits on its sources' layer (-1 without any), after
+    // the nodes of that layer and after the named wires it reads there.
+    let mut at: BTreeMap<NodeId, (i64, u32)> = BTreeMap::new();
+    for id in &order {
+        let named = named::kind(&nodes[id].ty).is_some();
+        let from = deps
+            .get(id)
+            .into_iter()
+            .flatten()
+            .filter_map(|d| at.get(*d).copied());
+        let deepest = from.clone().map(|(layer, _)| layer).max();
+        let key = if named {
+            let layer = deepest.unwrap_or(-1);
+            let sub = from
+                .filter(|(l, _)| *l == layer)
+                .map(|(_, s)| s)
+                .max()
+                .unwrap_or(0);
+            (layer, sub + 1)
+        } else {
+            (deepest.map_or(0, |l| l + 1), 0)
+        };
+        at.insert(id.clone(), key);
+    }
+    order.sort_by(|a, b| at[a].cmp(&at[b]).then_with(|| a.cmp(b)));
     (order, cyclic)
 }

@@ -4,11 +4,18 @@ use crate::{GraphDoc, Scope};
 use graft_types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Producer → consumers within one scope (subgraph `$in` is not a node and has no consumers entry).
+/// Producer → consumers within one scope (subgraph `$in` is not a node and has no consumers entry),
+/// named wires (Set → Get) included.
 pub(crate) fn adjacency(doc: &GraphDoc, scope: &Scope) -> BTreeMap<NodeId, Vec<NodeId>> {
     let mut adj: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
     for (to, from) in doc.links(scope) {
         adj.entry(from.node.clone()).or_default().push(to.node);
+    }
+    // A Get reads its Set's value: a link for cycles and reachability.
+    if let Some(nodes) = doc.scope_nodes(scope) {
+        for (set, get) in crate::named::ScopeWires::of(nodes).edges() {
+            adj.entry(set).or_default().push(get);
+        }
     }
     adj
 }

@@ -48,7 +48,7 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
 detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
-decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b` / `flux2.dev`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
@@ -96,6 +96,15 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
   `subtype`, `layers`, `storage`, `device` (stream = sequential offload), `vision` (auto: a VL file's tower is attached
   on the first picture; off: pictures are refused).
+- **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
+  every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
+  value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`), `gemma2` / `gemma3`
+  (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
+  files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
+  quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
+  input takes the GGUF vision file of a GGUF VL encoder; a GGUF file with no tokenizer files beside it uses its own
+  vocabulary (transformers' GGUF tokenizer reader).
 - **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
   prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
   picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:

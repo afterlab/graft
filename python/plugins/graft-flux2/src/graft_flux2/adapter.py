@@ -4,8 +4,8 @@ Latents are the VAE's model space `[B, 128, H/16, W/16]` (already 2x2-patchified
 latent cell: `[B, h * w, 128]` in row-major order, ids `(t, h, w, l) = (0, row, col, 0)`. Text tokens get ids
 `(0, 0, 0, i)`. Reference latents (`conditioning.references`, seam SM3) are appended after the target's tokens with the
 FLUX.2 time offsets 10, 20, 30 ... on the first axis, as diffusers' `Flux2KleinPipeline` does; the prediction is read
-back for the target tokens only. klein has no guidance embedder (CFG is the sampler's); a dev file embeds the distilled
-guidance value of the entry (`extras["guidance"]`).
+back for the target tokens only. klein has no guidance embedder (CFG is the sampler's); dev embeds the distilled
+guidance value of the entry (`extras["guidance"]`, set by Flux2Guidance, 4 when absent).
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ class Flux2Adapter:
         widths = {int(e.cross_attn.shape[-1]) for e in entries}
         if widths != {self.text_width}:
             raise g.UserError(f"this FLUX.2 model takes text conditioning {self.text_width} wide, got {sorted(widths)}: encode the prompt "
-                              "with the text encoder of this model (klein 4B: Qwen3-4B, klein 9B: Qwen3-8B)")
+                              "with the text encoder of this model (klein 4B: Qwen3-4B, klein 9B: Qwen3-8B, dev: Mistral-Small-3)")
         if len(lengths) != 1:
             raise g.UserError(f"positive and negative conditioning have different lengths {sorted(lengths)}: encode both with the "
                               "same max_length")

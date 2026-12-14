@@ -7,6 +7,7 @@
 | [ComfyUI to Graft](comfyui-to-graft.md) | A cheat sheet for ComfyUI users: node names, what works differently, where things are |
 | [Workflows](workflows.md) | Nodes and types, running from the command line, PNG metadata, bundles, the examples |
 | [Nodes](nodes.md) | Every built-in node, by category |
+| [Captions and prompt enhancers](captioning.md) | LLM generate, Describe, Caption (Florence-2), Tag image, Save text, presets, fast decoding |
 | [Plugins](plugins.md) | Installing plugins from git, writing your own nodes, environments, versions |
 | [Porting a model](porting-a-model.md) | A step-by-step checklist for bringing a new model family to Graft |
 | [MCP and agents](mcp.md) | Connecting an AI agent, the tools, approvals, recipes |

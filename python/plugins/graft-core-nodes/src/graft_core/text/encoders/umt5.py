@@ -4,8 +4,8 @@ transformers' `UMT5EncoderModel`. Sizes from the header (width, feed-forward wid
 bias, which umT5 keeps in every block); the rest is the google/umt5-xxl release config (gated-GELU feed-forward with
 `gelu_new`, 32 buckets up to distance 128, epsilon 1e-6, scalable attention). Files: the ComfyUI / Wan release layout
 (`shared.weight`, `encoder.*`; fp16, bf16, legacy scaled fp8 `scale_weight` + `scaled_fp8` marker, read by
-components.quant) and llama.cpp GGUF (`enc.blk.N.*`, `token_embd`: `flux.t5`'s name table, with the relative bias of
-every block). Linears cast per call, so the feed-forward's cast to `wo`'s storage dtype is removed (it would destroy the
+components.quant) and GGUF (llama.cpp `enc.blk.N.*` names translated by `text.gguf`, with the relative bias of every
+block). Linears cast per call, so the feed-forward's cast to `wo`'s storage dtype is removed (it would destroy the
 activations with fp8 or GGUF storage); compute is bf16.
 
 Tokenizer: the file's `spiece_model` tensor (the umT5 SentencePiece unigram model, read without the sentencepiece
@@ -51,8 +51,6 @@ def _prefix(header: dict[str, Any]) -> str | None:
 
 
 def detect(header: dict[str, Any], meta: dict[str, Any]) -> EncoderInfo | None:
-    if "enc.blk.1.attn_rel_b.weight" in header:
-        return _detect_gguf(header)
     prefix = _prefix(header)
     if prefix is None:
         return None
@@ -64,27 +62,17 @@ def detect(header: dict[str, Any], meta: dict[str, Any]) -> EncoderInfo | None:
     buckets, heads = shape(header[prefix + REL.format(0)])[:2]
     q = shape(header[f"{prefix}encoder.block.0.layer.0.SelfAttention.q.weight"])[0]
     ff = shape(header[f"{prefix}encoder.block.0.layer.1.DenseReluDense.wi_0.weight"])[0]
-    return _info(prefix, len(ids), hidden, vocab, heads, q // heads, ff, buckets, header, False,
+    return _info(prefix, len(ids), hidden, vocab, heads, q // heads, ff, buckets, header,
                  [k for k in header if k.startswith(prefix) and re.search(r"\.(q|k|v|o|wi_0|wi_1|wo)\.weight$", k)])
 
 
-def _detect_gguf(header: dict[str, Any]) -> EncoderInfo:
-    vocab, hidden = shape(header["token_embd.weight"])[:2]
-    ids = layer_ids(list(header), r"enc\.blk\.(\d+)\.")
-    buckets, heads = shape(header["enc.blk.0.attn_rel_b.weight"])[:2]
-    q = shape(header["enc.blk.0.attn_q.weight"])[0]
-    ff = shape(header["enc.blk.0.ffn_gate.weight"])[0]
-    return _info("", len(ids), hidden, vocab, heads, q // heads, ff, buckets, header, True,
-                 [k for k in header if k.startswith("enc.blk.") and k.endswith(("attn_q.weight", "ffn_up.weight"))])
-
-
 def _info(prefix: str, layers: int, hidden: int, vocab: int, heads: int, d_kv: int, ff: int, buckets: int, header: dict[str, Any],
-          gguf: bool, linears: list[str]) -> EncoderInfo:
+          linears: list[str]) -> EncoderInfo:
     cfg = dict(RELEASE, d_model=hidden, d_ff=ff, d_kv=d_kv, num_heads=heads, num_layers=layers, num_decoder_layers=layers,
                vocab_size=vocab, relative_attention_num_buckets=buckets)
     info = EncoderInfo(kind="umt5", prefix=prefix, layers=layers, hidden=hidden, vocab=vocab,
                        subtype=f"umt5_{SIZES.get((layers, hidden), f'{layers}l{hidden}')}", storage=storage_of(header, linears),
-                       quant=quant_of(header, gguf), tokenizer=embedded_tokenizer(header), config=cfg, gguf=gguf)
+                       quant=quant_of(header, False), tokenizer=embedded_tokenizer(header), config=cfg)
     info.ignored = sorted(k for k in header if rename(info, k) is None)
     return info
 
@@ -101,8 +89,6 @@ _TIED = ("shared.weight", "encoder.embed_tokens.weight")
 
 
 def rename(info: EncoderInfo, key: str) -> str | tuple[str, ...] | None:
-    if info.gguf:
-        return gguf_name(key)
     if not key.startswith(info.prefix):
         return None
     name = key[len(info.prefix):]
@@ -111,18 +97,6 @@ def rename(info: EncoderInfo, key: str) -> str | tuple[str, ...] | None:
     if name.startswith("encoder.") and name.endswith(".weight") and not name.endswith(".scale_weight"):
         return name
     return None
-
-
-def gguf_name(name: str) -> str | tuple[str, ...] | None:
-    from graft_core.flux.t5 import map_gguf_name
-
-    m = re.fullmatch(r"enc\.blk\.(\d+)\.attn_rel_b\.weight", name)
-    if m:
-        return REL.format(m.group(1))
-    target = map_gguf_name(name)
-    if target == "shared.weight":
-        return _TIED
-    return target
 
 
 def finish(model: Any, info: EncoderInfo) -> None:

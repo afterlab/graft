@@ -30,6 +30,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
+| core/ApplyControlPatch | `positive: Conditioning<A>`, `negative: Conditioning<A>` (optional), `patch: ModelFile<model_patch>`, `image: Image`, `strength: Float = 1`, `start_percent: Float = 0`, `end_percent: Float = 1`, `vae: Vae<A>` (optional), `resize: crop\|fit\|stretch` (advanced) | `positive`, `negative: Conditioning<A>` | control patches that take a map (`patches.control`): Fun ControlNet Union for `zimage` (2.1 and 2.1 lite), `qwen_image` (2512) and `qwen_image21` (map encoded by the wired VAE at the sampling size), Anima ControlNet-LLLite v2 (map in pixels); records on the entries (`patch_control` extras), run as a sampler extension inside every sampling path; control modes only (inpainting releases refused); chain to stack; strength 0 returns the inputs |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -65,6 +66,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
 | core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
 | core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
+| core/StepCache | `model: Model<A>`, `method: auto\|fbcache\|teacache`, `threshold = 0.1`, `start_percent = 0`, `end_percent = 1`, `max_consecutive_skips = 3` (advanced, 0 = no limit) | `model: Model<A>` | sampler hook `step_cache` on the descriptor (§4.4 Step cache); threshold 0 never skips |
 | core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
 | core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
 | core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
@@ -295,6 +297,21 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   chat-template prefix of a causal text encoder) are combined too. SLG skips whole layers on a family that reads
   `extra["skip_layers"]` (`SamplingDefaults.uncond_skip_layers` set), else the attention of those layers adds nothing.
   Every method changes nothing until its node is in the graph.
+- **Step cache** (`graft_core/sampling/ext/stepcache/`, rules in `cache.py`'s docstring): the `step_cache` sampler hook.
+  fbcache (First Block Cache) runs through `patches.run_blocks` (the hook sets the `"*"` fallback runner while it is
+  installed; a network's own named runner still wins): block 0 of the call's first stack runs, its residual is compared
+  with the last computed call's by relative L1, and under the threshold every stack of the call adds its cached residual
+  instead of running its blocks (head and tail always run; skipped blocks' `.post` points do not run). teacache wraps the
+  `model_call`: the relative L1 change of the input plus the relative change of the model time, rescaled (identity:
+  TeaCache's published polynomials are fitted to a first block's modulated input, which this site does not see),
+  accumulates over skipped calls; under the threshold the call is skipped and the last output residual reused. auto
+  takes fbcache when the first call ran blocks through `run_blocks`, else teacache. State is per conditioning entry
+  (batch slice), extra-argument set and repeat at one sigma, so CFG sides and guider passes are separate streams; a
+  stored state serves only the step after its last use, and a new input shape, dtype or device, a changed or skipped
+  entry or a new network (expert hand-off) computes. First call and last step always compute; no random numbers are
+  drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
+  the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
+  for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
