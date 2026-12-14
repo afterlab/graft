@@ -46,10 +46,18 @@ class SamplingDefaults:
     cfg: float = 1.0
     sampler: str = "euler"
     scheduler: str = "simple"
-    cfg_mode: str = "standard"  # standard | true_cfg | cond_anchored | none (distilled)
+    # How CFG mixes the two sides (sampling/guidance.py): standard u + s(c - u); true_cfg the same, rescaled per token to
+    # the conditional prediction's norm (Qwen-Image); cond_anchored c + s(c - u) (Krea 2, Z-Image); none: one pass (distilled).
+    cfg_mode: str = "standard"
     per_part: dict[str, SamplingDefaults] | None = None  # joint AV: one per latent part
-    experts: list[dict] | None = None  # expert switch by model time: [{"role": "high", "from_t": 1.0, "until_t": 0.875, ...}]
-    output_heads: list[float] | None = None
+    # Expert switch by model time t (flow: sigma) for two-expert (MoE) models, high noise first: each expert runs while
+    # t >= its until_t (Wan 2.2 T2V: [{"role": "high", "from_t": 1.0, "until_t": 0.875, "cfg": 4.0}, {"role": "low", ...}]);
+    # "cfg" is the template default, the Sampler's cfg / cfg_2 decide.
+    experts: list[dict] | None = None
+    output_heads: list[float] | None = None  # per-step output heads: descending sigmas, head i runs for sigma in (h[i+1], h[i]]
+    cfg_normalization: float = 0.0  # > 0: the guided prediction's norm is capped at this times the conditional one's (Z-Image)
+    cfg_truncation: float = 1.0  # < 1: CFG stops (one pass) once 1 - t exceeds this (Z-Image)
+    uncond_skip_layers: tuple[int, ...] = ()  # layers the unconditional pass skips (extra["skip_layers"], MOSS: (22,))
 
 
 @dataclass(frozen=True)

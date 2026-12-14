@@ -78,6 +78,7 @@ mod menu_tree;
 mod minimap;
 pub mod model;
 mod node_commands;
+mod node_help;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -111,6 +112,7 @@ mod zoom_controls;
 
 pub use blocked::{BlockAction, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use notes::markdown;
 pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
 #[cfg(feature = "dev")]

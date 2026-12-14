@@ -1,5 +1,8 @@
 //! TR: the first-run tour and Help content; `overlay` draws over the canvas.
 //!
+//! ND (node help and publish) lives here too: a plugin's page `docs/nodes/<id>.md` opens in a dialog with F1 or
+//! Help > Node Help (and the node's context menu); `pack` writes a subgraph to the user's own node pack.
+//!
 //! The tour is a short dismissable card over the canvas: Add Node, Run, the gallery and the models.
 //! It shows once (a marker file under the data directory records that it was seen) and Help > Take
 //! the Tour opens it again.
@@ -7,7 +10,9 @@
 //! Mounts: `install` runs once at start-up (register actions and key handlers there) and
 //! `menu_items` adds rows to the menu named by the section (`crate::mounts`).
 
-use std::path::PathBuf;
+mod pack;
+
+use std::path::{Path, PathBuf};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -15,7 +20,52 @@ use graft_tokens as tk;
 
 use crate::{layout_store, mounts::Section, theme, widgets};
 
-actions!(graft, [ShowTour]);
+actions!(graft, [ShowTour, ShowNodeHelp, PublishSubgraph]);
+
+/// The open node help page (title and Markdown text), if any.
+#[derive(Default)]
+struct NodeHelp {
+    page: Option<(String, String)>,
+}
+
+impl Global for NodeHelp {}
+
+/// A help page is a short text file; anything larger is refused rather than read.
+const MAX_PAGE_BYTES: u64 = 256 << 10;
+
+/// The help page a plugin ships for a node type: `<plugin folder>/docs/nodes/<id>.md`.
+pub(crate) fn node_page(
+    catalog: &crate::editor::Catalog,
+    ty: &graft_types::NodeTypeRef,
+) -> Option<PathBuf> {
+    let graft_types::NodeTypeRef::Plugin { plugin, name, .. } = ty else {
+        return None;
+    };
+    if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    let root = catalog.registry().plugin(plugin)?.root.clone()?;
+    let path = root.join("docs").join("nodes").join(format!("{name}.md"));
+    path.is_file().then_some(path)
+}
+
+/// Opens the page at `path` in the help dialog.
+pub(crate) fn show_page(title: &str, path: &Path, cx: &mut App) -> Result<(), String> {
+    let text = crate::editor::read_bounded(path, MAX_PAGE_BYTES, "a help page")?;
+    cx.default_global::<NodeHelp>().page = Some((title.to_owned(), text));
+    cx.refresh_windows();
+    Ok(())
+}
+
+/// Publishes subgraph `id` of `doc` to the user's node pack; the message says what happened.
+pub(crate) fn publish_subgraph(
+    doc: &graft_graph::GraphDoc,
+    id: &graft_types::SubgraphId,
+) -> Result<String, String> {
+    let root = layout_store::resolve_data_dir(None).join("plugins");
+    let done = pack::publish(doc, id, &root)?;
+    Ok(format!("Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.", done.title))
+}
 
 /// Each step: a title and one or two sentences.
 const STEPS: [(&str, &str); 4] = [
@@ -73,7 +123,14 @@ pub(crate) fn install(cx: &mut App) {
 
 pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
     match section {
-        Section::Help => vec![MenuItem::action("Take the Tour", ShowTour)],
+        Section::Help => vec![
+            MenuItem::action("Node Help", ShowNodeHelp),
+            MenuItem::action("Take the Tour", ShowTour),
+        ],
+        Section::Graph => vec![MenuItem::action(
+            "Publish Subgraph to My Nodes",
+            PublishSubgraph,
+        )],
         _ => Vec::new(),
     }
 }
@@ -112,6 +169,30 @@ fn button(
 
 /// A dismissable overlay over the canvas (the first-run tour). The shell draws it above the canvas; `None` draws nothing.
 pub(crate) fn overlay(_window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    if let Some((title, text)) = cx.try_global::<NodeHelp>().and_then(|h| h.page.clone()) {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::M))
+            .child(widgets::section_title(title))
+            .child(
+                div()
+                    .id("node-help-text")
+                    .max_h(px(520.0))
+                    .overflow_y_scroll()
+                    .child(crate::canvas::markdown(&text, px(14.0))),
+            )
+            .child(div().flex().justify_end().child(button(
+                "node-help-close",
+                "Close",
+                true,
+                |cx| {
+                    cx.default_global::<NodeHelp>().page = None;
+                    cx.refresh_windows();
+                },
+            )));
+        return Some(widgets::modal("node-help", 1.6, body).into_any_element());
+    }
     let step = cx.try_global::<Tour>()?.step?;
     let (title, text) = STEPS[step.min(STEPS.len() - 1)];
     let last = step + 1 >= STEPS.len();

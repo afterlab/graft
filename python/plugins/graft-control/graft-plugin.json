@@ -30,7 +30,7 @@
       "version": "1.0",
       "title": "Apply ControlNet",
       "category": "conditioning/controlnet",
-      "description": "Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
+      "description": "Guide sampling with a ControlNet (or an SD 1.x T2I-Adapter) and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
       "inputs": [
         {
           "name": "positive",
@@ -109,10 +109,15 @@
               "depth",
               "hed",
               "softedge",
+              "scribble",
+              "pidinet",
               "canny",
               "lineart",
+              "lineart_anime",
+              "mlsd",
               "normal",
               "segment",
+              "seg",
               "tile",
               "repaint"
             ]
@@ -158,7 +163,7 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
+          "description": "ControlNet weights: auto = fp16 (SDXL, SD 1.x, T2I-Adapter) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call (fp16 for a T2I-Adapter).",
           "advanced": true,
           "constraints": {
             "choices": [
@@ -294,7 +299,7 @@
           "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
           "label": "CLIP Vision",
-          "description": "The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter.",
+          "description": "The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter.",
           "widget": {
             "model": {
               "kind": "clip_vision",
@@ -351,7 +356,7 @@
         {
           "name": "weight_type",
           "ty": "String",
-          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks.",
+          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased types along its 19 double blocks.",
           "constraints": {
             "choices": [
               "linear",
@@ -517,6 +522,489 @@
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/ip-adapter": "IP-Adapter"
+      }
+    },
+    {
+      "id": "ApplyInstantID",
+      "version": "1.0",
+      "title": "Apply InstantID",
+      "category": "conditioning/identity",
+      "description": "Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints to place the face like another image; lower both weights for more prompt freedom.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond face tokens and the IdentityNet (the reference behaviour). Unwired, the negative runs without either.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "instantid",
+          "ty": "ModelFile<identity_adapter>",
+          "label": "InstantID adapter",
+          "description": "The InstantID adapter file (ip-adapter weights: resampler and attention layers; weights-only pickle or safetensors).",
+          "widget": {
+            "model": {
+              "kind": "identity_adapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "control_net",
+          "ty": "ModelFile<controlnet>",
+          "label": "IdentityNet",
+          "description": "InstantID's ControlNet (SDXL).",
+          "widget": {
+            "model": {
+              "kind": "controlnet",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The reference face; several images are averaged.",
+          "constraints": {}
+        },
+        {
+          "name": "keypoints",
+          "ty": "Image",
+          "description": "Take the face position and pose from this image instead of the reference.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ip_weight",
+          "ty": "Float",
+          "description": "Identity strength in the UNet's cross attention.",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.8
+        },
+        {
+          "name": "cn_strength",
+          "ty": "Float",
+          "description": "IdentityNet (keypoint ControlNet) strength.",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.8
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the identity and the keypoint control apply (frame space).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "keypoints",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "control_net"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.instantid.node:apply_instantid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "instantid",
+          "control_net"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ApplyInstantID",
+        "face id",
+        "face swap prompt",
+        "identity",
+        "IdentityNet",
+        "InstantID"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
+      "id": "ApplyPuLID",
+      "version": "1.0",
+      "title": "Apply PuLID",
+      "category": "conditioning/identity",
+      "description": "Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) becomes id tokens the network attends to. The PuLID file decides the family. SDXL: fidelity keeps the face closer, style leaves the prompt more room; the release suggests weight 0.8 there, 1.0 on FLUX.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond id tokens (SDXL CFG); leave unwired for FLUX without CFG.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "pulid",
+          "ty": "ModelFile<identity_adapter>",
+          "label": "PuLID",
+          "description": "PuLID weights: v1.1 for SDXL or v0.9 for FLUX.1 (safetensors).",
+          "widget": {
+            "model": {
+              "kind": "identity_adapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "eva_clip",
+          "ty": "ModelFile<clip_vision>",
+          "label": "EVA02-CLIP",
+          "description": "EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with (weights-only pickle or safetensors).",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The reference face; several images are read together.",
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_parser",
+          "ty": "ModelFile<annotator>",
+          "label": "Face parser",
+          "description": "BiSeNet face parsing (the release's mask of the face). Unwired, an ellipse over the aligned face is used.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "SDXL only: fidelity or style (FLUX ignores it).",
+          "constraints": {
+            "choices": [
+              "fidelity",
+              "style"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fidelity"
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the identity applies (frame space).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "face",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.pulid.node:apply_pulid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "pulid",
+          "eva_clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ApplyPulid",
+        "ApplyPulidFlux",
+        "face id",
+        "identity",
+        "PuLID",
+        "pulid flux"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -871,6 +1359,126 @@
       "category_labels": {
         "control": "Control",
         "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "FaceSimilarity",
+      "version": "1.0",
+      "title": "Face Similarity",
+      "category": "conditioning/identity",
+      "description": "How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON list with one score per image (null where no face was found).",
+      "inputs": [
+        {
+          "name": "reference",
+          "ty": "Image",
+          "description": "The face to compare with (its first image).",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "One or more images; each one's largest face is scored.",
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "similarity",
+          "ty": "Float"
+        },
+        {
+          "name": "scores",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.face.nodes:face_similarity",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ArcFace",
+        "face distance",
+        "face similarity",
+        "identity score",
+        "insightface"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -2291,6 +2899,219 @@
     "control": "Control",
     "control/preprocessors": "Preprocessors"
   },
-  "manifest_hash": "830ce6e8e164b3911f7fef736a543cba59b8125fb52878a93a8f9f399ffec16d",
-  "code_hash": "f717e18aacbb79704240cd48ddbe96ee2582d5e265bfe90a3066d5250d13d8a2"
+  "model_rules": [
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "sd15",
+      "prefixes": [
+        "",
+        "control_model.",
+        "controlnet."
+      ],
+      "tensors": [
+        {
+          "name": "controlnet_cond_embedding.conv_in.weight"
+        },
+        {
+          "name": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight",
+          "shape": [
+            320,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x ControlNet (diffusers layout, cross-attention width 768)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "sd15",
+      "prefixes": [
+        "",
+        "control_model.",
+        "controlnet."
+      ],
+      "tensors": [
+        {
+          "name": "input_hint_block.0.weight"
+        },
+        {
+          "name": "zero_convs.0.0.weight"
+        },
+        {
+          "name": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight",
+          "shape": [
+            320,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x ControlNet (original layout, cross-attention width 768)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "t2i_adapter",
+      "tensors": [
+        {
+          "name": "conv_in.weight",
+          "shape": [
+            320,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "body.0.block1.weight",
+          "shape": [
+            320,
+            320,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "body.2.in_conv.weight",
+          "shape": [
+            640,
+            320,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "body.7.block2.weight",
+          "shape": [
+            1280,
+            1280,
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "SD 1.x T2I-Adapter (original layout, full adapter)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "t2i_adapter",
+      "tensors": [
+        {
+          "name": "adapter.conv_in.weight",
+          "shape": [
+            320,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "adapter.body.1.in_conv.weight",
+          "shape": [
+            640,
+            320,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "adapter.body.3.resnets.1.block2.weight",
+          "shape": [
+            1280,
+            1280,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "SD 1.x T2I-Adapter (diffusers layout, full adapter)"
+    },
+    {
+      "kind": "ipadapter",
+      "arch": "sd15",
+      "subtype": "sd15_plus",
+      "tensors": [
+        {
+          "name": "image_proj.latents"
+        },
+        {
+          "name": "image_proj.proj_in.weight"
+        },
+        {
+          "name": "ip_adapter.1.to_k_ip.weight",
+          "shape": [
+            null,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x IP-Adapter plus (resampler, ViT-H hidden states)"
+    },
+    {
+      "kind": "ipadapter",
+      "arch": "sd15",
+      "subtype": "sd15_base",
+      "tensors": [
+        {
+          "name": "image_proj.proj.weight"
+        },
+        {
+          "name": "image_proj.norm.weight"
+        },
+        {
+          "name": "ip_adapter.1.to_k_ip.weight",
+          "shape": [
+            null,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x IP-Adapter (image embeds to tokens)"
+    },
+    {
+      "kind": "identity_adapter",
+      "arch": "sdxl",
+      "subtype": "pulid",
+      "tensors": [
+        {
+          "name": "id_adapter.latents"
+        },
+        {
+          "name": "id_adapter_attn_layers.1.id_to_k.weight"
+        }
+      ],
+      "description": "PuLID for SDXL (IDFormer + cross-attention layers)"
+    },
+    {
+      "kind": "identity_adapter",
+      "arch": "flux1",
+      "subtype": "pulid",
+      "tensors": [
+        {
+          "name": "pulid_encoder.latents"
+        },
+        {
+          "name": "pulid_ca.0.to_q.weight"
+        }
+      ],
+      "description": "PuLID for FLUX.1 (IDFormer + cross attentions)"
+    },
+    {
+      "kind": "clip_vision",
+      "subtype": "eva02_clip",
+      "tensors": [
+        {
+          "name": "visual.patch_embed.proj.weight"
+        },
+        {
+          "name": "visual.blocks.0.attn.inner_attn_ln.weight"
+        }
+      ],
+      "description": "EVA02-CLIP (vision tower, PuLID's face encoder)"
+    }
+  ],
+  "manifest_hash": "dfbfb6ff33b4efa2d1a2de0ed59e415c16baa47972ade7d850365b9dcbb5e6d2",
+  "code_hash": "a421726f563ef6124d0955bda10fde90d9a2c7f9d10a3d13a8c63fd86b900987"
 }

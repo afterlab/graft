@@ -1,7 +1,7 @@
 """ApplyControlNet (contract control-media.md section 4.2): one more control on every entry of the conditioning.
 
-The node loads nothing: it reads the ControlNet file's header into a descriptor (SDXL single-type or union,
-FLUX.1 XLabs or diffusers layout; family, config, dtype) and appends a control record plus the hint (and optional mask) to every entry of the positive and, when wired,
+The node loads nothing: it reads the ControlNet file's header into a descriptor (SDXL single-type or union, SD 1.x
+ControlNet or T2I-Adapter, FLUX.1 XLabs or diffusers layout; family, config, dtype) and appends a control record plus the hint (and optional mask) to every entry of the positive and, when wired,
 the negative conditioning (section 5.4). The sampler's `control` extension (`graft_control.sampling`) loads
 the ControlNet with the network and applies it in every sampling path; chaining the node stacks controls. FLUX ControlNets in the
 diffusers layout take their hint as a VAE latent, so they need the `vae` input (its descriptor rides on the control).
@@ -37,7 +37,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
     title="Apply ControlNet",
     category="conditioning/controlnet",
     keywords=["ControlNetApply", "ControlNetApplyAdvanced", "controlnet", "control net"],
-    description="Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same "
+    description="Guide sampling with a ControlNet (or an SD 1.x T2I-Adapter) and a control map. Chain the node to stack controls; the same "
                 "conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
     type_params={"A": g.arch(from_model_file="control_net")},
     inputs=[
@@ -59,8 +59,8 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
         In("resize", "String", default="crop", choices=list(RESIZE_MODES), advanced=True,
            description="How the map meets a latent of another aspect: crop to cover, fit with black bars, or stretch."),
         In("dtype", "String", default="auto", choices=list(CHOICES), advanced=True,
-           description="ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and "
-                       "casts them per call."),
+           description="ControlNet weights: auto = fp16 (SDXL, SD 1.x, T2I-Adapter) or bf16 (FLUX); fp8_e4m3fn stores linear "
+                       "weights in fp8 and casts them per call (fp16 for a T2I-Adapter)."),
         g.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],

@@ -1016,6 +1016,76 @@
           ]
         },
         {
+          "description": "On a `String` port: boxes `x0,y0,x1,y1; …` as fractions 0..1 of the image the node's\n`image_port` input holds (a blank square without one), drawn over it; `single` keeps one box.",
+          "type": "object",
+          "properties": {
+            "bbox": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "single": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bbox"
+          ]
+        },
+        {
+          "description": "On a `String` port: points `x,y; …` as fractions 0..1, clicked on the image `image_port` holds.",
+          "type": "object",
+          "properties": {
+            "points": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "points"
+          ]
+        },
+        {
+          "description": "On an `Int` port `x` of a node that also has `Int` inputs `y`, `width` and `height`: the crop\nrectangle in pixels, drawn over the image `image_port` holds; the four inputs change as one edit.",
+          "type": "object",
+          "properties": {
+            "crop": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "crop"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "file": {

@@ -13,12 +13,14 @@ pub struct ExtraPage {
     pub render: RenderPage,
 }
 
+#[allow(dead_code)]
 fn empty(_: &mut PrefsWindow, _: &mut Window, _: &mut Context<PrefsWindow>) -> AnyElement {
     div().into_any_element()
 }
 
 impl ExtraPage {
     /// A registered page that is not shown yet.
+    #[allow(dead_code)]
     pub const fn hidden(title: &'static str) -> Self {
         Self { title, enabled: false, render: empty }
     }

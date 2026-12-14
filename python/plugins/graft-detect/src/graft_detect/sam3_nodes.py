@@ -45,13 +45,16 @@ def _prompt(w: int, h: int, *, text: str, boxes: str, negative_boxes: str, point
     return sm.Prompt(text=text, boxes=pos, negative_boxes=box_tensor(negative_boxes, "negative_boxes"), points=pts or None, negative_points=neg or None)
 
 
-_PROMPT_INPUTS = [
-    In("text", "String", default="", description="What to find, as a short noun phrase (\"person\", \"red jacket\"). Every matching instance is returned."),
-    In("boxes", "String", default="", description="Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside."),
-    In("negative_boxes", "String", default="", advanced=True, description="Boxes around things that must not be matched, same format."),
-    In("points", "String", default="", description="Points `x,y; ...` on the wanted instances: only instances containing one of them are kept."),
-    In("negative_points", "String", default="", description="Points `x,y; ...` on unwanted instances: instances containing one of them are dropped."),
-]
+def _prompt_inputs(image_port: str) -> list[In]:
+    """The prompt inputs; boxes and points are drawn over the image `image_port` holds."""
+    boxes, points = g.w.bbox(image_port=image_port), g.w.points(image_port=image_port)
+    return [
+        In("text", "String", default="", description="What to find, as a short noun phrase (\"person\", \"red jacket\"). Every matching instance is returned."),
+        In("boxes", "String", default="", widget=boxes, description="Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside."),
+        In("negative_boxes", "String", default="", advanced=True, widget=boxes, description="Boxes around things that must not be matched, same format."),
+        In("points", "String", default="", widget=points, description="Points `x,y; ...` on the wanted instances: only instances containing one of them are kept."),
+        In("negative_points", "String", default="", widget=points, description="Points `x,y; ...` on unwanted instances: instances containing one of them are dropped."),
+    ]
 
 
 @g.node(
@@ -67,7 +70,7 @@ _PROMPT_INPUTS = [
     inputs=[
         In("image", "Image"),
         In("sam", "ModelFile<sam>", label="SAM 3", widget=g.w.model("sam")),
-        *_PROMPT_INPUTS,
+        *_prompt_inputs("image"),
         In("exemplar", DET_TYPE, optional=True),
         In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
         In("max_instances", "Int", default=20, min=1, max=200),
@@ -110,7 +113,7 @@ def sam3_segment(ctx: g.Context, *, image, sam, text, boxes, negative_boxes, poi
         In("video", "Image", description="The frames of the clip (Load Video's frames)."),
         In("sam", "ModelFile<sam>", label="SAM 3", widget=g.w.model("sam")),
         In("prompt_frame", "Int", default=0, min=0, description="The frame the prompt is given on; 0 is the first."),
-        *_PROMPT_INPUTS,
+        *_prompt_inputs("video"),
         In("masks", "Mask", optional=True, description="One mask per object on the prompt frame; they are the starting masks."),
         In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
         In("max_instances", "Int", default=20, min=1, max=200),
