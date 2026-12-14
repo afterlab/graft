@@ -9,6 +9,7 @@ mod approvals;
 mod canvas;
 mod general;
 mod keys;
+pub(crate) mod keymap;
 mod media;
 mod models;
 mod pages;
@@ -132,6 +133,8 @@ pub struct PrefsWindow {
     /// The remembered approvals, read when the Approvals page opens (`None` until then).
     pub(super) remembered: Option<Vec<graft_core::RememberedApproval>>,
     pub(super) busy: bool,
+    /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
+    pub(super) key_recording: Option<usize>,
     /// Field texts to set at the next draw.
     pub(super) refill: Vec<(Field, String)>,
 }
@@ -169,6 +172,7 @@ impl PrefsWindow {
             agent_client: agents::Client::default(),
             remembered: None,
             busy: false,
+            key_recording: None,
             refill: Vec::new(),
         };
         this.check_media(cx);
@@ -263,7 +267,7 @@ impl PrefsWindow {
             Page::Agents => self.agents_page(window, cx).into_any_element(),
             Page::Media => self.media_page(cx).into_any_element(),
             Page::Canvas => self.canvas_page(cx).into_any_element(),
-            Page::Keys => keys::keys_page().into_any_element(),
+            Page::Keys => self.keys_page(cx).into_any_element(),
             Page::Extra(i) => match pages::EXTRA.get(i as usize) {
                 Some(p) => (p.render)(self, window, cx),
                 None => div().into_any_element(),
@@ -306,6 +310,7 @@ impl Render for PrefsWindow {
             .id("prefs-window")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.record_key(e, cx)))
             .w(px(tk::dock::DIALOG_WIDTH * ui::WIDTH_SCALE))
             .max_w_full()
             .h(relative(0.86))
