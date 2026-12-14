@@ -28,7 +28,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 |---|---|---|---|
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL today); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
-| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -337,8 +338,23 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     `lora_magnitude_vector`) when present: `W' = m·(W + ΔW)/‖W + ΔW‖` (norm per output row for an `[out, 1]`
     magnitude, per input column for `[1, in]`), then `W + s·(W' − W)`. A group with any tensor outside its
     kind's vocabulary is reported unsupported, never merged as a plainer kind.
-  - Application: for fp16/bf16 base weights, deltas are **merged in place** with the originals backed up
-    on CPU (unmerge = restore); for fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+  - More adapters: **OFT** (LyCORIS diag-OFT / kohya: `oft_blocks [n, b, b]`, Cayley rotation of each block of b
+    output rows, norm capped at `alpha · out`, optional `rescale`), **BOFT** (`oft_blocks [m, n, b, b]`, m butterfly
+    stages), **GLoRA** (`W + (W·a1·a2 + b1·b2)·α/r`), **bias-only** (`diff_b` alone) and 1-D `diff` (norm weights) of
+    distillation files. OFT / BOFT / GLoRA depend on the base weight: they merge, or on a side path use the
+    dequantised weight; strength s interpolates the rotation (`s·R + (1 − s)·I`), so 0 is the base exactly.
+  - File layouts: kohya / musubi `lora_unet_` and LyCORIS `lycoris_` (underscored), ai-toolkit `diffusion_model.` /
+    `base_model.model.`, PEFT `lora_A.default`, DiffSynth (no prefix, `.default.`: style `diffsynth`, its fused QKV
+    rows per-head interleaved), dot-format `.lora.down.weight`; a dotted key with no known prefix is the model's.
+    `loras.vocab` holds the reference ↔ diffusers module vocabularies of Z-Image, Qwen-Image, Anima, FLUX.2, FLUX 3,
+    Krea 2 and MiniMax-H3 (ported from diffusers' LoRA converters), fused ↔ split rows and reordered halves included.
+  - Application: for fp16/bf16 base weights, deltas are **merged** with the originals kept by reference (a CPU
+    weight gets a new tensor bound, so memory-mapped file tensors are never written; a device weight remembers the
+    file tensor it came from; only a device weight with no file is copied to the CPU); on CUDA a plain LoRA merges in
+    the weight's fp16/bf16. Streamed models (sequential offload) are patched per block on the accelerator as each
+    block arrives (`BlockStreamer.on_upload`), resident blocks once; a changed streaming plan re-applies. `apply:
+    bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
+    stochastic rounding, originals restored on unmerge. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
     once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch

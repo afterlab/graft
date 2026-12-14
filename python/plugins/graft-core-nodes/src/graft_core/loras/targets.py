@@ -75,11 +75,25 @@ class Source:
 class ComponentIndex:
     component: str
     sources: dict[str, Source] = field(default_factory=dict)  # dotted and underscored path forms
+    styles: dict[str, dict[str, Source]] = field(default_factory=dict)  # file style -> names resolved differently
 
-    def add(self, names: tuple[str, ...], source: Source) -> None:
+    def add(self, names: tuple[str, ...], source: Source, *, style: str | None = None) -> None:
+        table = self.sources if style is None else self.styles.setdefault(style, {})
         for name in names:
-            self.sources.setdefault(name, source)
-            self.sources.setdefault(underscored(name), source)
+            table.setdefault(name, source)
+            table.setdefault(underscored(name), source)
+
+    def get(self, path: str, style: str = "default") -> Source | None:
+        """The source a file path names: the style's own entry first, then the shared one; a dotted path that splits a
+        name at its underscores (`to.q`) is tried in the flattened form too."""
+        for table in (self.styles.get(style), self.sources):
+            if table:
+                hit = table.get(path)
+                if hit is None and "." in path:
+                    hit = table.get(underscored(path))
+                if hit is not None:
+                    return hit
+        return None
 
 
 @dataclass
@@ -87,8 +101,9 @@ class TargetIndex:
     family: str  # sdxl | flux1
     namespaces: dict[str, ComponentIndex]  # "model" | "te1" | "te2" -> index
 
-    def resolve(self, namespace: str, path: str) -> Source | None:
-        """The source module a file path names (an adapter covers its rows from 0), or None."""
+    def resolve(self, namespace: str, path: str, style: str = "default") -> Source | None:
+        """The source module a file path names (an adapter covers its rows from 0), or None. `style`: the file's
+        `keys.file_style`."""
         index = self.namespaces.get(namespace)
         if index is None:
             return None
@@ -98,7 +113,7 @@ class TargetIndex:
                 if m:
                     path = template.format(m.group(1))
                     break
-        return index.sources.get(path)
+        return index.get(path, style)
 
 
 def weight_shapes(model: nn.Module) -> dict[str, tuple[int, ...]]:

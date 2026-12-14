@@ -6,21 +6,25 @@ import graft as g
 from graft import In, Out
 
 from graft_core.family.registry import find_family
+from graft_core.loras import side_inputs
 from graft_core.loras.engine import plan, require_ok, with_patch
+from graft_core.loras.files import read_lora
 from graft_core.sdxl.descriptors import file_identity
 
 
 @g.node(
     id="LoadLoRA",
-    version="1.0",
+    version="1.1",
     title="Load LoRA",
     category="loaders/lora",
     keywords=["LoraLoader", "LoraLoaderModelOnly", "lora loader"],
-    description="Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff "
-                "and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip "
-                "strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with "
-                "CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails "
-                "with a report.",
+    description="Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, "
+                "LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support "
+                "(kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip "
+                "strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the "
+                "originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / "
+                "int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything "
+                "that does not fails with a report.",
     type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"),
@@ -28,9 +32,10 @@ from graft_core.sdxl.descriptors import file_identity
         In("lora", "ModelFile<lora>", label="LoRA", widget=g.w.model("lora")),
         In("strength_model", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
         In("strength_clip", "Float", label="Strength CLIP", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
-        In("apply", "String", default="auto", choices=["auto", "side_path"], advanced=True,
+        In("apply", "String", default="auto", choices=["auto", "side_path", "bake"], advanced=True,
            description="auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never "
-                       "touches the base weights."),
+                       "touches the base weights; bake also requantises fp8 and int8 weights with the LoRA in (seeded "
+                       "stochastic rounding, base speed; for a LoRA set that stays the same)."),
         g.residency_input(),
     ],
     outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="CLIP")],
@@ -41,8 +46,8 @@ from graft_core.sdxl.descriptors import file_identity
 )
 def load_lora(ctx: g.Context, *, model: g.ModelHandle, clip: g.ModelHandle | None, lora: g.ModelFileRef,
               strength_model: float, strength_clip: float, apply: str, residency: str = "auto") -> dict:
-    if apply not in ("auto", "side_path"):
-        raise g.UserError(f"apply must be auto or side_path, got {apply!r}")
+    if apply not in ("auto", "side_path", "bake"):
+        raise g.UserError(f"apply must be auto, side_path or bake, got {apply!r}")
     path = ctx.resolve_model(lora)
     name = lora.name or path.name
     family = find_family(model.arch)
@@ -55,12 +60,19 @@ def load_lora(ctx: g.Context, *, model: g.ModelHandle, clip: g.ModelHandle | Non
         if handle is None:
             continue
         patch = {"kind": "lora", "file": file, "strength": float(strength), "targets": target,
-                 "apply": "side" if apply == "side_path" else "auto"}
+                 "apply": {"side_path": "side", "bake": "bake"}.get(apply, "auto")}
         planned, report = plan(handle, patch, clip=role == "clip")
         require_ok(report, name)
         reports[role] = report
         if strength != 0.0 and planned:
             out[role] = with_patch(handle, patch, clip=role == "clip")
+            if role == "model":
+                loaded = read_lora(file["path"], file["sha256"])
+                extra = side_inputs.read(model.arch, loaded.metadata, loaded.tensors)
+                if extra:
+                    h = out[role]
+                    entry = {"sha256": file["sha256"], "name": name, "strength": float(strength), **extra}
+                    out[role] = g.ModelHandle(descriptor=side_inputs.with_inputs(h.descriptor, entry), key=h.key, arch=h.arch)
     if g.residency_of(residency) != "auto":
         # the patched model and clip follow this node's choice (auto leaves what the loaders set)
         out = {role: None if h is None else g.ModelHandle(descriptor=g.with_residency(h.descriptor, residency), key=h.key, arch=h.arch)

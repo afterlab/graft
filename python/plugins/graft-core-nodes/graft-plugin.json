@@ -289,6 +289,101 @@
       }
     },
     {
+      "id": "ApplyModelPatch",
+      "version": "1.0",
+      "title": "Apply Model Patch",
+      "category": "loaders/patches",
+      "description": "Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "Model patch",
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "kind",
+          "ty": "String",
+          "description": "auto detects the patch kind from the file.",
+          "advanced": true,
+          "constraints": {},
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.patches.nodes:apply_model_patch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "controlnet union",
+        "model patch",
+        "ModelPatchLoader",
+        "patch"
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
+    },
+    {
       "id": "BatchToList",
       "version": "1.0",
       "title": "Batch to list",
@@ -3206,10 +3301,10 @@
     },
     {
       "id": "LoadLoRA",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -3270,12 +3365,13 @@
         {
           "name": "apply",
           "ty": "String",
-          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights; bake also requantises fp8 and int8 weights with the LoRA in (seeded stochastic rounding, base speed; for a LoRA set that stays the same).",
           "advanced": true,
           "constraints": {
             "choices": [
               "auto",
-              "side_path"
+              "side_path",
+              "bake"
             ]
           },
           "widget": {
@@ -9213,6 +9309,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "47b2b1997683f109ac6bfb2167198b74947afc1c2fee2a2a3039572a6dd5935a",
-  "code_hash": "d626e3c67ff1d55d3ab3c2d98db9a3838258748d497e6a52f5a32613f93c375d"
+  "manifest_hash": "a840bcd4f30e36525b031577e2e56742c626c03f36897650e2c5a422efbaa3c7",
+  "code_hash": "f7d202865247d925e1a7dfc70fac32528ef3c42ffb3017b2073eb900abbb4ca8"
 }
