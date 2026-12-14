@@ -1622,6 +1622,516 @@
       }
     },
     {
+      "id": "Parallax",
+      "version": "1.0",
+      "title": "Parallax",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less stretched edge.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
+    },
+    {
+      "id": "ParallaxVideo",
+      "version": "1.0",
+      "title": "Parallax (video)",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less stretched edge.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
+    },
+    {
       "id": "Pixelate",
       "version": "1.0",
       "title": "Pixelate",
@@ -3612,8 +4122,9 @@
     "text/load": "Load",
     "text/select": "Select and Random",
     "video/effects": "Effects",
+    "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "bdf5a3b22aeb4e52e8a5a755810176c95a6b36a9ad52a58fc427d0f9d3557c93",
-  "code_hash": "99cb1baf91ff543b75fa8928ce78802c3352a3a0a83457de8dd2a0b6c0cb7512"
+  "manifest_hash": "e8f3b638e8c1bbb91432dc06beecd542d3f414e318bba7e91b238254ae413e7b",
+  "code_hash": "d8a8f260a517b028be29bb2d4129b8bdff0fefa59ae0c3066010d7af3d636e89"
 }
