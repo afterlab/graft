@@ -18,6 +18,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux-dev-gguf-sdxl-detail` | FLUX base pass, SDXL face detail, model upscale (contract example) |
 | `flux-free-vram-sdxl` | FLUX base pass, Free VRAM, SDXL img2img refine (explicit VRAM control between families) |
 | `flux-inpaint` | FLUX masked inpaint: grown and feathered mask, noise mask, composite over the original |
+| `flux2-vae-roundtrip` | A picture through the FLUX.2 VAE and its small-decoder variant (encode, decode, save both) |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |
 | `folder-batch` | Load images from a folder, then SDXL image to image over every picture with `Map` |

@@ -45,6 +45,11 @@ per part of an av layout; `frames_to_latents` / `latents_to_frames` (an `an+b` r
 `register_vae(id, detect=, load=, encode=, decode=, layout=)`. `LoadVAE` asks every registered `detect(shapes)` (VAE
 prefix stripped) for descriptor fields; the first match wins and its `load` id rebuilds the module. `VAEEncode` /
 `VAEDecode` call the `encode` / `decode` of the descriptor's `"vae"` (default `"kl"`, the SD / FLUX KL autoencoder).
+Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
+detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
+32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules; `examples/scan
+--plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
 

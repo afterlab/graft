@@ -60,11 +60,15 @@ _ENTRY = re.compile(r"^(\S.*?)  \[")
 _FIELDS = re.compile(r"(\w+)=(\S*)")
 
 
-def scan(root: Path, *, layout: str = "flat") -> dict[str, Detected]:
-    """Run the scan over `root` (`flat` or `comfy` folder layout) with a throwaway index; name -> detection."""
+def scan(root: Path, *, layout: str = "flat", plugins: list[Path] | None = None) -> dict[str, Detected]:
+    """Run the scan over `root` (`flat` or `comfy` folder layout) with a throwaway index; name -> detection. `plugins` are
+    plugin folders whose `graft-plugin.json` model rules are applied after the built-in ones (`scan --plugins`)."""
     index = Path(tempfile.mkdtemp(prefix="graft-scan-")) / "index.json"
     spec = f"{root}:flat" if layout == "flat" else str(root)
-    proc = subprocess.run([str(scan_bin()), "--root", spec, "--no-hash", "--index", str(index)], capture_output=True, text=True)
+    cmd = [str(scan_bin()), "--root", spec, "--no-hash", "--index", str(index)]
+    if plugins:
+        cmd += ["--plugins", *map(str, plugins)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
     shutil.rmtree(index.parent, ignore_errors=True)
     if proc.returncode != 0:
         raise RuntimeError(f"scan failed ({proc.returncode}): {proc.stderr[-2000:]}")
@@ -91,12 +95,12 @@ def scan(root: Path, *, layout: str = "flat") -> dict[str, Detected]:
     return out
 
 
-def scan_headers(headers: list[Path], workdir: Path | None = None) -> dict[str, Detected]:
+def scan_headers(headers: list[Path], workdir: Path | None = None, plugins: list[Path] | None = None) -> dict[str, Detected]:
     """Sparse files for every captured header, scanned together (file name = header name without .header.json)."""
     workdir = workdir or Path(tempfile.mkdtemp(prefix="graft-sparse-"))
     for h in headers:
         sparse_file(h, workdir / h.name.removesuffix(".header.json"))
     try:
-        return scan(workdir)
+        return scan(workdir, plugins=plugins)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
