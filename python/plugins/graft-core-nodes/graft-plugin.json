@@ -66,6 +66,14 @@
       "id": "flux1.kontext",
       "parent": "flux1",
       "title": "FLUX.1 Kontext"
+    },
+    {
+      "id": "sd15",
+      "title": "SD 1.5",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
     }
   ],
   "opaque_types": [
@@ -222,7 +230,7 @@
       "version": "1.0",
       "title": "Set CLIP last layer",
       "category": "loaders/text-encoders",
-      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
+      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "clip",
@@ -257,7 +265,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "sdxl"
+              "bound": null
             }
           },
           "bind": null
@@ -742,6 +750,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "sd15",
               "sdxl",
               "flux1"
             ]
@@ -2002,7 +2011,7 @@
       "version": "1.0",
       "title": "Load checkpoint",
       "category": "loaders/checkpoint",
-      "description": "Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
+      "description": "Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set.",
       "inputs": [
         {
           "name": "ckpt",
@@ -2815,6 +2824,173 @@
       }
     },
     {
+      "id": "LoadTextEncoder",
+      "version": "1.0",
+      "title": "Load text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; the vision tower and lm_head are not loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
+          "const_only": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "mmproj",
+          "ty": "ModelFile<text_encoder>",
+          "description": "Vision projector of a GGUF encoder (GGUF text encoders land later).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "vision",
+          "ty": "String",
+          "description": "Load the vision tower of a VL encoder when images are wired (auto); off never loads it.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "off"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "family"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.nodes:load_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "file"
+        },
+        "outputs": [
+          "clip"
+        ],
+        "widgets": [
+          "file"
+        ]
+      },
+      "keywords": [
+        "CLIPLoader",
+        "llm text encoder",
+        "load clip",
+        "qwen text encoder",
+        "qwen2.5-vl",
+        "qwen3",
+        "qwen3-vl",
+        "qwen3.5"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/text-encoders": "Text Encoders"
+      }
+    },
+    {
       "id": "LoadUpscaleModel",
       "version": "1.0",
       "title": "Load upscale model",
@@ -2903,7 +3079,7 @@
       "version": "1.0",
       "title": "Load VAE",
       "category": "loaders/vae",
-      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
+      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used.",
       "inputs": [
         {
           "name": "vae",
@@ -2916,6 +3092,23 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "Which model family the VAE belongs to; auto uses the architecture the registry detected for the file.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "sdxl",
+              "sd15"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         },
         {
           "name": "dtype",
@@ -2970,7 +3163,10 @@
             }
           },
           "bind": {
-            "from_model_file": "vae"
+            "from_input_or_model_file": {
+              "input": "family",
+              "file": "vae"
+            }
           }
         }
       ],
@@ -4408,6 +4604,89 @@
       }
     },
     {
+      "id": "TextEncodeSD15",
+      "version": "1.0",
+      "title": "Text encode (SD 1.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<sd15>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "weighting",
+          "ty": "String",
+          "description": "comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "comfy",
+              "a1111"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "comfy"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<sd15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sd15.nodes:text_encode_sd15",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "clip skip",
+        "clip text encode",
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "sd 1.5"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeSDXL",
       "version": "1.0",
       "title": "Text encode (SDXL)",
@@ -5677,8 +5956,896 @@
         }
       ],
       "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "language_model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_proj.bias"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_proj.bias"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_32b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_14b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.39.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_14b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_8b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_4b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_06b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            1024
+          ]
+        },
+        {
+          "name": "layers.27.input_layernorm.weight",
+          "shape": [
+            1024
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "2c1f789393924eabb356539cacdeb477a64c1fb2e0177a84778ba6c229cb32de",
-  "code_hash": "9519ad4da86d912ea57e30c35eb5a9b71f97521693dae9bd6fedfdca5b799336"
+  "manifest_hash": "16842ffdba44c5725f3a81b64d6833089d932f4711ae77cde539092c20047bad",
+  "code_hash": "b0699847f46a4c4e587af9f6c54e84817e10cfccecbaae979e1b672fd8290db6"
 }

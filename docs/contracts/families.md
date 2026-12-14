@@ -55,8 +55,41 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   `load_quantized` turns linears into `QuantLinear` and embeddings into `QuantEmbedding`. An unknown format or a
   stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
   adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
-- `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/api.py` (`load`,
-  `encode`) and `CN/text/generate.py` (`load_llm`, `generate`) raise `NotReady` until the text lane lands.
+- `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/generate.py` (`load_llm`,
+  `generate`) raises `NotReady` until LLM generation lands.
+
+### Text encoders (decoder-LLM runtime, `CN/text`)
+
+- **API** (`api.py`, frozen: additions only, SM9): `load(spec, path, device, storage)` builds a Qwen3 / Qwen3-VL /
+  Qwen2.5-VL / Qwen3.5 encoder from one file with transformers' text-model class (sizes from the header, the rest
+  from `configs/<family>/config.json`), filled through `components.quant`; `spec.max_tap` (0-based layer) builds only
+  `max_tap + 1` layers; `lm_head`, the vision tower and Qwen3.5's MTP head are never loaded. `encode(module, recipe,
+  prompts, images=None) -> TextOutput`; `encode_with(ctx, clip, recipe, prompts)` for a LoadTextEncoder handle
+  inside a node (device policy, model manager, patches); `inspect(path) -> EncoderInfo` (family, layout, layers, hidden,
+  vocab, heads, storage, quant, final norm present, vision, subtype).
+- **Layouts** read: `model.layers.*` (HF), `model.language_model.*` + `model.visual.*`, `model.layers.*` + `visual.*` /
+  `model.visual.*`, no prefix, any prefix before `embed_tokens`. A file without the final norm (MiniMax H3's 50-layer
+  export) gets an identity norm; metadata `minimax_h3_te` is read into `EncoderInfo.meta`.
+- **Taps**: `TapSpec.layers` index transformers' `hidden_states` of the full model (0 embeddings, i = output of layer
+  i - 1, the layer count = final norm; negatives from the end); `prenorm_last` takes the last one before the norm;
+  `combine` single `[B, L, D]` / stack `[B, K, L, D]` / concat `[B, L, K*D]`. Read with hooks; the forward stops after
+  the deepest tap.
+- **Recipe** fields (`spec.Recipe`): `padding` none | right | left | multiple_of:N | middle, `max_length` (truncation
+  and fixed padding), `positions` default | cumulative_valid | pad_is_1 (explicit 3-axis positions through
+  `RenderedPrompt.extras["position_ids"]`), `batch_policy` (prompts share a batch only with fixed-length padding and no
+  linear-attention layers, so batching never changes a result), `drop_prefix` (int or `system` = the rendered
+  `extras["prefix"]`), `post` masked_list | trim_zero_pad | keep_pads | times_mask, `outputs` embeds (+ ids, taps).
+  Prompt weight markup is stripped before rendering. Family lanes own their recipes (SM8), register them with
+  `registry.register_recipe` and name them in `TextSlot.options["recipe"]`; `recipe.chat(tokenizer, system=,
+  enable_thinking=)` applies the release's own chat template, `recipe.template("...{}...")` a fixed format string.
+- **Tokenizers** (`tokenize.tokenizer(name)`): `qwen3`, `qwen3_vl`, `qwen2_5_vl`, `qwen3_5`, `umt5`, vendored, each
+  checked against golden ids of the release's tokenizer; Gemma / T5Gemma / H3 tokenizers come from the user's files
+  (`tokenize.from_files`).
+- **LoadTextEncoder**`(file, family, mmproj?, storage, device auto|gpu|stream|cpu, vision auto|off) -> Clip<A>` with
+  `A := from_input(family)`; `family` lists the families with a `decoder_llm` text slot; the file's subtype
+  (`qwen3_4b`, `qwen3vl_8b`, `qwen25vl_7b`, `qwen35_9b`, `qwen3vl_32b_h3`, ...; plugin header rules give the registry
+  the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
+  `subtype`, `layers`, `storage`, `device` (stream = sequential offload).
 
 ## 5. Shared call sites (seam SM17)
 
@@ -96,5 +129,8 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Q8_0, kohya / PEFT LoRA), chains through the worker's code path (finite, shapes, same seed -> same hash, LoRA 0 = none),
 one `run_node` worker-process run, the registry scan of the tiny files and of sparse files made from captured headers,
 dry loads, every `dev/**/checks/*.py`, and `graft validate` on the family's examples.
+`python -m graft_core_dev.text_check [encoder files...]`: the text runtime's CPU check (tokenizer golden ids and chat
+templates, tiny encoders of every family in every layout and fp8 against a plain transformers forward bit for bit,
+truncation, pre-norm, batching, post modes, LoadTextEncoder in-process, dry loads of the given headers).
 `python -m graft_core_dev.tiny.legacy --save|--compare` hashes tiny SDXL and FLUX.1 chains (EmptyLatent, Sampler,
 SamplerAdvanced, LatentUpscale, VAE encode / decode, inpaint) for changes that must keep those outputs identical.

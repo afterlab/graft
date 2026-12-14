@@ -195,6 +195,17 @@ fn type_one(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> NodeTyping {
                     .and_then(|v| serde_json::from_value::<ModelRef>(v.clone()).ok());
                 m.and_then(|m| cx.model(&m).and_then(|r| r.arch).or(m.arch))
             }
+            Some(BindRule::FromInputOrModelFile { input, file }) => flat
+                .constant(i, input)
+                .and_then(Value::as_str)
+                .filter(|s| *s != BindRule::AUTO && ArchId::is_valid(s))
+                .map(ArchId::new)
+                .or_else(|| {
+                    let m = flat
+                        .constant(i, file)
+                        .and_then(|v| serde_json::from_value::<ModelRef>(v.clone()).ok());
+                    m.and_then(|m| cx.model(&m).and_then(|r| r.arch).or(m.arch))
+                }),
             None => None,
         };
         bound.extend(arch.map(|a| (tp.name.clone(), a)));
