@@ -1,0 +1,305 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718a15",
+  "meta": {
+    "title": "SD 1.5 basic text to image",
+    "description": "One checkpoint, positive and negative prompts, 512x512, euler_ancestral 20 steps CFG 7, fixed seed, decode, save. Then the picture goes back through the VAE and a second sampler at denoise 0.5 (image to image).",
+    "tags": [
+      "sd15",
+      "example",
+      "img2img"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sd15"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sd15"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sd15-basic"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "VAE encode (img2img)",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "image": {
+          "from": "n_dec:image"
+        }
+      }
+    },
+    "n_samp2": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Image to image",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123457
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_dec2": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp2:latent"
+        }
+      }
+    },
+    "n_save2": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec2:image"
+        },
+        "filename_prefix": {
+          "value": "sd15-basic-img2img"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            100
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            1175,
+            100
+          ],
+          "width": 250
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            25
+          ],
+          "width": 300
+        },
+        "n_enc": {
+          "pos": [
+            1175,
+            350
+          ],
+          "width": 250
+        },
+        "n_samp2": {
+          "pos": [
+            1500,
+            350
+          ],
+          "width": 300
+        },
+        "n_dec2": {
+          "pos": [
+            1875,
+            350
+          ],
+          "width": 250
+        },
+        "n_save2": {
+          "pos": [
+            2200,
+            275
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
