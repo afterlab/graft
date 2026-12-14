@@ -346,7 +346,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   used for the transformer (GGUF) or the cast-on-call linear (fp16, fp8), keeping weights in the
   file's format (key map below). transformers' gated FFN casts its activations to `wo`'s weight dtype
   before `wo`; with fp8 or GGUF storage that destroys them, so the loader swaps the FFN class for one
-  without that cast (same computation). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
+  without that cast (same computation). `device: auto | gpu | cpu` — `auto` streams the encoders on the accelerator
+  (partial residency, python-sdk.md "Weight streaming") when they do not fit the memory free now, `cpu` keeps them off it;
   encoding results are cached, so a fixed prompt never re-encodes.
 
 - **T5 GGUF key map.** llama.cpp-style T5 GGUF files use llama.cpp tensor names, not Hugging Face
@@ -373,12 +374,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
-  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`; `leaf_level` when the
-  resident modules plus two blocks would take more than half the accelerator memory free at the time),
-  encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  (weight streaming with partial residency: as many transformer blocks resident as fit, the others copied in through a
+  pinned ring and a copy stream while earlier blocks run; python-sdk.md "Weight streaming"), encoders streamed the same
+  way when they do not fit. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
-  only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
-  for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
+  only); its quantisation state cannot follow streaming, so `sequential_offload` runs as `model_offload`
+  for NF4 models (logged). GGUF blocks stream packed and are dequantised in the layer's forward.
   After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
   `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card or do not
   fit the accelerator memory free at the time (another program may hold part of the card).
