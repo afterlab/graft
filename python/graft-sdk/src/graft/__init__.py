@@ -5,8 +5,12 @@ from graft.decl import (
     In,
     Out,
     arch,
+    arch_spec,
+    category_label,
     comfy,
     declarations,
+    declare_model,
+    model_rule,
     node,
     seed,
     tvar,
@@ -18,6 +22,7 @@ from graft.memory import RESIDENCY, residency_input, residency_of, with_residenc
 from graft.opaque_registry import Bundle, opaque, opaque_classes
 from graft.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from graft.values import (
+    AudioValue,
     CondEntry,
     ConditioningValue,
     FileValue,
@@ -27,12 +32,15 @@ from graft.values import (
     ModelDirRef,
     ModelFileRef,
     ModelHandle,
+    VideoSource,
+    VideoValue,
 )
 
 __version__ = "0.1.0"
 
 __all__ = [
     "RESIDENCY",
+    "AudioValue",
     "Bundle",
     "Cancelled",
     "CondEntry",
@@ -54,10 +62,16 @@ __all__ = [
     "Out",
     "Unsupported",
     "UserError",
+    "VideoSource",
+    "VideoValue",
     "arch",
+    "arch_spec",
+    "category_label",
     "comfy",
     "declarations",
+    "declare_model",
     "model_loader",
+    "model_rule",
     "node",
     "opaque",
     "opaque_classes",

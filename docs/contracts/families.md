@@ -1,0 +1,74 @@
+# Contract: model families (Python core)
+
+The shared nodes (latent, sampling, LoRA, VAE) look an architecture up instead of naming SDXL or FLUX.1. Each
+family registers what they need once, from its own folder; adding a family needs no edit in a shared file.
+Short forms: **CN** = `python/plugins/graft-core-nodes/src/graft_core/`.
+
+## 1. Family registry (`CN/family/registry.py`)
+
+`register(FamilySpec)` at import; `find_family(arch)` / `family_for(arch)` walk the dotted ancestors (`flux1.dev` ->
+`flux1`); `families()` lists them (built-in first). The first lookup imports the built-in families:
+`graft_core.sdxl.family`, `graft_core.flux.family` and every `CN/families/<family>/family.py` (found by folder, so a new
+built-in family is one new folder). A pack registers from its own modules (its nodes import them).
+
+| `FamilySpec` field | Meaning |
+|---|---|
+| `arch`, `title`, `variants` | root id, display title, child id -> title |
+| `latent` | `LatentLayout` (or arch -> layout): `kind` image / video / audio / av, `channels`, `spatial` (pixels per cell), `temporal`, `frames_rule` (`4n+1`), `pixel_multiple` (16 for 2x2-packed DiTs), `audio_rate`, `sample_rate`, `parts` |
+| `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
+| `adapter` | `(module, device, descriptor) -> NetworkAdapter`: one network call on a batch of entries (`sampling/models.py`) |
+| `inspect`, `load_network` | header-only file facts; descriptor -> module (the `@g.model_loader` target) |
+| `text` | `TextSlot`s: LoRA namespace, runtime, registry subtype, options |
+| `vae` | VAE id in the VAE registry (§3) |
+| `lora`, `lora_component` | `(arch, base file) -> {"model": index}`, `(arch, None)` -> text tower indexes; the live module name LoRA targets |
+| `preview`, `patch_points`, `tiny`, `rules` | preview matrices file, hook points the network calls (§5), tiny writer, the family's header rules |
+
+Arch ids, header rules, downloads and category labels are declared with the SDK (`g.arch_spec`, `g.model_rule`,
+`g.declare_model`, `g.category_label`, python-sdk.md §1a); the FamilySpec is the Python side only.
+
+**Behaviour today:** sdxl (4 channels, /8, multiple 8, eps, UNet adapter, KL VAE) and flux1 (16 channels, /8,
+multiple 16, dynamic shift 0.5 / 1.15 with guidance, schnell unshifted without guidance) point at the functions
+that existed before the registry; SDXL and FLUX.1 outputs are unchanged bit for bit. An arch without a family is
+refused by the sampler (`Unsupported`) and samples as discrete eps where only `SamplingSpec.of` is asked.
+
+Descriptor keys (node-catalog.md §4.3): `DESCRIPTOR_KEYS` in `CN/family/descriptor.py`, with the shared helpers
+`component`, `handle`, `derive`, `file_identity`.
+
+## 2. Latent helpers (`CN/family/latent.py`)
+
+`shape_for(layout, batch, width, height, frames, seconds)` -> `[B,C,h,w]` / `[B,C,T,h,w]` / `[B,C,L]`; `shapes_for` one
+per part of an av layout; `frames_to_latents` / `latents_to_frames` (an `an+b` rule maps `a*n+b` frames to `n+1`),
+`seconds_to_latents` / `latents_to_seconds`.
+
+## 3. VAE registry (`CN/components/vae/registry.py`)
+
+`register_vae(id, detect=, load=, encode=, decode=, layout=)`. `LoadVAE` asks every registered `detect(shapes)` (VAE
+prefix stripped) for descriptor fields; the first match wins and its `load` id rebuilds the module. `VAEEncode` /
+`VAEDecode` call the `encode` / `decode` of the descriptor's `"vae"` (default `"kl"`, the SD / FLUX KL autoencoder).
+
+## 4. Quantised weights and text runtime (interfaces)
+
+- `CN/components/quant`: `FORMATS`, `QuantSpec`, `QuantWeight` (plain buffers, never a tensor subclass),
+  `QuantLinear` / `QuantEmbedding` / `QuantExperts`, `detect_scheme(header, meta)`, `read_quant_state`, `load_quantized`,
+  `register_format`. Until the quant lane lands, plain dtypes, fp8 and GGUF types are detected and today's loaders do
+  the work; scaled or int8 formats raise `UnsupportedFormat` naming the format. LoRA never merges a `QuantWeight`.
+- `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/api.py` (`load`,
+  `encode`) and `CN/text/generate.py` (`load_llm`, `generate`) raise `NotReady` until the text lane lands.
+
+## 5. Shared call sites (seam SM17)
+
+- `CN/components/attention.attention(q, k, v, *, mask, causal, scale, layout)`: every network's attention; its one
+  backend is `F.scaled_dot_product_attention` (bit-identical to calling it directly); `hf_impl()` is the transformers
+  `attn_implementation`.
+- `CN/patches`: `point(name, hidden, ctx)` at the family's `patch_points` and `run_blocks(name, hidden, ctx, blocks)`
+  around the block loop (`hidden` may be a tuple); both are no-ops until `attach(name, patch)` / `set_runner(name, fn)`,
+  so the plain loop's output is unchanged.
+
+## 6. Checks (`graft_core_dev`, dev only)
+
+`python -m graft_core_dev.check_family <family>` (docs/porting-a-model.md §11): tiny writers (safetensors, fp8, GGUF
+Q8_0, kohya / PEFT LoRA), chains through the worker's code path (finite, shapes, same seed -> same hash, LoRA 0 = none),
+one `run_node` worker-process run, the registry scan of the tiny files and of sparse files made from captured headers,
+dry loads, every `dev/**/checks/*.py`, and `graft validate` on the family's examples.
+`python -m graft_core_dev.tiny.legacy --save|--compare` hashes tiny SDXL and FLUX.1 chains (EmptyLatent, Sampler,
+SamplerAdvanced, LatentUpscale, VAE encode / decode, inpaint) for changes that must keep those outputs identical.

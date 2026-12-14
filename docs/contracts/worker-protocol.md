@@ -28,7 +28,7 @@ Host → worker (`HostMsg`): `init`, `execute`, `cancel {task, reason: user|job_
 `shutdown {grace_ms}`.
 
 Worker → host (`WorkerMsg`): `hello` (first frame, unprompted), `ready`, `init_failed`, `started`,
-`progress`, `preview`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
+`progress`, `preview`, `audio_chunk`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
 `exported`, `imported`, `chunk`, `transfer_done`, `model_state` (after every task and whenever
 residency changes), `req_error`, `pong {nonce, busy}`, `bye`.
 
@@ -41,7 +41,7 @@ host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], 
 worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
 host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
         hints: {memory_mode?, device_index?, dtype?, oom_retry}
-worker: started → progress* / preview* / log* → result | failed | cancelled
+worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
 worker: model_state
 ```
 
@@ -119,15 +119,18 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   via `shm` and writes safetensors; a cross-environment edge exports from A and imports into B. The
   mode per edge is chosen from `hello.transfer`.
 - `ValueMeta` describes values without bytes (image/mask/latent shapes, conditioning entries, model
-  name/hash/patch count/prediction, `vae {arch, can_encode}`, audio/video for product scope, opaque
-  summary) for the inspector, tooltips and MCP.
+  name/hash/patch count/prediction, `vae {arch, can_encode}`, audio/video, opaque summary) for the inspector,
+  tooltips and MCP. Latent meta carries `frames` (video latent frames), `length` (audio latent frames) and `parts`
+  ({name: shape}) when set; audio meta `batch`, `duration_ms` and `labels` (all optional, absent = unknown).
 - Opaque plugin values cross only as tensor bundles via the SDK's `@opaque` registry (`to_bundle` /
   `from_bundle`). No pickle.
 
 ## 4. Shared memory and transfer
 
 A tensor leaves or enters a worker only through `export` / `import` as a **bundle**: named tensors plus JSON
-metadata. Images, masks, latents, conditioning and opaque values have a codec in the worker
+metadata. Images, masks, latents (any rank; a joint latent carries one `part.<name>` tensor per part), audio
+(`waveform` [B, C, S] + `sample_rate`, `labels`), video (`frames` [F, H, W, C] and optionally `audio`, with `fps`, `fps_num`, `fps_den`),
+conditioning and opaque values have a codec in the worker
 (`transfer/bundles.py`; `meta.value` says which, `meta.format` is 1); models are descriptors and are refused. Opaque
 values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. `export` of a tensor in mode
 `inline` is refused.
@@ -171,6 +174,8 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 - `preview` at most every `min_interval_ms` (default 250), computed in the worker with a per-arch linear
   latent → RGB map (4×3 for SDXL, 16×3 for FLUX, plus bias; matrices fitted from real decodes and
   shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline.
+- `audio_chunk {task, port, sample_rate, channels, pcm}`: a node streams audio while it runs with `ctx.audio_chunk(port, pcm, rate)`;
+  `pcm` is interleaved little-endian f32 in -1..1, in order per port. The host may play or store it; the final value still arrives in `result`.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
   raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills

@@ -578,6 +578,9 @@ impl Render for Shell {
                     this.open_any(a.path.clone(), cx)
                 }),
             )
+            .on_action(cx.listener(|this, a: &actions::OpenGraph, _, cx| {
+                this.open_graph(a.graph.clone(), None, cx)
+            }))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow(cx))
             }))

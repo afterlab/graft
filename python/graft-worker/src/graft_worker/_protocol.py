@@ -198,6 +198,38 @@ _dec_WorkerKind = _enum("WorkerKind", WORKER_KIND_VALUES, "unknown")
 # ---- structs ----
 
 @dataclass(kw_only=True, slots=True)
+class AudioChunk:
+    """A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at
+    `sample_rate`, in order per `port`. The host plays or stores it; a task may send none."""
+
+    channels: int
+    pcm: bytes
+    port: str
+    sample_rate: int
+    task: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> AudioChunk:
+        d = _map_of(d)
+        return cls(
+            channels=_field(d, "channels", _int, "AudioChunk"),
+            pcm=_field(d, "pcm", _bytes, "AudioChunk"),
+            port=_field(d, "port", _str, "AudioChunk"),
+            sample_rate=_field(d, "sample_rate", _int, "AudioChunk"),
+            task=_field(d, "task", _int, "AudioChunk"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "channels": self.channels,
+            "pcm": self.pcm,
+            "port": self.port,
+            "sample_rate": self.sample_rate,
+            "task": self.task,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class Chunk:
     data: bytes
     last: bool
@@ -1299,11 +1331,17 @@ class ValueMetaMask:
 
 @dataclass(kw_only=True, slots=True)
 class ValueMetaLatent:
+    """`height`/`width` are latent cells; a video latent adds `frames` (latent frames), an audio
+    latent `length` (latent frames), a joint latent the shape of each named part."""
+
     arch: str
     batch: int
     channels: int
+    frames: int | None = None
     height: int
+    length: int | None = None
     noise_mask: bool
+    parts: dict[str, list[int]] = field(default_factory=lambda: _map(_list(_int))(_json.loads("{}")))
     width: int
 
     @classmethod
@@ -1313,8 +1351,11 @@ class ValueMetaLatent:
             arch=_field(d, "arch", _str, "ValueMetaLatent"),
             batch=_field(d, "batch", _int, "ValueMetaLatent"),
             channels=_field(d, "channels", _int, "ValueMetaLatent"),
+            frames=_field_or(d, "frames", _opt(_int), "ValueMetaLatent", None),
             height=_field(d, "height", _int, "ValueMetaLatent"),
+            length=_field_or(d, "length", _opt(_int), "ValueMetaLatent", None),
             noise_mask=_field(d, "noise_mask", _bool, "ValueMetaLatent"),
+            parts=_field_or(d, "parts", _map(_list(_int)), "ValueMetaLatent", lambda: _map(_list(_int))(_json.loads("{}"))),
             width=_field(d, "width", _int, "ValueMetaLatent"),
         )
 
@@ -1323,8 +1364,11 @@ class ValueMetaLatent:
             "arch": self.arch,
             "batch": self.batch,
             "channels": self.channels,
+            "frames": self.frames,
             "height": self.height,
+            "length": self.length,
             "noise_mask": self.noise_mask,
+            "parts": self.parts,
             "width": self.width,
         }
 
@@ -1405,7 +1449,10 @@ class ValueMetaVae:
 
 @dataclass(kw_only=True, slots=True)
 class ValueMetaAudio:
+    batch: int | None = None
     channels: int
+    duration_ms: int | None = None
+    labels: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     sample_rate: int
     samples: int
 
@@ -1413,14 +1460,20 @@ class ValueMetaAudio:
     def from_wire(cls, d: Any) -> ValueMetaAudio:
         d = _map_of(d)
         return cls(
+            batch=_field_or(d, "batch", _opt(_int), "ValueMetaAudio", None),
             channels=_field(d, "channels", _int, "ValueMetaAudio"),
+            duration_ms=_field_or(d, "duration_ms", _opt(_int), "ValueMetaAudio", None),
+            labels=_field_or(d, "labels", _list(_str), "ValueMetaAudio", lambda: _list(_str)(_json.loads("[]"))),
             sample_rate=_field(d, "sample_rate", _int, "ValueMetaAudio"),
             samples=_field(d, "samples", _int, "ValueMetaAudio"),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "batch": self.batch,
             "channels": self.channels,
+            "duration_ms": self.duration_ms,
+            "labels": self.labels,
             "sample_rate": self.sample_rate,
             "samples": self.samples,
         }
@@ -1943,7 +1996,7 @@ _enc_ValueRepr = _union_enc("ValueRepr", "repr", {
 })
 _TAGS_ValueRepr = {ValueReprInline: "inline", ValueReprResident: "resident", ShmRef: "shm", ValueReprChunked: "chunked", ValueReprFile: "file", ValueReprBytes: "bytes", ValueReprList: "list"}
 
-WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | LogLine | WorkerResult | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
+WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | LogLine | WorkerResult | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
 _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "hello": Hello.from_wire,
     "ready": Ready.from_wire,
@@ -1951,6 +2004,7 @@ _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "started": WorkerStarted.from_wire,
     "progress": Progress.from_wire,
     "preview": Preview.from_wire,
+    "audio_chunk": AudioChunk.from_wire,
     "log": LogLine.from_wire,
     "result": WorkerResult.from_wire,
     "failed": WorkerFailed.from_wire,
@@ -1971,6 +2025,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerStarted: "started",
     Progress: "progress",
     Preview: "preview",
+    AudioChunk: "audio_chunk",
     LogLine: "log",
     WorkerResult: "result",
     WorkerFailed: "failed",
@@ -1984,7 +2039,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerPong: "pong",
     WorkerBye: "bye",
 })
-_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", LogLine: "log", WorkerResult: "result", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
+_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", LogLine: "log", WorkerResult: "result", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
 
 
 def decode_host_msg(d: Any) -> HostMsg:

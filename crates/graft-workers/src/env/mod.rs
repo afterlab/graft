@@ -5,6 +5,7 @@
 //! were approved, so nothing is fetched behind the user's back.
 
 mod failure;
+pub mod ffmpeg;
 mod plan;
 mod progress;
 mod project;
@@ -14,6 +15,7 @@ mod sizes;
 mod uv;
 pub mod uv_pin;
 
+pub use ffmpeg::FfmpegOffer;
 pub use roots::{find_python_root, python_root_candidates};
 pub use setup::{
     FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
@@ -325,7 +327,8 @@ impl EnvManager {
         let _used = UsedApproval(self, env);
         let _guard =
             FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
-        let torch_index = project::choose_torch_index(&info.torch_indexes).await;
+        let machine = project::Machine::probe().await;
+        let torch_index = project::choose_torch_index(&info.torch_indexes, &machine);
         let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
         let inputs_hash = inputs_hash(&text);
         if let Some(built) =
