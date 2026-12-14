@@ -43,8 +43,11 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/TextEncodeSDXL | `clip: Clip<sdxl>`, `text: String (prompt widget)`, `width, height, crop_w, crop_h, target_width, target_height: Int` (default 1024/0), `weighting: comfy\|a1111` | `conditioning: Conditioning<sdxl>` | both encoders, size/crop conditioning, weights, BREAK; negatives are a second encode wired to `negative` |
 | core/TextEncodeFlux | `clip: Clip<flux1>`, `clip_text: String`, `t5_text: String` (empty = same as clip_text), `guidance: Float = 3.5`, `max_length: String = auto` (`auto \| 256 \| 512`, advanced; `arch_defaults: {flux1: 512, flux1.schnell: 256}`) | `conditioning: Conditioning<flux1>` | distilled guidance as an input; ignored by schnell; T5 length rule in §4.5 |
 | core/FluxGuidance | `conditioning: Conditioning<flux1>`, `guidance: Float` | `conditioning` | |
-| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling |
+| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling (regional entries composited, §4.4 Regional conditioning) |
 | core/ConditioningConcat | `to: Conditioning<A>`, `from: Conditioning<A>` | `conditioning` | token-axis concat |
+| core/ConditioningSetMask | `conditioning: Conditioning<A>`, `mask: Mask`, `strength: Float = 1` (0–10), `set_cond_area: default\|mask_bounds` | `conditioning` | every entry gets `CondEntry.mask` / `mask_strength` / `set_cond_area` (§4.4 Regional conditioning); ComfyUI's `mask bounds` accepted |
+| core/ConditioningSetArea | `conditioning: Conditioning<A>`, `x, y: Int = 0`, `width, height: Int = 512` (pixels, step 8), `strength: Float = 1` | `conditioning` | `CondEntry.area` in latent cells (pixels / the family's downscale) |
+| core/ConditioningSetAreaPercent | `conditioning: Conditioning<A>`, `x, y: Float = 0`, `width: Float = 0.5`, `height: Float = 1` (fractions), `strength: Float = 1` | `conditioning` | `CondEntry.area` with `area_unit = fraction` |
 
 **Latent**
 
@@ -96,6 +99,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
+| core/RectangleMask | `width, height: Int = 1024`, `x, y: Float = 0`, `rect_width: Float = 0.5`, `rect_height: Float = 1` (fractions), `feather: Int = 0` (pixels) | `mask: Mask` | 1 inside the rectangle; edges on the picture's border stay hard |
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
@@ -312,6 +316,19 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
   the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
   for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
+- **Regional conditioning** (`graft_core/sampling/ext/regional/`, rules in `composite.py`'s docstring): the SDK's
+  `CondEntry.mask` (pixel space), `area` (`x, y, w, h` in latent cells, or fractions with `area_unit = "fraction"`),
+  `mask_strength` and `set_cond_area` live in the entry's extras (`regional`, `regional_mask`), so copies, uploads and
+  worker transfers keep them; families never read them. An entry with them builds the `regional` sampler extension:
+  per CFG side, a regional entry weighs mask (resized per latent frame for 5-D) x area rectangle x mask_strength x its
+  own strength, an unmasked background entry weighs clamp(1 - the regional sum, 0, 1), and the weights are normalised by
+  their sum (the entry-combine hook); cells no weight covers are shared by the entries whose prediction covers the whole
+  latent (logged). Area and mask-bounds entries run the network on the cropped latent (the `model_call` wrapper, crops
+  aligned to the family's pixel multiple, one call per crop) and are pasted back with a ramp of up to 4 cells inside
+  inner edges; per-token model time, or a network that refuses a crop, runs uncropped. CFG mixes after the composite,
+  so each region gets CFG against the unchanged negative side. A sampler region (tile, detection crop) cuts masks and
+  areas given in the frame. Each regional entry is one more row per step (batched with equal shapes as any entry). An
+  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
