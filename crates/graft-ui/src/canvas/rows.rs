@@ -122,6 +122,13 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
             super::controls::lyrics::height(&value.display(None), node_width)
         }
         WidgetKind::Caption => super::controls::caption::height(&value.display(None), node_width),
+        WidgetKind::Rows { columns, list, .. } => {
+            let text = match value {
+                Value::Text(t) => t.as_ref(),
+                _ => "",
+            };
+            super::controls::repeat_rows::height(text, *list, columns)
+        }
         _ => tk::size(Size::NodeControl),
     }
 }

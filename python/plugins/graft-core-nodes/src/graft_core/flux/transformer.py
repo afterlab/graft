@@ -39,15 +39,27 @@ class FluxFileInfo:
     formats: dict[str, int]  # format -> tensor count over every tensor in the file
     double_blocks: int
     single_blocks: int
+    lineage: str | None = None  # "krea" | "kontext" when the file says so (dev-shaped weights, shapes cannot tell)
 
     @property
     def arch(self) -> str:
-        return f"flux1.{self.variant}"
+        return f"flux1.{self.lineage or self.variant}"
+
+
+def detect_lineage(name: str, metadata: dict | None = None) -> str | None:
+    """Krea dev and Kontext dev have exactly the shapes of FLUX.1 dev, so only the file name (or the safetensors
+    metadata, when a tool wrote one) can tell them apart. Kontext wins when both words appear."""
+    texts = [name, *(str(v) for v in (metadata or {}).values() if isinstance(v, str) and len(v) < 256)]
+    low = " ".join(texts).lower()
+    for word in ("kontext", "krea"):
+        if word in low:
+            return word
+    return None
 
 
 def inspect_transformer(path: str | Path) -> FluxFileInfo:
     """Header-only facts (variant, storage format, block counts); refuses anything that is not FLUX.1."""
-    tensors, _ = read_header(path)
+    tensors, metadata = read_header(path)
     table = strip_prefixes(tensors, PREFIXES)
     qkv = table.get(_QKV)
     if qkv is None or tuple(qkv.shape) != (3 * _HIDDEN, _HIDDEN):
@@ -61,7 +73,8 @@ def inspect_transformer(path: str | Path) -> FluxFileInfo:
     formats = Counter(_fmt(info.dtype) for info in table.values())
     weights = Counter(_fmt(info.dtype) for k, info in table.items() if len(info.shape) == 2)
     variant = "dev" if any(k.startswith("guidance_in.") for k in table) else "schnell"
-    return FluxFileInfo(variant, weights.most_common(1)[0][0], dict(formats), len(doubles), len(singles))
+    lineage = detect_lineage(Path(path).name, metadata) if variant == "dev" else None
+    return FluxFileInfo(variant, weights.most_common(1)[0][0], dict(formats), len(doubles), len(singles), lineage)
 
 
 def load_transformer(

@@ -17,6 +17,7 @@ dependencies = [
     "scipy>=1.15",
     "pillow>=11",
     "numpy>=2.2",
+    "c2pa-python>=0.30",
     "bitsandbytes>=0.48; sys_platform == 'linux' or sys_platform == 'win32'",
 ]
 
@@ -44,6 +45,7 @@ archs = [
     { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8 } },
     { id = "flux1.dev", parent = "flux1", title = "FLUX.1 dev" },
     { id = "flux1.schnell", parent = "flux1", title = "FLUX.1 schnell" },
+    { id = "flux1.krea", parent = "flux1", title = "FLUX.1 Krea dev" },
     { id = "flux1.fill", parent = "flux1", title = "FLUX.1 Fill" },
     { id = "flux1.depth", parent = "flux1", title = "FLUX.1 Depth" },
     { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },
@@ -52,6 +54,7 @@ archs = [
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
+    { kind = "graft.core.frame_guides", title = "Frame guides" },
 ]
 
 [tool.graft.category_labels]
@@ -86,6 +89,7 @@ opaque_types = [
 "sampling" = "Sampling"
 "sampling/advanced" = "Advanced"
 "sampling/schedulers" = "Schedulers and Sigmas"
+"video" = "Video"
 
 [build-system]
 requires = ["hatchling>=1.27"]

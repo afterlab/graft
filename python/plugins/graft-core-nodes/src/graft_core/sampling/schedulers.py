@@ -7,6 +7,10 @@ normal (uniform in table index), sgm_uniform (uniform over steps + 1 points, las
 out at `ms.partial_sigma_max()`, which on zero-terminal-SNR models is the sigma_max without the rescale (14.61, not
 4518.76), so a low-denoise pass starts at a low sigma as on other SDXL models. `discard_penultimate` (UniPC)
 builds one step more and drops the second-to-last sigma before slicing.
+
+A model sampling object with a saved schedule (`ms.saved`, flow shift mode `sigmas`) replaces the scheduler's: the
+list itself for that many steps, else resampled linearly over its positions. `ms.finish(sigmas)` (flow `terminal`) runs
+on the full schedule before the denoise cut.
 """
 
 from __future__ import annotations
@@ -75,6 +79,18 @@ _BY_NAME = {"normal": normal, "karras": karras, "exponential": exponential, "sgm
             "simple": simple, "beta": beta}
 
 
+def saved_sigmas(saved: list[float], steps: int) -> torch.Tensor:
+    """A saved schedule (without its final 0) as `steps` sigmas then 0: as it is for its own length, else linearly
+    resampled over its positions."""
+    src = torch.tensor([float(s) for s in saved if float(s) > 0.0], dtype=torch.float64)
+    if len(src) == steps or len(src) < 2:
+        return append_zero(src[:steps].float())
+    pos = torch.linspace(0, len(src) - 1, steps, dtype=torch.float64)
+    lo = pos.floor().long().clamp(max=len(src) - 2)
+    w = pos - lo
+    return append_zero(((1 - w) * src[lo] + w * src[lo + 1]).float())
+
+
 def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 1.0, *,
                 discard_penultimate: bool = False) -> torch.Tensor:
     """Sigma sequence of `steps` steps ending in 0; `denoise < 1` keeps the last `steps` of a longer run."""
@@ -86,10 +102,23 @@ def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 
         raise ValueError("denoise must be in (0, 1]")
     total = steps if denoise >= 1.0 else int(round(steps / denoise))
     n = total + int(discard_penultimate)
-    if denoise < 1.0 and scheduler in ("karras", "exponential"):
+    saved = getattr(ms, "saved", None)
+    if saved:
+        sigmas = saved_sigmas(saved, n)
+    elif denoise < 1.0 and scheduler in ("karras", "exponential"):
         sigmas = _BY_NAME[scheduler](ms, n, ms.partial_sigma_max())
     else:
         sigmas = _BY_NAME[scheduler](ms, n)
+    finish = getattr(ms, "finish", None)
+    if finish is not None:
+        sigmas = finish(sigmas)
     if discard_penultimate and len(sigmas) > 2:
         sigmas = torch.cat([sigmas[:-2], sigmas[-1:]])
     return sigmas[-(steps + 1) :]
+
+
+# Schedulers written in the SMX lane's sampling/ext/guiders/solvers.py (kl_optimal), registered here (seam).
+from graft_core.sampling.ext.guiders.solvers import EXTRA_SCHEDULERS  # noqa: E402
+
+_BY_NAME.update(EXTRA_SCHEDULERS)
+SCHEDULERS = (*SCHEDULERS, *EXTRA_SCHEDULERS)

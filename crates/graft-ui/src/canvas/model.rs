@@ -111,6 +111,11 @@ pub enum WidgetKind {
     Lyrics { max_chars: Option<u32>, max_tokens: Option<u32> },
     /// A music caption form whose value is the composed caption text.
     Caption,
+    /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
+    /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
+    /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
+    /// whose `<lora:…>` tags add rows.
+    Rows { columns: Rc<[super::controls::repeat_rows::Col]>, list: bool, files: Option<SharedString>, tags_from: Option<SharedString> },
 }
 
 impl WidgetKind {
@@ -132,6 +137,7 @@ impl WidgetKind {
             WidgetKind::Abc => "abc",
             WidgetKind::Lyrics { .. } => "lyrics",
             WidgetKind::Caption => "caption",
+            WidgetKind::Rows { .. } => "rows",
         }
     }
 }
@@ -196,6 +202,7 @@ impl Value {
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
             (Value::Choice(i), Some(WidgetKind::Select { options })) => options.get(*i).cloned().unwrap_or_default(),
             (Value::Choice(i), _) => i.to_string().into(),
+            (Value::Text(s), Some(WidgetKind::Rows { columns, list, .. })) => super::controls::repeat_rows::summary(s, *list, columns),
             (Value::Text(s), _) => s.clone(),
         }
     }
@@ -420,6 +427,8 @@ pub struct Frame {
     pub label: u8,
     /// A locked frame does not move or resize.
     pub locked: bool,
+    /// Bypass or mute applied to the nodes inside (shown in the title band).
+    pub mode: graft_graph::FrameMode,
     /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
     /// `bounds`), so a grown node it holds stays inside.
     pub grown: f32,

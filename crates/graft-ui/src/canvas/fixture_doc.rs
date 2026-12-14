@@ -60,6 +60,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Abc => (json!({"abc_score": {}}), json!({"multiline": true})),
         WidgetKind::Lyrics { max_chars, max_tokens } => (json!({"lyrics": {"max_chars": max_chars, "max_tokens": max_tokens}}), json!({"multiline": true})),
         WidgetKind::Caption => (json!({"structured_caption": {}}), json!({"multiline": true})),
+        WidgetKind::Rows { .. } => (json!({"repeat_rows": {"columns": []}}), json!({})),
     }
 }
 
@@ -132,7 +133,7 @@ pub fn build() -> (PluginManifest, GraphDoc) {
     }
     for f in &g.frames {
         let rect = [f.bounds.origin.x, f.bounds.origin.y, f.bounds.size.width, f.bounds.size.height];
-        layout.frames.insert(FrameId::new(f.id.as_ref()), DocFrame { rect, title: f.title.to_string(), color: TokenName::new(format!("label{}", f.label)), locked: false });
+        layout.frames.insert(FrameId::new(f.id.as_ref()), DocFrame { rect, title: f.title.to_string(), color: TokenName::new(format!("label{}", f.label)), locked: false, mode: f.mode });
     }
     doc.layout.0.insert("root".into(), layout);
     (manifest, doc)

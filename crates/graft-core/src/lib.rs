@@ -20,6 +20,7 @@ pub mod plugin_git;
 pub mod plugin_roots;
 pub mod plugins;
 pub mod policy;
+pub mod project;
 pub mod remembered;
 pub mod sources;
 mod util;

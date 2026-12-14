@@ -1,5 +1,5 @@
-"""MiniMax H3-Image: arch `h3_image`, its family spec and VAE (the H3 encoder with a 2-D ViT decoder). Sampling settles
-with the DiT."""
+"""MiniMax H3-Image: arch `h3_image`, its family spec and VAE (the H3 encoder with a 2-D ViT decoder) and its text slot (the H3
+one, families/h3/text.py). Sampling settles with the DiT."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 import graft as g
 
 from graft_core.components.vae.registry import register_vae
+from graft_core.families.h3.family import TEXT_SLOT
 from graft_core.families.h3_image import vae
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
 
@@ -36,6 +37,7 @@ SPEC = FamilySpec(
     sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", cfg_mode="none"),
     adapter=_adapter,
     rules=RULES,
+    text=(TEXT_SLOT,),
     vae=vae.VAE_ID,
 )
 

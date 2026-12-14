@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 7;
+pub(crate) const DETECT_VERSION: u32 = 9;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -51,6 +51,7 @@ pub(crate) fn detect_with(
     };
     let builtin = detect_control(h)
         .or_else(|| sdxl_checkpoint(h))
+        .or_else(|| sd15_checkpoint(h))
         .or_else(|| other_checkpoint(h))
         .or_else(|| flux_transformer(h))
         .or_else(|| vae(h))
@@ -67,6 +68,7 @@ pub(crate) fn detect_with(
             .unwrap_or_else(|| unrecognised(h, hint)),
     };
     d.dtype = h.dominant_dtype();
+    flux_lineage(&mut d, hint);
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();
     }
@@ -178,16 +180,50 @@ fn prediction(h: &Header) -> (&'static str, &'static str) {
     }
 }
 
-/// Checkpoints of other families (SD 1.x/2.x with a `cond_stage_model`) are recognised so the reason
-/// names them; the file stays unsupported.
+/// SD 1.x checkpoint (LDM layout): the CLIP-L text tower under `cond_stage_model.transformer.` and a UNet
+/// whose cross attention takes 768 inputs. SD 2.x files (OpenCLIP tower, 1024 inputs) fall through to
+/// [`other_checkpoint`].
+fn sd15_checkpoint(h: &Header) -> Option<Detected> {
+    let cross = find(
+        h,
+        MODEL_PREFIXES,
+        "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight",
+    )?
+    .1;
+    if cross.shape.get(1) != Some(&768) || !h.has_prefix("cond_stage_model.transformer.") {
+        return None;
+    }
+    let (prediction, marker) = prediction(h);
+    let mut det = Detected::new(
+        "checkpoint",
+        format!(
+            "SD 1.x checkpoint: cond_stage_model.transformer + input_blocks, cross attention takes 768 inputs; {marker}"
+        ),
+    )
+    .arch("sd15");
+    det.prediction = Some(prediction.to_owned());
+    if h.has_prefix("first_stage_model.decoder.") {
+        let keys = EncoderKeys::of(h, "first_stage_model.");
+        det.capabilities.extend(keys.capabilities());
+        det.rule = format!("{}; embedded VAE: {}", det.rule, keys.note());
+    } else {
+        det.rule = format!("{}; no embedded VAE", det.rule);
+    }
+    Some(det)
+}
+
+/// Checkpoints of other families (SD 2.x with a `cond_stage_model`) are recognised so the reason names
+/// them; the file stays unsupported.
 fn other_checkpoint(h: &Header) -> Option<Detected> {
     (h.has_prefix("model.diffusion_model.input_blocks.") && h.has_prefix("cond_stage_model.")).then(
         || {
             Detected::new(
                 "checkpoint",
-                "SD 1.x/2.x checkpoint: cond_stage_model + input_blocks",
+                "SD 2.x checkpoint: cond_stage_model + input_blocks",
             )
-            .unsupported("SD 1.x/2.x checkpoint (the prototype runs SDXL)")
+            .unsupported(
+                "SD 2.x checkpoint (OpenCLIP text tower, 1024-wide context; SD 1.x and SDXL run)",
+            )
         },
     )
 }
@@ -224,7 +260,7 @@ fn flux_transformer(h: &Header) -> Option<Detected> {
         .unsupported("FLUX.1 Fill (no prototype loader)"),
         Some(128) => Detected::new(
             "diffusion_model",
-            "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny/kontext)",
+            "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny)",
         )
         .arch("flux1.depth")
         .unsupported("FLUX.1 control variant with a 128-wide input (no prototype loader)"),
@@ -240,6 +276,27 @@ fn flux_transformer(h: &Header) -> Option<Detected> {
         .arch("flux1.schnell"),
     };
     Some(d)
+}
+
+/// FLUX.1 Krea dev and Kontext dev have exactly the shapes of FLUX.1 dev (Kontext keeps the 64-wide `img_in`: it
+/// appends reference tokens instead of channels), so only the file name tells them apart.
+fn flux_lineage(d: &mut Detected, hint: &FolderHint) {
+    let (Some(name), true) = (
+        hint.name.as_deref(),
+        d.arch.as_ref().is_some_and(|a| a.as_str() == "flux1.dev"),
+    ) else {
+        return;
+    };
+    // Kontext wins when both words are in the name.
+    let (arch, word) = if name.contains("kontext") {
+        ("flux1.kontext", "kontext")
+    } else if name.contains("krea") {
+        ("flux1.krea", "krea")
+    } else {
+        return;
+    };
+    d.arch = Some(graft_types::ArchId::new(arch));
+    d.rule = format!("{} (file name says {word})", d.rule);
 }
 
 /// KL autoencoders: 4 latent channels is the SD family (taken as `sdxl`), 16 the FLUX autoencoder.

@@ -7,6 +7,7 @@ from graft import In, Out
 
 from graft_core.mask.crop import KIND as CROP
 from graft_core.sampling.extensions import region_of
+from graft_core.family.registry import find_family
 from graft_core.sampling.model_sampling import BASE_SHIFT, MAX_SHIFT
 from graft_core.sampling.run import Request, sample
 from graft_core.sampling.samplers import SAMPLERS
@@ -32,19 +33,36 @@ def _common_inputs() -> list[In]:
         In("region", f"Opaque<{CROP}>", optional=True, advanced=True,
            description="Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter "
                        "masks given for the whole picture are cut to it."),
+        In("sigmas", "List<Float>", optional=True, advanced=True,
+           description="A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, "
+                       "usually ending in 0; for flow models sigma is the time t in [0, 1]."),
+        In("model_2", "Model<A>", label="Second expert", optional=True, advanced=True,
+           description="The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the "
+                       "family's boundary, in the same run."),
+        In("cfg_2", "Float", label="CFG (second expert)", default=-1.0, min=-1.0, max=30.0, step=0.1, advanced=True,
+           description="CFG while the second expert runs; -1 uses CFG."),
     ]
 
 
-_RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model"], "chain": True, "cache": "disk"}
+def _list(values) -> list[float] | None:
+    return None if values is None else [float(v) for v in values]
+
+
+def _cfg_2(value) -> float | None:
+    return None if value is None or float(value) < 0.0 else float(value)
+
+
+_RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model", "model_2"], "chain": True, "cache": "disk"}
 
 
 @g.node(
     id="Sampler",
-    version="1.1",
+    version="1.3",
     title="Sampler",
     category="sampling",
     keywords=["KSampler", "ksampler", "sample", "denoise", "txt2img", "img2img"],
-    description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
+    description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; "
+                "two-expert models with a second model).",
     inputs=_common_inputs(),
     outputs=[Out("latent", "Latent<A>")],
     comfy=g.comfy(
@@ -56,14 +74,16 @@ _RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model
     **_RESOURCES,
 )
 def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise, cfg_rescale,
-            region) -> dict:
-    req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale)
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
+            region, sigmas=None, model_2=None, cfg_2=-1.0) -> dict:
+    req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale,
+                  sigmas=_list(sigmas), cfg_2=_cfg_2(cfg_2))
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region),
+                             model_2=model_2)}
 
 
 @g.node(
     id="SamplerAdvanced",
-    version="1.1",
+    version="1.3",
     title="Sampler (advanced)",
     category="sampling/advanced",
     keywords=["KSamplerAdvanced", "ksampler advanced", "start at step", "leftover noise"],
@@ -89,37 +109,57 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, c
     **_RESOURCES,
 )
 def sampler_advanced(ctx: g.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise,
-                     cfg_rescale, region, add_noise, start_step, end_step, return_leftover_noise) -> dict:
+                     cfg_rescale, region, add_noise, start_step, end_step, return_leftover_noise, sigmas=None, model_2=None,
+                     cfg_2=-1.0) -> dict:
     req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale,
-                  add_noise=add_noise, start_step=start_step, end_step=end_step, return_leftover_noise=return_leftover_noise)
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
+                  add_noise=add_noise, start_step=start_step, end_step=end_step, return_leftover_noise=return_leftover_noise,
+                  sigmas=_list(sigmas), cfg_2=_cfg_2(cfg_2))
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region),
+                             model_2=model_2)}
+
+
+SHIFT_NODE_MODES = ["dynamic", "fixed", "sigma_shift"]
 
 
 @g.node(
     id="SetFlowShift",
-    version="1.0",
+    version="1.1",
     title="Set flow shift",
     category="sampling/schedulers",
-    keywords=["ModelSamplingFlux", "ModelSamplingSD3", "flow shift", "sigma shift"],
-    description="Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 "
-                "to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
-    type_params={"A": g.arch(bound="flux1")},
+    keywords=["ModelSamplingFlux", "ModelSamplingSD3", "ModelSamplingAuraFlow", "flow shift", "sigma shift"],
+    description="Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 "
+                "to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: "
+                "sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only.",
+    type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"),
-        In("mode", "String", default="dynamic", choices=["dynamic", "fixed"]),
+        In("mode", "String", default="dynamic", choices=SHIFT_NODE_MODES),
         In("base_shift", "Float", default=BASE_SHIFT, min=-4.0, max=8.0, step=0.01),
         In("max_shift", "Float", default=MAX_SHIFT, min=-4.0, max=8.0, step=0.01),
-        In("shift", "Float", default=MAX_SHIFT, min=-4.0, max=8.0, step=0.01, description="mu when the mode is fixed."),
+        In("shift", "Float", default=MAX_SHIFT, min=-4.0, max=100.0, step=0.01,
+           description="mu when the mode is fixed; the sigma shift s when it is sigma_shift."),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
     models=["model"],
 )
 def set_flow_shift(ctx: g.Context, *, model, mode, base_shift, max_shift, shift) -> dict:
-    if mode not in ("dynamic", "fixed"):
-        raise g.UserError(f"mode must be dynamic or fixed, got {mode!r}")
-    shift_block = ({"mode": "dynamic", "base_shift": float(base_shift), "max_shift": float(max_shift)} if mode == "dynamic"
-                   else {"mode": "fixed", "mu": float(shift)})
+    if mode not in SHIFT_NODE_MODES:
+        raise g.UserError(f"mode must be one of {SHIFT_NODE_MODES}, got {mode!r}")
+    family = find_family(model.arch)
+    if family is not None and family.sampling(model.arch).kind != "flow":
+        raise g.UserError(f"a {model.arch} model is not a flow model: it has no flow shift")
+    if mode == "dynamic":
+        shift_block = {"mode": "dynamic", "base_shift": float(base_shift), "max_shift": float(max_shift)}
+        own = dict(family.sampling(model.arch).shift) if family is not None else {}
+        if own.get("mode") == "dynamic":  # keep the family's token range and terminal (Qwen-Image: 8192, 0.02)
+            shift_block = {**own, **shift_block}
+    elif mode == "fixed":
+        shift_block = {"mode": "fixed", "mu": float(shift)}
+    else:
+        if float(shift) <= 0.0:
+            raise g.UserError("a sigma shift must be positive")
+        shift_block = {"mode": "shift", "shift": float(shift)}
     descriptor = dict(model.descriptor)
     descriptor["sampling"] = {**(descriptor.get("sampling") or {}), "kind": "flow", "shift": shift_block}
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

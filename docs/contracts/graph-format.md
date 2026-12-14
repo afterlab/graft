@@ -121,7 +121,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   absent means 1): how many runs the app's Run button queues for this document (`set_run_count`). Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
   (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
-  when true: a locked frame does not move or resize; membership by containment when dragged).
+  when true: a locked frame does not move or resize; membership by containment when dragged) and
+  `mode` (`active` | `bypass` | `mute`, written only when not active). A frame's mode applies to the
+  nodes it holds: a node belongs to every frame whose rectangle holds its position (the top-left
+  corner), innermost (smallest) first, and the innermost frame that is not active sets its mode, overriding
+  the node's own (computed by the compiler, the validator and the editor; never stored on the nodes).
   Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in

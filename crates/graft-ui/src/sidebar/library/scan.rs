@@ -8,6 +8,8 @@ use crate::editor::{MAX_GRAPH_BYTES, read_bounded};
 pub enum Source {
     Recent,
     Example,
+    /// A workflow file inside a project folder.
+    Project,
 }
 
 #[derive(Clone, Debug)]
@@ -69,12 +71,38 @@ fn read(path: &Path, source: Source) -> Option<Flow> {
     })
 }
 
-/// The recent files (newest first) and then the examples folder's graphs by name. A file is listed once.
-pub fn load(ui_dir: Option<&Path>) -> Vec<Flow> {
+/// The recent files (newest first), the graphs of every project folder, and then the examples folder's graphs by
+/// name; a file is listed once. Also the projects: the registered ones, then those holding a recent file.
+pub fn load(ui_dir: Option<&Path>) -> (Vec<Flow>, Vec<graft_core::project::Project>) {
     let mut out: Vec<Flow> = Vec::new();
+    let mut projects = ui_dir
+        .map(graft_core::project::registered)
+        .unwrap_or_default();
     if let Some(dir) = ui_dir {
         for r in crate::start::RecentStore::in_dir(dir).load() {
             if let Some(flow) = read(&r.path, Source::Recent) {
+                let root = r.path.parent().and_then(graft_core::project::root_of);
+                if let Some(p) = root.and_then(|r| graft_core::project::read(&r)) {
+                    if !projects.iter().any(|q| q.path == p.path) {
+                        projects.push(p);
+                    }
+                }
+                out.push(flow);
+            }
+        }
+    }
+    for p in &projects {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&p.path)
+            .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect())
+            .unwrap_or_default();
+        files.retain(|f| f.extension().is_some_and(|e| e == "graft"));
+        files.sort();
+        for path in files {
+            let path = graft_types::docfile::canonical(path);
+            if out.iter().any(|f| f.path == path) {
+                continue;
+            }
+            if let Some(flow) = read(&path, Source::Project) {
                 out.push(flow);
             }
         }
@@ -95,5 +123,5 @@ pub fn load(ui_dir: Option<&Path>) -> Vec<Flow> {
             }
         }
     }
-    out
+    (out, projects)
 }

@@ -9,6 +9,7 @@ pub fn run(s: &mut Session) {
         title: title.into(),
         color: TokenName::new("label3"),
         locked: false,
+        mode: Default::default(),
     };
     let setup = vec![
         EditOp::AddReroute {

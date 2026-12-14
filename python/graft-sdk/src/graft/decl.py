@@ -187,6 +187,31 @@ class w:
         """`String` music caption edited as a form (genre, BPM, key, …); the value is the composed
         `Label: value` lines (control-media.md §6)."""
         return {"structured_caption": {}}
+    def rows(*columns: dict[str, Any], files: str | None = None, tags_from: str | None = None) -> dict[str, Any]:
+        """Rows the user adds, removes and reorders, one cell per column (`w.row_model`, `w.row_toggle`,
+        `w.row_number`). On a `String` port the value is a JSON array of row objects keyed by column name;
+        on a `List<ModelFile<kind>>` port with one model column, the list of references. `files`: a
+        `List<ModelFile<kind>>` input editors keep equal to the model column (the engine resolves model
+        files only on model-typed ports). `tags_from`: a prompt input whose `<lora:name:w>` tags editors
+        add as rows."""
+        hint: dict[str, Any] = {"columns": list(columns)}
+        if files:
+            hint["files"] = files
+        if tags_from:
+            hint["tags_from"] = tags_from
+        return {"repeat_rows": hint}
+
+    @staticmethod
+    def row_model(name: str, kind: str, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"model": {"kind": kind}}}
+
+    @staticmethod
+    def row_toggle(name: str, default: bool = True, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"toggle": {"default": default}}}
+
+    @staticmethod
+    def row_number(name: str, *, min: float, max: float, step: float, default: float, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"number": {"min": min, "max": max, "step": step, "default": default}}}
 
 
 class views:
@@ -217,9 +242,13 @@ class views:
         return {"stems": {"sources": list(sources)}}
 
 
-def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None) -> dict[str, Any]:
-    """An architecture type parameter, optionally bound from a constant input or a model file."""
-    bind = {"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else None
+def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None,
+         from_input_or_model_file: tuple[str, str] | None = None) -> dict[str, Any]:
+    """An architecture type parameter, optionally bound from a constant input or a model file.
+    `from_input_or_model_file=(input, file)`: the constant input names the arch unless it is `auto`, then the model file's."""
+    bind = ({"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else
+            {"from_input_or_model_file": {"input": from_input_or_model_file[0], "file": from_input_or_model_file[1]}}
+            if from_input_or_model_file else None)
     return {"kind": {"arch": {"bound": bound}}, "bind": bind}
 
 

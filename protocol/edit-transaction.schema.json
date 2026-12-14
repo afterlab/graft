@@ -1242,6 +1242,10 @@
           "description": "A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).",
           "type": "boolean"
         },
+        "mode": {
+          "description": "Bypass or mute every node the frame holds ([`ScopeLayout::frame_modes`]); written only when\nnot active.",
+          "$ref": "#/$defs/FrameMode"
+        },
         "rect": {
           "description": "x, y, width, height.",
           "type": "array",
@@ -1260,6 +1264,27 @@
         "rect",
         "title",
         "color"
+      ]
+    },
+    "FrameMode": {
+      "description": "What a frame does to the nodes it holds. Anything but `Active` overrides their own modes.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "active"
+          ]
+        },
+        {
+          "description": "Every node inside is bypassed.",
+          "type": "string",
+          "const": "bypass"
+        },
+        {
+          "description": "Every node inside is muted.",
+          "type": "string",
+          "const": "mute"
+        }
       ]
     },
     "GraphMeta": {
@@ -1692,6 +1717,111 @@
       },
       "required": [
         "slug"
+      ]
+    },
+    "RowCell": {
+      "description": "The control of one `RepeatRows` cell.",
+      "oneOf": [
+        {
+          "description": "A model picker cell for files of this kind (the value is a model reference or null).",
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ]
+        },
+        {
+          "description": "An on/off toggle.",
+          "type": "object",
+          "properties": {
+            "toggle": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "toggle"
+          ]
+        },
+        {
+          "description": "A number scrubbed by dragging, within `min..=max` in `step`s.",
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "max": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "min": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "step": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "required": [
+                "min",
+                "max",
+                "step",
+                "default"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "number"
+          ]
+        }
+      ]
+    },
+    "RowColumn": {
+      "description": "One column of a `RepeatRows` widget.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/RowCell"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The key of the cell in each row object.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "cell"
       ]
     },
     "ScopeContents": {
@@ -2250,6 +2380,44 @@
           "additionalProperties": false,
           "required": [
             "structured_caption"
+          ]
+        },
+        {
+          "description": "A list of rows the user adds, removes and reorders; each row has one cell per column. On a\n`String` port the value is a JSON array of row objects keyed by column name (`[{\"lora\": {…},\n\"on\": true, \"model_strength\": 1.0}]`, a model cell holding the model reference); on a\n`List<ModelFile<kind>>` port with a single model column it is the list of references.",
+          "type": "object",
+          "properties": {
+            "repeat_rows": {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RowColumn"
+                  }
+                },
+                "files": {
+                  "description": "A `List<ModelFile<kind>>` input that editors keep equal to the model column's\nreferences, in row order, for the rows that have one (the engine resolves and hashes\nmodel files only on model-typed ports). Editors do not show it as its own row.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags_from": {
+                  "description": "A prompt input whose `<lora:name:weight>` tags editors resolve to installed files and add\nas rows (the rows' model column then lists every file a tag names).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "columns"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "repeat_rows"
           ]
         }
       ]

@@ -352,6 +352,7 @@ impl Demo {
             priority: 0,
             cache,
             input_dir: Some(input_dir),
+            outputs_dir: None,
             batch: None,
         }
     }

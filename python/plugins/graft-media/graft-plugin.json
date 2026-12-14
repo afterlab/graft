@@ -274,6 +274,92 @@
       }
     },
     {
+      "id": "ChangeVideoSpeed",
+      "version": "1.0",
+      "title": "Change video speed",
+      "category": "video",
+      "description": "Play a video faster (above 1) or slower (below 1) at the same frame rate: frames are dropped or repeated, or blended with smooth_slow for slow motion. Audio is resampled with the picture (its pitch follows) or dropped.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "speed",
+          "ty": "Float",
+          "description": "2 = twice as fast, 0.5 = half speed.",
+          "constraints": {
+            "min": 0.05,
+            "max": 32.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "smooth_slow",
+          "ty": "Bool",
+          "description": "Blend neighbouring frames when slowing down instead of repeating them.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "audio",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "follow",
+              "drop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "follow"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:change_video_speed",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "fast forward",
+        "retime",
+        "slow down",
+        "slow motion",
+        "speed",
+        "speed up",
+        "time lapse"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "CompareAudio",
       "version": "1.0",
       "title": "Compare audio",
@@ -605,6 +691,257 @@
       }
     },
     {
+      "id": "ConcatVideos",
+      "version": "1.0",
+      "title": "Concat videos",
+      "category": "video",
+      "description": "Join clips one after another at the first clip's size and frame rate (other clips are resampled to that rate and fitted to the size: contain letterboxes, cover crops, stretch distorts). crossfade_frames dissolves each join over that many frames (the clips overlap, so the result is shorter by that much per join); the audio cross-fades with it and a clip without audio counts as silence.",
+      "inputs": [
+        {
+          "name": "video_a",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "video_b",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_c",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_d",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "more",
+          "ty": "List<Video>",
+          "description": "More clips after video_d, for example the scenes of Split scenes.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "crossfade_frames",
+          "ty": "Int",
+          "description": "Frames of dissolve at each join; 0 = hard cut.",
+          "constraints": {
+            "min": 0,
+            "max": 1000,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "fit",
+          "ty": "String",
+          "description": "How a clip of another size is fitted.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "contain",
+              "cover",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "contain"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:concat_videos",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "append",
+        "concat",
+        "crossfade",
+        "dissolve",
+        "join",
+        "merge clips",
+        "stitch"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "CropPadVideo",
+      "version": "1.0",
+      "title": "Crop and pad video",
+      "category": "video",
+      "description": "Cut pixels off the sides of every frame (crop), then add a border of a colour (pad). Both are in pixels per side.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "crop_left",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "crop_top",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "crop_right",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "crop_bottom",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "pad_left",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "pad_top",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "pad_right",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "pad_bottom",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "pad_color",
+          "ty": "String",
+          "description": "Hex colour of the padding, like #202020.",
+          "constraints": {},
+          "default": "#000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:crop_pad_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "border",
+        "canvas",
+        "crop",
+        "letterbox",
+        "margins",
+        "pad"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "Crossfade",
       "version": "1.0",
       "title": "Crossfade audio",
@@ -902,6 +1239,120 @@
       }
     },
     {
+      "id": "ExportTimeline",
+      "version": "1.0",
+      "title": "Export timeline",
+      "category": "video",
+      "description": "Write the clips, in order, as an editing timeline for an editor: OpenTimelineIO (.otio, JSON) and/or a CMX 3600 EDL (.edl). One video track; a clip loaded from a file points at that file by name (put the files next to the timeline), other clips are listed without media. transition_frames adds a dissolve at each cut (centred on the cut in OTIO, starting at it in the EDL). Timecode is non-drop, at the first clip's frame rate (29.97 counts as 30); the EDL starts at 01:00:00:00.",
+      "inputs": [
+        {
+          "name": "video_a",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "video_b",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_c",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_d",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "more",
+          "ty": "List<Video>",
+          "description": "More clips after video_d, for example the scenes of Split scenes.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "both",
+              "otio",
+              "edl"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "both"
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "constraints": {},
+          "default": "Graft timeline"
+        },
+        {
+          "name": "transition_frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1000,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "timeline"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<text/plain>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:export_timeline",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "cmx 3600",
+        "edl",
+        "export edit list",
+        "opentimelineio",
+        "otio",
+        "premiere",
+        "resolve",
+        "timeline"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "Fade",
       "version": "1.0",
       "title": "Fade audio",
@@ -1111,6 +1562,121 @@
       }
     },
     {
+      "id": "InterpolateFrames",
+      "version": "1.0",
+      "title": "Interpolate frames",
+      "category": "video",
+      "description": "Add in-between frames to a video with RIFE (4.25, 4.26, heavy and lite files) or FILM; the network is read from the file. The multiplier (2 = one new frame between each pair) or a target frame rate sets the new rate, which Save video writes. A cut between two shots (a large change between neighbours, see scene_change_threshold) repeats the nearer frame instead of blending. Audio passes through unchanged.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<frame_interp>",
+          "description": "A RIFE or FILM file.",
+          "widget": {
+            "model": {
+              "kind": "frame_interp",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "multiplier",
+          "ty": "Int",
+          "description": "Output frame rate = input rate x multiplier (2, 4 and 8 are the usual choices). Ignored when target_fps is set.",
+          "constraints": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "default": 2
+        },
+        {
+          "name": "target_fps",
+          "ty": "Float",
+          "label": "Target FPS",
+          "description": "Resample to this frame rate instead (frames are placed at their exact times); 0 = use the multiplier.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "scene_change_threshold",
+          "ty": "Float",
+          "description": "Mean difference (0..1) between neighbouring frames above which they are treated as a cut; 0 turns detection off.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.3
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.interp.nodes:interpolate_frames",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "film",
+        "fps",
+        "frame interpolation",
+        "more frames",
+        "rife",
+        "slow motion",
+        "smooth"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "JoinChannels",
       "version": "1.0",
       "title": "Join channels",
@@ -1313,6 +1879,87 @@
         "audio file",
         "import audio",
         "sound"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
+      "id": "LoadAudioClip",
+      "version": "1.0",
+      "title": "Load audio clip",
+      "category": "audio",
+      "description": "Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the file's sample rate, or at the rate given. The time range is applied while decoding.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>",
+          "widget": {
+            "audio": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start in seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Length in seconds; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int",
+          "description": "Resample to this rate; 0 = the file's rate.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 384000,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:load_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio file",
+        "audio value",
+        "decode audio"
       ],
       "category_labels": {
         "audio": "Audio"
@@ -1681,6 +2328,133 @@
         "mp4",
         "VHS_LoadVideo",
         "video file"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "LoadVideoClip",
+      "version": "1.0",
+      "title": "Load video clip",
+      "category": "video",
+      "description": "Decode a video file into a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "description": "First source frame to keep.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int",
+          "description": "Frames to keep after every_nth; 0 = to the end.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "every_nth",
+          "ty": "Int",
+          "description": "Keep one frame out of this many (the fps is divided by it).",
+          "constraints": {
+            "min": 1,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "resize",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "to_width",
+              "to_height",
+              "to_size"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "force_fps",
+          "ty": "Float",
+          "label": "Force FPS",
+          "description": "Resample to this frame rate first; 0 = the source rate.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:load_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode video",
+        "movie",
+        "video value"
       ],
       "category_labels": {
         "video": "Video"
@@ -2104,6 +2878,149 @@
       }
     },
     {
+      "id": "OverlayVideo",
+      "version": "1.0",
+      "title": "Overlay video",
+      "category": "video",
+      "description": "Lay a video or an image over a base video at a pixel position (from the top-left), optionally scaled, with an opacity, a blend mode and an optional mask (1 = opaque). start_frame sets the base frame it appears on; a still overlay stays on to the end, a video overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image.",
+      "inputs": [
+        {
+          "name": "base",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "overlay",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "overlay_image",
+          "ty": "Image",
+          "description": "Used when no overlay video is connected.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha of the overlay, 1 = opaque (one mask frame per overlay frame, or one for all).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 16.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "opacity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "blend",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "add",
+              "multiply",
+              "screen"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "loop",
+          "ty": "Bool",
+          "description": "Repeat a video overlay until the end of the base.",
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:overlay_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "blend",
+        "composite",
+        "layer",
+        "logo",
+        "overlay",
+        "picture in picture",
+        "pip",
+        "watermark"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "Pad",
       "version": "1.0",
       "title": "Pad audio",
@@ -2272,6 +3189,51 @@
       "keywords": [
         "listen",
         "play audio"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
+      "id": "PreviewAudioClip",
+      "version": "1.0",
+      "title": "Preview audio clip",
+      "category": "preview",
+      "description": "Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:preview_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "listen",
+        "play audio value"
       ],
       "category_labels": {
         "preview": "Preview and Compare"
@@ -2473,6 +3435,160 @@
       }
     },
     {
+      "id": "PreviewVideoClip",
+      "version": "1.0",
+      "title": "Preview video clip",
+      "category": "preview",
+      "description": "Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:preview_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "play video value",
+        "video preview"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
+      "id": "RemuxVideo",
+      "version": "1.0",
+      "title": "Remux video",
+      "category": "video",
+      "description": "Copy a video file into another container (mp4, mov, mkv, webm) without re-encoding the picture: no quality loss and fast. The source sound is copied, dropped, or replaced by an audio file (encoded to AAC, Opus for webm). A start or duration cuts at the keyframe before it. A codec the container cannot hold is refused; use Save video to re-encode.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft_remux"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mp4",
+              "mov",
+              "mkv",
+              "webm"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mp4"
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Seconds to skip at the start (cuts at the keyframe before it).",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds to keep; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "drop_audio",
+          "ty": "Bool",
+          "description": "Leave the sound out.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "description": "Replace the sound with this file.",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.video_nodes:remux_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "change container",
+        "mkv to mp4",
+        "no re-encode",
+        "replace audio",
+        "stream copy",
+        "trim without re-encoding"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "Resample",
       "version": "1.0",
       "title": "Resample audio",
@@ -2532,6 +3648,52 @@
       "category_labels": {
         "audio": "Audio",
         "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "ReverseVideo",
+      "version": "1.0",
+      "title": "Reverse video",
+      "category": "video",
+      "description": "Play a video backwards; the audio is reversed with it.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:reverse_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "backwards",
+        "reverse",
+        "rewind"
+      ],
+      "category_labels": {
+        "video": "Video"
       }
     },
     {
@@ -2648,6 +3810,88 @@
       }
     },
     {
+      "id": "SaveAudioClip",
+      "version": "1.0",
+      "title": "Save audio clip",
+      "category": "audio",
+      "description": "Encode an Audio value to `<prefix>_NNNNN.<ext>` in the output folder (FLAC and WAV lossless, MP3 and Opus by quality).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "flac",
+              "wav",
+              "mp3",
+              "opus",
+              "vorbis"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "flac"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "mp3 and opus only.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:save_audio_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export audio",
+        "flac",
+        "wav",
+        "write audio value"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
       "id": "SaveSubtitles",
       "version": "1.0",
       "title": "Save subtitles",
@@ -2723,7 +3967,7 @@
       "version": "1.0",
       "title": "Save video",
       "category": "video",
-      "description": "Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
+      "description": "Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when the build has them), webm (VP9), animated gif, animated webp, apng, or ProRes in a mov (alpha plane with 4444 and an alpha mask). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. fps only sets the rate written (no resampling). Audio is muxed for mp4, webm and prores and left out, with a note, for gif, webp and apng. ping_pong appends the frames reversed (2n-2 frames); loop sets the play count of gif, webp and apng. A preset picks a ready-made delivery format.",
       "inputs": [
         {
           "name": "frames",
@@ -2759,7 +4003,11 @@
           "constraints": {
             "choices": [
               "mp4",
-              "webm"
+              "webm",
+              "gif",
+              "webp",
+              "apng",
+              "prores"
             ]
           },
           "widget": {
@@ -2810,6 +4058,101 @@
             "select": {}
           },
           "default": "yuv420p"
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "A deliverable preset sets format, codec, quality and pixel format at once; custom uses the inputs below.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "web_h264",
+              "web_small",
+              "web_vp9",
+              "high_quality_h264",
+              "archive_h265",
+              "master_prores_hq",
+              "master_prores_4444",
+              "share_gif",
+              "share_webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "prores_profile",
+          "ty": "String",
+          "description": "ProRes profile (format prores).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "proxy",
+              "lt",
+              "standard",
+              "hq",
+              "4444"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hq"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Opacity per frame (1 = opaque) for ProRes 4444, animated WebP and APNG; a single mask applies to every frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "loop",
+          "ty": "Int",
+          "description": "GIF, WebP and APNG: how many times it plays; 0 = forever.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 65535,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "ping_pong",
+          "ty": "Bool",
+          "description": "Play forward then back: the frames are followed by the same frames reversed (without repeating the ends).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "dither",
+          "ty": "String",
+          "description": "GIF palette dither.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bayer",
+              "floyd_steinberg",
+              "sierra2_4a",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bayer"
+        },
+        {
+          "name": "lossless",
+          "ty": "Bool",
+          "description": "Animated WebP: lossless instead of quality-based.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
         }
       ],
       "outputs": [
@@ -2842,6 +4185,227 @@
         "VHS_VideoCombine",
         "video combine",
         "write video"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "SaveVideoClip",
+      "version": "1.0",
+      "title": "Save video clip",
+      "category": "video",
+      "description": "Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one, as Save video does. fps 0 writes the clip's own rate.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "Rate written; 0 = the clip's fps (no resampling).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mp4",
+              "webm",
+              "gif",
+              "webp",
+              "apng",
+              "prores"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mp4"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "100 is visually lossless, 0 the smallest file.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        },
+        {
+          "name": "codec",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "h264",
+              "h265",
+              "vp9",
+              "av1"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "pixel_format",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "yuv420p",
+              "yuv444p"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "yuv420p"
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "A deliverable preset sets format, codec, quality and pixel format at once; custom uses the inputs below.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "web_h264",
+              "web_small",
+              "web_vp9",
+              "high_quality_h264",
+              "archive_h265",
+              "master_prores_hq",
+              "master_prores_4444",
+              "share_gif",
+              "share_webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "prores_profile",
+          "ty": "String",
+          "description": "ProRes profile (format prores).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "proxy",
+              "lt",
+              "standard",
+              "hq",
+              "4444"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hq"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Opacity per frame (1 = opaque) for ProRes 4444, animated WebP and APNG; a single mask applies to every frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "loop",
+          "ty": "Int",
+          "description": "GIF, WebP and APNG: how many times it plays; 0 = forever.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 65535,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "ping_pong",
+          "ty": "Bool",
+          "description": "Play forward then back: the frames are followed by the same frames reversed (without repeating the ends).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "dither",
+          "ty": "String",
+          "description": "GIF palette dither.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bayer",
+              "floyd_steinberg",
+              "sierra2_4a",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bayer"
+        },
+        {
+          "name": "lossless",
+          "ty": "Bool",
+          "description": "Animated WebP: lossless instead of quality-based.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.typed_nodes:save_video_clip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export video",
+        "mp4",
+        "write video value"
       ],
       "category_labels": {
         "video": "Video"
@@ -2987,6 +4551,84 @@
       "category_labels": {
         "audio": "Audio",
         "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "SplitScenes",
+      "version": "1.0",
+      "title": "Split scenes",
+      "category": "video",
+      "description": "Cut a video into its shots. A cut is a jump between neighbouring frames (mean difference of 64x64 thumbnails, 0..1) above the threshold; scenes shorter than min_scene_frames are not split off. Gives the scenes as a list (feed it to Concat videos or Export timeline), the first frame of each scene and the count. Audio is cut with the picture.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Lower finds more cuts.",
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.15
+        },
+        {
+          "name": "min_scene_frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100000,
+            "step": 1
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scenes",
+          "ty": "List<Video>"
+        },
+        {
+          "name": "first_frames",
+          "ty": "List<Int>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:split_scenes",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "cuts",
+        "detect cuts",
+        "scene detection",
+        "scenes",
+        "shots",
+        "split"
+      ],
+      "category_labels": {
+        "video": "Video"
       }
     },
     {
@@ -3152,6 +4794,94 @@
       }
     },
     {
+      "id": "TrimVideo",
+      "version": "1.0",
+      "title": "Trim video",
+      "category": "video",
+      "description": "Keep a part of a video: from start to end, in frames or in seconds (end 0 = to the end of the clip). Audio is cut to the same span.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "unit",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "frames",
+              "seconds"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "frames"
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "First kept frame (or second).",
+          "constraints": {
+            "min": 0.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "description": "End of the kept part, exclusive; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.edit.nodes:trim_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "cut",
+        "cut clip",
+        "in point",
+        "out point",
+        "shorten",
+        "subclip",
+        "trim"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "VAEDecodeAudio",
       "version": "1.0",
       "title": "VAE decode audio",
@@ -3298,6 +5028,6 @@
     "video": "Video",
     "video/subtitles": "Subtitles"
   },
-  "manifest_hash": "280b723037b819e6c059af4d1a4d50d3d97135ed8e993a95882f421217edddd5",
-  "code_hash": "5f78b58f46d8907fa7aa6a3084954579abb5c94d3f99eefd431658b24a83251b"
+  "manifest_hash": "56df897a216ad5df90654381e0f5baeca2b14eeeefcc01768f1e9c35edc4c3eb",
+  "code_hash": "df8724b00f986854c948e2d3d3f07f43beaa519fed6dd0f8729b7d4635a7aee4"
 }

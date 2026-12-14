@@ -17,4 +17,10 @@ without renaming; fused `to_qkv` (rows interleaved per head) and `ff.w1` (`[gate
 read from the file's shapes; the latent statistics come from the file's metadata; attention runs through Graft's
 shared call site; tiling, chunking and normalisation are plain functions.
 
+The text recipe (`families/h3/text.py`) follows `diffusers/modular_pipelines/minimax_h3/encoders.py` and
+`minimax_h3_image/encoders.py`; the timestep modulation (`families/minimax_dit/adaln.py`) follows
+`diffusers/models/transformers/transformer_minimax_h3.py` (`MiniMaxH3AdaLayerNormModulation`, `MiniMaxH3AdaLayerNormOut`,
+the timestep embedding) and `schedulers/scheduling_minimax_h3.py` (`t = 1 - sigma`). The release's tokenizer config was
+compared with the vendored Qwen3-VL tokenizer; nothing of it is vendored.
+
 No watermark: the diffusers MiniMax H3 and H3-Image pipelines apply none, so Graft adds none.

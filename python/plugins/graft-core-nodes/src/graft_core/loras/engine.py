@@ -2,7 +2,7 @@
 
 A handle's descriptor lists its patches in order (node-catalog.md 4.3):
 `{"kind": "lora", "file": {"sha256", "path", "name"}, "strength", "targets": "unet" | "transformer" | "clip",
-"apply": "auto" | "side"}`. The handle keeps the base `key` (the model manager's entry, so the base weights stay
+"apply": "auto" | "side" | "bake"}`. The handle keeps the base `key` (the model manager's entry, so the base weights stay
 resident and shared) and gains `patched_key` (base key + patches + strengths) naming the patched weights.
 `use_model` materialises the base entry, pins and places it for the call, and brings the live module to exactly
 the descriptor's patch set (`apply.sync`): a handle without patches gets the base back.
@@ -39,7 +39,8 @@ def target_index(handle: g.ModelHandle, *, clip: bool) -> tuple[TargetIndex, tup
     """The index a handle's patches resolve against, its cache key, and the file namespaces it takes."""
     family = family_of(handle.arch)
     if clip:
-        return TargetIndex(family, clip_indexes(handle.arch)), ("clip", handle.arch), CLIP_NAMESPACES
+        indexes = clip_indexes(handle.arch)
+        return TargetIndex(family, indexes), ("clip", handle.arch), tuple(indexes) or CLIP_NAMESPACES
     base = handle.descriptor.get("path")
     if not base:
         raise g.Unsupported(f"{handle.descriptor.get('name', handle.key)}: the model descriptor names no weights file to map LoRA keys on")
@@ -62,11 +63,13 @@ def require_ok(report: MappingReport, name: str) -> None:
 
 
 def components(root: nn.Module, arch: str) -> dict[str, nn.Module]:
-    """Component name -> module: the text towers of a clip entry, else the diffusion network itself."""
-    towers = {n: getattr(root, n) for n in CLIP_PARTS if isinstance(getattr(root, n, None), nn.Module)}
+    """Component name -> module: the text towers of a clip entry (CLIP-L / CLIP-G / T5 and the family's text slots, the
+    attribute names LoadTextEncoder uses), else the diffusion network itself."""
+    spec = find_family(arch)
+    names = (*CLIP_PARTS, *(s.name for s in (spec.text if spec is not None else ())))
+    towers = {n: getattr(root, n) for n in names if isinstance(getattr(root, n, None), nn.Module)}
     if towers:
         return towers
-    spec = find_family(arch)
     return {spec.lora_component if spec is not None else "unet": root}
 
 
@@ -75,8 +78,9 @@ def _patches(handle: g.ModelHandle, clip: bool) -> list[Patch]:
     for p in handle.descriptor.get("patches") or []:
         planned, report = plan(handle, p, clip=clip)
         require_ok(report, p["file"].get("name") or p["file"]["sha256"][:12])
-        side = p.get("apply") == "side"
-        out.append(Patch((p["file"]["sha256"], float(p["strength"]), side), planned, float(p["strength"]), side))
+        how = p.get("apply", "auto")
+        side, bake = how == "side", how == "bake"
+        out.append(Patch((p["file"]["sha256"], float(p["strength"]), how), planned, float(p["strength"]), side, bake))
     return out
 
 
@@ -91,7 +95,8 @@ def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, join
         with ctx.models.use(entry, *joined, device=device):
             clip = is_clip(handle.descriptor)
             root = entry.module
-            sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))
+            sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key),
+                 hooks=getattr(entry, "hooks", None))
             yield entry
 
 

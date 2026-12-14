@@ -90,8 +90,11 @@ impl CanvasView {
     pub fn run_targets(&self) -> Vec<String> {
         let doc = self.editor.doc();
         let scope = self.editor.scope();
-        let Some(nodes) = doc.scope_nodes(scope) else { return Vec::new() };
-        let ids: Vec<_> = self.selected_nodes().into_iter().filter(|id| nodes.get(id).is_some_and(|n| n.mode == graft_graph::NodeMode::Active)).collect();
+        if doc.scope_nodes(scope).is_none() {
+            return Vec::new();
+        }
+        // A node a bypassed or muted frame holds is left out too.
+        let ids: Vec<_> = self.selected_nodes().into_iter().filter(|id| doc.effective_mode(scope, id) == Some(graft_graph::NodeMode::Active)).collect();
         let prefixes = runpaths::scope_prefixes(&doc, scope);
         prefixes.iter().flat_map(|p| ids.iter().map(move |id| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") })).collect()
     }

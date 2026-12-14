@@ -4,8 +4,12 @@ Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM copy dropped;
 the memory-mapped weight file, which the OS page cache keeps cheap). Moves are logged on the
 `graft.models` logger with their reason. Eviction takes the least recently used *unpinned* entry; a model
 pinned by `use()` is never moved, whatever the pressure. `ram_budget_bytes` caps the `cpu` tier plus the pinned
-host copies group offloading makes (excess goes to `mmap`), `vram_budget_bytes` caps the accelerator (it
-emulates a smaller card). Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
+host copies streaming makes (excess goes to `mmap`), `vram_budget_bytes` caps the accelerator (it
+emulates a smaller card). Streamed entries (`sequential_offload`, `offload.BlockStreamer`) stay in the `cpu` tier while
+the part they keep on the accelerator (rest, resident blocks, slots) counts as accelerator memory and leaves first
+when another model needs room. A descriptor's `budget_gb` caps what its entry may hold on the accelerator (a larger
+model streams with partial residency inside it). Text encoders (descriptors with a `device`) go to `mmap` after
+use when `free_after_encode` asks for it, or by default when one over 8 GB is idle and a model over 12 GB comes in. Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
 evicted for headroom, skipped by `free_vram`, and leave the accelerator only when a call cannot fit otherwise;
 `unload_after_use` is the engine's (it sends `unload` after the last consumer). Public methods may be called
 from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
@@ -32,6 +36,8 @@ from graft_worker.models.entry import Entry
 
 log = logging.getLogger("graft.models")
 _MB = 1_000_000
+ENCODER_FREE_BYTES = 8_000_000_000  # free_after_encode auto: encoders over this ...
+DIT_PHASE_BYTES = 12_000_000_000  # ... leave when a model over this is loaded or placed
 
 
 def _size(n: int) -> str:
@@ -66,8 +72,10 @@ class ModelManager:
         self._dirty = False
         self._mode, self._escalate = "auto", False
         self.on_change: Callable[[], None] = lambda: None
-        # The group-offload hook: (torch, module, onload device, offload device, blocks per group) -> handle.
+        # The streaming hook: (torch, module, onload device, offload device, available=bytes) -> handle with remove(),
+        # describe(), and optionally replan(available) and device_bytes().
         self.group_offload_hook: Callable[..., Any] = offload.install
+        self._knobs: dict[str, dict[str, Any]] = {}  # per key: budget (bytes), encoder, free_after, stream
 
     # -- bookkeeping --
 
@@ -78,7 +86,7 @@ class ModelManager:
     def end_task(self) -> None:
         """After every task: pinned host blocks group offloading left in torch's host cache go back to the
         system (they are not reused by the next call and would otherwise stay with the process)."""
-        if self.backend.pinned_host_bytes():
+        if self.backend.pinned_host_bytes() > offload.PINNED.used:  # torch's cached pinned blocks (ours are live)
             with self._lock:
                 gc.collect()
                 self.backend.release_host_cache()
@@ -95,8 +103,30 @@ class ModelManager:
         normal = [e for e in pool if e.residency != "keep_loaded"]
         return min(normal or (pool if kept else []), key=lambda e: e.last_used, default=None)
 
+    def _streamed(self, e: Entry) -> int:
+        """Accelerator bytes a streamed entry holds (its rest, resident blocks and slots)."""
+        size = getattr(e.hooks, "device_bytes", None) if e.hooks is not None else None
+        return int(size()) if size is not None else 0
+
+    def _gpu_bytes(self, e: Entry) -> int:
+        return e.bytes if e.tier == "gpu" else self._streamed(e)
+
+    def _holds_gpu(self, e: Entry) -> bool:
+        return self._gpu_bytes(e) > 0
+
     def _gpu_used(self) -> int:
-        return sum(e.bytes for e in self._entries.values() if e.tier == "gpu")
+        return sum(self._gpu_bytes(e) for e in self._entries.values())
+
+    def _evict(self, e: Entry, reason: str) -> None:
+        """Free what an idle entry holds on the accelerator: a resident one moves to the cpu tier, a streamed one loses
+        its streaming (rebuilt on its next use)."""
+        if e.tier == "gpu":
+            self._move(e, "cpu", reason)
+        else:
+            self._detach(e)
+            self._dirty = True
+            self.backend.release_cache()
+            log.info("streaming of %s taken off: %s", e.label, reason)
 
     def _ram_used(self) -> int:
         """cpu-tier models plus the pinned host copies (group offloading), which count against the RAM budget."""
@@ -173,12 +203,12 @@ class ModelManager:
             free = self.backend.free(self._gpu_used())
             if free is None or free >= need:
                 return
-            victim = self._lru(lambda e: e.tier == "gpu")
+            victim = self._lru(self._holds_gpu)
             if victim is None:
                 raise ModelOutOfMemory(f"cannot fit {for_label} ({need // _MB} MB): {free // _MB} MB free on {self.backend.name} "
                                        "and every resident model is in use")
             kept = " (kept loaded: it stays in RAM)" if victim.residency == "keep_loaded" else ""
-            self._move(victim, "cpu", f"make room for {for_label} ({need // _MB} MB){kept}")
+            self._evict(victim, f"make room for {for_label} ({need // _MB} MB){kept}")
 
     def _headroom(self, entries: tuple[Entry, ...], level: str, device: Any, workspace: int) -> None:
         """Before a call: models not in it leave the accelerator until the call's models that still have to
@@ -193,10 +223,10 @@ class ModelManager:
         incoming = sum(e.bytes for e in entries if e.tier != "gpu" and self._action(e, level) == "whole")
         reason = f"{want // _MB} MB {'workspace' if workspace else 'headroom'} for the call"
         while (free := self.backend.free(self._gpu_used())) is not None and free < incoming + want:
-            victim = self._lru(lambda e: e.tier == "gpu" and e not in entries, kept=bool(workspace))
+            victim = self._lru(lambda e: self._holds_gpu(e) and e not in entries, kept=bool(workspace))
             if victim is None:
                 return
-            self._move(victim, "cpu", reason)
+            self._evict(victim, reason)
 
     # -- the SDK surface --
 
@@ -213,6 +243,7 @@ class ModelManager:
                 with self._lock:
                     entry = self._known(key)
                     if entry is None:
+                        self._phase_switch(int(bytes_hint or 0), key)
                         self._enforce_ram(extra=int(bytes_hint or 0))
                 if entry is None:
                     module = load()
@@ -260,8 +291,63 @@ class ModelManager:
                              residency=d.get("residency"))
         elif "residency" in handle.descriptor:
             self.set_residency(entry, handle.descriptor["residency"])
+        with self._lock:
+            self._configure(entry, handle.descriptor)
         self._notify()
         return entry
+
+    def _configure(self, e: Entry, d: dict[str, Any]) -> None:
+        """Descriptor knobs: `budget_gb` (accelerator bytes the entry may hold; larger models stream inside it) and, for
+        text encoders (a `device` key), `device: stream` (always streamed) and `free_after_encode` (auto | true | false)."""
+        k = self._knobs.setdefault(e.key, {})
+        budget = d.get("budget_gb")
+        try:
+            k["budget"] = int(float(budget) * 1e9) if budget not in (None, "", "auto") and float(budget) > 0 else None
+        except (TypeError, ValueError):
+            raise g.UserError(f"budget_gb must be a number of GB, got {budget!r}") from None
+        if "device" in d:
+            k["encoder"] = True
+            fa = d.get("free_after_encode", "auto")
+            k["free_after"] = fa if isinstance(fa, bool) else {"true": True, "false": False}.get(str(fa).lower(), "auto")
+            if d.get("device") == "stream":
+                if e.policy is None:
+                    e.policy, k["stream"] = "sequential", True
+            elif k.pop("stream", False):
+                e.policy = None
+
+    def set_budget(self, entry: Entry, nbytes: int | None) -> None:
+        """The partial-residency budget of one entry (accelerator bytes; None: no cap), as `budget_gb` sets it."""
+        with self._lock:
+            self._knobs.setdefault(entry.key, {})["budget"] = int(nbytes) if nbytes else None
+
+    def _budget(self, e: Entry) -> int | None:
+        return self._knobs.get(e.key, {}).get("budget")
+
+    def _encoder(self, e: Entry) -> bool:
+        return bool(self._knobs.get(e.key, {}).get("encoder"))
+
+    def _phase_switch(self, incoming: int, key: str, keep: tuple[Entry, ...] = ()) -> None:
+        """Before a model over 12 GB is loaded or placed: idle encoders over 8 GB whose `free_after_encode` is not
+        false go to the mmap tier (their accelerator and RAM copies are dropped; the file pages stay cached)."""
+        if incoming <= DIT_PHASE_BYTES:
+            return
+        for e in list(self._entries.values()):
+            k = self._knobs.get(e.key, {})
+            if (k.get("encoder") and k.get("free_after") is not False and e.key != key and e not in keep and e.pins == 0
+                    and e.bytes > ENCODER_FREE_BYTES and e.tier != "mmap" and e.loader is not None and e.residency != "keep_loaded"):
+                self._move(e, "mmap", f"free_after_encode: a {_size(incoming)} model comes in")
+
+    def _after_encode(self, entries: tuple[Entry, ...]) -> None:
+        """After an encoder's use: `free_after_encode: true` drops it to mmap; `auto` does when it is over 8 GB and a
+        model over 12 GB is already known (it is placed next)."""
+        big = any(not self._encoder(o) and o.bytes > DIT_PHASE_BYTES for o in self._entries.values())
+        for e in entries:
+            k = self._knobs.get(e.key, {})
+            if not k.get("encoder") or e.pins or e.loader is None or e.tier == "mmap" or e.residency == "keep_loaded":
+                continue
+            fa = k.get("free_after", "auto")
+            if fa is True or (fa == "auto" and e.bytes > ENCODER_FREE_BYTES and big):
+                self._move(e, "mmap", "free_after_encode" + (" (a model over 12 GB runs next)" if fa == "auto" else ""))
 
     @contextmanager
     def use(self, *entries: Entry, device: Any = None, workspace: int = 0) -> Iterator[None]:
@@ -278,9 +364,13 @@ class ModelManager:
             try:
                 with self._lock:
                     level = self._level(entries, device, workspace)
+                    if not self._on_cpu(device):
+                        for e in entries:
+                            if not self._encoder(e):
+                                self._phase_switch(e.bytes, e.key, entries)
                     self._headroom(entries, level, device, workspace)
                     for e in entries:
-                        self._ready(e, level, device)
+                        self._ready(e, level, device, workspace)
                 self._notify()
                 yield
             except BaseException as exc:
@@ -296,6 +386,8 @@ class ModelManager:
                 self._release(entries, level, device)
                 if oom:
                     self._recover()
+                else:
+                    self._after_encode(entries)
                 self._enforce_ram()
             self._notify()
 
@@ -318,13 +410,13 @@ class ModelManager:
         """What a call may plan for: the device's free memory (what other programs hold is not free) plus what
         this worker's accelerator models not in use by other calls hold (they can leave), minus the reserve;
         never more than capacity minus the reserve minus models in use by other calls."""
-        resident = [e for e in self._entries.values() if e.tier == "gpu"]
-        pinned_elsewhere = sum(e.bytes for e in resident if e.pins > 0 and e not in entries)
+        resident = [e for e in self._entries.values() if self._holds_gpu(e)]
+        pinned_elsewhere = sum(self._gpu_bytes(e) for e in resident if e.pins > 0 and e not in entries)
         planned = cap - modes.reserve(cap) - pinned_elsewhere
         free = self.backend.free(self._gpu_used())
         if free is None:
             return planned
-        return min(planned, free + sum(e.bytes for e in resident) - pinned_elsewhere - modes.reserve(cap))
+        return min(planned, free + sum(self._gpu_bytes(e) for e in resident) - pinned_elsewhere - modes.reserve(cap))
 
     def fits(self, workspace: int, *entries: Entry) -> bool:
         """Whether `entries` (whole) plus `workspace` bytes fit once every model not in use leaves the
@@ -336,9 +428,14 @@ class ModelManager:
             return sum(e.bytes for e in entries) + max(0, int(workspace)) <= self._available(tuple(entries), cap)
 
     def _action(self, e: Entry, level: str) -> str:
-        return e.policy or ("sequential" if level == "sequential_offload" else "whole")
+        if e.policy:
+            return e.policy
+        budget = self._budget(e)
+        if level == "sequential_offload" or (budget is not None and e.bytes > budget):
+            return "sequential"
+        return "whole"
 
-    def _ready(self, e: Entry, level: str, device: Any) -> None:
+    def _ready(self, e: Entry, level: str, device: Any, workspace: int = 0) -> None:
         if e.module is None:
             self._reload(e)
         action = self._action(e, level)
@@ -353,15 +450,43 @@ class ModelManager:
                 self._make_room(e.bytes, e.label)
                 self._move(e, "gpu", f"use ({level})")
         else:
-            self._sequential(e)
+            self._sequential(e, workspace)
 
-    def _sequential(self, e: Entry) -> None:
+    def _stream_room(self, e: Entry, workspace: int) -> int:
+        """Accelerator bytes a streamed entry may hold for this call: the free memory (what other programs hold is not
+        free) plus what it holds already, minus the call's workspace (the auto headroom without an estimate) and the
+        reserve, capped by its budget. Idle models leave first while that is less than the whole entry."""
+        cap = self.backend.capacity() or 0
+        want = workspace or modes.auto_headroom(cap)
+        budget = self._budget(e)
+        target = min(e.bytes, budget) if budget is not None else e.bytes
+
+        def room() -> int:
+            free = self.backend.free(self._gpu_used()) or 0
+            r = free + self._streamed(e) - want - modes.reserve(cap)
+            return max(0, min(r, budget) if budget is not None else r)
+
+        while room() < target:
+            victim = self._lru(lambda o: o is not e and o.pins == 0 and self._holds_gpu(o), kept=False)
+            if victim is None:
+                break
+            self._evict(victim, f"room for streaming {e.label}")
+        return room()
+
+    def _sequential(self, e: Entry, workspace: int = 0) -> None:
         if e.tier == "gpu":
             self._move(e, "cpu", "sequential offload keeps the module on the CPU")
+        available = self._stream_room(e, workspace)
         if e.hooks is None:
-            e.hooks = self.group_offload_hook(self._torch, e.module, self.backend.device, "cpu")
+            if self._torch is None:  # a manager made with only a backend (SimulatedBackend checks)
+                import torch
+
+                self._torch = torch
+            e.hooks = self.group_offload_hook(self._torch, e.module, self.backend.device, "cpu", available=available)
             self._dirty = True
-            log.info("group offloading on for %s: %s", e.label, getattr(e.hooks, "describe", lambda: "")())
+            log.info("streaming on for %s: %s", e.label, getattr(e.hooks, "describe", lambda: "")())
+        elif hasattr(e.hooks, "replan"):
+            e.hooks.replan(available)
 
     def _release(self, entries: tuple[Entry, ...], level: str | None, device: Any) -> None:
         """model_offload: a module goes back to the CPU right after its call. Others stay for the next run."""
@@ -391,6 +516,7 @@ class ModelManager:
         self._detach(e)
         e.module = None
         del self._entries[e.key]
+        self._knobs.pop(e.key, None)
         self._dirty = True
         log.info("unloaded %s (%d MB, %s): %s", e.label, e.bytes // _MB, e.tier, reason)
 
@@ -421,8 +547,8 @@ class ModelManager:
         with self._lock:
             idle = [e for e in self._entries.values() if not e.pins and e.residency != "keep_loaded"]
             if mode == "offload":
-                for e in [e for e in idle if e.tier == "gpu"]:
-                    self._move(e, "cpu", "free VRAM (offload)")
+                for e in [e for e in idle if self._holds_gpu(e)]:
+                    self._evict(e, "free VRAM (offload)")
             elif mode == "unload":
                 for e in idle:
                     self._drop(e, "free VRAM (unload)")
@@ -446,11 +572,11 @@ class ModelManager:
 
     def _trim(self, target_free: int) -> None:
         while (free := self.backend.free(self._gpu_used())) is not None and free < target_free:
-            victim = self._lru(lambda e: e.tier == "gpu", kept=False)
+            victim = self._lru(self._holds_gpu, kept=False)
             if victim is None:
                 log.info("trim: %d MB short of %d MB free; the rest is in use or kept loaded", (target_free - free) // _MB, target_free // _MB)
                 break
-            self._move(victim, "cpu", f"trim to {target_free // _MB} MB free")
+            self._evict(victim, f"trim to {target_free // _MB} MB free")
 
     def prefetch(self, descriptor: dict[str, Any], tier: str) -> None:
         """Warm the model a descriptor names into `tier` (cpu by default) through its registered loader."""
@@ -469,7 +595,9 @@ class ModelManager:
         lines = [f"memory report: mode {self._mode}{' (escalated retry)' if self._escalate else ''}, level {level}, "
                  f"backend {self.backend.name}" + (f", {info.free // _MB} of {info.total // _MB} MB free" if info else ""),
                  "in this call: " + ", ".join(f"{e.label} ({e.bytes // _MB} MB, {e.tier})" for e in entries)]
-        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MB} MB, {'pinned' if e.pins else 'unpinned'}, {e.residency}" for e in self._entries.values()]
+        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MB} MB, {'pinned' if e.pins else 'unpinned'}, {e.residency}"
+                  + (f", streamed ({self._streamed(e) // _MB} MB on the accelerator: {e.hooks.describe()})" if e.hooks is not None else "")
+                  for e in self._entries.values()]
         if pinned := self.backend.pinned_host_bytes():
             lines.append(f"pinned host memory: {pinned // _MB} MB")
         return "\n".join(lines)

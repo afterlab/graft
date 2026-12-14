@@ -33,6 +33,10 @@ def to_bundle(value: Any) -> tuple[dict[str, Any], dict[str, Any]]:
             for name, t in value.parts.items():
                 tensors[f"part.{name}"] = t
             out["parts"] = list(value.parts)
+        if value.part_masks:  # per-part noise masks of a joint latent
+            for name, t in value.part_masks.items():
+                tensors[f"part_mask.{name}"] = t
+            out["part_masks"] = list(value.part_masks)
         if value.fps is not None:
             out["fps"] = value.fps
         if value.sample_rate is not None:
@@ -116,9 +120,13 @@ def from_bundle(tensors: dict[str, Any], meta: Any) -> Any:
             names = meta.get("parts")
             if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
                 raise g.UserError("latent parts must be a list of names")
+            masked = meta.get("part_masks")
+            if masked is not None and not (isinstance(masked, list) and all(isinstance(n, str) for n in masked)):
+                raise g.UserError("latent part_masks must be a list of names")
             fps, rate = meta.get("fps"), meta.get("sample_rate")
             return g.LatentValue(samples=tensors["samples"], arch=str(meta["arch"]), noise_mask=tensors.get("noise_mask"), batch_index=index,
                                  parts={n: tensors[f"part.{n}"] for n in names} if names else None,
+                                 part_masks={n: tensors[f"part_mask.{n}"] for n in masked} if masked else None,
                                  fps=float(fps) if isinstance(fps, (int, float)) else None, sample_rate=_int_or_none(rate))
         if kind == "audio":
             labels = meta.get("labels")

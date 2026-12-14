@@ -197,6 +197,108 @@
       }
     },
     {
+      "id": "Character",
+      "version": "1.0",
+      "title": "Character",
+      "category": "text/character",
+      "description": "Read a character card: pick its character.json (a card is a folder with that file and its reference images). Gives the name, description, trigger words, the reference images (a list, and the first one on its own) and the card's LoRA file name with its strength. `prompt` is your own prompt (optional) with the trigger words and the description put in front, ready for a text encoder. Make cards with Save Character or by hand.",
+      "inputs": [
+        {
+          "name": "card",
+          "ty": "File<application/json>",
+          "description": "The card's character.json.",
+          "constraints": {
+            "extensions": [
+              "json"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "json"
+              ]
+            }
+          }
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "Your prompt; the character is added in front.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "String"
+        },
+        {
+          "name": "name",
+          "ty": "String"
+        },
+        {
+          "name": "description",
+          "ty": "String"
+        },
+        {
+          "name": "trigger_words",
+          "ty": "String"
+        },
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "label": "reference images"
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "label": "first reference"
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "label": "LoRA file"
+        },
+        {
+          "name": "lora_strength",
+          "ty": "Float",
+          "label": "LoRA strength"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.character.nodes:character",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character card",
+        "lora",
+        "persona",
+        "reference images",
+        "trigger words"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts"
+      }
+    },
+    {
       "id": "ChromaticAberration",
       "version": "1.0",
       "title": "Chromatic aberration",
@@ -2046,6 +2148,111 @@
       }
     },
     {
+      "id": "SaveCharacter",
+      "version": "1.0",
+      "title": "Save character",
+      "category": "text/character",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the resulting character.json in a Character node.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "The folder that holds your character cards.",
+          "widget": {
+            "text": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "name",
+          "ty": "String",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "description",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "trigger_words",
+          "ty": "String",
+          "label": "trigger words",
+          "description": "Separated by commas or new lines.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "description": "File name of the character's LoRA (leave empty for none).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lora_strength",
+          "ty": "Float",
+          "label": "LoRA strength",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "label": "reference images",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "card",
+          "ty": "File<application/json>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.character.nodes:save_character",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character card",
+        "persona",
+        "write card"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts"
+      }
+    },
+    {
       "id": "Sharpen",
       "version": "1.0",
       "title": "Sharpen",
@@ -3067,6 +3274,6 @@
     "text/select": "Select and Random",
     "video/effects": "Effects"
   },
-  "manifest_hash": "136f5219f70e8cba3930acef1d1e5f7ba1b7b85e4bba401fc3f7f42a7ef8763c",
-  "code_hash": "1ef668efc47f0333f8173f4d6a83e4a764c2ed85417244ebde64953f6fbce8c5"
+  "manifest_hash": "1eb8a9aaac3279e460b556af0e9a1c55bcb162fcfa4705b81e17fd7f13c22ce6",
+  "code_hash": "fdc66af528789a988acd9dcf9c53730c872954605cb917c24e54a51be6446244"
 }
