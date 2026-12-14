@@ -20,7 +20,9 @@ from typing import Any
 
 import torch
 
-from graft_core.flux.sampling import image_ids, pack, unpack
+from graft_core.flux.blocks import route_through_call_sites
+from graft_core.flux.kontext import REFERENCE_KEY, with_reference
+from graft_core.flux.sampling import unpack
 from graft_core.sampling.extensions import FLUX_LISTS
 
 DEFAULT_GUIDANCE = 3.5
@@ -101,6 +103,8 @@ class FluxAdapter:
 
     def __init__(self, transformer: torch.nn.Module, device: torch.device, *, guidance: bool, dtype: torch.dtype = torch.bfloat16):
         self.transformer, self.device, self.guidance, self.dtype = transformer, device, guidance, dtype
+        if hasattr(transformer, "single_transformer_blocks"):
+            route_through_call_sites(transformer)  # attention() and run_blocks call sites (SM17)
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         kw = dict(extra or {})
@@ -114,18 +118,20 @@ class FluxAdapter:
         guidance = None
         if self.guidance:
             guidance = torch.cat([torch.full((b,), float(e.extras.get("guidance", DEFAULT_GUIDANCE)), device=dev) for e in entries])
+        refs = next((e.extras[REFERENCE_KEY] for e in entries if REFERENCE_KEY in e.extras), None)  # Kontext: reference tokens after the target's, read back only the target's
+        tokens, ids, count = with_reference(x_in, refs)
         v = self.transformer(
-            hidden_states=pack(x_in).to(dt),
+            hidden_states=tokens.to(dt),
             encoder_hidden_states=t5,
             pooled_projections=pooled,
             timestep=t.reshape(1).expand(nb).to(dev, dt),
-            img_ids=image_ids(h, w).to(dev),
+            img_ids=ids.to(dev),
             txt_ids=torch.zeros(t5.shape[1], 3, device=dev),
             guidance=guidance,
             return_dict=False,
             **kw,
         )[0]
-        return unpack(v.float(), h, w)
+        return unpack(v[:, :count].float(), h, w)
 
 
 def adapter_for(kind: str, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any], *, guidance: bool):
