@@ -6,7 +6,9 @@ the encoded start image in the condition latent's first frame with mask 1 there 
 `prepare_cond_latents_and_mask`), and its SigLIP tokens join the text tokens. Each entry's text tokens are its valid
 Qwen2.5-VL states (`cross_attn`), its byT5 glyph tokens `extras["glyph"]` and its image tokens `extras["vision"]`;
 rows of different lengths are padded and masked. MeanFlow files (the step-distilled I2V release) also take the next
-sigma of the schedule, `extra["timestep_r"]` (the sampler hook `family.MEANFLOW_HOOK`).
+sigma of the schedule, `extra["timestep_r"]` (the sampler hook `family.MEANFLOW_HOOK`). The super-resolution files read
+33 more channels, the upsampled low-resolution latent and its mask (`extras["sr_latent"]`, node
+`HunyuanVideo15SuperResolution`; layout in `sr.condition`).
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ import torch
 
 from graft_core.patches import PatchContext
 from graft_core.sampling.models import _expand
+
+from graft_hunyuan_video import sr
 
 COND_KEY = "i2v_latent"  # [1, 32, 1, h, w] model-space latent of the start image
 VISION_KEY = "vision"  # [1, 729, 1152] SigLIP last hidden state
@@ -46,7 +50,8 @@ class HunyuanVideo15Adapter:
         self.network, self.device, self.dtype = network, device, dtype
         cfg = network.config
         self.text_width, self.glyph_width, self.vision_width = cfg.text_dim, cfg.byt5_dim, cfg.vision_dim
-        self.cond_channels = cfg.in_channels - cfg.out_channels - 1
+        self.cond_channels = cfg.out_channels
+        self.sr = cfg.super_resolution
         self.meanflow = cfg.meanflow
 
     def _cond(self, entry: Any, b: int, shape: tuple[int, ...]) -> torch.Tensor:
@@ -63,7 +68,16 @@ class HunyuanVideo15Adapter:
                                   "the same width and height as the latent")
             out[:, : self.cond_channels, :1] = _expand(lat[:, :, :1], b)
             out[:, self.cond_channels, 0] = 1.0
-        return out
+        if not self.sr:
+            return out
+        low = (entry.extras or {}).get(sr.SR_KEY)
+        if low is None:
+            raise g.UserError("this is a HunyuanVideo 1.5 super-resolution model: condition it with Super-resolution (HunyuanVideo 1.5)")
+        low = torch.as_tensor(low).float()
+        if low.shape[1] != self.cond_channels or tuple(low.shape[2:]) != (t, h, w) or low.shape[0] not in (1, b):
+            raise g.UserError(f"the low-resolution latent is {tuple(low.shape)}, the video latent {tuple(shape)}: use the latent "
+                              "Super-resolution (HunyuanVideo 1.5) outputs")
+        return sr.condition(out, _expand(low, b))
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         kw = dict(extra or {})

@@ -3,8 +3,12 @@
 Tiny files with the release's names: the transformer (2 blocks of 2 x 32, bf16, bare names as the Comfy-Org split files),
 its legacy scaled-fp8 copy (`scaled_fp8` marker + `scale_weight`, the released fp8 files' format), a MeanFlow copy with
 `time_r_in` (the step-distilled I2V layout) and the 480p I2V metadata, the VAE (32 latent channels, small widths), a
-Qwen2.5-VL text encoder (the shared text-check tiny), a byT5 encoder and a SigLIP vision tower; one ComfyUI-named LoRA.
-Chains: T2V at CFG 2 and CFG 1, fp8, LoRA 0 / 1, I2V on the MeanFlow file from a frame of the T2V clip. Captured headers
+Qwen2.5-VL text encoder (the shared text-check tiny), a byT5 encoder and a SigLIP vision tower; one ComfyUI-named LoRA and
+one diffusers / PEFT-named LoRA (split q / k / v into the fused qkv, the swapped `norm_out`); a super-resolution
+transformer (98-channel input, MeanFlow, 720p SR metadata) and both latent upsampler layouts.
+Chains: T2V at CFG 2 and CFG 1, fp8, LoRA 0 / 1, the diffusers LoRA, I2V on the MeanFlow file from a frame of the T2V
+clip, super-resolution (T2V -> 720p-layout upsampler to twice the size -> SR transformer, with the start image), and the
+1080p-layout upsampler alone. Captured headers
 (`$GRAFT_SCRATCH_DIR/headers/hunyuan_video15/`) dry-load against the network and VAE; the LoRA header's modules must all
 resolve in the LoRA index of the 480p transformer header.
 """
@@ -18,8 +22,9 @@ from pathlib import Path
 NAME = "hunyuan_video15"
 PLUGIN = "python/plugins/graft-hunyuan-video"
 EXAMPLES = ["python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v.graft",
-            "python/plugins/graft-hunyuan-video/examples/hunyuan-video15-i2v.graft"]
-DRY = ("model", "fp8", "meanflow", "vae")
+            "python/plugins/graft-hunyuan-video/examples/hunyuan-video15-i2v.graft",
+            "python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v-sr.graft"]
+DRY = ("model", "fp8", "meanflow", "vae", "sr", "up720", "up1080")
 MODEL_FOLDER = "hunyuan_video15"
 SIZE = 64
 LENGTH = 5
@@ -28,22 +33,30 @@ _VIDEO = {"decode.video": (LENGTH, SIZE, SIZE, 3), "sample.latent": (1, 32, 2, S
 SHAPES = {n: _VIDEO for n in ("t2v", "cfg1", "fp8", "lora0", "lora1")}
 SHAPES["loader"] = {"empty.latent": (1, 32, 2, SIZE // 16, SIZE // 16)}
 SHAPES["i2v"] = {"i2v.latent": (1, 32, 2, SIZE // 16, SIZE // 16), "decode2.video": (LENGTH, SIZE, SIZE, 3)}
+SHAPES["lorad"] = _VIDEO
+SR = 2 * SIZE
+SHAPES["sr"] = {"up.latent": (1, 32, 2, SR // 16, SR // 16), "srcond.latent": (1, 32, 2, SR // 16, SR // 16),
+                "sample3.latent": (1, 32, 2, SR // 16, SR // 16), "decode3.video": (LENGTH, SR, SR, 3)}
+SHAPES["up1080"] = {"up.latent": (1, 32, 2, SR // 16, SR // 16)}
 EQUAL = [("t2v", "decode.video", "lora0", "decode.video")]
 DIFFERENT = [("t2v", "decode.video", "lora1", "decode.video"), ("t2v", "decode.video", "cfg1", "decode.video"),
-             ("t2v", "decode.video", "fp8", "decode.video")]
-SPARSE = {"model": {"kind": "diffusion_model", "arch": NAME}, "vae": {"kind": "vae", "arch": NAME}}
+             ("t2v", "decode.video", "fp8", "decode.video"), ("t2v", "decode.video", "lorad", "decode.video")]
+SPARSE = {"model": {"kind": "diffusion_model", "arch": NAME}, "vae": {"kind": "vae", "arch": NAME}, "sr": {"kind": "diffusion_model", "arch": NAME},
+          "up720": {"kind": "latent_upscaler", "arch": NAME}, "up1080": {"kind": "latent_upscaler", "arch": NAME}}
 
 TEXT = 256  # the tiny Qwen2.5-VL hidden size
 GLYPH = 32
 VISION = 64
 LORA = {"double_blocks.0.img_attn.qkv": (192, 64), "double_blocks.1.txt_mlp.0": (256, 64)}
+LORA_DIFFUSERS = {"transformer_blocks.0.attn.to_k": (64, 64), "transformer_blocks.1.attn.add_v_proj": (64, 64),
+                  "transformer_blocks.1.ff_context.net.2": (64, 256), "norm_out.linear": (128, 64)}
 
 
-def _tiny_dit(meanflow: bool):
+def _tiny_dit(meanflow: bool, in_channels: int = 65):
     from graft_hunyuan_video.network import HV15Config, HunyuanVideo15DiT
 
     cfg = HV15Config(hidden=64, heads=2, layers=2, refiner_layers=1, mlp_hidden=256, refiner_mlp_hidden=256, text_dim=TEXT, byt5_dim=GLYPH,
-                     byt5_hidden=64, vision_dim=VISION, meanflow=meanflow)
+                     byt5_hidden=64, vision_dim=VISION, meanflow=meanflow, in_channels=in_channels)
     return HunyuanVideo15DiT(cfg)
 
 
@@ -138,6 +151,22 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         lora[f"diffusion_model.{module}.lora_up.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.5
         lora[f"diffusion_model.{module}.alpha"] = torch.tensor(4.0)
     files["lora"] = writers.write_safetensors(root / "tiny-hv15-lora.safetensors", lora, dtype=torch.bfloat16)
+    lora = {}
+    for module, (out_dim, in_dim) in LORA_DIFFUSERS.items():
+        lora[f"transformer.{module}.lora_A.weight"] = torch.randn(4, in_dim, generator=gen) * 0.5
+        lora[f"transformer.{module}.lora_B.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.5
+    files["lorad"] = writers.write_safetensors(root / "tiny-hv15-lora-diffusers.safetensors", lora, dtype=torch.bfloat16)
+    files["sr"] = writers.write_safetensors(root / "tiny-hv15-720p-sr.safetensors", _weights(_tiny_dit(True, 98), seed + 5), dtype=torch.bfloat16,
+                                            metadata={"model_type": "hunyuanvideo1.5_720p_sr_distilled"})
+    from graft_hunyuan_video import sr
+
+    torch.manual_seed(seed + 6)
+    files["up720"] = writers.write_safetensors(root / "tiny-hv15-latent-upsampler-720p.safetensors",
+                                               {k: v.detach().contiguous() * 0.3 for k, v in sr.Upsampler720(32, 16, 32, 2).state_dict().items()},
+                                               dtype=torch.float32)
+    up = sr.Upsampler1080(32, [16, 24], 2, 32)
+    files["up1080"] = writers.write_safetensors(root / "tiny-hv15-latent-upsampler-1080p.safetensors",
+                                                {k: v.detach().contiguous() for k, v in up.state_dict().items()}, dtype=torch.float32)
     return files
 
 
@@ -185,8 +214,31 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         sample("load2.model", cfg=1.0, latent="i2v.latent", pos="i2v.positive", neg="i2v.negative", sid="sample2", steps=3),
         decode("decode2", "sample2.latent"),
     ]
+    def upsample(role: str) -> dict:
+        return {"id": "up", "node": "HunyuanVideo15LatentUpsample", "inputs": {"latent": {"$from": "sample.latent"},
+                                                                             "upsampler": _file(files[role], "latent_upscaler"),
+                                                                             "width": SR, "height": SR}}
+
+    super_res = [
+        upsample("up720"),
+        {"id": "frames", "node": "VideoFrames", "inputs": {"video": {"$from": "decode.video"}}},
+        {"id": "load3", "node": "LoadHunyuanVideo15Model", "inputs": {"file": _file(files["sr"], "diffusion_model"), "variant": "auto",
+                                                                      "weight_dtype": "auto", "memory_mode": "auto"}},
+        {"id": "srcond", "node": "HunyuanVideo15SuperResolution", "inputs": {"positive": {"$from": "cond.conditioning"},
+                                                                             "negative": {"$from": "neg.conditioning"}, "latent": {"$from": "up.latent"},
+                                                                             "noise_augmentation": 0.7, "noise_seed": 3, "vae": {"$from": "vae.vae"},
+                                                                             "start_image": {"$from": "frames.images"}}},
+        sample("load3.model", cfg=1.0, latent="srcond.latent", pos="srcond.positive", neg="srcond.negative", sid="sample3", steps=2),
+        decode("decode3", "sample3.latent"),
+    ]
+    lorad = [{"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": _file(files["lorad"], "lora"),
+                                                           "strength_model": 1.0, "strength_clip": 0.0}},
+             empty, sample("lora.model"), decode()]
     return {
         "loader": [load()[0], empty],
+        "lorad": [*load(), *lorad],
+        "sr": [*load(), empty, sample(), decode(), *super_res],
+        "up1080": [*load(), empty, sample(), upsample("up1080")],
         "t2v": [*load(), empty, sample(), decode()],
         "cfg1": [*load(), empty, sample(cfg=1.0), decode()],
         "fp8": [*load("fp8"), empty, sample(), decode()],
@@ -224,6 +276,10 @@ def dry(header: dict):
 
     if any(k.endswith(".lora_down.weight") for k in header):
         return _lora_report(header)
+    if "in_conv.conv.weight" in header or "up.0.block.0.conv1.conv.weight" in header:
+        from graft_hunyuan_video.sr import build_from_shapes
+
+        return dry_load(header, lambda shapes: build_from_shapes(shapes)[0])
     if "decoder.conv_in.conv.weight" in header:
         from graft_hunyuan_video.vae import HunyuanVideo15VAE, config_from_shapes
 

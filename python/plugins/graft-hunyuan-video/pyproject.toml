@@ -1,7 +1,7 @@
 [project]
 name = "graft-hunyuan-video-nodes"
 version = "0.1.0"
-description = "Graft HunyuanVideo 1.5 pack: text and image to video on the core pack's shared nodes."
+description = "Graft HunyuanVideo 1.5 pack: text and image to video and super-resolution on the core pack's shared nodes."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
