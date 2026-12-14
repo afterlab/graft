@@ -24,11 +24,18 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.components.quant import policy
 from graft_core.components.quant.spec import is_quant_weight
 from graft_core.loading.gguf import dequantize, is_quantized, quant_name
 from graft_core.loading.meta import LoadError, assign_weights
 
 _FP8 = (torch.float8_e4m3fn, torch.float8_e5m2)
+
+
+@torch.compiler.disable
+def cast_weight(weight: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
+    """The weight cast helper (outside torch.compile, like the quant dequant helper)."""
+    return weight.to(dtype)
 
 
 class CastLinear(nn.Linear):
@@ -39,9 +46,18 @@ class CastLinear(nn.Linear):
         self.compute_dtype = compute_dtype
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        weight = self.weight.to(self.compute_dtype)
+        weight = cast_weight(self.weight, self.compute_dtype)
         bias = None if self.bias is None else self.bias.to(self.compute_dtype)
         return F.linear(x.to(self.compute_dtype), weight, bias)
+
+
+def _log_routes(module: nn.Module, device: str | torch.device) -> None:
+    """One log line: how many quantised linears run native vs dequant per format on `device`."""
+    from graft_core.components.quant import QuantLinear
+
+    routes = Counter(f"{m.spec.fmt} {m.route(device)}" for m in module.modules() if isinstance(m, QuantLinear))
+    if routes:
+        policy.log.info("quant compute on %s: %s", device, ", ".join(f"{k} {v}" for k, v in sorted(routes.items())))
 
 
 @dataclass
@@ -60,7 +76,8 @@ class QuantReport:
         return f"linears: {kinds}; weight storage: {stores}; tensors assigned {self.assigned}; unfilled {len(self.unfilled)}"
 
 
-def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport):
+def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
+                  *, compute: str | None = None, device: str | torch.device = "cpu"):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
     from accelerate import init_empty_weights
     from diffusers.quantizers.gguf.utils import GGUFLinear
@@ -91,7 +108,10 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         has_bias = child.bias is not None
         if is_quant_weight(weight):
             weight.fit((child.out_features, child.in_features))
-            new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype)
+            if policy.decide(weight.spec, policy.capabilities(device), policy.configured_mode(compute),
+                             compute_dtype=compute_dtype) == policy.DECODE and hasattr(weight, "decode_int8"):
+                weight = weight.decode_int8()
+            new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)
             kind = "quant"
         elif is_quantized(weight):
             with init_empty_weights():
@@ -121,18 +141,21 @@ def load_quantized(
     compute_dtype: torch.dtype,
     ignore_unexpected: Iterable[str] = (),
     storage: torch.dtype | None = None,
+    compute: str | None = None,
 ) -> QuantReport:
     """Swap linears by storage format, cast the remaining tensors and assign everything to `module`.
 
     `storage` re-types the plain floating weights of linears first (fp8 from bf16, bf16 from fp8, ...); GGUF
-    blocks, norms, biases and embeddings are left alone.
+    blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
+    setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
+    when the device can run int8 matmul.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """
     report = QuantReport()
     if storage is not None:
         state = retype_linears(module, state, storage)
-    keep = _swap_linears(module, state, compute_dtype, report)
+    keep = _swap_linears(module, state, compute_dtype, report, compute=compute, device=device)
     quant_keys = {k for k in keep if is_quant_weight(state[k])}
     gguf_keys = {k for k in keep if k not in quant_keys and is_quantized(state[k])}
     for key in sorted(gguf_keys):
@@ -160,6 +183,7 @@ def load_quantized(
     report.assigned = loaded.loaded + len(gguf_keys)
     report.ignored = loaded.ignored
     report.unfilled = meta_parameters(module)
+    _log_routes(module, device)
     if report.unfilled:
         raise LoadError(f"{type(module).__name__}: {len(report.unfilled)} parameters left unfilled: {report.unfilled[:20]}")
     return report

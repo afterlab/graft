@@ -218,6 +218,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
     shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
     shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
@@ -278,7 +279,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().find(|s| (s.action)().partial_eq(action)).map(|s| keys_text(s.keys))
+    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
@@ -288,14 +289,20 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     #[cfg(not(feature = "dev"))]
     let rows = SHORTCUTS.iter();
     rows
-        .map(|s| {
+        .filter_map(|s| {
+            let keys = crate::prefs::keymap::effective(s);
+            if keys.is_empty() {
+                return None;
+            }
             let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
-            KeyBinding::load(s.keys, (s.action)(), context, false, None, cx).expect("valid keystroke")
+            // A keymap file's keys that gpui rejects fall back to the default.
+            KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|_| KeyBinding::load(s.keys, (s.action)(), context, false, None, cx)).ok()
         })
         .collect()
 }
 
 pub fn install(cx: &mut App) {
+    crate::prefs::keymap::load();
     let bindings = bindings(cx);
     cx.bind_keys(bindings);
 }

@@ -1,14 +1,16 @@
 //! Preferences (Edit > Preferences…, Ctrl+,): one window with a sidebar of pages. Every change takes
 //! effect and is saved at once (the user config file, the canvas settings file, the OS keychain); there
 //! is no OK or Apply. Pages: General, Python, Models, Plugins, Approvals, Agents (MCP), Media programs,
-//! Canvas and Keyboard Shortcuts, each in its own module.
+//! Canvas, Appearance and Keyboard Shortcuts, each in its own module.
 
 mod agent_config;
 mod agents;
+pub(crate) mod appearance;
 mod approvals;
 mod canvas;
 mod general;
 mod keys;
+pub(crate) mod keymap;
 mod media;
 mod models;
 mod pages;
@@ -46,13 +48,14 @@ pub enum Page {
     Agents,
     Media,
     Canvas,
+    Appearance,
     Keys,
     /// A page a lane module registered in [`pages::EXTRA`] (the index).
     Extra(u8),
 }
 
 impl Page {
-    pub const ALL: [Page; 10] = [Page::General, Page::Python, Page::Models, Page::Performance, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Keys];
+    pub const ALL: [Page; 11] = [Page::General, Page::Python, Page::Models, Page::Performance, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Appearance, Page::Keys];
 
     /// The built-in pages, then the registered pages that are enabled.
     pub fn all() -> Vec<Page> {
@@ -70,6 +73,7 @@ impl Page {
             Page::Agents => "Agents (MCP)",
             Page::Media => "Media programs",
             Page::Canvas => "Canvas",
+            Page::Appearance => "Appearance",
             Page::Keys => "Keyboard Shortcuts",
             Page::Extra(i) => pages::EXTRA.get(i as usize).map_or("", |p| p.title),
         }
@@ -132,6 +136,8 @@ pub struct PrefsWindow {
     /// The remembered approvals, read when the Approvals page opens (`None` until then).
     pub(super) remembered: Option<Vec<graft_core::RememberedApproval>>,
     pub(super) busy: bool,
+    /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
+    pub(super) key_recording: Option<usize>,
     /// Field texts to set at the next draw.
     pub(super) refill: Vec<(Field, String)>,
 }
@@ -169,6 +175,7 @@ impl PrefsWindow {
             agent_client: agents::Client::default(),
             remembered: None,
             busy: false,
+            key_recording: None,
             refill: Vec::new(),
         };
         this.check_media(cx);
@@ -222,11 +229,14 @@ impl PrefsWindow {
         }
     }
 
-    fn sidebar(&self, cx: &mut Context<Self>) -> Div {
+    fn sidebar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let rows = Page::all().into_iter().enumerate().map(|(i, page)| {
             let on = page == self.page;
             div()
                 .id(("prefs-page", i))
+                .role(Role::Tab)
+                .aria_label(page.title())
+                .aria_selected(on)
                 .h(theme::px_size(tk::Size::ListRow))
                 .px(theme::px_space(tk::Space::S))
                 .flex()
@@ -241,6 +251,10 @@ impl PrefsWindow {
                 .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)))
         });
         div()
+            .id("prefs-pages")
+            .role(Role::TabList)
+            .aria_label("Preferences pages")
+            .aria_orientation(Orientation::Vertical)
             .w(theme::px_size(tk::Size::MenuMinWidth))
             .flex_none()
             .flex()
@@ -263,7 +277,8 @@ impl PrefsWindow {
             Page::Agents => self.agents_page(window, cx).into_any_element(),
             Page::Media => self.media_page(cx).into_any_element(),
             Page::Canvas => self.canvas_page(cx).into_any_element(),
-            Page::Keys => keys::keys_page().into_any_element(),
+            Page::Appearance => self.appearance_page(cx).into_any_element(),
+            Page::Keys => self.keys_page(cx).into_any_element(),
             Page::Extra(i) => match pages::EXTRA.get(i as usize) {
                 Some(p) => (p.render)(self, window, cx),
                 None => div().into_any_element(),
@@ -304,9 +319,12 @@ impl Render for PrefsWindow {
             .children(status);
         let panel = div()
             .id("prefs-window")
+            .role(Role::Dialog)
+            .aria_label("Preferences")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
-            .w(px(tk::dock::DIALOG_WIDTH * ui::WIDTH_SCALE))
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.record_key(e, cx)))
+            .w(theme::scaled(tk::dock::DIALOG_WIDTH * ui::WIDTH_SCALE))
             .max_w_full()
             .h(relative(0.86))
             .occlude()

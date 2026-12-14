@@ -217,6 +217,8 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
             let (shown, faint): (SharedString, bool) = match kind {
                 WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
+                WidgetKind::Pose { .. } => (super::controls::pose::summary(&value), false),
+                WidgetKind::Bbox { .. } | WidgetKind::Points { .. } => (super::controls::bbox::summary(kind, &value), false),
                 WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),
                 WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
                 _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),

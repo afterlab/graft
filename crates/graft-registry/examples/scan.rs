@@ -3,12 +3,17 @@
 //! the prototype cannot run, why. Run it twice: the second run reuses detection and hashes from the
 //! persisted index (timings are printed).
 //!
-//! `cargo run -p graft-registry --example scan -- [--index FILE] [--no-hash] [--root DIR[:flat]]...`
+//! `cargo run -p graft-registry --example scan -- [--index FILE] [--no-hash] [--root DIR[:flat]]... [--plugins DIR...]`
+//!
+//! `--plugins` takes plugin folders (each with a `graft-plugin.json`); the model rules they declare are applied
+//! after the built-in ones, as the app does, so a plugin family's files are detected too.
 //!
 //! Roots come from `--root`, else the `[[models.roots]]` of the dev config (`GRAFT_DEV_CONFIG`),
 //! else `GRAFT_MODEL_DIRS` (a path list).
 
-use graft_registry::{ModelEntry, ModelQuery, ModelRegistry, ModelRoot, RootLayout};
+use graft_registry::{
+    ModelEntry, ModelQuery, ModelRegistry, ModelRoot, PluginModelRule, RootLayout, read_manifest,
+};
 use std::{collections::BTreeMap, path::PathBuf, sync::atomic::AtomicBool, time::Instant};
 
 fn main() {
@@ -16,6 +21,7 @@ fn main() {
     let mut index = None;
     let mut hash = true;
     let mut roots: Vec<ModelRoot> = Vec::new();
+    let mut rules: Vec<PluginModelRule> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -34,6 +40,18 @@ fn main() {
                     read_only: true,
                 });
             }
+            "--plugins" => {
+                // Every following value up to the next flag is a plugin folder.
+                while let Some(dir) = it.as_slice().first().filter(|a| !a.starts_with("--")) {
+                    let manifest =
+                        read_manifest(std::path::Path::new(dir)).expect("read plugin manifest");
+                    rules.extend(manifest.model_rules.iter().map(|spec| PluginModelRule {
+                        plugin: manifest.name.clone(),
+                        spec: spec.clone(),
+                    }));
+                    it.next();
+                }
+            }
             other => panic!("unknown argument {other}"),
         }
     }
@@ -47,6 +65,10 @@ fn main() {
     println!("roots: {}   index: {}", roots.len(), index.display());
 
     let registry = ModelRegistry::open(roots, index).expect("open registry");
+    if !rules.is_empty() {
+        println!("plugin rules: {}", rules.len());
+        registry.set_plugin_rules(rules);
+    }
     let before = registry.list(&ModelQuery::default());
     println!(
         "index on disk: {} entries, {} with a hash",

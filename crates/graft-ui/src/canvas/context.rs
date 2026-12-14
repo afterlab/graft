@@ -49,6 +49,9 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The selected node's help page / publish the subgraph to the user's node pack.
+    NodeHelp,
+    Publish,
     FrameSelection,
     SelectAll,
     /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
@@ -57,6 +60,8 @@ pub enum Command {
     Entry(usize),
     InsertNode(u32),
     AddReroute(u32, Point<f32>),
+    /// A sticky note at a graph point.
+    AddNote(Point<f32>),
     DeleteLink(u32),
     WireStyleMenu,
     WireStyle(WireStyle),
@@ -107,11 +112,14 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::NodeHelp => "Node Help",
+            Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
             Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert Node…",
             Command::AddReroute(..) => "Add Reroute",
+            Command::AddNote(_) => "Add Note",
             Command::DeleteLink(_) => "Delete Link",
             Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
@@ -196,7 +204,7 @@ impl CanvasView {
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
-            _ => vec![C::Category(0), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
@@ -263,7 +271,10 @@ impl CanvasView {
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
-            items.extend([C::OpenGroup(ix), C::Ungroup]);
+            items.extend([C::OpenGroup(ix), C::Ungroup, C::Publish]);
+        }
+        if self.has_node_help() {
+            items.extend([C::Separator, C::NodeHelp]);
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
@@ -400,6 +411,8 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::NodeHelp => self.node_help(cx),
+            Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
             Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
@@ -408,6 +421,7 @@ impl CanvasView {
                 self.open_palette(at.unwrap_or_else(|| self.drop_point()), link, window, cx);
             }
             Command::AddReroute(w, p) => self.add_reroute(w, p, cx),
+            Command::AddNote(p) => self.add_note(p, window, cx),
             Command::DeleteLink(w) => self.delete_link(w, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),

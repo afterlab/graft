@@ -158,6 +158,9 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `File<mime>` | `{"path": "<relative to the document's folder, '/' separators>", "sha256"?}`; never absolute in a saved document ([graph-format.md §2](graph-format.md), portable inputs) |
 | `String` + `color` widget | `"#RRGGBB"` or `"#RRGGBBAA"` |
 | `String` + `curve` widget | JSON text `{"master": [[x,y],…]}` or with `"r"`, `"g"`, `"b"` channels, points in 0..1 |
+| `String` + `pose` widget | OpenPose JSON `{"canvas_width", "canvas_height", "people": [{"pose_keypoints_2d": [x,y,c]×18, "hand_left_keypoints_2d", "hand_right_keypoints_2d": ×21, "face_keypoints_2d": ×70}]}` in pixels; an array of them for a batch |
+| `String` + `bbox` widget | `"x0, y0, x1, y1; …"`, fractions 0..1 of the image, 4 decimals (`single`: one box) |
+| `String` + `points` widget | `"x, y; …"`, fractions 0..1 of the image, 4 decimals |
 | `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |
 | `List<T>` | JSON array of T's form |
 

@@ -2,9 +2,11 @@
 
 mod choice;
 mod list;
+mod logic;
 mod math;
 mod preview;
 mod prim;
+mod strings;
 mod text;
 
 use crate::args::Args;
@@ -27,6 +29,23 @@ const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
     ("std.switch", list::switch, Some(list::switch_want)),
     ("std.math", math::math, None),
     ("std.compare", math::compare, None),
+    ("std.clamp", logic::clamp, None),
+    ("std.and", logic::and, None),
+    ("std.or", logic::or, None),
+    ("std.not", logic::not, None),
+    ("std.xor", logic::xor, None),
+    ("std.string_replace", strings::replace, None),
+    ("std.regex_match", strings::regex_match, None),
+    ("std.regex_extract", strings::regex_extract, None),
+    ("std.trim", strings::trim, None),
+    ("std.split", strings::split, None),
+    ("std.join", strings::join, None),
+    ("std.case", strings::case, None),
+    ("std.path_join", strings::path_join, None),
+    ("std.path_stem", strings::path_stem, None),
+    ("std.path_parent", strings::path_parent, None),
+    ("std.path_extension", strings::path_extension, None),
+    ("std.path_name", strings::path_name, None),
     ("std.make_list", list::make_list, None),
     ("std.list_index", list::list_index, None),
     ("std.list_length", list::list_length, None),
