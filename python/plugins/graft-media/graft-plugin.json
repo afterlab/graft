@@ -17,7 +17,6 @@
       "indexes": [
         "cu130",
         "cu128",
-        "cu126",
         "cpu"
       ]
     }
@@ -25,6 +24,317 @@
   "archs": [],
   "opaque_types": [],
   "nodes": [
+    {
+      "id": "AudioFromFile",
+      "version": "1.0",
+      "title": "Audio from file",
+      "category": "audio",
+      "description": "Read an audio file (or the sound of a video) as lossless audio: an optional time range, a target sample rate and a mono or stereo layout.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>",
+          "widget": {
+            "audio": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start in seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Length in seconds; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int",
+          "label": "Sample rate",
+          "description": "Target rate in Hz; 0 keeps the file's rate.",
+          "constraints": {
+            "min": 0,
+            "max": 384000,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "channels",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "keep",
+              "mono",
+              "stereo"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "keep"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:audio_from_file",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio resample on load",
+        "load audio range",
+        "mono",
+        "stereo"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
+      "id": "AudioInfo",
+      "version": "1.0",
+      "title": "Audio info",
+      "category": "audio",
+      "description": "Sample rate, channels, length and the peak level of audio.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sample_rate",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        },
+        {
+          "name": "samples",
+          "ty": "Int"
+        },
+        {
+          "name": "peak_db",
+          "ty": "Float",
+          "label": "Peak dBFS"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:audio_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "channels",
+        "duration",
+        "peak",
+        "sample rate"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
+      "id": "AudioLatentMask",
+      "version": "1.0",
+      "title": "Audio latent mask",
+      "category": "audio/latent",
+      "description": "Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent",
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "custom_rate",
+          "ty": "Float",
+          "description": "Frames per second, when the latent's arch is not a known audio family.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:audio_latent_mask",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio inpaint mask",
+        "noise mask",
+        "repaint region"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "CompareAudio",
+      "version": "1.0",
+      "title": "Compare audio",
+      "category": "preview/compare",
+      "description": "Put two audio clips in the viewer for A/B listening. With match loudness on, B is scaled to A's integrated loudness so the comparison is not decided by volume. Both are shown at the shorter one's channel layout.",
+      "inputs": [
+        {
+          "name": "a",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "b",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "match_loudness",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "a",
+          "ty": "File<audio/*>"
+        },
+        {
+          "name": "b",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:compare_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ab audio",
+        "before after audio",
+        "listen compare"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare",
+        "preview/compare": "Compare"
+      }
+    },
     {
       "id": "CompareImages",
       "version": "1.0",
@@ -216,6 +526,715 @@
       "category_labels": {
         "preview": "Preview and Compare",
         "preview/compare": "Compare"
+      }
+    },
+    {
+      "id": "Concat",
+      "version": "1.0",
+      "title": "Concat audio",
+      "category": "audio/edit",
+      "description": "Play the clips one after another, optionally overlapping each junction with a crossfade (the total is shorter by the overlaps). Clips are brought to the first one's sample rate.",
+      "inputs": [
+        {
+          "name": "audios",
+          "ty": "List<Audio>",
+          "constraints": {}
+        },
+        {
+          "name": "crossfade",
+          "ty": "Float",
+          "description": "Seconds of overlap at each junction.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "curve",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "equal_power",
+              "linear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "equal_power"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:concat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "append",
+        "crossfade",
+        "join audio",
+        "sequence"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Crossfade",
+      "version": "1.0",
+      "title": "Crossfade audio",
+      "category": "audio/edit",
+      "description": "A, then B, with the end of A fading into the start of B over the given seconds (clamped to the shorter clip).",
+      "inputs": [
+        {
+          "name": "a",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "b",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "curve",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "equal_power",
+              "linear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "equal_power"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:crossfade",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "blend",
+        "overlap",
+        "transition"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "EmptyAudioLatent",
+      "version": "1.0",
+      "title": "Empty audio latent",
+      "category": "audio/latent",
+      "description": "A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family.",
+      "inputs": [
+        {
+          "name": "arch",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ltx2",
+              "stable_audio",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ltx2"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "step": 0.01
+          },
+          "default": 10.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "custom_rate",
+          "ty": "Float",
+          "description": "Frames per second, for arch custom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "custom_channels",
+          "ty": "Int",
+          "description": "Latent channels, for arch custom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "custom_features",
+          "ty": "Int",
+          "description": "Features per frame, for arch custom; 0 = a [B, C, L] latent.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:empty_audio_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio noise start",
+        "blank audio latent"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "EncodeAudio",
+      "version": "1.0",
+      "title": "Encode audio",
+      "category": "audio",
+      "description": "Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to Save audio, Preview audio or a video mux.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "flac",
+              "wav",
+              "mp3",
+              "opus",
+              "vorbis"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "flac"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "mp3, opus and vorbis only.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Written as the title tag.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "Written as a prompt tag (the text that made the audio).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Written as lyrics (a Vorbis LYRICS comment, an ID3 USLT frame).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "workflow",
+          "ty": "String",
+          "description": "Written as a workflow tag (for example the graph JSON).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:encode_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flac",
+        "id3",
+        "lyrics",
+        "metadata",
+        "mp3",
+        "tags",
+        "vorbis"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
+    },
+    {
+      "id": "Fade",
+      "version": "1.0",
+      "title": "Fade audio",
+      "category": "audio/edit",
+      "description": "Fade the start in and the end out (seconds; clamped to the clip length).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "fade_in",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fade_out",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "curve",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "equal_power",
+              "linear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "equal_power"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:fade",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "fade in",
+        "fade out"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "FitLength",
+      "version": "1.0",
+      "title": "Fit audio length",
+      "category": "audio/edit",
+      "description": "Make the clip exactly this long: cut what is over and pad silence where it is short. The align choice says which side is cut or padded.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "step": 0.01
+          },
+          "default": 10.0
+        },
+        {
+          "name": "align",
+          "ty": "String",
+          "description": "start keeps the beginning (cuts or pads the end); end keeps the end; center splits it.",
+          "constraints": {
+            "choices": [
+              "start",
+              "end",
+              "center"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "start"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:fit_length",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "exact length",
+        "match duration",
+        "pad or cut"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Gain",
+      "version": "1.0",
+      "title": "Gain",
+      "category": "audio/edit",
+      "description": "Change the level by a number of decibels.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "gain_db",
+          "ty": "Float",
+          "label": "Gain (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 48.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:gain",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "db",
+        "louder",
+        "quieter",
+        "volume"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "JoinChannels",
+      "version": "1.0",
+      "title": "Join channels",
+      "category": "audio/edit",
+      "description": "Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence).",
+      "inputs": [
+        {
+          "name": "left",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "right",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:join_channels",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "merge channels",
+        "stereo from two"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "LatentFramesToSeconds",
+      "version": "1.0",
+      "title": "Latent frames to seconds",
+      "category": "audio/latent",
+      "description": "The seconds of audio that a number of latent frames of a model family cover.",
+      "inputs": [
+        {
+          "name": "arch",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ltx2",
+              "stable_audio",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ltx2"
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 250
+        },
+        {
+          "name": "custom_rate",
+          "ty": "Float",
+          "description": "Frames per second, for arch custom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "seconds",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:latent_frames_to_seconds",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio latent length",
+        "frames to time"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
       }
     },
     {
@@ -577,6 +1596,458 @@
       }
     },
     {
+      "id": "MeasureLoudness",
+      "version": "1.0",
+      "title": "Measure loudness",
+      "category": "audio/edit",
+      "description": "Integrated loudness (LUFS), sample peak and true peak (dB) of audio. Needs at least 0.4 s.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lufs",
+          "ty": "Float",
+          "label": "LUFS"
+        },
+        {
+          "name": "peak_db",
+          "ty": "Float",
+          "label": "Peak dBFS"
+        },
+        {
+          "name": "true_peak_db",
+          "ty": "Float",
+          "label": "True peak dBTP"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:measure_loudness",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bs.1770",
+        "lufs",
+        "r128",
+        "true peak"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Mix",
+      "version": "1.0",
+      "title": "Mix audio",
+      "category": "audio/edit",
+      "description": "Play A and B together: B starts at its offset and each has its own gain in dB. The result is as long as the later end; with prevent clip, a sum above full scale is scaled down.",
+      "inputs": [
+        {
+          "name": "a",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "b",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "gain_a",
+          "ty": "Float",
+          "label": "Gain A (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 48.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "gain_b",
+          "ty": "Float",
+          "label": "Gain B (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 48.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "offset_b",
+          "ty": "Float",
+          "label": "Offset B",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "prevent_clip",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:mix",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layer",
+        "music under voice",
+        "overlay",
+        "sum"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "MixList",
+      "version": "1.0",
+      "title": "Mix audio list",
+      "category": "audio/edit",
+      "description": "Play a list of clips together. Every clip gets the same gain; clip n starts n times the stagger after the first.",
+      "inputs": [
+        {
+          "name": "audios",
+          "ty": "List<Audio>",
+          "constraints": {}
+        },
+        {
+          "name": "gain_db",
+          "ty": "Float",
+          "label": "Gain each (dB)",
+          "constraints": {
+            "min": -96.0,
+            "max": 48.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "stagger",
+          "ty": "Float",
+          "description": "Seconds between the starts of consecutive clips.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "prevent_clip",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:mix_list",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layers",
+        "overlay many",
+        "stems together"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Normalize",
+      "version": "1.0",
+      "title": "Normalize audio",
+      "category": "audio/edit",
+      "description": "Scale to a peak level (dBFS) or an integrated loudness (LUFS, ITU-R BS.1770-4). In LUFS mode the gain is lowered when the true peak would pass the ceiling. Silence is passed on unchanged.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "peak",
+              "lufs"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "lufs"
+        },
+        {
+          "name": "target",
+          "ty": "Float",
+          "description": "dBFS (peak) or LUFS (lufs).",
+          "constraints": {
+            "min": -70.0,
+            "max": 0.0,
+            "step": 0.1
+          },
+          "default": -16.0
+        },
+        {
+          "name": "true_peak_ceiling",
+          "ty": "Float",
+          "label": "True-peak ceiling (dBTP)",
+          "description": "lufs mode only.",
+          "constraints": {
+            "min": -20.0,
+            "max": 0.0,
+            "step": 0.1
+          },
+          "default": -1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "gain_db",
+          "ty": "Float",
+          "label": "Applied gain (dB)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:normalize",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "level",
+        "loudness",
+        "lufs",
+        "peak",
+        "true peak"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Pad",
+      "version": "1.0",
+      "title": "Pad audio",
+      "category": "audio/edit",
+      "description": "Add silence before and after.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "before",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "after",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:pad",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "add silence",
+        "silence"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "PlaceAt",
+      "version": "1.0",
+      "title": "Place audio at",
+      "category": "audio/edit",
+      "description": "Put the clip on a silent track at the offset (seconds). Length 0 makes the track just long enough; a set length cuts whatever falls past it.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "offset",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "length",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:place_at",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "delay",
+        "offset",
+        "position in time"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
       "id": "PreviewAudio",
       "version": "1.0",
       "title": "Preview audio",
@@ -817,8 +2288,70 @@
       }
     },
     {
-      "id": "SaveAudio",
+      "id": "Resample",
       "version": "1.0",
+      "title": "Resample audio",
+      "category": "audio/edit",
+      "description": "Change the sample rate (polyphase Kaiser filter); the length in seconds stays the same.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int",
+          "constraints": {
+            "min": 1000,
+            "max": 384000,
+            "step": 1
+          },
+          "default": 48000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:resample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "44.1k",
+        "48k",
+        "convert rate",
+        "sample rate"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "SaveAudio",
+      "version": "1.1",
       "title": "Save audio",
       "category": "audio",
       "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
@@ -843,7 +2376,8 @@
               "flac",
               "wav",
               "mp3",
-              "opus"
+              "opus",
+              "vorbis"
             ]
           },
           "widget": {
@@ -854,13 +2388,45 @@
         {
           "name": "quality",
           "ty": "Int",
-          "description": "mp3 and opus only.",
+          "description": "mp3, opus and vorbis only.",
           "constraints": {
             "min": 0,
             "max": 100,
             "step": 1
           },
           "default": 80
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Written as the title tag.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "Written as a prompt tag (the text that made the audio).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Written as lyrics (a Vorbis LYRICS comment, an ID3 USLT frame).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "workflow",
+          "ty": "String",
+          "description": "Written as a workflow tag (for example the graph JSON).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -1024,17 +2590,457 @@
       "category_labels": {
         "video": "Video"
       }
+    },
+    {
+      "id": "SecondsToLatentFrames",
+      "version": "1.0",
+      "title": "Seconds to latent frames",
+      "category": "audio/latent",
+      "description": "How many latent frames a model family uses for this many seconds of audio (a family's latent rate is fixed by its autoencoder).",
+      "inputs": [
+        {
+          "name": "arch",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ltx2",
+              "stable_audio",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ltx2"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 10.0
+        },
+        {
+          "name": "rounding",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "round",
+              "ceil",
+              "floor"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "round"
+        },
+        {
+          "name": "custom_rate",
+          "ty": "Float",
+          "description": "Frames per second, for arch custom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:seconds_to_latent_frames",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio latent length",
+        "time to frames"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "SplitChannels",
+      "version": "1.0",
+      "title": "Split channels",
+      "category": "audio/edit",
+      "description": "The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "left",
+          "ty": "Audio"
+        },
+        {
+          "name": "right",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:split_channels",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "left",
+        "right",
+        "separate channels"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "ToMono",
+      "version": "1.0",
+      "title": "To mono",
+      "category": "audio/edit",
+      "description": "Average all channels into one.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:to_mono",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "downmix",
+        "mono"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "ToStereo",
+      "version": "1.0",
+      "title": "To stereo",
+      "category": "audio/edit",
+      "description": "Copy a mono clip to left and right; a clip with more than two channels keeps its first two.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:to_stereo",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "duplicate channel",
+        "stereo",
+        "upmix"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "Trim",
+      "version": "1.0",
+      "title": "Trim audio",
+      "category": "audio/edit",
+      "description": "Keep the part between start and end (seconds); end 0 = to the end.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:trim",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "crop audio",
+        "cut",
+        "range"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "VAEDecodeAudio",
+      "version": "1.0",
+      "title": "VAE decode audio",
+      "category": "audio/latent",
+      "description": "Decode an audio latent into audio with an audio VAE (the family's decoder and vocoder, picked by the VAE).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:vae_decode_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode audio",
+        "latent to audio",
+        "vocoder"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "VAEEncodeAudio",
+      "version": "1.0",
+      "title": "VAE encode audio",
+      "category": "audio/latent",
+      "description": "Encode audio into a latent with an audio VAE. The audio is resampled to the VAE's sample rate and, where the VAE needs it, made mono or stereo.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_edit_nodes:vae_encode_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to latent",
+        "encode audio"
+      ],
+      "category_labels": {
+        "audio": "Audio",
+        "audio/latent": "Latent time"
+      }
     }
   ],
   "subgraph_nodes": [],
   "category_labels": {
     "audio": "Audio",
+    "audio/edit": "Edit",
+    "audio/latent": "Latent time",
     "preview": "Preview and Compare",
     "preview/compare": "Compare",
     "text": "Text and Prompts",
     "text/load": "Load",
     "video": "Video"
   },
-  "manifest_hash": "4389a7b16ee7eea4edba6c8fd875a0832e5c0093f7d21788f4b225df2565c7c4",
-  "code_hash": "35aeed3a8b1c918b3bdfb756d1c314c71b5e3cd26d92ea845e9846a5eba4d916"
+  "manifest_hash": "e97948e062eb04d5a92e9185375f5d5085f683c4cf5d109344f170d3e7a71b81",
+  "code_hash": "28d11ed76ecb1a665f9f616dcc94bf09854fde6f7f18dd46d76391b85671fc25"
 }

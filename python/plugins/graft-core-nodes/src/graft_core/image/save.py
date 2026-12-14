@@ -10,7 +10,8 @@ import graft as g
 from graft import In, Out
 from PIL import Image, PngImagePlugin
 
-from graft_core.image.tensors import rgb_of, to_pil
+from graft_core.image.alpha import fit_alpha
+from graft_core.image.tensors import rgb_of, to_pil, to_pil_rgba
 
 MANIFEST_KEY = "graft.manifest"
 GRAPH_KEY = "graft.graph"
@@ -77,12 +78,14 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
     keywords=["SaveImage", "write image", "export png", "output image"],
     description="Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the "
                 "run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no "
-                "embedded workflow, only the sidecar manifest the app writes.",
+                "embedded workflow, only the sidecar manifest the app writes. An alpha mask (1 = opaque) makes png and "
+                "webp files transparent; jpeg cannot hold it and ignores it.",
     inputs=[
         In("images", "Image"),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
         In("format", "String", default="png", choices=list(FORMATS)),
         In("quality", "Int", default=95, min=1, max=100, advanced=True, description="webp and jpeg quality (100 = lossless webp)."),
+        In("alpha", "Mask", optional=True, description="Transparency, 1 = opaque. Saved in png and webp; ignored for jpeg."),
     ],
     outputs=[Out("files", "List<File<image/*>>")],
     device="cpu",
@@ -90,7 +93,7 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
     output_node=True,
     comfy=g.comfy("SaveImage", inputs={"images": "images"}, outputs=[], widgets=["filename_prefix"]),
 )
-def save_image(ctx: g.Context, *, images, filename_prefix, format, quality) -> dict:
+def save_image(ctx: g.Context, *, images, filename_prefix, format, quality, alpha=None) -> dict:
     if format not in FORMATS:
         raise g.UserError(f"format must be one of {list(FORMATS)}, got {format!r}")
     sink = ctx.sink()
@@ -101,11 +104,15 @@ def save_image(ctx: g.Context, *, images, filename_prefix, format, quality) -> d
     folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
     info = png_info(sink.get("manifest_json"), sink.get("graph_json")) if format == "png" else None
     batch = rgb_of(images)
+    if alpha is not None and format == "jpeg":
+        ctx.log.warning("jpeg cannot hold transparency: the alpha mask is ignored (use png or webp)")
+        alpha = None
+    alphas = None if alpha is None else fit_alpha(alpha, *batch.shape[:3])
     files = []
     for i, frame in enumerate(batch):
         ctx.check_cancelled()
         path = next_path(folder, stem, ext)
-        _write(to_pil(frame), path, format, quality, info)
+        _write(to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i]), path, format, quality, info)
         files.append(ctx.emit_file(path, mime, meta={"width": int(frame.shape[1]), "height": int(frame.shape[0]), "index": i}))
     return {"files": files}
 
@@ -117,18 +124,20 @@ def save_image(ctx: g.Context, *, images, filename_prefix, format, quality) -> d
     category="preview",
     keywords=["PreviewImage", "show image", "view image"],
     description="Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph).",
-    inputs=[In("images", "Image")],
+    inputs=[In("images", "Image"), In("alpha", "Mask", optional=True, description="Transparency, 1 = opaque; kept in the preview file.")],
     outputs=[Out("files", "List<File<image/png>>")],
     device="cpu",
     cache="none",
     output_node=True,
     comfy=g.comfy("PreviewImage", inputs={"images": "images"}, outputs=[], widgets=[]),
 )
-def preview_image(ctx: g.Context, *, images) -> dict:
+def preview_image(ctx: g.Context, *, images, alpha=None) -> dict:
+    batch = rgb_of(images)
+    alphas = None if alpha is None else fit_alpha(alpha, *batch.shape[:3])
     files = []
-    for i, frame in enumerate(rgb_of(images)):
+    for i, frame in enumerate(batch):
         ctx.check_cancelled()
         path = ctx.temp_path(".png")
-        to_pil(frame).save(path, "PNG", compress_level=1)
+        (to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i])).save(path, "PNG", compress_level=1)
         files.append(ctx.emit_file(path, "image/png", meta={"width": int(frame.shape[1]), "height": int(frame.shape[0]), "index": i}))
     return {"files": files}
