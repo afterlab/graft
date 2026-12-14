@@ -3,6 +3,7 @@
 
 mod flow;
 pub(crate) mod memory;
+pub(crate) mod pick;
 mod std_nodes;
 mod taxonomy;
 
@@ -15,6 +16,7 @@ static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
     let nodes = std_nodes::nodes()
         .into_iter()
         .chain(memory::nodes())
+        .chain(pick::nodes())
         .collect();
     manifest(
         "graft.std",
@@ -32,7 +34,7 @@ static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| {
 
 /// The `graft.std` manifest: Int, Float, String, Bool, Seed, StringTemplate, StringConcat, Wildcard,
 /// RandomChoice, Switch, Math, Compare, MakeList, ListIndex, ListLength, PreviewText, PreviewAny and the
-/// memory nodes FreeVRAM and UnloadModel (run by the engine). (BatchToList and ListToBatch routing helpers
+/// memory nodes FreeVRAM and UnloadModel and the Pick node (run by the engine). (BatchToList and ListToBatch routing helpers
 /// are Python nodes.)
 pub fn std_manifest() -> PluginManifest {
     STD.clone()
