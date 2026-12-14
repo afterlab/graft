@@ -201,7 +201,8 @@ def forward_taps(module: TextEncoder, ids: torch.Tensor, mask: torch.Tensor | No
                 continue
             target = model.embed_tokens if where == "embed" else model.norm if where == "norm" else model.layers[layer]
             handles.append(target.register_forward_hook(hook(where, layer, last)))
-        device = model.embed_tokens.weight.device
+        # the layers' device: a host-RAM quantised embedding table stays on the CPU and returns rows on the ids' device
+        device = next((p.device for p in model.layers.parameters()), model.embed_tokens.weight.device)
         kwargs: dict[str, Any] = {"input_ids": ids.to(device)}
         if mask is not None:
             kwargs["attention_mask"] = mask.to(device=device, dtype=torch.long)

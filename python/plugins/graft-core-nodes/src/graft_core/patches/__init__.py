@@ -70,7 +70,8 @@ _runner: dict[str, Runner] = {}
 
 
 def set_runner(name: str, runner: Runner | None) -> None:
-    """Replace the block loop of `name` (a step cache runs block 0, then skips the rest); None restores the default."""
+    """Replace the block loop of `name` (a step cache runs block 0, then skips the rest); None restores the default.
+    `name = "*"` is the fallback for every name without a runner of its own."""
     if runner is None:
         _runner.pop(name, None)
     else:
@@ -83,7 +84,7 @@ def run_blocks(name: str, hidden: Any, ctx: PatchContext | None, blocks: Iterabl
     (dual-stream DiTs); `call(block, hidden, i)` runs one block (default: `block(*hidden)` or `block(hidden)`)."""
     blocks = list(blocks)
     step = call or (lambda block, h, _i: _call(block, h))
-    runner = _runner.get(name)
+    runner = _runner.get(name) or _runner.get("*")
     if runner is not None:
         return runner(name, hidden, ctx or PatchContext(), blocks, step)
     for i, block in enumerate(blocks):
