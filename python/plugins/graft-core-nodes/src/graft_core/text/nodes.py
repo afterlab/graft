@@ -176,8 +176,8 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
     ctx.log.info("text encoder %s: %s %s, %d of %d layers, file storage %s%s, held as %s, about %.2f GB, device %s",
                  file.name or path.name, FAMILIES[info.family].title, info.subtype, layers, info.layers, info.storage,
                  f" ({info.quant})" if info.quant else "", storage, nbytes / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=family,
-                   residency=residency)
+    # Not loaded here: `use_model` builds the encoder (`models.materialize`) when an encode needs it, so an all-hit run of the
+    # text-encoder cache (text.cache) never loads it.
     return {"clip": handle(desc)}
 
 
@@ -189,3 +189,59 @@ def build_text_encoder(descriptor: dict[str, Any]) -> TextTowers:
     encoder = build(info, descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=STORAGES[descriptor.get("storage", "auto")])
     encoder.vision_policy = descriptor.get("vision", "auto")  # auto: the VL tower is attached on the first picture
     return TextTowers(descriptor.get("slot", "text"), encoder)
+
+
+LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
+
+
+@g.node(
+    id="LoadLLM",
+    version="1.0",
+    title="Load LLM",
+    category="loaders/llm",
+    keywords=["llm loader", "language model", "qwen3", "qwen3.5", "qwen3-vl", "prompt enhancer model", "text generation"],
+    description="Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) "
+                "for text generation. All layers and lm_head are loaded (a file without lm_head uses the input embeddings, as the "
+                "small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. "
+                "Text encoder files of the same models load here too.",
+    inputs=[
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("storage", "String", default="auto", choices=LLM_STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("device", "String", default="auto", choices=DEVICES, advanced=True,
+           description="auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card."),
+        g.residency_input(),
+    ],
+    outputs=[Out("llm", "Opaque<graft.core.llm>", label="LLM")],
+    device="cpu",
+    cache="memory",
+)
+def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+    from graft_core.text.generate import LOADER as LLM_LOADER
+
+    if storage not in LLM_STORAGE or device not in DEVICES:
+        raise g.UserError(f"storage must be one of {LLM_STORAGE} and device one of {DEVICES}; got {storage!r}, {device!r}")
+    path = ctx.resolve_model(file)
+    try:
+        info = inspect(path)
+    except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
+        raise g.Unsupported(f"{file.name or path.name}: {err}") from err
+    nbytes = _bytes(path, info, info.layers, storage)  # the whole file: every layer, lm_head when it has one
+    desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=storage, arch="", nbytes=nbytes,
+                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
+                     quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
+                     **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
+    desc = g.with_residency(desc, residency)
+    ctx.log.info("LLM %s: %s %s, %d layers, lm_head %s, held as %s, about %.2f GB, device %s", file.name or path.name,
+                 FAMILIES[info.family].title, info.subtype, info.layers, "in the file" if info.lm_head else "tied to the embeddings",
+                 storage, nbytes / 1e9, device)
+    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
+                   residency=residency)
+    return {"llm": handle(desc)}
+
+
+@g.model_loader("graft_core.llm")
+def build_llm(descriptor: dict[str, Any]) -> nn.Module:
+    from graft_core.text.generate import load_llm
+
+    return load_llm(descriptor["path"], storage=descriptor.get("storage", "auto"), prefer=descriptor.get("encoder"))

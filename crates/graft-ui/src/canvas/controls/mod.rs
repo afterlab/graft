@@ -10,9 +10,12 @@
 //! detail, the live ones at the compact level) and evicted least recently used.
 
 pub mod abc;
+pub mod bbox;
 pub mod caption;
+pub mod crop;
 pub mod kit;
 pub mod lyrics;
+pub mod pose;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
@@ -98,6 +101,10 @@ pub enum RowAct {
     CurveChannel(Key, usize),
     /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
+    /// The pose editor of a pose input.
+    Pose(Key, pose::PoseAct),
+    /// The box, point or crop editor of a `bbox`, `points` or `crop` input.
+    Region(Key, bbox::RegionAct),
     /// Open the model picker for row `n` of a repeat-rows input (`n` = the row count adds a row).
     PickRow(Key, usize),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
@@ -118,6 +125,8 @@ pub struct RowActions {
     pub open_menu: Rc<dyn Fn(Key, &mut Window, &mut App)>,
     /// The row whose option list is open (its trigger shows the Accent border).
     pub menu_open: Rc<Cell<Option<Key>>>,
+    /// What prompt completions draw from (embeddings, LoRAs, wildcard banks) and their Settings toggle.
+    pub prompt: Rc<crate::canvas::prompt::Sources>,
 }
 
 /// Everything one row's control needs.
@@ -142,9 +151,12 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Lyrics { .. }
         | WidgetKind::Caption
         | WidgetKind::Color
+        | WidgetKind::Bbox { .. }
+        | WidgetKind::Points { .. }
+        | WidgetKind::Crop { .. }
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
     }
 }
 
@@ -195,7 +207,9 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
         (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
-        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. }) => Value::Text(s.read(cx).value()),
+        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
+            Value::Text(s.read(cx).value())
+        }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             let (lo, hi) = float_range(*min, *max);
             s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
@@ -326,7 +340,7 @@ impl WidgetCache {
             .filter_map(|(key, e)| {
                 let WidgetState::Input(s) = &e.state else { return None };
                 let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
-                let kind = row.widget.as_ref().filter(|k| matches!(k, WidgetKind::Number { .. } | WidgetKind::Seed))?;
+                let kind = row.widget.as_ref().filter(|k| matches!(k, WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. }))?;
                 let text = row.value.display(Some(kind));
                 (s.read(cx).value() != text && !focused(&e.state, window, cx)).then(|| (s.clone(), text))
             })
@@ -364,6 +378,12 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
 
 /// Build the control for one row in the chosen set.
 pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    if let WidgetKind::Pose { .. } = row.kind {
+        return pose::control(&row, window, cx);
+    }
+    if let WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Crop { .. } = row.kind {
+        return bbox::control(set, row, window, cx);
+    }
     if matches!(row.kind, WidgetKind::Rows { .. }) {
         return repeat_rows::control(&row);
     }
@@ -381,7 +401,7 @@ pub fn pin(kind: &WidgetKind, value: Value) -> Value {
             let (lo, hi) = float_range(*min, *max);
             Value::Float(v.clamp(lo, hi))
         }
-        (WidgetKind::Number { .. } | WidgetKind::Seed, Value::Int(v)) => {
+        (WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. }, Value::Int(v)) => {
             let (lo, hi) = int_range(kind);
             Value::Int(v.clamp(lo, hi))
         }
@@ -392,7 +412,7 @@ pub fn pin(kind: &WidgetKind, value: Value) -> Value {
 /// The whole numbers an integer number or seed accepts (typed or stepped).
 fn int_range(kind: &WidgetKind) -> (i64, i64) {
     match kind {
-        WidgetKind::Number { min, max, .. } => {
+        WidgetKind::Number { min, max, .. } | WidgetKind::Crop { min, max, .. } => {
             // Fractional bounds may hold no whole number (min 0.5, max 0.7) and bounds may come
             // unordered; keep lo <= hi so the clamps below never panic: such a widget pins to the
             // first whole number above its minimum.

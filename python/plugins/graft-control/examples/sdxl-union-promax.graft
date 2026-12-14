@@ -1,0 +1,417 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-6c10-7a10-9c04-5d3a7e0b4c14",
+  "meta": {
+    "title": "SDXL Union ProMax: canny and tile",
+    "description": "One SDXL Union ProMax ControlNet read twice with a control type each: the canny edges of the picture steer the layout, a tile map keeps its colours. The same file takes openpose, depth, scribble, softedge, lineart, anime line art, MLSD, normal and segmentation maps through the control type. Model names are placeholders: pick your own files.",
+    "tags": [
+      "sdxl",
+      "controlnet",
+      "union",
+      "example"
+    ],
+    "recipe": {
+      "slug": "sdxl_union_promax",
+      "description": "One SDXL Union ProMax ControlNet read twice with a control type each: the canny edges of the picture steer the layout, a tile map keeps its colours. The same file takes openpose, depth, scribble, softedge, lineart, anime line art, MLSD, normal and segmentation maps through the control type. Model names are placeholders: pick your own files.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a detailed photograph of a mountain cabin beside a lake, soft morning light, high quality"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "target_width": {
+          "value": 1024
+        },
+        "target_height": {
+          "value": 1024
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "target_width": {
+          "value": 1024
+        },
+        "target_height": {
+          "value": 1024
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_canny": {
+      "type": "graft.control@1.0/Canny",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "low": {
+          "value": 100
+        },
+        "high": {
+          "value": 200
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_tile": {
+      "type": "graft.control@1.0/TileResample",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "downscale": {
+          "value": 1
+        },
+        "blur": {
+          "value": 0
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cn1": {
+      "type": "graft.control@1.0/ApplyControlNet",
+      "title": "Union: canny",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "control_net": {
+          "value": {
+            "name": "*promax*",
+            "kind": "controlnet",
+            "arch": "sdxl"
+          }
+        },
+        "image": {
+          "from": "n_canny:map"
+        },
+        "strength": {
+          "value": 0.8
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 0.8
+        },
+        "control_type": {
+          "value": "canny"
+        }
+      }
+    },
+    "n_cn2": {
+      "type": "graft.control@1.0/ApplyControlNet",
+      "title": "Union: tile",
+      "inputs": {
+        "positive": {
+          "from": "n_cn1:positive"
+        },
+        "negative": {
+          "from": "n_cn1:negative"
+        },
+        "control_net": {
+          "value": {
+            "name": "*promax*",
+            "kind": "controlnet",
+            "arch": "sdxl"
+          }
+        },
+        "image": {
+          "from": "n_tile:map"
+        },
+        "strength": {
+          "value": 0.4
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 0.6
+        },
+        "control_type": {
+          "value": "tile"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_cn2:positive"
+        },
+        "negative": {
+          "from": "n_cn2:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        },
+        "steps": {
+          "value": 26
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "control-sdxl-union-promax"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a detailed photograph of a mountain cabin beside a lake, soft morning light, high quality"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_load": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_canny": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "n_tile": {
+          "pos": [
+            375,
+            325
+          ]
+        },
+        "n_cn1": {
+          "pos": [
+            750,
+            325
+          ]
+        },
+        "n_cn2": {
+          "pos": [
+            1125,
+            325
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1500,
+            325
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            0,
+            650
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            375,
+            650
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            650
+          ]
+        }
+      }
+    }
+  }
+}

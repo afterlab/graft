@@ -21,7 +21,7 @@ IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 # ... and the video families after them (EmptyLatent's frames input).
 LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video"]
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
-METHODS = ["nearest", "bilinear", "bicubic", "area"]
+METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
 def _layout(arch: str):
@@ -83,6 +83,10 @@ def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: 
 
 def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor:
     """Resize the last two dims; a 5-D `[B, C, T, h, w]` tensor frame by frame."""
+    if method == "bislerp":
+        from graft_core.latent.bislerp import bislerp
+
+        return bislerp(t, size)
     if t.ndim == 5:
         b, c, n = t.shape[:3]
         flat = t.permute(0, 2, 1, 3, 4).reshape(b * n, c, *t.shape[-2:])

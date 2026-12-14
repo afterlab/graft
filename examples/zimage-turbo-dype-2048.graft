@@ -1,0 +1,354 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c85",
+  "meta": {
+    "title": "Z-Image Turbo at 2048 with DyPE",
+    "description": "Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder.",
+    "tags": [
+      "zimage",
+      "turbo",
+      "dype",
+      "high resolution",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadZImageModel",
+      "title": "Z-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*turbo*",
+            "kind": "diffusion_model",
+            "arch": "zimage"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_dype": {
+      "type": "graft.core@1.0/DyPE",
+      "title": "DyPE",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "method": {
+          "value": "yarn"
+        },
+        "base_size": {
+          "value": 1024
+        },
+        "lambda_s": {
+          "value": 1
+        },
+        "lambda_t": {
+          "value": 2
+        },
+        "attention_scale": {
+          "value": true
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-4B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeZImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a rainy street market at night, a vendor in a yellow raincoat handing over a paper bag, neon reflections on wet stone, a hand-painted sign that reads \"NOODLES 24H\", 35mm photograph, natural skin"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "zimage"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 2048
+        },
+        "height": {
+          "value": 2048
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        }
+      }
+    },
+    "n_native": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (native embedding)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dyped": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (DyPE)",
+      "inputs": {
+        "model": {
+          "from": "n_dype:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode_native": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_native:latent"
+        }
+      }
+    },
+    "n_decode_dype": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_dyped:latent"
+        }
+      }
+    },
+    "n_save_native": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode_native:image"
+        },
+        "filename_prefix": {
+          "value": "zimage-2048-native"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_dype": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode_dype:image"
+        },
+        "filename_prefix": {
+          "value": "zimage-2048-dype"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_dype": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            750,
+            775
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            625
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            875
+          ]
+        },
+        "n_native": {
+          "pos": [
+            750,
+            350
+          ]
+        },
+        "n_dyped": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_decode_native": {
+          "pos": [
+            1150,
+            600
+          ]
+        },
+        "n_decode_dype": {
+          "pos": [
+            1150,
+            150
+          ]
+        },
+        "n_save_native": {
+          "pos": [
+            1500,
+            600
+          ]
+        },
+        "n_save_dype": {
+          "pos": [
+            1500,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

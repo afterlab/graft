@@ -577,6 +577,35 @@
         }
       ]
     },
+    "Note": {
+      "description": "A sticky note: a Markdown text box on the canvas. It belongs to the document, not to any node.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "A label-colour token (`label3`).",
+          "type": "string"
+        },
+        "rect": {
+          "description": "x, y, width, height (graph units).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "text": {
+          "description": "Markdown source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rect",
+        "text",
+        "color"
+      ]
+    },
     "PluginPin": {
       "description": "A plugin as it was installed when the document was saved.",
       "type": "object",
@@ -779,6 +808,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/NodeLayout"
+          }
+        },
+        "notes": {
+          "description": "Sticky notes: Markdown text on the canvas, saved with the workflow, never run.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Note"
           }
         },
         "reroutes": {
@@ -1060,6 +1096,98 @@
           "additionalProperties": false,
           "required": [
             "curve"
+          ]
+        },
+        {
+          "description": "On a `String` port: OpenPose keypoint JSON (`canvas_width`, `canvas_height`, `people` with body-18,\nhand and face points in pixels), edited in the pose editor over the image the node's `image_port`\ninput holds.",
+          "type": "object",
+          "properties": {
+            "pose": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "pose"
+          ]
+        },
+        {
+          "description": "On a `String` port: boxes `x0,y0,x1,y1; …` as fractions 0..1 of the image the node's\n`image_port` input holds (a blank square without one), drawn over it; `single` keeps one box.",
+          "type": "object",
+          "properties": {
+            "bbox": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "single": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bbox"
+          ]
+        },
+        {
+          "description": "On a `String` port: points `x,y; …` as fractions 0..1, clicked on the image `image_port` holds.",
+          "type": "object",
+          "properties": {
+            "points": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "points"
+          ]
+        },
+        {
+          "description": "On an `Int` port `x` of a node that also has `Int` inputs `y`, `width` and `height`: the crop\nrectangle in pixels, drawn over the image `image_port` holds; the four inputs change as one edit.",
+          "type": "object",
+          "properties": {
+            "crop": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "crop"
           ]
         },
         {

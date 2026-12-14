@@ -1,0 +1,347 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-6c10-7a10-9c01-5d3a7e0b4c11",
+  "meta": {
+    "title": "SD 1.5 ControlNet (canny)",
+    "description": "An SD 1.5 ControlNet v1.1 follows the canny edges of the input picture. Swap the ControlNet file and the preprocessor for depth, lineart, openpose, scribble, softedge, normal, segmentation, MLSD or tile: every v1.1 file is one single-type model and loads the same way. Model names are placeholders: pick your own files.",
+    "tags": [
+      "sd15",
+      "controlnet",
+      "example"
+    ],
+    "recipe": {
+      "slug": "sd15_controlnet",
+      "description": "An SD 1.5 ControlNet v1.1 follows the canny edges of the input picture. Swap the ControlNet file and the preprocessor for depth, lineart, openpose, scribble, softedge, normal, segmentation, MLSD or tile: every v1.1 file is one single-type model and loads the same way. Model names are placeholders: pick your own files.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sd15"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a detailed photograph of a mountain cabin beside a lake, soft morning light, high quality"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sd15"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "control-sd15-controlnet"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_canny": {
+      "type": "graft.control@1.0/Canny",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "low": {
+          "value": 100
+        },
+        "high": {
+          "value": 200
+        },
+        "resolution": {
+          "value": 512
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cn": {
+      "type": "graft.control@1.0/ApplyControlNet",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "control_net": {
+          "value": {
+            "name": "*canny*",
+            "kind": "controlnet",
+            "arch": "sd15"
+          }
+        },
+        "image": {
+          "from": "n_canny:map"
+        },
+        "strength": {
+          "value": 1
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "control_type": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_cn:positive"
+        },
+        "negative": {
+          "from": "n_cn:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a detailed photograph of a mountain cabin beside a lake, soft morning light, high quality"
+      },
+      {
+        "name": "control_strength",
+        "type": "Float",
+        "label": "Control strength",
+        "group": "Control",
+        "bind": [
+          "n_cn:strength"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2,
+          "step": 0.01
+        },
+        "default": 1
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_load": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            375,
+            325
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            325
+          ]
+        },
+        "n_canny": {
+          "pos": [
+            1125,
+            325
+          ]
+        },
+        "n_cn": {
+          "pos": [
+            1500,
+            325
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            0,
+            650
+          ]
+        }
+      }
+    }
+  }
+}

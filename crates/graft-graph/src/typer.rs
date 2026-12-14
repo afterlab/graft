@@ -227,6 +227,9 @@ impl<'a> Typer<'a> {
     ) -> Option<NodeTyping> {
         let node = self.doc.node(scope, id)?;
         let spec = self.instance_spec(node)?;
+        if crate::named::kind(&node.ty) == Some(crate::named::NamedKind::Get) {
+            return Some(self.type_get(scope, id, &spec));
+        }
         let (mut links, mut consts) = (BTreeMap::new(), BTreeMap::new());
         for (port, input) in &node.inputs {
             match (input, skip == Some(port)) {
@@ -247,6 +250,35 @@ impl<'a> Typer<'a> {
             &consts,
             &self.bound_archs(&spec, node),
         ))
+    }
+
+    /// A Get carries the type of the value its Set holds (unbound without exactly one Set of its name).
+    fn type_get(&self, scope: &Scope, id: &NodeId, spec: &NodeSpec) -> NodeTyping {
+        let mut typing =
+            type_node_consts(spec, &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new());
+        let value = PortName::new(crate::named::VALUE);
+        let held = self
+            .doc
+            .scope_nodes(scope)
+            .and_then(|nodes| crate::named::ScopeWires::of(nodes).set_of(id).cloned())
+            .and_then(|set| self.typing(scope, &set))
+            .and_then(|t| {
+                t.inputs
+                    .iter()
+                    .find(|(p, _)| *p == value)
+                    .and_then(|(_, t)| t.clone())
+            });
+        if let Some(ty) = held {
+            for tp in &spec.type_params {
+                typing.bindings.types.insert(tp.name.clone(), ty.clone());
+            }
+            for (p, t) in typing.outputs.iter_mut() {
+                if *p == value {
+                    *t = Some(ty.clone());
+                }
+            }
+        }
+        typing
     }
 
     /// The type an output port carries, `None` while it depends on an unbound variable.

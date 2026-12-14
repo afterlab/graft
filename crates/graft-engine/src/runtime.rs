@@ -244,7 +244,7 @@ pub struct Runtime {
     pub nodes: Arc<SharedRegistry>,
     pub models: Arc<ModelRegistry>,
     pub workers: Arc<WorkerPool>,
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl Runtime {

@@ -96,7 +96,11 @@ def encode_with(ctx: Any, clip: Any, recipe: Recipe, prompts: list[str], images:
     asks (auto: the CPU when it does not fit the free accelerator memory), with the handle's patches applied."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
+    from graft_core.text.cache import cached_encode
 
-    slot = clip.descriptor.get("slot", "text")
-    with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
-        return encode(getattr(entry.module, slot), recipe, prompts, images, videos)
+    def run() -> TextOutput:
+        slot = clip.descriptor.get("slot", "text")
+        with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
+            return encode(getattr(entry.module, slot), recipe, prompts, images, videos)
+
+    return cached_encode(ctx, clip, recipe, prompts, images, videos, run)  # a hit never asks the manager for the encoder

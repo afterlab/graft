@@ -30,7 +30,7 @@
       "version": "1.0",
       "title": "Apply ControlNet",
       "category": "conditioning/controlnet",
-      "description": "Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
+      "description": "Guide sampling with a ControlNet (or an SD 1.x T2I-Adapter) and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
       "inputs": [
         {
           "name": "positive",
@@ -109,10 +109,15 @@
               "depth",
               "hed",
               "softedge",
+              "scribble",
+              "pidinet",
               "canny",
               "lineart",
+              "lineart_anime",
+              "mlsd",
               "normal",
               "segment",
+              "seg",
               "tile",
               "repaint"
             ]
@@ -158,7 +163,7 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
+          "description": "ControlNet weights: auto = fp16 (SDXL, SD 1.x, T2I-Adapter) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call (fp16 for a T2I-Adapter).",
           "advanced": true,
           "constraints": {
             "choices": [
@@ -294,7 +299,7 @@
           "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
           "label": "CLIP Vision",
-          "description": "The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter.",
+          "description": "The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter.",
           "widget": {
             "model": {
               "kind": "clip_vision",
@@ -351,7 +356,7 @@
         {
           "name": "weight_type",
           "ty": "String",
-          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks.",
+          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased types along its 19 double blocks.",
           "constraints": {
             "choices": [
               "linear",
@@ -517,6 +522,489 @@
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/ip-adapter": "IP-Adapter"
+      }
+    },
+    {
+      "id": "ApplyInstantID",
+      "version": "1.0",
+      "title": "Apply InstantID",
+      "category": "conditioning/identity",
+      "description": "Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints to place the face like another image; lower both weights for more prompt freedom.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond face tokens and the IdentityNet (the reference behaviour). Unwired, the negative runs without either.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "instantid",
+          "ty": "ModelFile<identity_adapter>",
+          "label": "InstantID adapter",
+          "description": "The InstantID adapter file (ip-adapter weights: resampler and attention layers; weights-only pickle or safetensors).",
+          "widget": {
+            "model": {
+              "kind": "identity_adapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "control_net",
+          "ty": "ModelFile<controlnet>",
+          "label": "IdentityNet",
+          "description": "InstantID's ControlNet (SDXL).",
+          "widget": {
+            "model": {
+              "kind": "controlnet",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The reference face; several images are averaged.",
+          "constraints": {}
+        },
+        {
+          "name": "keypoints",
+          "ty": "Image",
+          "description": "Take the face position and pose from this image instead of the reference.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ip_weight",
+          "ty": "Float",
+          "description": "Identity strength in the UNet's cross attention.",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.8
+        },
+        {
+          "name": "cn_strength",
+          "ty": "Float",
+          "description": "IdentityNet (keypoint ControlNet) strength.",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.8
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the identity and the keypoint control apply (frame space).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "keypoints",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "control_net"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.instantid.node:apply_instantid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "instantid",
+          "control_net"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ApplyInstantID",
+        "face id",
+        "face swap prompt",
+        "identity",
+        "IdentityNet",
+        "InstantID"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
+      "id": "ApplyPuLID",
+      "version": "1.0",
+      "title": "Apply PuLID",
+      "category": "conditioning/identity",
+      "description": "Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) becomes id tokens the network attends to. The PuLID file decides the family. SDXL: fidelity keeps the face closer, style leaves the prompt more room; the release suggests weight 0.8 there, 1.0 on FLUX.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond id tokens (SDXL CFG); leave unwired for FLUX without CFG.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "pulid",
+          "ty": "ModelFile<identity_adapter>",
+          "label": "PuLID",
+          "description": "PuLID weights: v1.1 for SDXL or v0.9 for FLUX.1 (safetensors).",
+          "widget": {
+            "model": {
+              "kind": "identity_adapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "eva_clip",
+          "ty": "ModelFile<clip_vision>",
+          "label": "EVA02-CLIP",
+          "description": "EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with (weights-only pickle or safetensors).",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The reference face; several images are read together.",
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_parser",
+          "ty": "ModelFile<annotator>",
+          "label": "Face parser",
+          "description": "BiSeNet face parsing (the release's mask of the face). Unwired, an ellipse over the aligned face is used.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "SDXL only: fidelity or style (FLUX ignores it).",
+          "constraints": {
+            "choices": [
+              "fidelity",
+              "style"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fidelity"
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the identity applies (frame space).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "face",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.pulid.node:apply_pulid",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "pulid",
+          "eva_clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ApplyPulid",
+        "ApplyPulidFlux",
+        "face id",
+        "identity",
+        "PuLID",
+        "pulid flux"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -722,6 +1210,278 @@
       }
     },
     {
+      "id": "DepthMapDA3",
+      "version": "1.0",
+      "title": "Depth map (Depth Anything 3)",
+      "category": "control/preprocessors",
+      "description": "Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "Depth Anything 3 annotator (model.safetensors).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "mapping",
+          "ty": "String",
+          "description": "inverse maps 1/depth like the ControlNet depth annotators; linear maps the depth itself.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "inverse",
+              "linear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "inverse"
+        },
+        {
+          "name": "normalise",
+          "ty": "String",
+          "description": "percentile ignores the extreme 1% at each end; min-max stretches the full range.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "percentile",
+              "min-max"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "percentile"
+        },
+        {
+          "name": "near_white",
+          "ty": "Bool",
+          "description": "Near is white (the ControlNet convention); off draws near as black.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        },
+        {
+          "name": "confidence",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.depth3:depth_map_da3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "DA3",
+        "depth",
+        "depth anything",
+        "Depth Anything 3",
+        "DepthAnythingV3",
+        "metric depth",
+        "ray depth"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "FaceSimilarity",
+      "version": "1.0",
+      "title": "Face Similarity",
+      "category": "conditioning/identity",
+      "description": "How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON list with one score per image (null where no face was found).",
+      "inputs": [
+        {
+          "name": "reference",
+          "ty": "Image",
+          "description": "The face to compare with (its first image).",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "One or more images; each one's largest face is scored.",
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_recognizer",
+          "ty": "ModelFile<annotator>",
+          "label": "Face recognizer",
+          "description": "ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Where the face models run: auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "similarity",
+          "ty": "Float"
+        },
+        {
+          "name": "scores",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.face.nodes:face_similarity",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ArcFace",
+        "face distance",
+        "face similarity",
+        "identity score",
+        "insightface"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
       "id": "Lineart",
       "version": "1.0",
       "title": "Line art",
@@ -828,6 +1588,363 @@
         "line art",
         "lineart",
         "LineArtPreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "LineartAnime",
+      "version": "1.0",
+      "title": "Line art (anime)",
+      "category": "control/preprocessors",
+      "description": "Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "Anime2Sketch generator weights.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "invert",
+          "ty": "Bool",
+          "description": "White lines on black (the ControlNet convention); off = dark lines on white.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.anime:lineart_anime",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "anime",
+        "anime2sketch",
+        "AnimeLineArtPreprocessor",
+        "illustration",
+        "lineart anime",
+        "LineartStandardPreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "MLSD",
+      "version": "1.0",
+      "title": "Line segments (M-LSD)",
+      "category": "control/preprocessors",
+      "description": "Straight line segment map for the MLSD ControlNet (rooms, buildings, furniture): white lines on black, from the M-LSD large network. Raise score_thr or dist_thr to keep fewer, longer lines.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "M-LSD large annotator weights (mlsd_large_512_fp32).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "score_thr",
+          "ty": "Float",
+          "description": "Minimum line score.",
+          "constraints": {
+            "min": 0.01,
+            "max": 0.9,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "dist_thr",
+          "ty": "Float",
+          "description": "Minimum segment length, in pixels of the network's 512x512 input.",
+          "constraints": {
+            "min": 0.01,
+            "max": 400.0,
+            "step": 0.5
+          },
+          "default": 20.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.mlsd:mlsd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "architecture",
+        "m-lsd",
+        "M-LSDPreprocessor",
+        "mlsd",
+        "straight lines"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "NormalMap",
+      "version": "1.0",
+      "title": "Normal map",
+      "category": "control/preprocessors",
+      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours. Strength scales the relief; OpenGL has green up, DirectX green down. Runs on the CPU.",
+      "inputs": [
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "A depth map, near = white (Depth map or Depth map (Depth Anything 3) output).",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "How slopes are measured.",
+          "constraints": {
+            "choices": [
+              "sobel"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sobel"
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "description": "Relief: a depth change of 1 over this many short sides of the image is a 45 degree slope. Negative flips it.",
+          "constraints": {
+            "min": -64.0,
+            "max": 64.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "convention",
+          "ty": "String",
+          "description": "opengl: green = up. directx: green = down.",
+          "constraints": {
+            "choices": [
+              "opengl",
+              "directx"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "opengl"
+        },
+        {
+          "name": "smooth",
+          "ty": "Float",
+          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (removes 8-bit banding).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 32.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.normal:normal_map",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bae",
+        "normal",
+        "normal map",
+        "NormalMapPreprocessor",
+        "surface normals"
       ],
       "category_labels": {
         "control": "Control",
@@ -972,6 +2089,591 @@
         "OpenposePreprocessor",
         "pose",
         "skeleton"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "PoseEditor",
+      "version": "1.0",
+      "title": "Pose Editor",
+      "category": "control/pose",
+      "description": "Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through.",
+      "inputs": [
+        {
+          "name": "pose",
+          "ty": "String",
+          "description": "OpenPose keypoint JSON (canvas pixels); empty = the linked keypoints.",
+          "widget": {
+            "pose": {
+              "image_port": "background"
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "background",
+          "ty": "File<image/*>",
+          "description": "The image the editor shows under the pose; a new pose takes its size.",
+          "optional": true,
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "keypoints",
+          "ty": "String",
+          "description": "Detected keypoints (OpenPose JSON), used while the pose is empty.",
+          "optional": true,
+          "link_only": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "keypoints",
+          "ty": "String"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.keypoints.nodes:pose_editor",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "keypoints",
+        "openpose editor",
+        "pose",
+        "posing",
+        "skeleton"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/pose": "Pose"
+      }
+    },
+    {
+      "id": "Preprocessor",
+      "version": "1.0",
+      "title": "Preprocessor",
+      "category": "control/preprocessors",
+      "description": "Every control preprocessor behind one mode switch: canny, depth, lineart, lineart_anime, openpose, softedge, tile, normal, scribble, mlsd, seg. Each mode runs with its node's defaults; weights go in model (openpose also pose_model). Use the single nodes for their other settings.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "Which preprocessor to run.",
+          "constraints": {
+            "choices": [
+              "canny",
+              "depth",
+              "lineart",
+              "lineart_anime",
+              "openpose",
+              "softedge",
+              "tile",
+              "normal",
+              "scribble",
+              "mlsd",
+              "seg"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "canny"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "The annotator weights of the mode (none for canny, tile, scribble without HED).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "pose_model",
+          "ty": "ModelFile<annotator>",
+          "description": "openpose only: the whole-body pose model (model is the person detector).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.switch:preprocessor",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "AIO_Preprocessor",
+        "all preprocessors",
+        "annotator",
+        "control map",
+        "preprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "RenderPose",
+      "version": "1.0",
+      "title": "Render Pose",
+      "category": "control/pose",
+      "description": "Draw OpenPose keypoints as a control map for OpenPose ControlNets: coloured body limbs, hands and face points on black. A batch of keypoints gives a batch of maps.",
+      "inputs": [
+        {
+          "name": "keypoints",
+          "ty": "String",
+          "description": "OpenPose keypoint JSON (one object, or an array for a batch).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Map width; 0 = the keypoints' canvas width.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 8
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Map height; 0 = the keypoints' canvas height.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 8
+          },
+          "default": 0
+        },
+        {
+          "name": "body",
+          "ty": "Bool",
+          "description": "Draw the body skeleton.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "hands",
+          "ty": "Bool",
+          "description": "Draw the hands.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "face",
+          "ty": "Bool",
+          "description": "Draw the face points.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.keypoints.nodes:render_pose",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "draw pose",
+        "openpose map",
+        "pose to image",
+        "skeleton image"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/pose": "Pose"
+      }
+    },
+    {
+      "id": "Scribble",
+      "version": "1.0",
+      "title": "Scribble",
+      "category": "control/preprocessors",
+      "description": "Scribble map for ControlNets: white strokes on black. hed and pidinet use soft-edge weights (HED or PiDiNet) and the reference non-maximum suppression; xdog needs no weights. Thin keeps one-pixel lines.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "Where the strokes come from.",
+          "constraints": {
+            "choices": [
+              "hed",
+              "pidinet",
+              "xdog"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hed"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "HED or PiDiNet weights for the mode (not used by xdog).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Edge strength a stroke must reach (xdog: how strong a line must be).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "thin",
+          "ty": "Bool",
+          "description": "Reduce strokes to one-pixel lines.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.scribble:scribble",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hed scribble",
+        "pidinet scribble",
+        "scribble",
+        "ScribblePreprocessor",
+        "sketch",
+        "xdog"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "Segmentation",
+      "version": "1.0",
+      "title": "Segmentation (ADE20K)",
+      "category": "control/preprocessors",
+      "description": "Semantic segmentation map for segmentation ControlNets: each pixel drawn in the colour of its ADE20K class. Needs UperNet ConvNeXt weights in Hugging Face layout (config.json next to the weights).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model_type",
+          "ty": "String",
+          "description": "The network family of the weights.",
+          "constraints": {
+            "choices": [
+              "upernet_convnext_small"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "upernet_convnext_small"
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "UperNet ConvNeXt annotator (Hugging Face layout).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.seg:segmentation",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ade20k",
+        "seg",
+        "segmentation",
+        "semantic",
+        "upernet",
+        "UperNetSegPreprocessor"
       ],
       "category_labels": {
         "control": "Control",
@@ -1197,6 +2899,219 @@
     "control": "Control",
     "control/preprocessors": "Preprocessors"
   },
-  "manifest_hash": "dc125d7137f1697b9cadb12b305e786577b7cbbc4de898d778d83ecc0ffd29ff",
-  "code_hash": "351d87dc744856025981bb675168dc1c6a1b3872e3990179850b8748594fcfad"
+  "model_rules": [
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "sd15",
+      "prefixes": [
+        "",
+        "control_model.",
+        "controlnet."
+      ],
+      "tensors": [
+        {
+          "name": "controlnet_cond_embedding.conv_in.weight"
+        },
+        {
+          "name": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight",
+          "shape": [
+            320,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x ControlNet (diffusers layout, cross-attention width 768)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "sd15",
+      "prefixes": [
+        "",
+        "control_model.",
+        "controlnet."
+      ],
+      "tensors": [
+        {
+          "name": "input_hint_block.0.weight"
+        },
+        {
+          "name": "zero_convs.0.0.weight"
+        },
+        {
+          "name": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight",
+          "shape": [
+            320,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x ControlNet (original layout, cross-attention width 768)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "t2i_adapter",
+      "tensors": [
+        {
+          "name": "conv_in.weight",
+          "shape": [
+            320,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "body.0.block1.weight",
+          "shape": [
+            320,
+            320,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "body.2.in_conv.weight",
+          "shape": [
+            640,
+            320,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "body.7.block2.weight",
+          "shape": [
+            1280,
+            1280,
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "SD 1.x T2I-Adapter (original layout, full adapter)"
+    },
+    {
+      "kind": "controlnet",
+      "arch": "sd15",
+      "subtype": "t2i_adapter",
+      "tensors": [
+        {
+          "name": "adapter.conv_in.weight",
+          "shape": [
+            320,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "adapter.body.1.in_conv.weight",
+          "shape": [
+            640,
+            320,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "adapter.body.3.resnets.1.block2.weight",
+          "shape": [
+            1280,
+            1280,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "SD 1.x T2I-Adapter (diffusers layout, full adapter)"
+    },
+    {
+      "kind": "ipadapter",
+      "arch": "sd15",
+      "subtype": "sd15_plus",
+      "tensors": [
+        {
+          "name": "image_proj.latents"
+        },
+        {
+          "name": "image_proj.proj_in.weight"
+        },
+        {
+          "name": "ip_adapter.1.to_k_ip.weight",
+          "shape": [
+            null,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x IP-Adapter plus (resampler, ViT-H hidden states)"
+    },
+    {
+      "kind": "ipadapter",
+      "arch": "sd15",
+      "subtype": "sd15_base",
+      "tensors": [
+        {
+          "name": "image_proj.proj.weight"
+        },
+        {
+          "name": "image_proj.norm.weight"
+        },
+        {
+          "name": "ip_adapter.1.to_k_ip.weight",
+          "shape": [
+            null,
+            768
+          ]
+        }
+      ],
+      "description": "SD 1.x IP-Adapter (image embeds to tokens)"
+    },
+    {
+      "kind": "identity_adapter",
+      "arch": "sdxl",
+      "subtype": "pulid",
+      "tensors": [
+        {
+          "name": "id_adapter.latents"
+        },
+        {
+          "name": "id_adapter_attn_layers.1.id_to_k.weight"
+        }
+      ],
+      "description": "PuLID for SDXL (IDFormer + cross-attention layers)"
+    },
+    {
+      "kind": "identity_adapter",
+      "arch": "flux1",
+      "subtype": "pulid",
+      "tensors": [
+        {
+          "name": "pulid_encoder.latents"
+        },
+        {
+          "name": "pulid_ca.0.to_q.weight"
+        }
+      ],
+      "description": "PuLID for FLUX.1 (IDFormer + cross attentions)"
+    },
+    {
+      "kind": "clip_vision",
+      "subtype": "eva02_clip",
+      "tensors": [
+        {
+          "name": "visual.patch_embed.proj.weight"
+        },
+        {
+          "name": "visual.blocks.0.attn.inner_attn_ln.weight"
+        }
+      ],
+      "description": "EVA02-CLIP (vision tower, PuLID's face encoder)"
+    }
+  ],
+  "manifest_hash": "dfbfb6ff33b4efa2d1a2de0ed59e415c16baa47972ade7d850365b9dcbb5e6d2",
+  "code_hash": "a421726f563ef6124d0955bda10fde90d9a2c7f9d10a3d13a8c63fd86b900987"
 }
