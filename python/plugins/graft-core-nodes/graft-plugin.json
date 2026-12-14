@@ -66,6 +66,14 @@
       "id": "flux1.kontext",
       "parent": "flux1",
       "title": "FLUX.1 Kontext"
+    },
+    {
+      "id": "sd15",
+      "title": "SD 1.5",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
     }
   ],
   "opaque_types": [
@@ -222,7 +230,7 @@
       "version": "1.0",
       "title": "Set CLIP last layer",
       "category": "loaders/text-encoders",
-      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
+      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "clip",
@@ -257,7 +265,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "sdxl"
+              "bound": null
             }
           },
           "bind": null
@@ -742,6 +750,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "sd15",
               "sdxl",
               "flux1"
             ]
@@ -1894,7 +1903,7 @@
       "version": "1.0",
       "title": "Load checkpoint",
       "category": "loaders/checkpoint",
-      "description": "Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
+      "description": "Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set.",
       "inputs": [
         {
           "name": "ckpt",
@@ -2779,7 +2788,7 @@
       "version": "1.0",
       "title": "Load VAE",
       "category": "loaders/vae",
-      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
+      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used.",
       "inputs": [
         {
           "name": "vae",
@@ -2792,6 +2801,23 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "Which model family the VAE belongs to; auto uses the architecture the registry detected for the file.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "sdxl",
+              "sd15"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         },
         {
           "name": "dtype",
@@ -2846,7 +2872,10 @@
             }
           },
           "bind": {
-            "from_model_file": "vae"
+            "from_input_or_model_file": {
+              "input": "family",
+              "file": "vae"
+            }
           }
         }
       ],
@@ -4050,6 +4079,89 @@
       }
     },
     {
+      "id": "TextEncodeSD15",
+      "version": "1.0",
+      "title": "Text encode (SD 1.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<sd15>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "weighting",
+          "ty": "String",
+          "description": "comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "comfy",
+              "a1111"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "comfy"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<sd15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sd15.nodes:text_encode_sd15",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "clip skip",
+        "clip text encode",
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "sd 1.5"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeSDXL",
       "version": "1.0",
       "title": "Text encode (SDXL)",
@@ -4827,6 +4939,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "6248d7d20ef0a142cb71343476733b8406c644f68c7d8c4e40102393b91bb5dd",
-  "code_hash": "19cd8f444dedb95c0ad1557aa2eb2c005c311169c2aa96865d3b4c4c3f917244"
+  "manifest_hash": "2ea65aee040961683c1105d4ed3902af7518d18ccc33706bab9df6147f8822ec",
+  "code_hash": "7f808740650105fec32e99ca5a8771ab59ed6ec75f7ac1b7cb23cd373cfdfbdb"
 }
