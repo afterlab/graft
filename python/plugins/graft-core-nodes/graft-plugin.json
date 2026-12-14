@@ -73,6 +73,14 @@
       "title": "FLUX.1 Kontext"
     },
     {
+      "id": "anima",
+      "title": "Anima",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
       "id": "sd15",
       "title": "SD 1.5",
       "latent": {
@@ -92,6 +100,67 @@
     }
   ],
   "nodes": [
+    {
+      "id": "AnimaVAE",
+      "version": "1.0",
+      "title": "Anima VAE",
+      "category": "loaders/vae",
+      "description": "Use the Qwen-Image VAE (the Wan 2.1 VAE file, from Load VAE) with Anima: the same weights, typed for Anima latents so VAE encode / decode connect to Anima's sampler.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<anima>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.anima.nodes:anima_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "anima vae",
+        "qwen image vae",
+        "vae for anima",
+        "wan vae"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/vae": "VAE"
+      }
+    },
     {
       "id": "ApplyLUT",
       "version": "1.0",
@@ -962,6 +1031,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "anima",
               "sd15",
               "sdxl",
               "flux1"
@@ -2335,6 +2405,115 @@
       }
     },
     {
+      "id": "LoadAnimaModel",
+      "version": "1.0",
+      "title": "Load Anima model",
+      "category": "loaders/diffusion-model",
+      "description": "Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "anima"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16 on a GPU, float32 on a CPU-only worker.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<anima>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.anima.nodes:load_anima_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "anima",
+        "anime model",
+        "cosmos predict2",
+        "diffusion model loader",
+        "load diffusion model",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadCheckpoint",
       "version": "1.0",
       "title": "Load checkpoint",
@@ -3190,8 +3369,15 @@
           "ty": "String",
           "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
           "const_only": true,
-          "constraints": {},
-          "default": ""
+          "constraints": {
+            "choices": [
+              "anima"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "anima"
         },
         {
           "name": "mmproj",
@@ -5245,6 +5431,72 @@
       }
     },
     {
+      "id": "TextEncodeAnima",
+      "version": "1.0",
+      "title": "Text encode (Anima)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Anima: Qwen3 0.6B hidden states plus the T5 token ids the model's LLM adapter reads. Danbooru tags and natural language both work; (tag:1.5) weights scale the tag's tokens (use larger weights than for SDXL) and \\( \\) write literal parentheses. A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<anima>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<anima>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.anima.nodes:text_encode_anima",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "anima prompt",
+        "CLIPTextEncode",
+        "danbooru tags",
+        "negative prompt",
+        "positive prompt",
+        "qwen3"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeFlux",
       "version": "1.0",
       "title": "Text encode (FLUX)",
@@ -6722,6 +6974,72 @@
       "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "anima",
+      "prefixes": [
+        "net.",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "model.diffusion_model.net."
+      ],
+      "tensors": [
+        {
+          "name": "x_embedder.proj.1.weight",
+          "shape": [
+            null,
+            68
+          ]
+        },
+        {
+          "name": "blocks.0.adaln_modulation_self_attn.1.weight"
+        },
+        {
+          "name": "llm_adapter.embed.weight"
+        }
+      ],
+      "description": "Anima DiT (Cosmos-Predict2 2B + LLM adapter)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.*"
+        }
+      ],
+      "description": "Anima LoRA (original names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_*"
+        }
+      ],
+      "description": "Anima LoRA (kohya names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "prefixes": [
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn1.*"
+        },
+        {
+          "name": "transformer_blocks.0.norm1.linear_1.*"
+        }
+      ],
+      "description": "Anima LoRA (diffusers names)"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "qwen3vl_32b",
       "prefixes": [
@@ -7610,6 +7928,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "94acad40ccf8e6c6fe92f5b23bdb51bcfb0ca2590eaf0aa75da430045190c8ac",
-  "code_hash": "f5e06d74b195ce27d3e4fc3335c7b2b8ea112328f677b311ec24b00ff01a9c48"
+  "manifest_hash": "781e9840ec73746ab273d50ce17b0d567f4321e81860c5ae2fb5a1060c6ac638",
+  "code_hash": "fc5c35d5521121e48f0c62912e707f46f661c981f99b9f20d351909cf041f3f7"
 }
