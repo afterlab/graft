@@ -23,6 +23,7 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.video.guides import KIND as GUIDES_KIND
 
 ARCHS = ("wan21", "wan22")
 FPS = {"wan21": 16.0, "wan22": 24.0}
@@ -34,6 +35,7 @@ CLIP_LOADER = "graft_core.wan_clip_vision"
 CLIP_SIZE = 224  # the reference resizes the pictures to 224 x 224 (bicubic) for CLIP ViT-H/14 (the tower's image size)
 CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
 CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
+GUIDES_TY = f"Opaque<{GUIDES_KIND}>"
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
 
 
@@ -55,7 +57,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 @g.node(
     id="LoadWan",
-    version="1.0",
+    version="1.1",
     title="Load Wan model",
     category="loaders/diffusion-model",
     keywords=["UNETLoader", "wan", "wan 2.1", "wan 2.2", "wan2.1", "wan2.2", "t2v", "i2v", "flf2v", "ti2v", "a14b", "high noise",
@@ -64,7 +66,8 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and "
                 "I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert "
                 "tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the "
-                "Sampler's model and the low-noise one to model_2.",
+                "Sampler's model and the low-noise one to model_2. A 14B model larger than the card streams block by block; "
+                "a VRAM budget keeps that much of it on the card and streams the rest.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
         In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
@@ -74,13 +77,16 @@ def _nbytes(path, info, weight_dtype: str) -> int:
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
            description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
+        In("budget_gb", "Float", default=0.0, min=0.0, max=256.0, step=0.5, advanced=True, label="VRAM budget (GB)",
+           description="0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency)."),
         g.residency_input(),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
     cache="memory",
 )
-def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype: str, memory_mode: str, residency: str = "auto") -> dict:
+def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype: str, memory_mode: str, budget_gb: float = 0.0,
+             residency: str = "auto") -> dict:
     if expert not in C.CHOICES or weight_dtype not in WEIGHT_DTYPES or memory_mode not in MEMORY_MODES:
         raise g.UserError(f"expert must be one of {C.CHOICES}, weight_dtype one of {WEIGHT_DTYPES}, memory_mode one of {MEMORY_MODES}")
     path = ctx.resolve_model(file)
@@ -93,16 +99,18 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
     variant, role = C.variant_of(cfg.model_type, cfg.dim, name, expert)
     arch = variant.split(".")[0]
     nbytes = _nbytes(path, info, weight_dtype)
+    extra = {"budget_gb": float(budget_gb)} if budget_gb and budget_gb > 0 else {}
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=arch,
                      nbytes=nbytes, variant=variant, expert=role, sampling=sampling_block(variant), compute_dtype="bf16",
                      weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim,
-                     model_type=cfg.model_type)
+                     model_type=cfg.model_type, **extra)
     desc = g.with_residency(desc, residency)
     v = C.VARIANTS[variant]
     ctx.log.info("transformer %s: %s%s (%s), %d blocks, width %d, %d input channels, file storage %s%s, about %.2f GB; defaults: "
-                 "shift %g, %d steps, CFG %g, %g fps", name, v.title, f" {role}-noise expert" if role else "",
+                 "shift %g, %d steps, CFG %g, %g fps%s", name, v.title, f" {role}-noise expert" if role else "",
                  "set by the node" if expert != "auto" else "from the shapes and the file name", cfg.num_layers, cfg.dim, cfg.in_dim,
-                 info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9, v.shift, v.steps, v.cfg, v.fps)
+                 info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9, v.shift, v.steps, v.cfg, v.fps,
+                 f"; VRAM budget {budget_gb:g} GB (the rest streams)" if extra else "")
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
@@ -234,17 +242,18 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
 
 @g.node(
     id="WanImageToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan image to video",
     category="conditioning/video",
     keywords=["WanImageToVideo", "WanFirstLastFrameToVideo", "image to video", "i2v", "flf2v", "first last frame", "start frame",
-              "end frame", "ti2v", "wan"],
+              "end frame", "keyframes", "frame guides", "ti2v", "wan"],
     description="Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start "
                 "picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning "
                 "channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP "
-                "features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). With the Wan 2.2 VAE (TI2V 5B): "
-                "the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent "
-                "is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
+                "features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide "
+                "nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the "
+                "Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. "
+                "Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -252,6 +261,10 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
         In("start_image", "Image", optional=True),
         In("end_image", "Image", optional=True, description="First/last frame to video (Wan 2.1 FLF2V, Wan 2.2 I2V A14B)."),
+        In("guides", GUIDES_TY, optional=True, label="Frame guides",
+           description="Keyframes from Frame guide nodes (role keyframe): each picture, or run of frames, is kept at its frame. "
+                       "Frame 0 stands for the start picture and the last frame for the end picture; a guide and a picture on "
+                       "the same frame is refused."),
         In("clip_vision", "ModelFile<clip_vision>", label="CLIP vision", optional=True, widget=g.w.model("clip_vision"),
            description="CLIP ViT-H/14 (clip_vision_h): needed by Wan 2.1 I2V and FLF2V."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
@@ -265,7 +278,7 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
 )
 def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                        width: int, height: int, length: int, batch: int, start_image: g.ImageValue | None = None,
-                       end_image: g.ImageValue | None = None, clip_vision: g.ModelFileRef | None = None) -> dict:
+                       end_image: g.ImageValue | None = None, guides: Any = None, clip_vision: g.ModelFileRef | None = None) -> dict:
     arch = vae.arch
     if arch not in ARCHS:
         raise g.UserError(f"Wan image to video takes a Wan VAE (Load VAE with family wan21 or wan22), got {arch}")
@@ -279,18 +292,19 @@ def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
     if frames != length:
         ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
     fps = FPS[arch]
-    if start_image is None and end_image is None:
+    if end_image is not None and start_image is None:
+        raise g.UserError("an end picture needs a start picture as well")
+    keys = keyframes(ctx, frames, width, height, layout, start_image, end_image, guides)
+    if not keys:
         ctx.log.info("no pictures: an empty %d-frame latent (text to video)", frames)
         return {"positive": positive, "negative": negative, "latent": g.LatentValue(samples=torch.zeros(shape), arch=arch, fps=fps)}
-    if start_image is None:
-        raise g.UserError("an end picture needs a start picture as well")
-    if arch == "wan22" and end_image is not None:
-        raise g.UserError("Wan 2.2 TI2V 5B takes a start picture only; first/last frame needs a Wan 2.1 VAE model (FLF2V, A14B I2V)")
-    first = fit(start_image, width, height)
-    last = fit(end_image, width, height) if end_image is not None else None
     codec = vae_for(vae.descriptor)
     entry = ctx.models.materialize(vae)
     if arch == "wan22":  # TI2V: the start picture is latent frame 0, kept clean (noise mask 0, model time 0 on its tokens)
+        if set(keys) != {0}:
+            raise g.UserError("Wan 2.2 TI2V 5B takes a start picture only (frame 0); first/last frame and keyframes need a Wan 2.1 VAE "
+                              "model (FLF2V, A14B I2V)")
+        first = keys[0]
         with ctx.models.use(entry):
             z = codec.encode(entry.module, first.permute(2, 0, 1)[None, :, None].contiguous(), check=ctx.check_cancelled).float().cpu()
         samples = torch.zeros(shape)
@@ -299,29 +313,53 @@ def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
         mask[:, :, 0] = 0.0
         ctx.log.info("TI2V start picture %dx%d as latent frame 0 of %d", width, height, latents)
         return {"positive": positive, "negative": negative, "latent": g.LatentValue(samples=samples, arch=arch, noise_mask=mask, fps=fps)}
-    if last is not None and frames < 5:
-        raise g.UserError("first/last frame needs at least 5 frames")
+    if 0 not in keys:
+        raise g.UserError("Wan image to video needs a picture at frame 0 (the start picture, or a keyframe guide at frame 0)")
+    if len(keys) > 1 and frames < 5:
+        raise g.UserError("first/last frame and keyframes need at least 5 frames")
     clip = torch.full((frames, height, width, 3), 0.5)  # 0 in the VAE's -1..1 range: the reference's zero frames
-    clip[0] = first
-    keep = [0]
-    if last is not None:
-        clip[-1] = last
-        keep.append(frames - 1)
+    for f, picture in keys.items():
+        clip[f] = picture
     with ctx.models.use(entry):
         y = codec.encode(entry.module, clip.permute(3, 0, 1, 2).unsqueeze(0).contiguous(), check=ctx.check_cancelled).float().cpu()
     del clip
-    concat = torch.cat([frame_mask(frames, latents, lh, lw, keep), y[:, :, :latents]], dim=1)  # [1, 20, T, h, w]
+    concat = torch.cat([frame_mask(frames, latents, lh, lw, sorted(keys)), y[:, :, :latents]], dim=1)  # [1, 20, T, h, w]
     extras: dict[str, Any] = {CONCAT_KEY: concat}
-    if clip_vision is not None:
+    last = keys.get(frames - 1) if frames > 1 else None
+    if clip_vision is not None:  # the start picture's CLIP tokens, and the end picture's for FLF2V
         device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
         cv = ctx.models.materialize(handle(_clip_descriptor(ctx, clip_vision, device)))
         with ctx.models.use(cv, device=device), torch.inference_mode():
-            extras[CLIP_KEY] = clip_features(cv.module, first[None] if last is None else torch.stack([first, last]))
-    ctx.log.info("Wan image to video: %s, %d frames %dx%d (%d latent frames)%s", "start and end pictures" if last is not None else
-                 "start picture", frames, width, height, latents,
+            extras[CLIP_KEY] = clip_features(cv.module, keys[0][None] if last is None else torch.stack([keys[0], last]))
+    inner = [f for f in sorted(keys) if f not in (0, frames - 1)]
+    ctx.log.info("Wan image to video: %s%s, %d frames %dx%d (%d latent frames)%s", "start and end pictures" if last is not None else
+                 "start picture", f", keyframes at {inner}" if inner else "", frames, width, height, latents,
                  f", CLIP features {tuple(extras[CLIP_KEY].shape)}" if CLIP_KEY in extras else ", no CLIP features")
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
         return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
 
     return {"positive": add(positive), "negative": add(negative), "latent": g.LatentValue(samples=torch.zeros(shape), arch=arch, fps=fps)}
+
+
+def keyframes(ctx: g.Context, frames: int, width: int, height: int, layout: Any, start_image: g.ImageValue | None,
+              end_image: g.ImageValue | None, guides: Any) -> dict[int, torch.Tensor]:
+    """Pixel frame -> picture `[H, W, 3]` (fitted to width x height) of the start / end pictures and the keyframe guides."""
+    from graft_core.video.guides import resolve
+
+    keys: dict[int, torch.Tensor] = {}
+    if start_image is not None:
+        keys[0] = fit(start_image, width, height)
+    if end_image is not None:
+        keys[frames - 1] = fit(end_image, width, height)
+    for n, m in enumerate(resolve(guides, frames, layout)):
+        if m.role != "keyframe":
+            raise g.UserError(f"frame guide {n + 1} is a {m.role} guide; Wan image to video takes keyframes only")
+        if m.strength < 1.0:
+            ctx.log.info("frame guide %d: strength %g is not used (Wan keeps a keyframe exactly)", n + 1, m.strength)
+        for i in range(m.pixels.shape[0]):
+            f = m.frame + i
+            if f in keys:
+                raise g.UserError(f"frame guide {n + 1}: frame {f} already has a picture")
+            keys[f] = fit(g.ImageValue(m.pixels[i:i + 1]), width, height)
+    return keys
