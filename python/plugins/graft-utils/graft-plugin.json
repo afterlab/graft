@@ -1836,6 +1836,345 @@
       }
     },
     {
+      "id": "Reframe",
+      "version": "1.0",
+      "title": "Reframe",
+      "category": "video/reframe",
+      "description": "Crop a batch of frames to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate, for the smoothing time.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
+      }
+    },
+    {
+      "id": "ReframeVideo",
+      "version": "1.0",
+      "title": "Reframe (video)",
+      "category": "video/reframe",
+      "description": "Crop a Video to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The frame rate and audio are kept. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
+      }
+    },
+    {
       "id": "ResolutionPreset",
       "version": "1.0",
       "title": "Resolution preset",
@@ -3272,8 +3611,9 @@
     "text/combine": "Combine",
     "text/load": "Load",
     "text/select": "Select and Random",
-    "video/effects": "Effects"
+    "video/effects": "Effects",
+    "video/reframe": "Reframe"
   },
-  "manifest_hash": "1eb8a9aaac3279e460b556af0e9a1c55bcb162fcfa4705b81e17fd7f13c22ce6",
-  "code_hash": "fdc66af528789a988acd9dcf9c53730c872954605cb917c24e54a51be6446244"
+  "manifest_hash": "bdf5a3b22aeb4e52e8a5a755810176c95a6b36a9ad52a58fc427d0f9d3557c93",
+  "code_hash": "99cb1baf91ff543b75fa8928ce78802c3352a3a0a83457de8dd2a0b6c0cb7512"
 }
