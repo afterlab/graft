@@ -1,0 +1,422 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4b10-7c20-9d31-5e6f70819201",
+  "meta": {
+    "title": "SDXL InstantID",
+    "description": "A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8). Face Similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files (the InstantID adapter, its IdentityNet ControlNet and the antelopev2 detector and recognizer in the annotators folder).",
+    "tags": [
+      "sdxl",
+      "instantid",
+      "identity",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ref_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Reference prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "close-up portrait photograph of a woman in her thirties, short dark curly hair, freckles, green eyes, neutral expression, plain grey studio background, soft daylight, sharp focus"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, worst quality, blurry, watermark, text, deformed face, bad anatomy"
+        }
+      }
+    },
+    "n_lat": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_ref_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Reference face",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_ref_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_lat:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 4242
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_ref_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_ref_samp:latent"
+        }
+      }
+    },
+    "n_ref_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_ref_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-instantid-reference"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "photograph of the woman as an astronaut inside a space station, looking out of a window at the earth, cinematic light"
+        }
+      }
+    },
+    "n_iid": {
+      "type": "graft.control@1.0/ApplyInstantID",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "instantid": {
+          "value": {
+            "name": "*",
+            "kind": "identity_adapter"
+          }
+        },
+        "control_net": {
+          "value": {
+            "name": "*identitynet*",
+            "kind": "controlnet",
+            "arch": "sdxl"
+          }
+        },
+        "image": {
+          "from": "n_ref_dec:image"
+        },
+        "face_detector": {
+          "value": {
+            "name": "*scrfd*",
+            "kind": "annotator"
+          }
+        },
+        "face_recognizer": {
+          "value": {
+            "name": "*glintr*",
+            "kind": "annotator"
+          }
+        },
+        "ip_weight": {
+          "value": 0.8
+        },
+        "cn_strength": {
+          "value": 0.8
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_iid:positive"
+        },
+        "negative": {
+          "from": "n_iid:negative"
+        },
+        "latent": {
+          "from": "n_lat:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 777
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-instantid"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_kps": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_iid:keypoints"
+        },
+        "filename_prefix": {
+          "value": "sdxl-instantid-keypoints"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_sim": {
+      "type": "graft.control@1.0/FaceSimilarity",
+      "inputs": {
+        "reference": {
+          "from": "n_ref_dec:image"
+        },
+        "images": {
+          "from": "n_dec:image"
+        },
+        "face_detector": {
+          "value": {
+            "name": "*scrfd*",
+            "kind": "annotator"
+          }
+        },
+        "face_recognizer": {
+          "value": {
+            "name": "*glintr*",
+            "kind": "annotator"
+          }
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_neg": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_lat": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref_samp": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref_dec": {
+          "pos": [
+            0,
+            420
+          ],
+          "width": 300
+        },
+        "n_ref_save": {
+          "pos": [
+            375,
+            420
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            750,
+            420
+          ],
+          "width": 300
+        },
+        "n_iid": {
+          "pos": [
+            1125,
+            420
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            1500,
+            420
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            0,
+            840
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            375,
+            840
+          ],
+          "width": 300
+        },
+        "n_kps": {
+          "pos": [
+            750,
+            840
+          ],
+          "width": 300
+        },
+        "n_sim": {
+          "pos": [
+            1125,
+            840
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
