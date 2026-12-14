@@ -1,0 +1,152 @@
+# Starter models per family: the first files a fresh install needs to make an image. Shown on first run
+# and in the Models window (Get models). Every file is pinned to a commit with its size and sha256 from
+# the Hugging Face API, so the downloader verifies it. Only ungated repos: no token needed.
+#
+# folder: the ComfyUI-style subfolder of Graft's model folder the file goes in (it decides the kind).
+
+[[starter]]
+id = "sd15"
+family = "SD 1.5"
+title = "Stable Diffusion 1.5"
+description = "The classic 512 px model: small, fast, and the base of many community checkpoints and LoRAs."
+license = { name = "creativeml-openrail-m", url = "https://huggingface.co/spaces/CompVis/stable-diffusion-license" }
+[[starter.file]]
+repo = "Comfy-Org/stable-diffusion-1.5"
+revision = "9cfd069101959ca3828bf9c04a4419870832b74f"
+path = "v1-5-pruned-emaonly-fp16.safetensors"
+folder = "checkpoints"
+size = 2132696762
+sha256 = "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916"
+
+[[starter]]
+id = "sdxl"
+family = "SDXL"
+title = "Stable Diffusion XL 1.0 base"
+description = "1024 px images on 8 GB of VRAM; the base of most SDXL, Pony and Illustrious checkpoints."
+license = { name = "openrail++", url = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md" }
+[[starter.file]]
+repo = "stabilityai/stable-diffusion-xl-base-1.0"
+revision = "462165984030d82259a11f4367a4eed129e94a7b"
+path = "sd_xl_base_1.0.safetensors"
+folder = "checkpoints"
+size = 6938078334
+sha256 = "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+
+[[starter]]
+id = "zimage-turbo"
+family = "Z-Image"
+title = "Z-Image Turbo (int8)"
+description = "Photoreal images in 8 steps; bilingual text rendering. Diffusion model, Qwen3 4B text encoder and VAE."
+license = { name = "apache-2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }
+[[starter.file]]
+repo = "Comfy-Org/Z-Image-Turbo"
+revision = "6fc90a3b1b653e935a0d175e260736de25b84df5"
+path = "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors"
+folder = "diffusion_models"
+size = 6201001296
+sha256 = "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635"
+[[starter.file]]
+repo = "Comfy-Org/Z-Image-Turbo"
+revision = "6fc90a3b1b653e935a0d175e260736de25b84df5"
+path = "split_files/text_encoders/qwen_3_4b.safetensors"
+folder = "text_encoders"
+size = 8044982048
+sha256 = "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a"
+[[starter.file]]
+repo = "Comfy-Org/Z-Image-Turbo"
+revision = "6fc90a3b1b653e935a0d175e260736de25b84df5"
+path = "split_files/vae/ae.safetensors"
+folder = "vae"
+size = 335304388
+sha256 = "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+
+[[starter]]
+id = "flux1-krea-dev-q4"
+family = "FLUX.1"
+title = "FLUX.1 Krea dev (GGUF Q4_K_M)"
+description = "FLUX.1 Krea dev quantised to fit 12 GB, with the CLIP-L and T5-XXL fp8 text encoders and the FLUX VAE."
+license = { name = "flux-1-dev-non-commercial-license", url = "https://huggingface.co/QuantStack/FLUX.1-Krea-dev-GGUF/blob/main/LICENSE.md", note = "non-commercial use of the model; images you make are yours" }
+[[starter.file]]
+repo = "QuantStack/FLUX.1-Krea-dev-GGUF"
+revision = "b17b5df266ee23dcdea70e027173002aac36a1c8"
+path = "flux1-krea-dev-Q4_K_M.gguf"
+folder = "diffusion_models"
+size = 6931817760
+sha256 = "cf199b88509be2b3476a3372ff03eaaa662cb2b5d3710abf939ebb4838dbdcaf"
+[[starter.file]]
+repo = "comfyanonymous/flux_text_encoders"
+revision = "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5"
+path = "clip_l.safetensors"
+folder = "text_encoders"
+size = 246144152
+sha256 = "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
+[[starter.file]]
+repo = "comfyanonymous/flux_text_encoders"
+revision = "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5"
+path = "t5xxl_fp8_e4m3fn_scaled.safetensors"
+folder = "text_encoders"
+size = 5157348688
+sha256 = "a498f0485dc9536735258018417c3fd7758dc3bccc0a645feaa472b34955557a"
+[[starter.file]]
+repo = "Comfy-Org/Z-Image-Turbo"
+revision = "6fc90a3b1b653e935a0d175e260736de25b84df5"
+path = "split_files/vae/ae.safetensors"
+folder = "vae"
+size = 335304388
+sha256 = "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+
+[[starter]]
+id = "qwen-image-2.1-turbo"
+family = "Qwen-Image 2.1"
+title = "Qwen-Image 2.1 Turbo (int8)"
+description = "Strong prompt following and text in images. Diffusion model, Qwen3-VL 8B text encoder and VAE."
+license = { name = "qwen-research", url = "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE", note = "read the licence before commercial use" }
+[[starter.file]]
+repo = "Comfy-Org/Qwen-Image-2.1"
+revision = "aacf31a6d48e707f352ecba714cee0680da3479b"
+path = "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors"
+folder = "diffusion_models"
+size = 7256787829
+sha256 = "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"
+[[starter.file]]
+repo = "Comfy-Org/Qwen-Image-2.1"
+revision = "aacf31a6d48e707f352ecba714cee0680da3479b"
+path = "text_encoders/qwen3vl_8b_int8_convrot.safetensors"
+folder = "text_encoders"
+size = 9350798360
+sha256 = "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+[[starter.file]]
+repo = "Comfy-Org/Qwen-Image-2.1"
+revision = "aacf31a6d48e707f352ecba714cee0680da3479b"
+path = "vae/qwen_image_2.1_vae_bf16.safetensors"
+folder = "vae"
+size = 675509688
+sha256 = "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+
+[[starter]]
+id = "krea2-turbo"
+family = "Krea 2"
+title = "Krea 2 Turbo (fp8)"
+description = "Aesthetic, photographic images in few steps. Diffusion model, Qwen3-VL 4B text encoder and VAE."
+license = { name = "krea-2-community-license", url = "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf", note = "read the licence before commercial use" }
+[[starter.file]]
+repo = "Comfy-Org/Krea-2"
+revision = "588feaf955b08b9ac4723eeb751752ab045dba71"
+path = "diffusion_models/krea2_turbo_fp8_scaled.safetensors"
+folder = "diffusion_models"
+size = 13141730784
+sha256 = "eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1"
+[[starter.file]]
+repo = "Comfy-Org/Krea-2"
+revision = "588feaf955b08b9ac4723eeb751752ab045dba71"
+path = "text_encoders/qwen3vl_4b_int8_convrot.safetensors"
+folder = "text_encoders"
+size = 4858559240
+sha256 = "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c"
+[[starter.file]]
+repo = "Comfy-Org/Krea-2"
+revision = "588feaf955b08b9ac4723eeb751752ab045dba71"
+path = "vae/qwen_image_vae.safetensors"
+folder = "vae"
+size = 253806246
+sha256 = "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
