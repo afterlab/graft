@@ -115,6 +115,15 @@ def _place(group: Group, adapter: Adapter, index: TargetIndex, report: MappingRe
         if cols != math.prod(target.shape[1:]):
             report.shape_errors.append(f"{group.name}: delta {shape} vs weight {target.shape} of {target.module}")
             return None
+        if target.into is not None:
+            if out != target.into[1]:
+                report.shape_errors.append(f"{group.name}: delta {shape} vs rows {target.into} of {target.module} {target.shape}")
+                return None
+            if adapter.dora is not None:
+                report.unsupported.append((group.name, "dora on a split source of a fused module"))
+                return None
+            placements.append(Placement(target, None))
+            continue
         if target.runs is None:
             if out != target.shape[0]:
                 report.shape_errors.append(f"{group.name}: delta {shape} vs weight {target.shape} of {target.module}")

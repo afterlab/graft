@@ -6,6 +6,8 @@
   the weight is never touched; a forward hook adds `s * up(down(x))` (conv analog) for LoRA / LoCon, or
   `x @ dW` with the dense delta for the other kinds, in the module's output dtype.
 
+A split source feeding a slice of a fused module (`Target.into`) adds its delta, bias and side term in those rows only.
+
 The applied state lives on the root module (`PatchState`), keyed by the ordered patch signature, so a module
 rebuilt by the model manager starts clean, the same patch set is never applied twice, and a longer stack whose
 start is already applied only adds the rest. A different set restores the base first.
@@ -104,8 +106,21 @@ def _rows(t: torch.Tensor | None, p: Placement) -> torch.Tensor | None:
     return t[p.rows.to(t.device)]
 
 
+def _into(t: torch.Tensor | None, p: Placement) -> torch.Tensor | None:
+    """A split source's rows placed in its slice of the fused module's rows (zeros elsewhere); others unchanged."""
+    if t is None or p.target.into is None:
+        return t
+    start, n = p.target.into
+    full = t.new_zeros((p.target.shape[0], *t.shape[1:]))
+    full[start : start + n] = t
+    return full
+
+
 def _target_delta(planned: Planned, p: Placement, device) -> torch.Tensor:
-    return _rows(planned.adapter.delta(device), p).reshape(p.target.shape)
+    delta = _rows(planned.adapter.delta(device), p)
+    if p.target.into is not None:
+        delta = _into(delta.reshape(p.target.into[1], *p.target.shape[1:]), p)
+    return delta.reshape(p.target.shape)
 
 
 def _magnitude(planned: Planned, p: Placement) -> torch.Tensor | None:
@@ -128,7 +143,7 @@ def _merge(state: PatchState, key, module: nn.Module, planned: Planned, p: Place
     new = current + strength * (dora_weight(current, delta, magnitude) - current if magnitude is not None else delta)
     weight.copy_(new.to(weight.device, weight.dtype))
     if diff_b is not None and bias is not None:
-        bias.copy_((bias.float() + strength * _rows(diff_b, p).to(bias.device)).to(bias.dtype))
+        bias.copy_((bias.float() + strength * _into(_rows(diff_b, p), p).to(bias.device)).to(bias.dtype))
 
 
 @torch.no_grad()
@@ -140,7 +155,7 @@ def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placem
     factors = planned.adapter.low_rank()
     if factors is not None:
         down, up, mid = factors
-        up = _rows(up.flatten(1) if up.dim() == 4 and conv is None else up, p)
+        up = _into(_rows(up.flatten(1) if up.dim() == 4 and conv is None else up, p), p)
         if conv is None:
             down = down.flatten(1)
         else:
@@ -158,7 +173,7 @@ def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placem
             base = plain_weight(module).to(work)
             delta = dora_weight(base, delta, magnitude) - base
         diff_b = planned.adapter.bias_delta(work)
-        cached = _Cached({"delta": (delta * strength).cpu(), "bias": None if diff_b is None else (_rows(diff_b, p) * strength).cpu()})
+        cached = _Cached({"delta": (delta * strength).cpu(), "bias": None if diff_b is None else (_into(_rows(diff_b, p), p) * strength).cpu()})
 
         def term(x: torch.Tensor, out: torch.Tensor, c=cached, conv=conv) -> torch.Tensor:
             t = c.on(x.device, out.dtype)

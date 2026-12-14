@@ -45,6 +45,7 @@ archs = [
     { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8 } },
     { id = "flux1.dev", parent = "flux1", title = "FLUX.1 dev" },
     { id = "flux1.schnell", parent = "flux1", title = "FLUX.1 schnell" },
+    { id = "flux1.krea", parent = "flux1", title = "FLUX.1 Krea dev" },
     { id = "flux1.fill", parent = "flux1", title = "FLUX.1 Fill" },
     { id = "flux1.depth", parent = "flux1", title = "FLUX.1 Depth" },
     { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },

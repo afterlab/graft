@@ -42,12 +42,11 @@ pub struct HarnessState {
     probed: Option<(Bounds<Pixels>, Viewport, u64, u64)>,
     /// Preview images released from the atlas so far.
     pub released: usize,
-    pub history_open: bool,
 }
 
 impl HarnessState {
-    pub fn new(harness: &Harness) -> Self {
-        Self { history_open: harness.history, ..Self::default() }
+    pub fn new(_: &Harness) -> Self {
+        Self::default()
     }
 }
 
@@ -74,15 +73,10 @@ impl CanvasView {
         probe::nodes(&graph, &visible, &self.viewport, b, self.wire_shape());
     }
 
-    /// Ctrl+Alt+F (the frame-time overlay) and Ctrl+H (the history list).
+    /// Ctrl+Alt+F (the frame-time overlay).
     pub(super) fn harness_actions(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         root.on_action(cx.listener(|this, _: &actions::ToggleFrameOverlay, _, cx| {
             this.options.harness.overlay = !this.options.harness.overlay;
-            cx.notify();
-        }))
-        .on_action(cx.listener(|this, _: &actions::ToggleHistory, _, cx| {
-            this.harness.history_open = !this.harness.history_open;
-            this.log(format_args!("history list {}", if this.harness.history_open { "shown" } else { "hidden" }));
             cx.notify();
         }))
     }
