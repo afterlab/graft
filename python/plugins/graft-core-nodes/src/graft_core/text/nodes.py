@@ -176,8 +176,8 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
     ctx.log.info("text encoder %s: %s %s, %d of %d layers, file storage %s%s, held as %s, about %.2f GB, device %s",
                  file.name or path.name, FAMILIES[info.family].title, info.subtype, layers, info.layers, info.storage,
                  f" ({info.quant})" if info.quant else "", storage, nbytes / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=family,
-                   residency=residency)
+    # Not loaded here: `use_model` builds the encoder (`models.materialize`) when an encode needs it, so an all-hit run of the
+    # text-encoder cache (text.cache) never loads it.
     return {"clip": handle(desc)}
 
 

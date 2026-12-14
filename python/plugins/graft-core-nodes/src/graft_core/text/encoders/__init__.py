@@ -542,8 +542,8 @@ def load_handle(ctx: Any, file: Any, *, arch: str, slot: str = "text", layers: i
     desc = g.with_residency(desc, residency)
     ctx.log.info("text encoder %s: %s %s, %d of %d blocks, file storage %s%s, about %.2f GB, device %s", path.name, info.title,
                  info.subtype, n, info.layers, info.storage, f" ({info.quant})" if info.quant else "", size / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=size, label=desc["name"], arch=arch,
-                   residency=residency)
+    # No `ctx.models.get` here: the encoder is built by `use_model` (`models.materialize`) when an encode needs it, so an
+    # all-hit run of the text-encoder cache (text.cache) never loads it.
     return handle(desc)
 
 
@@ -551,10 +551,14 @@ def encode_with(ctx: Any, clip: Any, recipe: Recipe, prompts: list[str]) -> Text
     """`encode` through the model manager for a `load_handle` handle (device policy, patches)."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
+    from graft_core.text.cache import cached_encode
 
-    slot = clip.descriptor.get("slot", "text")
-    with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
-        return encode(getattr(entry.module, slot), recipe, prompts)
+    def run() -> TextOutput:
+        slot = clip.descriptor.get("slot", "text")
+        with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
+            return encode(getattr(entry.module, slot), recipe, prompts)
+
+    return cached_encode(ctx, clip, recipe, prompts, None, None, run)
 
 
 def declare_rules() -> None:

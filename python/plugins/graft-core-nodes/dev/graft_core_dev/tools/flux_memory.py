@@ -65,7 +65,7 @@ def run_scenario(rig: Rig, files: Files, ae, sc: Scenario) -> Result:
     if (free := available_ram_gib()) < 16:
         raise SystemExit(f"only {free:.1f} GiB of RAM available, FLUX needs about 16: waiting is the rule, stopping instead")
     rig.host.set_vram_budget(None if sc.cap is None else sc.cap * GiB)
-    flux_encode._cache.clear()
+    flux_encode.cache.default_cache().clear()
     res = Result()
     weights = {"fp8": (files.dev, {}), "nf4": (files.dev, {"quantize": "nf4"}), "gguf": (files.gguf, {})}[sc.weights]
     try:
