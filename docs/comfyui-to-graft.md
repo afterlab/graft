@@ -5,8 +5,13 @@ image, with typed wires, per-node caching and a canvas, so most of what you know
 what is named differently and what works differently. Node details are in [Nodes](nodes.md), the file format in
 [Workflows](workflows.md).
 
-Graft opens its own `.graft` files. A ComfyUI workflow is rebuilt on the canvas with the nodes below, and Add Node
-(Space) finds a node by its ComfyUI class name, so typing `KSampler` or `VAEDecode` leads to the Graft node.
+Graft converts ComfyUI workflows: open a ComfyUI `.json` (UI or API format) with File > Open, drop a ComfyUI PNG
+on the canvas, or paste a copied workflow. Each node becomes the Graft node in the table below that fits the model
+family of the workflow; reroutes and primitive nodes become wires and values, notes and groups become sticky notes
+and frames. A node Graft has no counterpart for becomes a sticky note with its values, and the note at the top of
+the converted graph lists everything that was not carried over (missing models, values Graft does not offer).
+Add Node (Space) also finds a node by its ComfyUI class name, so typing `KSampler` or `VAEDecode` leads to the
+Graft node.
 
 ## Your model folders work as they are
 
