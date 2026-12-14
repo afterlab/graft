@@ -8,6 +8,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | file | shows |
 |---|---|
 | `sdxl-basic` | the smallest SDXL text-to-image graph |
+| `sdxl-detail-daemon` | SDXL with a Detail Daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
 | `sdxl-hires-fix` | SDXL with a latent upscale and a second pass |
 | `sdxl-vpred-basic` | smallest complete v-prediction SDXL graph, recipe interface |
 | `sdxl-vpred-ztsnr` | v-prediction with zero-terminal SNR |

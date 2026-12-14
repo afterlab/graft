@@ -737,6 +737,213 @@
       }
     },
     {
+      "id": "CustomSigmas",
+      "version": "1.0",
+      "title": "Custom sigmas",
+      "category": "sampling/sigmas",
+      "description": "A sigma list from text: numbers separated by commas, spaces or new lines, falling and ending in 0 (for a flow model, t values from 1 down to 0).",
+      "inputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "14.6, 6.5, 2.7, 1.0, 0.3, 0.0"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:custom_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom",
+        "manual",
+        "schedule",
+        "sigmas"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "DetailDaemon",
+      "version": "1.0",
+      "title": "Detail Daemon",
+      "category": "sampling/sigmas",
+      "description": "Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "detail_amount",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "bias",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "exponent",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_offset",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_offset",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fade",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "smooth",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "curve",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:detail_daemon",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "detail",
+        "detail daemon",
+        "more detail",
+        "schedule",
+        "sharpness",
+        "sigma"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "EmptyLatent",
       "version": "1.0",
       "title": "Empty latent",
@@ -3486,6 +3693,63 @@
       }
     },
     {
+      "id": "MultiplySigmas",
+      "version": "1.0",
+      "title": "Multiply sigmas",
+      "category": "sampling/sigmas",
+      "description": "Scale every sigma by a factor (the final 0 stays 0): above 1 starts from more noise, below 1 from less.",
+      "inputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "constraints": {}
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:multiply_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "multiply",
+        "noise level",
+        "scale",
+        "sigmas"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "Premultiply",
       "version": "1.0",
       "title": "Premultiply alpha",
@@ -4313,6 +4577,131 @@
       }
     },
     {
+      "id": "SchedulerSigmas",
+      "version": "1.0",
+      "title": "Scheduler sigmas",
+      "category": "sampling/sigmas",
+      "description": "The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 28
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:scheduler_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom sampling",
+        "schedule",
+        "scheduler",
+        "sigmas",
+        "timesteps"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "SetFlowShift",
       "version": "1.1",
       "title": "Set flow shift",
@@ -4490,6 +4879,66 @@
       "category_labels": {
         "latent": "Latent",
         "latent/inpaint": "Inpaint"
+      }
+    },
+    {
+      "id": "SplitSigmas",
+      "version": "1.0",
+      "title": "Split sigmas",
+      "category": "sampling/sigmas",
+      "description": "Cut a sigma list at a step: `high` holds the first steps up to and including the split value, `low` the rest from that value on (both share it), so two samplers can run the two halves.",
+      "inputs": [
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "constraints": {}
+        },
+        {
+          "name": "step",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "high",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "low",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.sigmas.nodes:split_sigmas",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hand off",
+        "sigmas",
+        "split",
+        "two stage"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -6928,6 +7377,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "731af005d17240cc49ff1c67ee3deabec488975e3902493852e65edcad921b6a",
-  "code_hash": "ccef79ae88e63db819b09fab5a232eda8d5cbb5233c2b2fb28eb8fea1aae259c"
+  "manifest_hash": "a1ee21fa50986e1f63cd1c4bd45a5b92ee3a38454edc2a87a5477cc1747cfa8a",
+  "code_hash": "6797d813afed79d7463982b4991ada9d2a3f4a7e3576870be87fdc617899f250"
 }
