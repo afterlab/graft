@@ -248,24 +248,29 @@ class SamplingSpec:
 
     @classmethod
     def of(cls, descriptor: dict[str, Any], arch: str) -> SamplingSpec:
-        """Read the descriptor's `sampling` block; without one the arch decides (sdxl eps, flux1.schnell
-        unshifted, other flux1 dynamic shift with guidance)."""
+        """Read the descriptor's `sampling` block; without one the arch's family decides (`FamilySpec.sampling`:
+        sdxl eps, flux1.schnell unshifted, other flux1 dynamic shift with guidance); an arch no family registered
+        samples as a discrete eps model."""
+        from graft_core.family.registry import SamplingDefaults, find_family
+
         block = descriptor.get("sampling") or {}
-        flux = arch == "flux1" or arch.startswith("flux1.")
-        kind = block.get("kind") or ("flow" if flux else "discrete")
+        family = find_family(arch)
+        defaults = family.sampling(arch) if family is not None else SamplingDefaults(kind="discrete")
+        kind = block.get("kind") or defaults.kind
         if kind == "discrete":
-            return cls(kind, prediction=str(block.get("prediction", "eps")), ztsnr=bool(block.get("ztsnr", False)))
+            return cls(kind, prediction=str(block.get("prediction", defaults.prediction if defaults.kind == "discrete" else "eps")),
+                       ztsnr=bool(block.get("ztsnr", defaults.ztsnr)))
         if kind != "flow":
             raise ValueError(f"unknown sampling kind {kind!r}")
-        schnell = arch == "flux1.schnell"
-        shift = block.get("shift") or {"mode": "none" if schnell else "dynamic"}
+        flow = defaults.kind == "flow"
+        shift = block.get("shift") or (dict(defaults.shift) if flow else {"mode": "dynamic"})
         return cls(
             "flow",
             shift_mode=str(shift.get("mode", "dynamic")),
             base_shift=float(shift.get("base_shift", BASE_SHIFT)),
             max_shift=float(shift.get("max_shift", MAX_SHIFT)),
             mu=None if shift.get("mu") is None else float(shift["mu"]),
-            guidance=bool(block.get("guidance", not schnell)),
+            guidance=bool(block.get("guidance", defaults.guidance_embed if flow else True)),
         )
 
     def build(self, *, width: int, height: int) -> ModelSampling:
