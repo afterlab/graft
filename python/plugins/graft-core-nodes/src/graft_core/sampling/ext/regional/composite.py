@@ -7,14 +7,15 @@ without one nothing here runs. No family code: every family's adapter gets ordin
 
 - Weights (the entry-combine hook, one CFG side at a time; a side without a regional entry is left alone): a regional entry
   weighs its mask resized to the latent (`latent.masks.mask_for`: per latent frame for 5-D) times its area rectangle times
-  `mask_strength` times the entry's own weight (`guidance._weight`: `strength`); an unmasked background entry weighs what
-  the regional ones leave, clamp(1 - their sum, 0, 1). The weights are normalised by their sum (`guidance.combine`), so
-  feathered and overlapping masks blend. Where nothing covers a cell, the entries whose prediction covers the whole latent
+  `mask_strength` times the entry's own weight (`guidance._weight`: `strength`); an unmasked background (scene) entry
+  weighs what the regional ones leave, clamp(1 - their sum, 0, 1), but never less than `SCENE_SHARE`, so the scene prompt
+  keeps its hold over the whole picture (regions blend into one scene instead of becoming separate pictures). The weights
+  are normalised by their sum (`guidance.combine`), so feathered and overlapping masks blend. Where nothing covers a cell, the entries whose prediction covers the whole latent
   share it equally (a log line says so: give a background entry).
 - Area entries, and masks with `set_cond_area = "mask_bounds"` (the area is the mask's bounding box), run the network on the
   cropped latent (the `model_call` wrapper; crops aligned to the family's pixel multiple; rows of one crop share a call) and
-  are pasted back; outside the crop their weight is 0, and an area's weight ramps up over `FEATHER` cells inside every edge
-  that is not the latent's border. With per-token model time (inpainting on such adapters) calls are not cropped; a network
+  are pasted back; outside the crop their weight is 0, and an area's weight ramps up over `FEATHER` cells (at most a
+  quarter of the area's side) inside every edge that is not the latent's border, so the area fades into the scene. With per-token model time (inpainting on such adapters) calls are not cropped; a network
   that refuses a crop (a spatial input in the entry's extras) runs uncropped from then on, with the area as a weight only.
   The extensions' kwargs (ControlNet residuals) are computed for the cropped input: a control hint is resized to the crop.
 - CFG is mixed after the composite, so every region gets CFG against the unchanged negative side (with weights summing to 1,
@@ -37,7 +38,8 @@ from graft_core.latent.masks import mask_for
 from graft_core.sampling import extensions
 from graft_core.sampling.guidance import _weight
 
-FEATHER = 4  # latent cells
+FEATHER = 12  # latent cells (96 pixels at 8 per cell)
+SCENE_SHARE = 0.3  # the least weight an unmasked (scene) entry keeps beside regional entries
 EPS = 1e-6
 Crop = tuple[int, int, int, int]  # y0, y1, x0, x1 in latent cells
 
@@ -216,7 +218,7 @@ class Regional:
         for b, r in zip(bases, regional):
             if r is not None:
                 cover = cover + r * b
-        rest = (1.0 - cover).clamp(0.0, 1.0) if torch.is_tensor(cover) else max(0.0, 1.0 - cover)
+        rest = (1.0 - cover).clamp(SCENE_SHARE, 1.0) if torch.is_tensor(cover) else max(SCENE_SHARE, 1.0 - cover)
         weights = [r * b if r is not None else b * rest for b, r in zip(bases, regional)]
         den = sum(weights)
         if not torch.is_tensor(den):

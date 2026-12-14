@@ -1,7 +1,7 @@
 """Cross-family check of regional conditioning (X2), on the CPU.
 
 Toy cases (the extension driven like the sampler: `model_call` for the rows of a call, `entry_weights` + `guidance.combine`
-per side): a background entry fills what a mask leaves and the weights sum to 1; two half masks with the same prediction equal
+per side): a background entry fills what a mask leaves and keeps `SCENE_SHARE` under it; two half masks with the same prediction equal
 it; a zero-strength region changes nothing; area entries run on the cropped latent (rows of one crop share a call, batch
 items sliced right, pasted back, weight 0 outside and feathered at inner edges); crops align to the family's multiple; mask
 bounds crop to the mask's bounding box; 5-D latents (masks per frame, crops over every frame); masks and fraction areas cut to
@@ -71,11 +71,13 @@ def toy_problems() -> list[str]:
     reg = composite.Regional(_info(), [])
     bg, left = _entry(1.0), _entry(2.0, mask=_half(64, 64, True))
     ws = reg.entry_weights([bg, left], like, None)
-    total = sum(ws)
-    if not torch.allclose(total, torch.ones_like(total)):
-        p.append("weights: background + mask do not sum to 1")
-    if float(ws[0][..., : w // 2].max()) > 1e-6 or float(ws[0][..., w // 2 :].min()) < 1 - 1e-6:
-        p.append("weights: the background does not fill exactly what the mask leaves")
+    total, share = sum(ws), composite.SCENE_SHARE
+    if not (torch.allclose(total[..., : w // 2], torch.full_like(total[..., : w // 2], 1 + share))
+            and torch.allclose(total[..., w // 2 :], torch.ones_like(total[..., w // 2 :]))):
+        p.append("weights: background + mask are not 1 + the scene share under the mask and 1 outside it")
+    if (abs(float(ws[0][..., : w // 2].max()) - share) > 1e-6 or abs(float(ws[0][..., : w // 2].min()) - share) > 1e-6
+            or float(ws[0][..., w // 2 :].min()) < 1 - 1e-6):
+        p.append("weights: the background does not keep the scene share under the mask and fill what the mask leaves")
     if reg.entry_weights([bg, _entry(3.0)], like, None) is not None:
         p.append("weights: a side without regional entries is not left alone")
     pred = torch.randn((1, 4, h, w), generator=torch.Generator().manual_seed(1))
