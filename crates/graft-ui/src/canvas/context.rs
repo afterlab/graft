@@ -498,8 +498,7 @@ impl CanvasView {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
             _ if is(&a::ToggleMinimap) => Some(self.settings.minimap),
-            #[cfg(feature = "dev")]
-            _ if is(&a::ToggleHistory) => Some(self.harness.history_open),
+            _ if is(&a::ToggleHistory) => Some(self.history_open),
             _ if is(&a::WireStyleSpline) => Some(wire(WireStyle::Spline)),
             _ if is(&a::WireStyleAngled) => Some(wire(WireStyle::Angled)),
             _ if is(&a::WireStyleStraight) => Some(wire(WireStyle::Straight)),

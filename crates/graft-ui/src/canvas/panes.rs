@@ -1,10 +1,8 @@
-//! Canvas chrome: the breadcrumb (the graph and each open group), the notice toast and, in the
-//! development examples, the history list (the session's undo stack, one row per transaction, newest
-//! last; Ctrl+H or `--history`).
+//! Canvas chrome: the breadcrumb (the graph and each open group), the notice toast and the
+//! history list (the session's undo stack, one row per transaction, newest last; View > Undo History or Ctrl+H).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-#[cfg(feature = "dev")]
 use graft_graph::Origin;
 use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
 
@@ -12,7 +10,6 @@ use super::view::CanvasView;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
-#[cfg(feature = "dev")]
 fn origin_tag(o: &Origin) -> &'static str {
     match o {
         Origin::Ui => "ui",
@@ -102,28 +99,41 @@ impl CanvasView {
         Some(div().absolute().top(px_space(Space::S)).left(px_space(Space::S)).child(panel().flex().items_center().gap(px_space(Space::Xxs)).children(crumbs)).into_any_element())
     }
 
-    #[cfg(feature = "dev")]
-    pub(super) fn history_element(&self) -> Option<AnyElement> {
-        if !self.harness.history_open {
+    /// The edit history list (View > Undo History, Ctrl+H): the session's undo stack, one row per transaction, newest
+    /// last, then what was undone (dim). Clicking a row steps back or forward to just after that edit.
+    pub(super) fn history_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.history_open {
             return None;
         }
         let h = self.editor.history();
         let done = h.labels();
         let first = done.len().saturating_sub(tk::canvas::HISTORY_ROWS);
-        let row = |n: String, label: String, tag: &'static str, ink: ColorRole| {
+        let row = |id: usize, n: String, label: String, tag: &'static str, ink: ColorRole, undo: bool, steps: usize, cx: &mut Context<Self>| {
             div()
+                .id(ElementId::NamedInteger("history-row".into(), id as u64))
                 .h(px_size(Size::PropertyRow))
                 .px(px_space(Space::S))
                 .flex()
                 .items_center()
                 .gap(px_space(Space::S))
+                .rounded(px_radius(Radius::Small))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                .on_click(cx.listener(move |this, _, _, cx| this.history_jump(undo, steps, cx)))
                 .child(div().w(px_size(Size::IconLarge)).flex_none().type_role(TypeRole::Value).text_color(theme::color(ColorRole::Faint)).child(n))
                 .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(label))
                 .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tag))
         };
-        let rows = done.iter().enumerate().skip(first).map(|(i, (label, origin))| row((i + 1).to_string(), (*label).to_owned(), origin_tag(origin), ColorRole::Foreground));
-        let undone = h.redo.iter().rev().map(|e| row("↺".into(), e.label.clone(), origin_tag(&e.origin), ColorRole::Faint));
-        let header = format!("History · {} done, {} undone", done.len(), h.redo.len());
+        let total = done.len();
+        let mut rows: Vec<Stateful<Div>> = Vec::new();
+        for (i, (label, origin)) in done.iter().enumerate().skip(first) {
+            rows.push(row(i, (i + 1).to_string(), (*label).to_owned(), origin_tag(origin), ColorRole::Foreground, true, total - 1 - i, cx));
+        }
+        let redo: Vec<_> = h.redo.iter().rev().map(|e| (e.label.clone(), origin_tag(&e.origin))).collect();
+        for (j, (label, tag)) in redo.into_iter().enumerate() {
+            rows.push(row(total + j, "↺".into(), label, tag, ColorRole::Faint, false, j + 1, cx));
+        }
+        let header = format!("History · {} done, {} undone", total, h.redo.len());
         Some(
             div()
                 .absolute()
@@ -135,8 +145,7 @@ impl CanvasView {
                         .flex()
                         .flex_col()
                         .child(div().px(px_space(Space::S)).py(px_space(Space::Xs)).type_role(TypeRole::UiSmallStrong).child(header))
-                        .children(rows)
-                        .children(undone),
+                        .children(rows),
                 )
                 .into_any_element(),
         )
