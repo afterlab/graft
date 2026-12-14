@@ -275,6 +275,8 @@ impl EnvManager {
         // Some environment asks for a CUDA build: a CPU choice then means no usable driver.
         let mut wants_gpu = false;
         let mut plugins: Vec<String> = Vec::new();
+        // Why the CPU build was chosen where a CUDA one was wanted, once, for Details.
+        let mut no_cuda: Option<String> = None;
         // uv's cache downloads a wheel once for every environment that installs it.
         let mut downloading: std::collections::BTreeSet<(String, String)> =
             std::collections::BTreeSet::new();
@@ -285,8 +287,13 @@ impl EnvManager {
             .unwrap_or_default();
         for env in &envs {
             let set = project::choose_torch_index(&env.torch_indexes).await;
-            cuda |= set.as_deref().is_some_and(|s| s.starts_with("cu"));
-            wants_gpu |= env.torch_indexes.iter().any(|s| s.starts_with("cu"));
+            let env_cuda = set.as_deref().is_some_and(|s| s.starts_with("cu"));
+            let env_wants_gpu = env.torch_indexes.iter().any(|s| s.starts_with("cu"));
+            if env_wants_gpu && !env_cuda && no_cuda.is_none() {
+                no_cuda = Some(project::no_cuda_reason(&env.torch_indexes).await);
+            }
+            cuda |= env_cuda;
+            wants_gpu |= env_wants_gpu;
             let installed = sizes::installed(&env.dir, &env.python_version);
             let mut seen = std::collections::BTreeSet::new();
             let locks = env.plugins.iter().map(|p| p.lock.clone()).chain(
@@ -346,6 +353,9 @@ impl EnvManager {
             (torch, a, deps, b)
         })
         .await;
+        if let Some(why) = no_cuda {
+            notes.push(format!("PyTorch CPU build: {why}"));
+        }
         let Ok((torch, torch_exact, deps, deps_exact)) = measured else {
             notes.push("sizes could not be measured".into());
             return self.empty_plan(notes);
@@ -354,7 +364,7 @@ impl EnvManager {
         let torch_detail = if cuda {
             "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries"
         } else if wants_gpu {
-            "No supported NVIDIA driver found: the CPU build"
+            "No supported NVIDIA driver found (why: see Details): the CPU build"
         } else if torch.is_empty() {
             "Not needed: the plugins being set up do not use the GPU"
         } else {

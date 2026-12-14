@@ -74,22 +74,10 @@ pub struct FreeReport {
     pub moved: Vec<String>,
 }
 
-/// The host's own RAM numbers (no worker running yet).
+/// The host's own RAM numbers (no worker running yet); Windows included, which has no /proc/meminfo.
 fn host_ram() -> Option<MemUse> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let field = |name: &str| -> Option<u64> {
-        let line = text.lines().find(|l| l.starts_with(name))?;
-        line.split_whitespace()
-            .nth(1)?
-            .parse::<u64>()
-            .ok()
-            .map(|kb| kb * 1024)
-    };
-    let (total, avail) = (field("MemTotal:")?, field("MemAvailable:")?);
-    Some(MemUse {
-        used: total.saturating_sub(avail),
-        total,
-    })
+    let (used, total) = graft_workers::host::ram()?;
+    Some(MemUse { used, total })
 }
 
 /// The accelerator's own memory numbers, for when no worker has reported yet (the status bar shows the
@@ -112,31 +100,11 @@ fn host_vram() -> Option<MemUse> {
         .ok()
         .and_then(|v| v.split(',').next().map(|s| s.trim().to_owned()))
         .filter(|s| s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty());
-    let mut cmd = std::process::Command::new("nvidia-smi");
-    cmd.args([
-        "--query-gpu=memory.used,memory.total",
-        "--format=csv,noheader,nounits",
-    ]);
-    if let Some(i) = first {
-        cmd.args(["-i", &i]);
-    }
-    let value = cmd
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| {
-            let text = String::from_utf8_lossy(&o.stdout).into_owned();
-            let mut it = text
-                .lines()
-                .next()?
-                .split(',')
-                .map(|x| x.trim().parse::<u64>().ok());
-            let (used, total) = (it.next()??, it.next()??);
-            Some(MemUse {
-                used: used << 20,
-                total: total << 20,
-            })
-        });
+    // The same nvidia-smi lookup the setup uses (graft_workers::host): started by bare name it was not
+    // found on Windows (it lives in System32 or NVSMI, not always on PATH), so VRAM read "–" on a
+    // machine with a GPU; it also runs without a console window and with a time limit.
+    let value =
+        graft_workers::host::vram(first.as_deref()).map(|(used, total)| MemUse { used, total });
     *cache = Some((Instant::now(), value));
     value
 }

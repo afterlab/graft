@@ -40,7 +40,10 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
     {
         return Some(forced);
     }
-    let driver = nvidia_driver_major().await;
+    let driver = match crate::host::driver_async().await {
+        crate::host::Driver::Found { major, .. } => Some(major),
+        crate::host::Driver::Missing(_) => None,
+    };
     let supported = |ix: &str| match CUDA_DRIVERS.iter().find(|(name, _)| *name == ix) {
         Some((_, min)) => driver.is_some_and(|d| d >= *min),
         None => ix == "cpu",
@@ -53,16 +56,34 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
         .cloned()
 }
 
-async fn nvidia_driver_major() -> Option<u32> {
-    let out = tokio::process::Command::new("nvidia-smi")
-        .args(["--query-gpu=driver_version", "--format=csv,noheader"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .await
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    text.lines().next()?.trim().split('.').next()?.parse().ok()
+/// Why [`choose_torch_index`] picked no CUDA build for `preferred`, for the setup's Details: no driver
+/// (and why: not found, failed, timed out), a driver too old for every CUDA build listed, or
+/// `GRAFT_TORCH_INDEX`.
+pub(crate) async fn no_cuda_reason(preferred: &[String]) -> String {
+    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        return format!("GRAFT_TORCH_INDEX chooses the {forced} build");
+    }
+    match crate::host::driver_async().await {
+        crate::host::Driver::Missing(why) => why,
+        crate::host::Driver::Found { version, .. } => {
+            let oldest = preferred
+                .iter()
+                .filter_map(|ix| CUDA_DRIVERS.iter().find(|(name, _)| name == ix))
+                .map(|(_, min)| *min)
+                .min();
+            match oldest {
+                Some(min) => format!(
+                    "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again"
+                ),
+                None => {
+                    format!("NVIDIA driver {version} found, but the plugins list no CUDA build")
+                }
+            }
+        }
+    }
 }
 
 /// Accumulates one environment project.

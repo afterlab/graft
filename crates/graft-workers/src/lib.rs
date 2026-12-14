@@ -4,6 +4,7 @@
 
 pub mod env;
 pub mod fanout;
+pub mod host;
 mod platform;
 pub mod pool;
 pub mod shm;
