@@ -232,10 +232,19 @@
       ]
     },
     "CompareMedia": {
-      "type": "string",
-      "enum": [
-        "image",
-        "video"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "image",
+            "video"
+          ]
+        },
+        {
+          "description": "Two sounds on one clock: stacked waveforms and an A/B toggle at the same position.",
+          "type": "string",
+          "const": "audio"
+        }
       ]
     },
     "Constraints": {
@@ -1031,6 +1040,35 @@
           "required": [
             "compare"
           ]
+        },
+        {
+          "description": "The sound of output `source` with a region taken from (and written back to) the `Float`\nseconds inputs `start` and `end`: dragging on the waveform sets both in one edit.",
+          "type": "object",
+          "properties": {
+            "audio_range": {
+              "type": "object",
+              "properties": {
+                "end": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio_range"
+          ]
         }
       ]
     },
@@ -1670,6 +1708,35 @@
           "additionalProperties": false,
           "required": [
             "abc_score"
+          ]
+        },
+        {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
           ]
         }
       ]

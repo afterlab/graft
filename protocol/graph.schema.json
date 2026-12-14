@@ -1040,6 +1040,35 @@
           "required": [
             "abc_score"
           ]
+        },
+        {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
+          ]
         }
       ]
     }
