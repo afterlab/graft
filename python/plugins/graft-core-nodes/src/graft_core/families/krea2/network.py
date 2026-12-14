@@ -8,7 +8,8 @@ the joint sequence (padded text keys masked). Text conditioning is a stack of K 
 shared modulation (`tproj`) that every block offsets by its own learned table (`mod.lin`, six vectors flattened).
 Attention is grouped-query with q/k RMSNorm, 3-axis RoPE (text at the origin, image tokens at (0, row, col)) and a
 sigmoid output gate; every RMSNorm scales by 1 + weight and normalises in float32. Attention goes through
-`graft_core.components.attention`, the block loop through `graft_core.patches.run_blocks`.
+`graft_core.components.attention`, the block loop through `graft_core.patches.run_blocks`. Reference editing (`edit.py`)
+joins clean reference tokens after the image tokens at their own positions (frame 1, 2) and reads only the target back.
 """
 
 from __future__ import annotations
@@ -240,41 +241,76 @@ class Krea2Transformer(nn.Module):
         args = (timestep.float() * 1e3)[:, None, None] * freqs
         return self.tmlp(torch.cat([torch.cos(args), torch.sin(args)], dim=-1).to(dtype))
 
-    def rotary(self, text_len: int, grid: tuple[int, int], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-        key = (text_len, grid, str(device))
+    def rotary(self, text_len: int, grid: tuple[int, int], device: torch.device,
+               extra: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+        """RoPE of text (at the origin), the target grid at frame 0 and, after them, `extra` ids [R, 3] (references)."""
+        key = (text_len, grid, str(device), None if extra is None else (tuple(extra.shape), hash(extra.numpy().tobytes())))
         cached = self._rope_cache.get(key)
         if cached is None:
             h, w = grid
             image = torch.zeros(h, w, 3, device=device)
             image[..., 1] = torch.arange(h, device=device)[:, None]
             image[..., 2] = torch.arange(w, device=device)[None, :]
-            ids = torch.cat([torch.zeros(text_len, 3, device=device), image.reshape(h * w, 3)])
-            cached = self.rope(ids)
+            parts = [torch.zeros(text_len, 3, device=device), image.reshape(h * w, 3)]
+            if extra is not None:
+                parts.append(extra.to(device=device, dtype=torch.float32))
+            cached = self.rope(torch.cat(parts))
             if len(self._rope_cache) > 8:
                 self._rope_cache.clear()
             self._rope_cache[key] = cached
         return cached
 
     def forward(self, hidden: torch.Tensor, context: torch.Tensor, timestep: torch.Tensor, grid: tuple[int, int], *,
-                context_mask: torch.Tensor | None = None, patch_ctx: patches.PatchContext | None = None) -> torch.Tensor:
+                context_mask: torch.Tensor | None = None, references: dict[str, Any] | None = None,
+                patch_ctx: patches.PatchContext | None = None) -> torch.Tensor:
         """`hidden` [B, N, 64] packed latents (row-major over the `grid` (h, w) of 2x2 patches), `context` [B, L, K, D]
         stacked text-encoder states, `timestep` [B] flow time in [0, 1], `context_mask` [B, L] valid text tokens (None:
-        all). Returns the velocity [B, N, 64]."""
+        all). `references` (reference editing, `edit.call_references`): clean packed tokens [B, R, 64] joined after the
+        target at the same time, their ids [R, 3] and per-reference (token count, boost). Returns the velocity [B, N, 64]."""
         b, n = hidden.shape[0], hidden.shape[1]
         length = context.shape[1]
         temb = self.time_embedding(timestep, hidden.dtype)
         temb_mod = self.tproj(temb)
-        text_mask = mask = None
+        text_mask = valid = None
         if context_mask is not None:
             valid = context_mask.to(hidden.device).bool()
             text_mask = valid[:, None, None, :]
-            mask = torch.cat([valid, valid.new_ones(b, n)], dim=1)[:, None, None, :]
         txt = self.txtmlp(self.txtfusion(context, text_mask))
         joint = torch.cat([txt, self.first(hidden)], dim=1)
-        rope = self.rotary(length, grid, hidden.device)
+        r = 0
+        if references is None:
+            rope = self.rotary(length, grid, hidden.device)
+        else:
+            refs = references["tokens"].to(hidden.device, hidden.dtype)
+            r = refs.shape[1]
+            joint = torch.cat([joint, self.first(refs)], dim=1)
+            rope = self.rotary(length, grid, hidden.device, references["ids"])
+        mask = self.joint_mask(valid, b, length, n, r, None if references is None else references["spans"], hidden.dtype, hidden.device)
 
         pctx = patch_ctx or patches.PatchContext()
-        pctx.extras.update(text_tokens=length, image_tokens=n, grid=tuple(grid))
+        pctx.extras.update(text_tokens=length, image_tokens=n, reference_tokens=r, grid=tuple(grid))
         joint = patches.point(f"{PATCH_NAME}.pre_blocks", joint, pctx)
         joint = patches.run_blocks(PATCH_NAME, joint, pctx, self.blocks, lambda block, x, i: block(x, temb_mod, rope, mask))
-        return self.last(joint[:, length:], temb)
+        return self.last(joint[:, length:length + n], temb)
+
+    @staticmethod
+    def joint_mask(valid: torch.Tensor | None, b: int, length: int, n: int, r: int, spans: list[tuple[int, float]] | None,
+                   dtype: torch.dtype, device: torch.device) -> torch.Tensor | None:
+        """The joint sequence's attention mask: padded text keys off (boolean `[B, 1, 1, S]`); with a reference boost an
+        additive `[B or 1, 1, S, S]` mask that also adds log(boost) from the target's queries to that reference's keys."""
+        if all(bst == 1.0 for _s, bst in spans or []):
+            if valid is None:
+                return None
+            return torch.cat([valid, valid.new_ones(b, n + r)], dim=1)[:, None, None, :]
+        from graft_core.families.krea2.edit import log_boost
+
+        total = length + n + r
+        bias = torch.zeros(1 if valid is None else b, 1, total, total, dtype=dtype, device=device)
+        start = length + n
+        for size, bst in spans or []:
+            if bst != 1.0:
+                bias[:, :, length:length + n, start:start + size] = log_boost(bst)
+            start += size
+        if valid is not None:
+            bias[:, :, :, :length].masked_fill_(~valid[:, None, None, :], torch.finfo(dtype).min)
+        return bias

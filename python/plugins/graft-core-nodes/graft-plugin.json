@@ -3711,6 +3711,133 @@
       }
     },
     {
+      "id": "Krea2EditReference",
+      "version": "1.0",
+      "title": "Krea 2 edit reference",
+      "category": "conditioning/guidance",
+      "description": "Fit a picture to the output size (the edit LoRAs' trained protocol), encode it with the VAE and attach it as a reference to the positive prompt of a Krea 2 edit. Chain two for two-picture edits (scene first, then subject). The negative needs none: it shares the positive's references.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "target",
+          "ty": "Latent<A>",
+          "description": "The latent the sampler starts from (Empty latent): the output size.",
+          "constraints": {}
+        },
+        {
+          "name": "fit",
+          "ty": "String",
+          "description": "fit: keep the picture's aspect inside the output (trained); crop: centre-crop to the output's aspect.",
+          "constraints": {
+            "choices": [
+              "fit",
+              "crop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fit"
+        },
+        {
+          "name": "position",
+          "ty": "String",
+          "description": "aligned: on the output's layout (trained); beside: next to the canvas, so the layout is free (a person into a scene: scene aligned, person beside); bag of features: experimental.",
+          "constraints": {
+            "choices": [
+              "aligned",
+              "beside",
+              "bag of features"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "aligned"
+        },
+        {
+          "name": "boost",
+          "ty": "Float",
+          "description": "Pull toward the reference's look (above 1) or loosen it (below 1); 1 is off.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "krea2"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:krea2_edit_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit reference",
+        "identity edit",
+        "krea 2 edit",
+        "krea2 edit",
+        "Krea2EditModelPatch",
+        "ReferenceLatent",
+        "source image"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
       "id": "LatentBatch",
       "version": "1.0",
       "title": "Batch latents",
@@ -9201,6 +9328,108 @@
       }
     },
     {
+      "id": "TextEncodeKrea2Edit",
+      "version": "1.0",
+      "title": "Text encode (Krea 2 edit)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The picture to edit (two-picture edits: the scene).",
+          "constraints": {}
+        },
+        {
+          "name": "image_b",
+          "ty": "Image",
+          "description": "A second reference (two-picture edits: the subject).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "grounding_px",
+          "ty": "Int",
+          "description": "Longest side the encoder sees (0: as is). Lower follows the instruction more, higher keeps more likeness; the LoRAs were trained at 384 to 768.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 768
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "krea2"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:text_encode_krea2_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "grounded prompt",
+        "identity edit",
+        "krea 2 edit",
+        "krea2 edit",
+        "Krea2EditGroundedEncode",
+        "qwen3-vl",
+        "reference edit"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImage",
       "version": "1.0",
       "title": "Text encode (Qwen-Image)",
@@ -12391,6 +12620,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "a79eee5fac07fdac04a8bfdb2ce29002d57cc6b0d02e383a5288abd8e7a649ad",
-  "code_hash": "d27eaf94fa00431cce75a0d16ac12b83bceebc846a9300ed965ed0d54f381bf5"
+  "manifest_hash": "20eef6ed9f6978deb906e2385cf689783948a5fabd0354a48ed97bb6e1872610",
+  "code_hash": "ccaa4a146d63c55fad9a144ea18c9a11d56dd1d1c3dfb1af93a59bcafbd0ea41"
 }
