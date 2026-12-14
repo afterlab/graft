@@ -1,0 +1,298 @@
+{
+  "manifest_version": 1,
+  "name": "graft.ltx",
+  "version": "0.1.0",
+  "title": "Graft LTX",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "ltx2",
+      "title": "LTX-2.5",
+      "latent": {
+        "channels": 128,
+        "downscale": 32,
+        "kind": "av",
+        "temporal": 8,
+        "frames_rule": "8n+1",
+        "audio_rate": 25.0,
+        "sample_rate": 48000,
+        "parts": {
+          "video": {
+            "channels": 128,
+            "downscale": 32,
+            "kind": "video",
+            "temporal": 8,
+            "frames_rule": "8n+1"
+          },
+          "audio": {
+            "channels": 128,
+            "downscale": 1,
+            "kind": "audio",
+            "audio_rate": 25.0,
+            "sample_rate": 48000
+          }
+        }
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LTXLatentUpscale",
+      "version": "1.0",
+      "title": "LTX latent upscale",
+      "category": "video/ltx",
+      "description": "Double an LTX-2.5 video latent with a latent upscaler: the spatial upscaler doubles height and width (run the second sampling stage at 2x), the temporal one doubles the frames. The latent is denormalised with the VAE's statistics, upscaled and normalised again, so give the VAE the latent came from.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "upscaler",
+          "ty": "ModelFile<latent_upscaler>",
+          "widget": {
+            "model": {
+              "kind": "latent_upscaler",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The LTX-2.5 video VAE (only its latent statistics are used).",
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_latent_upscale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "latent upsampler",
+        "ltx",
+        "LTXVLatentUpsampler",
+        "spatial upscale",
+        "temporal upscale",
+        "x2"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/ltx": "LTX"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "video": "Video",
+    "video/ltx": "LTX"
+  },
+  "model_rules": [
+    {
+      "kind": "vae",
+      "arch": "ltx2",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "encoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            48,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            128,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "per_channel_statistics.mean-of-means",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "LTX-2.5 video VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "ltx2",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "encoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            48,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.det_stages.0.0.attn.qkv.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "decoder.diff_blocks.0.attn.qkv.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "LTX-2.5 video VAE (diffusion decoder)"
+    },
+    {
+      "kind": "vae",
+      "arch": "ltx2",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "audio_vae.encoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            2,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "vocoder.vocoder.conv_pre.weight",
+          "shape": [
+            null,
+            128,
+            7
+          ]
+        },
+        {
+          "name": "vocoder.bwe_generator.conv_pre.weight",
+          "shape": [
+            null,
+            128,
+            7
+          ]
+        }
+      ],
+      "description": "LTX-2.5 audio VAE with vocoder"
+    },
+    {
+      "kind": "latent_upscaler",
+      "arch": "ltx2",
+      "tensors": [
+        {
+          "name": "initial_conv.weight",
+          "shape": [
+            null,
+            128,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "final_conv.weight",
+          "shape": [
+            128,
+            null,
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "LTX-2.5 latent upscaler"
+    }
+  ],
+  "manifest_hash": "5c03b836578a4ee4ed88c5eed45f400f5bacaa318bd8a7f420e913343b17024d",
+  "code_hash": "9396855307d6c145fe12d8e4b51ce1228bc5f77dc209c2966a5731ec4dd81f48"
+}
