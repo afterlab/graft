@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 8;
+pub(crate) const DETECT_VERSION: u32 = 9;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -68,6 +68,7 @@ pub(crate) fn detect_with(
             .unwrap_or_else(|| unrecognised(h, hint)),
     };
     d.dtype = h.dominant_dtype();
+    flux_lineage(&mut d, hint);
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();
     }
@@ -259,7 +260,7 @@ fn flux_transformer(h: &Header) -> Option<Detected> {
         .unsupported("FLUX.1 Fill (no prototype loader)"),
         Some(128) => Detected::new(
             "diffusion_model",
-            "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny/kontext)",
+            "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny)",
         )
         .arch("flux1.depth")
         .unsupported("FLUX.1 control variant with a 128-wide input (no prototype loader)"),
@@ -275,6 +276,27 @@ fn flux_transformer(h: &Header) -> Option<Detected> {
         .arch("flux1.schnell"),
     };
     Some(d)
+}
+
+/// FLUX.1 Krea dev and Kontext dev have exactly the shapes of FLUX.1 dev (Kontext keeps the 64-wide `img_in`: it
+/// appends reference tokens instead of channels), so only the file name tells them apart.
+fn flux_lineage(d: &mut Detected, hint: &FolderHint) {
+    let (Some(name), true) = (
+        hint.name.as_deref(),
+        d.arch.as_ref().is_some_and(|a| a.as_str() == "flux1.dev"),
+    ) else {
+        return;
+    };
+    // Kontext wins when both words are in the name.
+    let (arch, word) = if name.contains("kontext") {
+        ("flux1.kontext", "kontext")
+    } else if name.contains("krea") {
+        ("flux1.krea", "krea")
+    } else {
+        return;
+    };
+    d.arch = Some(graft_types::ArchId::new(arch));
+    d.rule = format!("{} (file name says {word})", d.rule);
 }
 
 /// KL autoencoders: 4 latent channels is the SD family (taken as `sdxl`), 16 the FLUX autoencoder.

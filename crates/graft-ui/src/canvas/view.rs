@@ -161,6 +161,8 @@ pub struct CanvasView {
     pub(super) agent: super::agent::AgentMarks,
     /// Preview images of workflows other than the one on screen that left their run logs.
     pub(super) parked_retired: Vec<Arc<RenderImage>>,
+    /// The edit history list is shown (View > Undo History, Ctrl+H).
+    pub(super) history_open: bool,
     #[cfg(feature = "dev")]
     pub(super) harness: super::harness::HarnessState,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
@@ -280,6 +282,10 @@ impl CanvasView {
         let seen_key = seen.clone();
         #[cfg(feature = "dev")]
         let harness = super::harness::HarnessState::new(&options.harness);
+        #[cfg(feature = "dev")]
+        let history_open = options.harness.history;
+        #[cfg(not(feature = "dev"))]
+        let history_open = false;
         let mut settings = settings::load(options.settings.as_deref());
         if let Some(style) = options.wire_style {
             settings.wire_style = style;
@@ -327,6 +333,7 @@ impl CanvasView {
             owners: Default::default(),
             agent: Default::default(),
             parked_retired: Vec::new(),
+            history_open,
             #[cfg(feature = "dev")]
             harness,
             dwell: None,
@@ -348,6 +355,11 @@ impl CanvasView {
             view.activate_workflow(0, cx);
         }
         view
+    }
+
+    /// Which workflow is on screen and its edit revision (Run on Change runs again when the revision moves).
+    pub fn change_stamp(&self) -> (u64, u64) {
+        (self.editor.uid(), self.editor.revision())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -627,13 +639,14 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::OpenPalette, window, cx| {
                 let at = this.drop_point();
                 this.open_palette(at, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ToggleHistory, _, cx| {
+                this.history_open = !this.history_open;
+                cx.notify();
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        #[cfg(feature = "dev")]
-        let history = self.history_element();
-        #[cfg(not(feature = "dev"))]
-        let history: Option<AnyElement> = None;
+        let history = self.history_element(cx);
         self.node_actions(root, cx)
             .child(element)
             .children(self.notes_elements(cx))

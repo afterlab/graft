@@ -1,0 +1,264 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c05",
+  "meta": {
+    "title": "FLUX.1 Krea dev 1024",
+    "description": "FLUX.1 Krea dev text to image at 1024x1024: 28 Euler steps on the simple scheduler, distilled guidance 4.5, fixed seed.",
+    "tags": [
+      "flux",
+      "krea",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "title": "Krea dev model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux1.krea"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "title": "Text encoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a street market in the rain at night, neon reflections on wet stone, a vendor handing over a paper bag, natural skin, 35mm photograph"
+        },
+        "t5_text": {
+          "value": "a street market in the rain at night, neon reflections on wet stone, a vendor handing over a paper bag, natural skin, 35mm photograph"
+        },
+        "guidance": {
+          "value": 4.5
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 28
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux-krea"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            200
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            750,
+            775
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            625
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            875
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            525
+          ]
+        }
+      }
+    }
+  }
+}

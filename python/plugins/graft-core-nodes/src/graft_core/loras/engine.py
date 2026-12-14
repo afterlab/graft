@@ -39,7 +39,8 @@ def target_index(handle: g.ModelHandle, *, clip: bool) -> tuple[TargetIndex, tup
     """The index a handle's patches resolve against, its cache key, and the file namespaces it takes."""
     family = family_of(handle.arch)
     if clip:
-        return TargetIndex(family, clip_indexes(handle.arch)), ("clip", handle.arch), CLIP_NAMESPACES
+        indexes = clip_indexes(handle.arch)
+        return TargetIndex(family, indexes), ("clip", handle.arch), tuple(indexes) or CLIP_NAMESPACES
     base = handle.descriptor.get("path")
     if not base:
         raise g.Unsupported(f"{handle.descriptor.get('name', handle.key)}: the model descriptor names no weights file to map LoRA keys on")
@@ -62,11 +63,13 @@ def require_ok(report: MappingReport, name: str) -> None:
 
 
 def components(root: nn.Module, arch: str) -> dict[str, nn.Module]:
-    """Component name -> module: the text towers of a clip entry, else the diffusion network itself."""
-    towers = {n: getattr(root, n) for n in CLIP_PARTS if isinstance(getattr(root, n, None), nn.Module)}
+    """Component name -> module: the text towers of a clip entry (CLIP-L / CLIP-G / T5 and the family's text slots, the
+    attribute names LoadTextEncoder uses), else the diffusion network itself."""
+    spec = find_family(arch)
+    names = (*CLIP_PARTS, *(s.name for s in (spec.text if spec is not None else ())))
+    towers = {n: getattr(root, n) for n in names if isinstance(getattr(root, n, None), nn.Module)}
     if towers:
         return towers
-    spec = find_family(arch)
     return {spec.lora_component if spec is not None else "unet": root}
 
 

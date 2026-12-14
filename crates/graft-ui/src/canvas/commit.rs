@@ -194,6 +194,13 @@ impl CanvasView {
         self.history_step(false, cx);
     }
 
+    /// The history list's click: `steps` undos (or redos) in one go.
+    pub(super) fn history_jump(&mut self, undo: bool, steps: usize, cx: &mut Context<Self>) {
+        for _ in 0..steps {
+            self.history_step(undo, cx);
+        }
+    }
+
     fn history_step(&mut self, undo: bool, cx: &mut Context<Self>) {
         self.cancel_gesture(cx);
         self.end_coalescing();
