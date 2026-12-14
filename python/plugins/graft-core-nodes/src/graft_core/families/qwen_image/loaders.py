@@ -22,12 +22,17 @@ def convert(state: dict[str, Any], info: FileInfo) -> dict[str, Any]:
     return {network_name(k, info.prefix): v for k, v in state.items() if not k.endswith(SKIPPED)}
 
 
-def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torch.bfloat16, device: str = "cpu") -> nn.Module:
+def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torch.bfloat16, device: str = "cpu",
+          zero_cond_t: bool = False) -> nn.Module:
+    """`zero_cond_t`: Edit 2511's reference modulation at t = 0 (the weights do not say; the variant does)."""
+    from dataclasses import replace
+
     from graft_core.components.quant import load_quantized, read_quant_state
     from graft_core.loading.meta import empty_module
 
     info = inspect(path)
-    model = empty_module(lambda: QwenImageTransformer(info.config))
+    cfg = replace(info.config, zero_cond_t=bool(zero_cond_t))  # the variant decides (a 2511 marker only sets auto's choice)
+    model = empty_module(lambda: QwenImageTransformer(cfg))
     state = convert(read_quant_state(path, prefixes=[info.prefix] if info.prefix else None), info)
     load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
     return model.eval().requires_grad_(False)
@@ -35,4 +40,4 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
 
 @g.model_loader(LOADER)
 def load_transformer(descriptor: dict[str, Any]) -> nn.Module:
-    return build(descriptor["path"], storage=descriptor.get("weight_dtype", "auto"))
+    return build(descriptor["path"], storage=descriptor.get("weight_dtype", "auto"), zero_cond_t=bool(descriptor.get("zero_cond_t")))
