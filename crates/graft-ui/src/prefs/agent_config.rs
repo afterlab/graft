@@ -72,7 +72,8 @@ fn graft_exe() -> PathBuf {
         return me;
     }
     let dir = me.parent().map(Path::to_path_buf).unwrap_or_default();
-    [dir.join(name), dir.join("..").join(name)].into_iter().find(|p| p.is_file()).map(|p| p.canonicalize().unwrap_or(p)).unwrap_or(me)
+    // Plain form: an agent's config holding `\\?\C:\…\graft.exe` is refused by some agents' launchers.
+    [dir.join(name), dir.join("..").join(name)].into_iter().find(|p| p.is_file()).map(|p| graft_types::fs_util::canonicalize(&p).unwrap_or(p)).unwrap_or(me)
 }
 
 /// Shell quoting: single quotes on Unix, double quotes on Windows; plain when nothing needs it.

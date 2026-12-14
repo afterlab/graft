@@ -63,8 +63,9 @@ impl OutputsPanel {
 
     pub(super) fn open_external(&mut self, id: ItemId, cx: &mut Context<Self>) {
         let Some(item) = self.item(id) else { return };
-        // An absolute path, so a file name can never be read as an option by the opener.
-        match item.path.canonicalize() {
+        // An absolute path, so a file name can never be read as an option by the opener; the plain form,
+        // since the Windows shell does not open a `\\?\C:\…` path.
+        match graft_types::fs_util::canonicalize(&item.path) {
             Ok(path) => cx.open_with_system(&path),
             Err(e) => {
                 let text = format!("Cannot open {}: {e}", item.name);
@@ -75,7 +76,8 @@ impl OutputsPanel {
 
     /// "Show in folder": the file manager at the output, selected where the platform can.
     pub(super) fn show_in_folder(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        if let Some(path) = self.item(id).and_then(|i| i.path.canonicalize().ok()) {
+        // Plain form: Explorer's /select does not understand `\\?\C:\…`.
+        if let Some(path) = self.item(id).and_then(|i| graft_types::fs_util::canonicalize(&i.path).ok()) {
             cx.reveal_path(&path);
         }
     }

@@ -14,7 +14,9 @@ pub fn python_root_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     let exe_dir = std::env::current_exe()
         .ok()
-        .map(|p| p.canonicalize().unwrap_or(p))
+        // Plain form, not `\\?\C:\…`: the python root ends up in every generated pyproject.toml (uv
+        // editable sources) and so in Python's own paths.
+        .map(|p| graft_types::fs_util::canonicalize(&p).unwrap_or(p))
         .and_then(|p| p.parent().map(Path::to_path_buf));
     if let Some(dir) = &exe_dir {
         candidates.push(dir.join("python"));
@@ -35,5 +37,5 @@ pub fn find_python_root() -> Option<PathBuf> {
     python_root_candidates()
         .into_iter()
         .find(|d| d.join("graft-worker").is_dir())
-        .map(|d| d.canonicalize().unwrap_or(d))
+        .map(|d| graft_types::fs_util::canonicalize(&d).unwrap_or(d))
 }

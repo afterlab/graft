@@ -88,7 +88,8 @@ pub fn examples_dir() -> Option<std::path::PathBuf> {
         .chain(here.ancestors().take(5).map(|d| d.join("examples")))
         .chain([here.join("../share/graft/examples")]);
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| d.canonicalize().ok())
+    // Plain form (not `\\?\C:\…` on Windows): documents opened from here show and record this path.
+    near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| graft_types::fs_util::canonicalize(&d).ok())
 }
 
 /// Where File > Open starts: `dir`, or the examples folder when `dir` is only the working directory (nothing
