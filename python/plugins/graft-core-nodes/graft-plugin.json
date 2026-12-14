@@ -81,6 +81,14 @@
       }
     },
     {
+      "id": "krea2",
+      "title": "Krea 2",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
       "id": "qwen_image",
       "title": "Qwen-Image",
       "latent": {
@@ -101,6 +109,14 @@
       "title": "SD 1.5",
       "latent": {
         "channels": 4,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "zimage",
+      "title": "Z-Image",
+      "latent": {
+        "channels": 16,
         "downscale": 8
       }
     }
@@ -359,6 +375,101 @@
       "category_labels": {
         "image": "Image",
         "image/adjust": "Adjust"
+      }
+    },
+    {
+      "id": "ApplyModelPatch",
+      "version": "1.0",
+      "title": "Apply Model Patch",
+      "category": "loaders/patches",
+      "description": "Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "Model patch",
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "kind",
+          "ty": "String",
+          "description": "auto detects the patch kind from the file.",
+          "advanced": true,
+          "constraints": {},
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.patches.nodes:apply_model_patch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "controlnet union",
+        "model patch",
+        "ModelPatchLoader",
+        "patch"
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
       }
     },
     {
@@ -2075,9 +2186,11 @@
           "constraints": {
             "choices": [
               "anima",
+              "krea2",
               "qwen_image",
               "qwen_image21",
               "sd15",
+              "zimage",
               "sdxl",
               "flux1"
             ]
@@ -4702,6 +4815,145 @@
       }
     },
     {
+      "id": "LoadKrea2",
+      "version": "1.0",
+      "title": "Load Krea 2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "krea2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "raw"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:load_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "krea 2",
+        "krea-2",
+        "krea2",
+        "load unet",
+        "raw",
+        "turbo",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadLLM",
       "version": "1.0",
       "title": "Load LLM",
@@ -4813,10 +5065,10 @@
     },
     {
       "id": "LoadLoRA",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on every family with LoRA support (kohya, XLabs, diffusers / ai-toolkit and PEFT layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -4877,12 +5129,13 @@
         {
           "name": "apply",
           "ty": "String",
-          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights; bake also requantises fp8 and int8 weights with the LoRA in (seeded stochastic rounding, base speed; for a LoRA set that stays the same).",
           "advanced": true,
           "constraints": {
             "choices": [
               "auto",
-              "side_path"
+              "side_path",
+              "bake"
             ]
           },
           "widget": {
@@ -5299,8 +5552,10 @@
           "constraints": {
             "choices": [
               "anima",
+              "krea2",
               "qwen_image",
-              "qwen_image21"
+              "qwen_image21",
+              "zimage"
             ]
           },
           "widget": {
@@ -5555,13 +5810,18 @@
         {
           "name": "family",
           "ty": "String",
-          "description": "Which model family the VAE belongs to; auto uses the architecture the registry detected for the file.",
+          "description": "Which model family the VAE serves; auto uses the architecture the registry detected for the file (a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set).",
           "const_only": true,
           "constraints": {
             "choices": [
               "auto",
               "sdxl",
-              "sd15"
+              "sd15",
+              "anima",
+              "krea2",
+              "qwen_image",
+              "qwen_image21",
+              "zimage"
             ]
           },
           "widget": {
@@ -5665,6 +5925,169 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/vae": "VAE"
+      }
+    },
+    {
+      "id": "LoadZImageModel",
+      "version": "1.0",
+      "title": "Load Z-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "zimage"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Turbo and Base files have the same shapes; auto takes the variant from the file name.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "cfg_normalization",
+          "ty": "Float",
+          "description": "Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference pipeline's cfg_normalization).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_truncation",
+          "ty": "Float",
+          "description": "Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "zimage"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:load_zimage_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "lumina2",
+        "UNETLoader",
+        "z image base",
+        "z image turbo",
+        "z-image",
+        "zimage"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
       }
     },
     {
@@ -8257,6 +8680,125 @@
       }
     },
     {
+      "id": "StepCache",
+      "version": "1.0",
+      "title": "Step cache",
+      "category": "sampling/advanced",
+      "description": "Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the accumulated input change stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (about 0.05 to 0.2 is usual); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "fbcache",
+              "teacache"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "max_consecutive_skips",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 100
+          },
+          "default": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.stepcache.nodes:step_cache",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "cache",
+        "faster",
+        "fbcache",
+        "first block cache",
+        "speed",
+        "step cache",
+        "teacache"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
       "id": "StitchCrops",
       "version": "1.0",
       "title": "Stitch crops",
@@ -8575,6 +9117,83 @@
         "CLIPTextEncodeFlux",
         "flux prompt",
         "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeKrea2",
+      "version": "1.0",
+      "title": "Text encode (Krea 2)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "krea2"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:text_encode_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "krea 2",
+        "krea2",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen3-vl"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -8968,6 +9587,72 @@
         "negative prompt",
         "positive prompt",
         "prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeZImage",
+      "version": "1.0",
+      "title": "Text encode (Z-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, family zimage): the chat template with thinking on, the second-to-last layer, up to 512 tokens. Chinese and English prompts both work; text to render goes in quotes. A negative prompt (Base with CFG) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<zimage>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<zimage>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:text_encode_zimage",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "qwen3 prompt",
+        "z-image prompt",
+        "zimage"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -10335,6 +11020,63 @@
     },
     {
       "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "txtfusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "first.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "blocks.0.attn.gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "text_fusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.attn.to_gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
       "arch": "qwen_image",
       "prefixes": [
         "",
@@ -10434,6 +11176,176 @@
         }
       ],
       "description": "Qwen-Image 2.1 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.q_norm.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.norm_q.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (PEFT, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (diffusers, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya, fused qkv)"
     },
     {
       "kind": "text_encoder",
@@ -11479,6 +12391,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "795bbc2597bb6278de1c69c40a0fea2cd1d7905f07aef3c80015bf7dffb5c349",
-  "code_hash": "3bdae86d3c4c8c8f8a42dee76ec947b3c0c25ec8b2b9d72a00636246e439bbe8"
+  "manifest_hash": "a79eee5fac07fdac04a8bfdb2ce29002d57cc6b0d02e383a5288abd8e7a649ad",
+  "code_hash": "d27eaf94fa00431cce75a0d16ac12b83bceebc846a9300ed965ed0d54f381bf5"
 }
