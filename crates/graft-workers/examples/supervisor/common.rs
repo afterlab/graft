@@ -202,6 +202,10 @@ pub async fn run(handle: &WorkerHandle, req: Execute) -> Result<TaskOutcome, Wor
                 TaskEvent::Preview(p) => {
                     say(format!("task {task}: preview {}x{}", p.width, p.height))
                 }
+                TaskEvent::AudioChunk(c) => say(format!(
+                    "task {task}: audio chunk {} {} Hz x{}",
+                    c.port, c.sample_rate, c.channels
+                )),
                 TaskEvent::Log(l) => say(format!("task {task}: log {} {}", l.level, l.message)),
             }
         }

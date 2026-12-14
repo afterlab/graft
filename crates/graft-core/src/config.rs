@@ -171,6 +171,23 @@ mod secs {
     }
 }
 
+/// The marker file that turns portable mode on: put it next to the executable.
+pub const PORTABLE_MARKER: &str = "graft.portable";
+
+/// The folder of the running executable when it holds [`PORTABLE_MARKER`]: portable mode keeps the
+/// user configuration (`config.toml`) and the data folder (`data`) there instead of in the user's
+/// profile. `GRAFT_*` variables still win over it.
+pub fn portable_root() -> Option<PathBuf> {
+    portable_root_of(&std::env::current_exe().ok()?)
+}
+
+fn portable_root_of(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    dir.join(PORTABLE_MARKER)
+        .is_file()
+        .then(|| dir.to_path_buf())
+}
+
 /// Where the layers come from. [`Layers::discover`] reads the real machine; tests and tools can build
 /// one by hand.
 #[derive(Clone, Debug, Default)]
@@ -191,8 +208,11 @@ impl Layers {
                     .map(|k| (k, v))
             })
             .collect();
-        let user_file = directories::ProjectDirs::from("", "", "graft")
-            .map(|d| d.config_dir().join("config.toml"));
+        let user_file = match portable_root() {
+            Some(root) => Some(root.join("config.toml")),
+            None => directories::ProjectDirs::from("", "", "graft")
+                .map(|d| d.config_dir().join("config.toml")),
+        };
         let dev_file = match env.get("GRAFT_DEV_CONFIG").filter(|v| !v.is_empty()) {
             Some(path) => Some(PathBuf::from(path)),
             None => Some(cwd.join(".graft-dev").join("config.toml")),
@@ -209,16 +229,19 @@ impl Config {
     /// The built-in defaults (a per-user data folder; outputs inside it).
     pub fn defaults() -> Self {
         // Windows: the local (non-roaming) AppData, since environments, caches and outputs run to many GB.
-        let data_dir = directories::ProjectDirs::from("", "", "graft")
-            .map(|d| {
-                (if cfg!(windows) {
-                    d.data_local_dir()
-                } else {
-                    d.data_dir()
+        // Portable mode: everything lives in `data` next to the executable.
+        let data_dir = portable_root().map(|r| r.join("data")).unwrap_or_else(|| {
+            directories::ProjectDirs::from("", "", "graft")
+                .map(|d| {
+                    (if cfg!(windows) {
+                        d.data_local_dir()
+                    } else {
+                        d.data_dir()
+                    })
+                    .to_path_buf()
                 })
-                .to_path_buf()
-            })
-            .unwrap_or_else(|| std::env::temp_dir().join("graft"));
+                .unwrap_or_else(|| std::env::temp_dir().join("graft"))
+        });
         Self {
             outputs_dir: data_dir.join("outputs"),
             data_dir,

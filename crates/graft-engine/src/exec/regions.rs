@@ -53,7 +53,13 @@ pub(crate) async fn run(
         ident,
     };
     match &r.kind {
-        RKind::Map { over } => cx.map(over, params).await,
+        RKind::Map { over } => {
+            let keep_going = ins
+                .get(&PortName::new("continue_on_error"))
+                .and_then(boolean)
+                .unwrap_or(false);
+            cx.map(over, params, keep_going).await
+        }
         RKind::Loop => cx.repeat(int(&ins, "count", 1).max(0) as u64, params).await,
         RKind::If { chosen } => {
             let cond = match chosen {
@@ -122,6 +128,7 @@ impl Cx<'_> {
         &self,
         over: &[PortName],
         params: BTreeMap<PortName, Value>,
+        keep_going: bool,
     ) -> Result<Outs, Fail> {
         let mut lists = BTreeMap::new();
         for p in over {
@@ -164,8 +171,17 @@ impl Cx<'_> {
             .collect();
         let results = futures::future::join_all(children.iter().map(run_child)).await;
         let mut per: Vec<BTreeMap<PortName, Value>> = Vec::with_capacity(len);
-        for r in results {
-            per.push(r?);
+        for (e, r) in results.into_iter().enumerate() {
+            match r {
+                Ok(outs) => per.push(outs),
+                // continue_on_error: a failed element is logged and left out of the result lists.
+                Err(Fail::Error { message, .. }) if keep_going => self.inst.job.log(
+                    "warn",
+                    self.path,
+                    format!("Map element {e} failed and was skipped: {message}"),
+                ),
+                Err(fail) => return Err(fail),
+            }
         }
         Ok(self
             .n

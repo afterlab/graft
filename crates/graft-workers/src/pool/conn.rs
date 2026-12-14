@@ -363,6 +363,7 @@ impl Conn {
             WorkerMsg::Started { task } => Self::emit(&st, task, TaskEvent::Started),
             WorkerMsg::Progress(p) => Self::emit(&st, p.task, TaskEvent::Progress(p)),
             WorkerMsg::Preview(p) => Self::emit(&st, p.task, TaskEvent::Preview(p)),
+            WorkerMsg::AudioChunk(c) => Self::emit(&st, c.task, TaskEvent::AudioChunk(c)),
             WorkerMsg::Log(line) => {
                 if let Some(task) = line.task {
                     Self::emit(&st, task, TaskEvent::Log(line.clone()));
