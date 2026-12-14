@@ -57,6 +57,8 @@ pub enum Command {
     Entry(usize),
     InsertNode(u32),
     AddReroute(u32, Point<f32>),
+    /// A sticky note at a graph point.
+    AddNote(Point<f32>),
     DeleteLink(u32),
     WireStyleMenu,
     WireStyle(WireStyle),
@@ -112,6 +114,7 @@ impl Command {
             Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert Node…",
             Command::AddReroute(..) => "Add Reroute",
+            Command::AddNote(_) => "Add Note",
             Command::DeleteLink(_) => "Delete Link",
             Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
@@ -196,7 +199,7 @@ impl CanvasView {
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
-            _ => vec![C::Category(0), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
@@ -408,6 +411,7 @@ impl CanvasView {
                 self.open_palette(at.unwrap_or_else(|| self.drop_point()), link, window, cx);
             }
             Command::AddReroute(w, p) => self.add_reroute(w, p, cx),
+            Command::AddNote(p) => self.add_note(p, window, cx),
             Command::DeleteLink(w) => self.delete_link(w, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),

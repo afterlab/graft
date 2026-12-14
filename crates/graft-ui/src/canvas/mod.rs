@@ -56,6 +56,7 @@ mod header;
 #[cfg(feature = "dev")]
 mod harness;
 mod frame_commands;
+mod notes;
 pub(crate) mod frames_panel;
 #[cfg(feature = "dev")]
 mod fixture;
