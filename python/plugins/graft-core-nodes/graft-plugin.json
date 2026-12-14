@@ -733,7 +733,7 @@
       "version": "1.0",
       "title": "Empty latent",
       "category": "latent/empty",
-      "description": "A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
       "inputs": [
         {
           "name": "arch",
@@ -802,6 +802,17 @@
             "max": 64
           },
           "default": 1
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Video families: pixel frames (the family's frame rule, e.g. 4n+1, rounds them down).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 4096
+          },
+          "default": 33
         }
       ],
       "outputs": [
@@ -3137,8 +3148,96 @@
       }
     },
     {
+      "id": "ReferenceLatent",
+      "version": "1.0",
+      "title": "Reference latent",
+      "category": "conditioning/guidance",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "desc",
+          "ty": "String",
+          "description": "What the reference shows (layout families).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "src_bbox",
+          "ty": "String",
+          "description": "The part of the reference meant: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "tgt_bbox",
+          "ty": "String",
+          "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.conditioning.nodes:reference_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit reference",
+        "image reference",
+        "layout box",
+        "multi reference",
+        "reference latent"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
       "id": "Sampler",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Sampler",
       "category": "sampling",
       "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
@@ -3270,6 +3369,14 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
         }
       ],
       "outputs": [
@@ -3342,7 +3449,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -3471,6 +3578,14 @@
           "name": "region",
           "ty": "Opaque<graft.core.crop>",
           "description": "Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter masks given for the whole picture are cut to it.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -3680,10 +3795,10 @@
     },
     {
       "id": "SetFlowShift",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Set flow shift",
       "category": "sampling/schedulers",
-      "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
+      "description": "Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only.",
       "inputs": [
         {
           "name": "model",
@@ -3696,7 +3811,8 @@
           "constraints": {
             "choices": [
               "dynamic",
-              "fixed"
+              "fixed",
+              "sigma_shift"
             ]
           },
           "widget": {
@@ -3727,10 +3843,10 @@
         {
           "name": "shift",
           "ty": "Float",
-          "description": "mu when the mode is fixed.",
+          "description": "mu when the mode is fixed; the sigma shift s when it is sigma_shift.",
           "constraints": {
             "min": -4.0,
-            "max": 8.0,
+            "max": 100.0,
             "step": 0.01
           },
           "default": 1.15
@@ -3747,7 +3863,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "flux1"
+              "bound": null
             }
           },
           "bind": null
@@ -3775,6 +3891,7 @@
       "comfy": null,
       "keywords": [
         "flow shift",
+        "ModelSamplingAuraFlow",
         "ModelSamplingFlux",
         "ModelSamplingSD3",
         "sigma shift"
@@ -4827,6 +4944,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "ab4acb41e049f263115fc47a1c15f1f53cd4c20bfe60d954f1fc43c25c00d368",
-  "code_hash": "9ac10a5a0c1bb0e2a2f87ad368bf20040448f9391712187e2edc98309c7bacb4"
+  "manifest_hash": "2e7662317945fdd87f4b1be4d9f25d98978ed042e57678ab06dc20a280136623",
+  "code_hash": "20bc147abbb3f14b411c248039e669e842da4d2af88ba2b10f335a215cb3de80"
 }
