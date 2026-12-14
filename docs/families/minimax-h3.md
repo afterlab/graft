@@ -28,3 +28,33 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Limits: the int8 files load once the quantised-weights support lands (their key layout is already checked); a video
   shorter than `17n+5` frames is padded with its last frame to whole 17-frame clips.
 - Watermark: none upstream, none added.
+
+## Text encoder
+
+| File (placeholder name) | Families | What it is |
+|---|---|---|
+| `h3-text-encoder.safetensors` (nvfp4 + AWQ input scales, int8 embeddings, 15.7 GB) | `h3`, `h3_image` | Qwen3-VL-32B cut after decoder layer 50, no final norm, vision tower kept |
+
+- Nodes: `LoadTextEncoder` (family `h3` or `h3_image`; a full 64-layer Qwen3-VL-32B file works too and is built to 50
+  layers), then `TextEncodeMiniMaxH3` / `TextEncodeMiniMaxH3Image` -> `Conditioning<h3>` / `Conditioning<h3_image>`
+  (one entry, `[1, tokens, 5120]` bf16).
+- Recipe (`families/h3/text.py`, as diffusers' H3 text steps): the prompt as written, no chat template, no special tokens,
+  no padding, `hidden_states[50]` (the output of layer 49, unnormalised). Prompt-weight markup is removed and runs of
+  whitespace become one space, as for every decoder-LLM encoder in Graft. No negative prompt: both models are
+  guidance-distilled.
+- Tokenizer: the vendored Qwen3-VL one. It gives the release tokenizer's ids for every prompt except ones that contain
+  the 7 tags the release adds as special tokens (`<d>`, `</d>`, `<|cutoff|>`, `<|lyrics_start|>`, `<|lyrics_end|>`,
+  `<|caption_start|>`, `<|caption_end|>`); the encode node warns when a prompt contains one.
+- Memory: the encoder needs about 16 GB on the card. Set `residency` on LoadTextEncoder to `unload_after_use` so it
+  leaves before the DiT loads; the encode output is cached on disk, so it only loads again when a prompt changes.
+  `device = cpu` or `stream` run it on smaller cards (slow).
+- Limits: image and video inputs to the encoder (keyframe and reference vision blocks) are not wired yet.
+
+## Timestep modulation (pruned files)
+
+The published quantised DiT files are "pruned": the timestep MLP is replaced by one table `adaln_t_table` `[1025, 8]` and
+every AdaLN projection is `[out, 8]` instead of `[out, 2688]` (`families/minimax_dit/adaln.py`). Rule: the timestep is
+`t = 1 - sigma` in `[0, 1]`, table row `i` is `t = i / 1024`, values in between are interpolated linearly, and the row
+takes the place of `silu(temb)`, so a block's parameters are `W @ row + bias`. The full (unpruned) layout runs through
+the same projection with the time embedder.
+

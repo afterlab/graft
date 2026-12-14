@@ -52,11 +52,12 @@ def jitter(module, seed: int):
 
 
 def _ordered() -> None:
-    """Register the built-in families first (sdxl, flux1, then the folders), the order the worker does, before importing a
-    family module directly (EmptyLatent's arch choices follow the registration order)."""
-    from graft_core.family.registry import families
+    """Import the plugin's node modules the way the worker does (manifest.collect, glob order) before importing a family
+    module directly: declarations (arch choices, model rules) are recorded in first-import order, and the node host
+    compares their hash with the manifest's."""
+    from graft import manifest
 
-    families()
+    manifest.collect(Path(__file__).resolve().parents[3])
 
 
 def modules(seed: int):
