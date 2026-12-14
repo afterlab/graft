@@ -1,0 +1,97 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a61",
+  "meta": {
+    "title": "Kokoro: a blended voice, two lines",
+    "description": "Two lines of text in a blend of two voices (70 % af_heart, 30 % af_bella); the phonemes spoken come out too.",
+    "tags": [
+      "audio",
+      "speech",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Kokoro speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro"
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en"
+          }
+        },
+        "text": {
+          "value": "Graft turns a sentence into speech.\nA second line is read as a separate piece, with a short pause between them."
+        },
+        "voice": {
+          "value": "af_heart:0.7,af_bella:0.3"
+        },
+        "speed": {
+          "value": 1
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "kokoro"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            375,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
