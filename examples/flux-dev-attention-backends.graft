@@ -1,0 +1,305 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a68",
+  "meta": {
+    "title": "FLUX.1-dev fp8 with a chosen attention backend",
+    "description": "FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler. Set the backend to auto, sdpa, sage or flash; a backend that is not installed or cannot take a call falls back to sdpa.",
+    "tags": [
+      "flux",
+      "dev",
+      "attention",
+      "example"
+    ],
+    "recipe": {
+      "slug": "flux_dev_attention_backend",
+      "description": "FLUX.1-dev fp8 with a chosen attention backend (auto, sdpa, sage, flash).",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*fp8*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a red fox in fresh snow at dawn, soft golden light, photograph"
+        },
+        "t5_text": {
+          "value": ""
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      },
+      "title": "Prompt"
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_attn:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-dev-attention"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_attn": {
+      "type": "graft.core@1.0/ModelAttention",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "backend": {
+          "value": "auto"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:clip_text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a red fox in fresh snow at dawn, soft golden light, photograph"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "random",
+          "value": 0
+        }
+      },
+      {
+        "name": "backend",
+        "type": "String",
+        "label": "Attention backend",
+        "group": "Sampling",
+        "bind": [
+          "n_attn:backend"
+        ],
+        "default": "auto"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            350,
+            350
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            75
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            800,
+            650
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ],
+          "width": 350
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            550
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            225
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1200,
+            450
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1550,
+            400
+          ]
+        },
+        "n_attn": {
+          "pos": [
+            600,
+            350
+          ]
+        }
+      }
+    }
+  }
+}
