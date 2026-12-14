@@ -4,7 +4,8 @@ PuLID reads the parsed face with, in the release's key layout (`visual.*`; the t
 Pre-norm ViT with a class token and learned positions; attention with separate q/k/v projections (q and v biases), 2-D
 rotary embeddings on the patch tokens (interpolated from the 16 x 16 pretraining grid to the input grid), a LayerNorm
 before the output projection (sub-LN), and a SwiGLU MLP with its own LayerNorm. `forward` returns the projected class
-embedding and the hidden states entering every fourth block (blocks 3, 7, ...), which PuLID's IDFormer reads.
+embedding and the hidden states entering blocks 4, 8, 12, 16 and 20 (the release's `0 < idx <= 20 and idx % 4 == 0`),
+which PuLID's IDFormer reads.
 The rotary tables are computed, so the file's `rope.freqs_*` buffers are not used.
 """
 
@@ -106,12 +107,12 @@ class EvaVision(nn.Module):
         self.register_buffer("freqs_sin", sin, persistent=False)
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, list[torch.Tensor]]:
-        """`[B, 3, S, S]` normalised (CLIP mean/std) -> (`[B, embed_dim]`, hidden states before blocks 3, 7, 11, ...)."""
+        """`[B, 3, S, S]` normalised (CLIP mean/std) -> (`[B, embed_dim]`, hidden states before blocks 4, 8, 12, 16, 20)."""
         x = self.patch_embed(x)
         x = torch.cat((self.cls_token.expand(x.shape[0], -1, -1).to(x.dtype), x), dim=1) + self.pos_embed.to(x.dtype)
         hidden = []
         for i, blk in enumerate(self.blocks):
-            if (i + 1) % 4 == 0:
+            if 0 < i <= 20 and i % 4 == 0:
                 hidden.append(x)
             x = blk(x, self.freqs_cos, self.freqs_sin)
         return self.head(self.norm(x)[:, 0]), hidden
