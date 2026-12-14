@@ -34,6 +34,8 @@ class LatentValue:
     batch_index: list[int] | None = None
     # A joint latent (audio + video): one tensor per part ("video", "audio"); `samples` is then the main part.
     parts: "dict[str, torch.Tensor] | None" = None
+    # Per-part noise masks of a joint latent (1 = repaint), shaped as `noise_mask` for that part; a part not named has none.
+    part_masks: "dict[str, torch.Tensor] | None" = None
     # Bookkeeping for video and audio latents: the pixel frame rate and the audio sample rate they decode to.
     fps: float | None = None
     sample_rate: int | None = None
