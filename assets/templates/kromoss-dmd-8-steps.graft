@@ -1,0 +1,414 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0038",
+  "meta": {
+    "title": "Kromoss 8 steps (DMD LoRA)",
+    "description": "Kromoss (a MOSS-Image fine-tune) with its 8-step DMD speed LoRA (8-steps-dmd-lora or 8-steps-dmd2-lora): 8 Euler steps at CFG 1 (no negative pass), sigma shift 5. Without the LoRA use 50 steps at CFG 3.",
+    "tags": [
+      "moss",
+      "kromoss",
+      "turbo"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMossModel",
+      "title": "Kromoss model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        },
+        "uncond_skip_layer": {
+          "value": 22
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3.5-9B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.2 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "Kromoss 8-step DMD LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "moss"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 1
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "moss"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "kromoss"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Image",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 1024,
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Image",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 1024,
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 8,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MOSS-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        }
+      },
+      {
+        "name": "lora",
+        "type": "ModelFile<lora>",
+        "label": "DMD LoRA",
+        "group": "Models",
+        "bind": [
+          "n_lora:lora"
+        ],
+        "widget": {
+          "model": {
+            "kind": "lora",
+            "arch": "moss"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            220
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            440
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            220
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            380,
+            440
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            760,
+            220
+          ]
+        },
+        "n_base": {
+          "pos": [
+            760,
+            440
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1140,
+            220
+          ]
+        }
+      }
+    }
+  }
+}

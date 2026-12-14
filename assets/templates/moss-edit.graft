@@ -1,0 +1,498 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0036",
+  "meta": {
+    "title": "MOSS-Image edit",
+    "description": "Edit a picture with a text instruction through the MOSS edit LoRA (moss_image_edit_lora_rank_64_bf16) on MOSS-Image SFT or Base: describe only the change (\"Change only the X to Y. Keep ... unchanged.\"), 30 Euler steps at CFG 4. The output keeps the source's size (one megapixel).",
+    "tags": [
+      "moss",
+      "edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMossModel",
+      "title": "MOSS-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        },
+        "uncond_skip_layer": {
+          "value": 22
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3.5-9B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.2 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Change only the red umbrella to a yellow raincoat. Keep the person, face, pose, street and composition unchanged."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "MOSS edit LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "moss"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 1
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Source",
+      "inputs": {}
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_rpos": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference (prompt)",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_rneg": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference (negative)",
+      "inputs": {
+        "conditioning": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_rpos:conditioning"
+        },
+        "negative": {
+          "from": "n_rneg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "moss-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "Change only the red umbrella to a yellow raincoat. Keep the person, face, pose, street and composition unchanged.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 30,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_base:cfg"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MOSS-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        }
+      },
+      {
+        "name": "lora",
+        "type": "ModelFile<lora>",
+        "label": "Edit LoRA",
+        "group": "Models",
+        "bind": [
+          "n_lora:lora"
+        ],
+        "widget": {
+          "model": {
+            "kind": "lora",
+            "arch": "moss"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            220
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            440
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            220
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            380,
+            440
+          ]
+        },
+        "n_load": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            760,
+            220
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            760,
+            440
+          ]
+        },
+        "n_rpos": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_rneg": {
+          "pos": [
+            1140,
+            220
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1140,
+            440
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1520,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1520,
+            220
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            1520,
+            440
+          ]
+        }
+      }
+    }
+  }
+}

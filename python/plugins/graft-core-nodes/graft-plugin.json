@@ -89,6 +89,14 @@
       }
     },
     {
+      "id": "moss",
+      "title": "MOSS-Image",
+      "latent": {
+        "channels": 128,
+        "downscale": 16
+      }
+    },
+    {
       "id": "qwen_image",
       "title": "Qwen-Image",
       "latent": {
@@ -2692,6 +2700,7 @@
             "choices": [
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "sd15",
@@ -6066,6 +6075,139 @@
       }
     },
     {
+      "id": "LoadMossModel",
+      "version": "1.0",
+      "title": "Load MOSS-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a MOSS-Image diffusion model (Base, SFT or a fine-tune such as Kromoss; bf16, fp8 or int8 / ConvRot safetensors), kept in its storage format. Pair it with Load text encoder (family moss, Qwen3.5-9B) and Load VAE (family moss, the FLUX.2 VAE). Defaults: Euler, 50 steps, CFG 3, sigma shift 5, the negative side skipping block 22; a DMD speed LoRA samples in 8 steps at CFG 1.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "moss"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "uncond_skip_layer",
+          "ty": "Int",
+          "description": "The block (0-based) the unconditional (negative) side of CFG skips, as the release does (22); -1 turns skipping off (plain CFG).",
+          "advanced": true,
+          "constraints": {
+            "min": -1,
+            "max": 63
+          },
+          "default": 22
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; int8 / ConvRot files stay quantised). Compute is bf16 on a GPU, float32 on a CPU-only worker.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "moss"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.moss.nodes:load_moss_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "kromoss",
+        "moss",
+        "moss image",
+        "moss-image",
+        "openmoss",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadQwenImage",
       "version": "1.0",
       "title": "Load Qwen-Image model",
@@ -6389,6 +6531,7 @@
             "choices": [
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "zimage"
@@ -6655,6 +6798,7 @@
               "sd15",
               "anima",
               "krea2",
+              "moss",
               "qwen_image",
               "qwen_image21",
               "zimage"
@@ -10360,6 +10504,73 @@
       }
     },
     {
+      "id": "TextEncodeMoss",
+      "version": "1.0",
+      "title": "Text encode (MOSS-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for MOSS-Image with its Qwen3.5-9B text encoder (Load text encoder, family moss): the chat template with thinking on, the final hidden states, up to 4096 tokens, no padding. Natural language, tag lists and the model's JSON layout prompts (boxes in pixels from the image centre) are passed through unchanged; English works best, Chinese works. A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<moss>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<moss>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.moss.nodes:text_encode_moss",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "kromoss",
+        "layout prompt",
+        "moss prompt",
+        "moss-image",
+        "negative prompt",
+        "qwen3.5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImage",
       "version": "1.0",
       "title": "Text encode (Qwen-Image)",
@@ -12236,6 +12447,102 @@
     },
     {
       "kind": "diffusion_model",
+      "arch": "moss",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared_block_modulation.weight"
+        },
+        {
+          "name": "video_head_modulation.weight"
+        },
+        {
+          "name": "video_embedder.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "layers.0.proj.qkv.*"
+        }
+      ],
+      "description": "MOSS-Image DiT (5B single stream, Comfy-Org layout)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "moss",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "shared_block_modulation.weight"
+        },
+        {
+          "name": "video_head_modulation.weight"
+        },
+        {
+          "name": "video_embedder.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "layers.0.proj.q.weight"
+        }
+      ],
+      "description": "MOSS-Image DiT (vendor names, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.proj.q.*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.proj.qkv.*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (fused qkv)"
+    },
+    {
+      "kind": "lora",
+      "arch": "moss",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_proj_*"
+        }
+      ],
+      "description": "MOSS-Image LoRA (kohya names)"
+    },
+    {
+      "kind": "diffusion_model",
       "arch": "qwen_image",
       "prefixes": [
         "",
@@ -13642,6 +13949,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "38542d2b05fc3ac4cd8040117b1870ae0da9e1d5b50ba467c2a3ac1d0071ddda",
-  "code_hash": "d45d2302f322423b2e0ec0f7c1af1141bf96df2d109de0d210243de57bfb4732"
+  "manifest_hash": "eb0be4493c9e969160fb55acefb68a241a93a924f0f12646825d177239e92683",
+  "code_hash": "147451504fd587ab1781517a2701cf8edbb45021dd4988cea1f897d11cf89b25"
 }
