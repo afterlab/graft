@@ -157,7 +157,7 @@ fn arch_presets(spec: &NodeSpec, port: &TypeExpr, t: &Type) -> BTreeMap<PortName
     let mut out = BTreeMap::new();
     let (TypeExpr::ArchVar { var, .. }, Some((_, arch))) = (port, t.arch_parts()) else { return out };
     for tp in spec.type_params.iter().filter(|tp| tp.name == *var) {
-        let Some(BindRule::FromInput(input)) = &tp.bind else { continue };
+        let Some(BindRule::FromInput(input) | BindRule::FromInputOrModelFile { input, .. }) = &tp.bind else { continue };
         let Some(p) = spec.inputs.iter().find(|p| p.name == *input) else { continue };
         let pick = p.constraints.choices.iter().filter(|c| arch.is_within(&ArchId::new(c.as_str()))).max_by_key(|c| c.len());
         if let Some(choice) = pick {

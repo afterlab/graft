@@ -7,10 +7,15 @@ time and the `n` entries, and returns the prediction in float32, `[n * B, C, h, 
 arguments of the sampler extensions for this call (`extensions.merge`); None or {} is the plain call. The FLUX
 transformer's own forward is used as it is (its double blocks keep the third attention output that the FLUX IP-Adapter
 returns through its processors).
+
+Optional adapter attributes the denoiser reads (`guidance.py`): `batch_tokens` ("repeat" or "pad": entries of different
+sequence lengths share a call; `context_of` builds the batched sequence and its mask) and `per_token_time` (the adapter takes
+the model time per token, `t [n * B, N]`, for the inpaint path).
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import torch
@@ -25,6 +30,30 @@ _DTYPES = {"bf16": torch.bfloat16, "bfloat16": torch.bfloat16, "fp16": torch.flo
 
 def _expand(t: torch.Tensor, b: int) -> torch.Tensor:
     return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 else t
+
+
+def context_of(entries: list[Any], b: int, mode: str | None = None, attr: str = "cross_attn") -> tuple[torch.Tensor, torch.Tensor | None]:
+    """The batched token sequence `[n * b, L, D]` of a call's entries and its attention mask `[n * b, L]` (None when no
+    entry is masked and nothing was padded). Equal lengths concatenate as they are; "repeat" tiles each entry's tokens to
+    the least common multiple of the lengths (unmasked cross-attention is unchanged by repeated keys); "pad" appends zero
+    tokens up to the longest, masked out. An entry's own mask is its `attention_mask` extra (`[1 or B, L]`, 1 = token)."""
+    seqs = [getattr(e, attr) for e in entries]
+    lengths = [int(s.shape[1]) for s in seqs]
+    masks = [(e.extras or {}).get("attention_mask") for e in entries]
+    if len(set(lengths)) == 1 and all(m is None for m in masks):
+        return torch.cat([_expand(s, b) for s in seqs]), None
+    if mode == "repeat" and all(m is None for m in masks):
+        n = math.lcm(*lengths)
+        return torch.cat([_expand(s.repeat(1, n // s.shape[1], 1), b) for s in seqs]), None
+    top = max(lengths)
+    out, mask = [], []
+    for s, m in zip(seqs, masks):
+        s = _expand(s, b)
+        m = torch.ones(s.shape[:2], device=s.device) if m is None else _expand(torch.as_tensor(m, device=s.device).float().reshape(-1, s.shape[1]), b)
+        pad = top - s.shape[1]
+        out.append(torch.cat([s, s.new_zeros(s.shape[0], pad, s.shape[2])], dim=1) if pad else s)
+        mask.append(torch.cat([m, m.new_zeros(m.shape[0], pad)], dim=1) if pad else m)
+    return torch.cat(out), torch.cat(mask)
 
 
 def size_ids(height: int, width: int, crop_top: int = 0, crop_left: int = 0, target: tuple[int, int] | None = None):
@@ -46,6 +75,8 @@ class UnetAdapter:
     """SDXL UNet: cross attention [B, T, 2048], pooled [B, 1280], `time_ids` from the entry (default: the
     latent's own size, no crop)."""
 
+    batch_tokens = "repeat"
+
     def __init__(self, unet: torch.nn.Module, device: torch.device):
         self.unet, self.device = unet, device
         self.dtype = compute_dtype("discrete", unet, {})
@@ -54,7 +85,7 @@ class UnetAdapter:
         b = x_in.shape[0] // len(entries)
         h, w = x_in.shape[-2] * 8, x_in.shape[-1] * 8
         dev, dt = self.device, self.dtype
-        context = torch.cat([_expand(e.cross_attn, b) for e in entries]).to(dev, dt)
+        context = context_of(entries, b, self.batch_tokens)[0].to(dev, dt)
         pooled = torch.cat([_expand(e.pooled, b) for e in entries]).to(dev, dt)
         ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).reshape(-1, 6), b)
                          for e in entries]).to(dev, dt)

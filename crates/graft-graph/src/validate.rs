@@ -66,8 +66,10 @@ pub(crate) fn validate(
         let Some(nodes) = doc.scope_nodes(&scope) else {
             continue;
         };
+        let framed = doc.frame_modes(&scope);
         for (id, node) in nodes.iter() {
-            check_node(&mut out, &typer, &scope, id, node);
+            let mode = framed.get(id).copied().unwrap_or(node.mode);
+            check_node(&mut out, &typer, &scope, id, node, mode);
         }
     }
     if let Some(cycle) = call_cycle(doc) {
@@ -89,7 +91,15 @@ pub(crate) fn validate(
     diagnostics
 }
 
-fn check_node(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node) {
+/// `mode` is the node's effective mode (its frame's when a non-active frame holds it).
+fn check_node(
+    out: &mut Out,
+    typer: &Typer,
+    scope: &Scope,
+    id: &NodeId,
+    node: &Node,
+    mode: NodeMode,
+) {
     let Some(spec) = typer.instance_spec(node) else {
         out.push(
             Severity::Error,
@@ -199,7 +209,7 @@ fn check_node(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &N
             }
         }
     }
-    if node.mode != NodeMode::Muted {
+    if mode != NodeMode::Muted {
         check_required(out, scope, id, node, &spec);
     }
     check_flow(out, typer, scope, id, node, &spec);

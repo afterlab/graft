@@ -99,13 +99,14 @@ def sample_euler_ancestral(denoise: Denoise, x, sigmas, *, noise: NoiseSource, c
     """Euler down to sigma_down, then fresh noise up to sigma_next. Flow models use the rectified-flow
     variant: Euler to sigma_down = sigma_next * (1 + (sigma_next / sigma - 1) * eta), rescale by
     alpha_next / alpha_down and add noise so the total noise level is sigma_next again."""
+    fl = sigmas.tolist()
     for i in range(len(sigmas) - 1):
         s, s1 = sigmas[i], sigmas[i + 1]
         denoised = denoise(x, s)
         if callback:
             callback(i, x, denoised)
         d = (x - denoised) / s
-        if s1 == 0:
+        if fl[i + 1] == 0:
             x = x + d * (s1 - s)
         elif space is FLOW:
             down = s1 * (1.0 + (s1 / s - 1.0) * eta)
@@ -122,12 +123,13 @@ def sample_euler_ancestral(denoise: Denoise, x, sigmas, *, noise: NoiseSource, c
 @torch.no_grad()
 def sample_dpmpp_2m(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE):
     """DPM-Solver++(2M): second-order multistep in log-SNR time."""
+    fl = sigmas.tolist()  # zero tests on a CPU list, not the device
     old_denoised, h_last = None, None
     for i in range(len(sigmas) - 1):
         denoised = denoise(x, sigmas[i])
         if callback:
             callback(i, x, denoised)
-        if sigmas[i + 1] == 0:
+        if fl[i + 1] == 0:
             x = denoised
         else:
             h, ratio, a1 = _step_terms(space, sigmas[i], sigmas[i + 1])
@@ -145,12 +147,13 @@ def sample_dpmpp_2m(denoise: Denoise, x, sigmas, *, noise=None, callback: Callba
 def sample_dpmpp_2m_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callback: Callback = None,
                         space: Space = VE, eta: float = 1.0, s_noise: float = 1.0):
     """DPM-Solver++(2M) SDE, midpoint variant, with Brownian-tree noise."""
+    fl = sigmas.tolist()  # zero tests on a CPU list, not the device
     old_denoised, h_last = None, None
     for i in range(len(sigmas) - 1):
         denoised = denoise(x, sigmas[i])
         if callback:
             callback(i, x, denoised)
-        if sigmas[i + 1] == 0:
+        if fl[i + 1] == 0:
             x = denoised
         else:
             h, ratio, a1 = _step_terms(space, sigmas[i], sigmas[i + 1])
@@ -171,12 +174,13 @@ def sample_dpmpp_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callbac
                      space: Space = VE, eta: float = 1.0, s_noise: float = 1.0, r: float = 0.5):
     """DPM-Solver++ SDE with two stages per step (the second at log-SNR fraction `r`): an SDE step to
     the intermediate sigma, a second model call there, then the full step with the blended x0."""
+    fl = sigmas.tolist()
     for i in range(len(sigmas) - 1):
         s, s1 = sigmas[i], sigmas[i + 1]
         denoised = denoise(x, s)
         if callback:
             callback(i, x, denoised)
-        if s1 == 0:
+        if fl[i + 1] == 0:
             x = denoised
             continue
         h, ratio, a1 = _step_terms(space, s, s1)
@@ -200,13 +204,14 @@ def sample_dpmpp_3m_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, call
     """DPM-Solver++(3M) SDE: third-order multistep with Brownian-tree noise."""
     d_1 = d_2 = None
     h_1 = h_2 = None
+    fl = sigmas.tolist()
     for i in range(len(sigmas) - 1):
         s, s1 = sigmas[i], sigmas[i + 1]
         denoised = denoise(x, s)
         if callback:
             callback(i, x, denoised)
         h = None
-        if s1 == 0:
+        if fl[i + 1] == 0:
             x = denoised
         else:
             h, ratio, a1 = _step_terms(space, s, s1)
