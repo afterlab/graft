@@ -291,6 +291,17 @@ impl<'a> Typer<'a> {
                 Some(BindRule::FromModelFile(port)) => constant(port)
                     .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
                     .and_then(|m| self.models.arch_of(&m).or(m.arch)),
+                Some(BindRule::FromInputOrModelFile { input, file }) => constant(input)
+                    .and_then(|v| {
+                        v.as_str()
+                            .filter(|s| *s != BindRule::AUTO && ArchId::is_valid(s))
+                            .map(ArchId::new)
+                    })
+                    .or_else(|| {
+                        constant(file)
+                            .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
+                            .and_then(|m| self.models.arch_of(&m).or(m.arch))
+                    }),
                 None => None,
             };
             if let Some(a) = arch {

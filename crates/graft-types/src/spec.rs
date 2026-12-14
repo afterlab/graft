@@ -404,6 +404,14 @@ pub enum BindRule {
     FromInput(PortName),
     /// From the registry's detected architecture of a `ModelFile` input.
     FromModelFile(PortName),
+    /// From a constant string input (`input`) unless it is `auto` or empty, then from the detected architecture of
+    /// the `ModelFile` input `file` (`LoadVAE.family`: an SD 1.x autoencoder looks like an SDXL one).
+    FromInputOrModelFile { input: PortName, file: PortName },
+}
+
+impl BindRule {
+    /// The value of a `FromInputOrModelFile` input that defers to the model file.
+    pub const AUTO: &str = "auto";
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

@@ -52,7 +52,7 @@ was wrong).
 | `title`, `category`, `description` | palette, inspector, MCP |
 | `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
 | `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
-| `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port}}` |
+| `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
