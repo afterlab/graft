@@ -10,7 +10,9 @@
 //! detail, the live ones at the compact level) and evicted least recently used.
 
 pub mod abc;
+pub mod caption;
 pub mod kit;
+pub mod lyrics;
 pub mod rem;
 pub mod rich;
 
@@ -66,6 +68,8 @@ pub enum WidgetState {
     Area(Entity<TextareaState>),
     Slider(Entity<SliderState>),
     Select(Entity<SelectState<Vec<SharedString>>>),
+    /// Several fields composing one text value (the structured caption form).
+    Form(Entity<caption::Form>),
 }
 
 /// Things a card asks the canvas view to do besides setting a value.
@@ -130,6 +134,8 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Seed
         | WidgetKind::Prompt
         | WidgetKind::Abc
+        | WidgetKind::Lyrics { .. }
+        | WidgetKind::Caption
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
@@ -159,7 +165,11 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
         }
-        WidgetKind::Prompt | WidgetKind::Abc => {
+        WidgetKind::Caption => {
+            let text = input_text(value, kind);
+            WidgetState::Form(cx.new(|cx| caption::Form::new(&text, window, cx)))
+        }
+        WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } => {
             let text = input_text(value, kind);
             WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }
@@ -179,6 +189,7 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
+        (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
         (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. }) => Value::Text(s.read(cx).value()),
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             let (lo, hi) = float_range(*min, *max);
@@ -236,6 +247,7 @@ impl WidgetCache {
         let handle = match self.entries.get(&key).map(|e| &e.state) {
             Some(WidgetState::Area(s)) => s.read(cx).focus_handle(cx),
             Some(WidgetState::Input(s)) => s.read(cx).focus_handle(cx),
+            Some(WidgetState::Form(f)) => f.read(cx).first_focus(cx),
             _ => return,
         };
         window.focus(&handle, cx);
@@ -290,6 +302,7 @@ impl WidgetCache {
             match &e.state {
                 WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
                 WidgetState::Area(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Form(f) => f.update(cx, |f, cx| f.set_text(&row.value.display(Some(kind)), window, cx)),
                 WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
                 WidgetState::Select(s) => {
                     if let Value::Choice(i) = row.value {
@@ -339,6 +352,7 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
     match state {
         WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
         WidgetState::Area(s) => s.read(cx).focus_handle(cx).is_focused(window),
+        WidgetState::Form(f) => f.read(cx).focused(window, cx),
         _ => false,
     }
 }

@@ -19,6 +19,26 @@ pub(super) fn math(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> 
         "div" => x / y,
         "mod" => x - y * (x / y).floor(),
         "pow" => x.powf(y),
+        "sign" => {
+            if x == 0.0 {
+                0.0
+            } else {
+                x.signum()
+            }
+        }
+        "hypot" => x.hypot(y),
+        "sin" => x.sin(),
+        "cos" => x.cos(),
+        "tan" => x.tan(),
+        "atan2" => x.atan2(y),
+        "sqrt" if x < 0.0 => return Err(invalid(format!("sqrt of {x}, which is negative"))),
+        "sqrt" => x.sqrt(),
+        "log" | "log2" | "log10" if x <= 0.0 => {
+            return Err(invalid(format!("{op} of {x}, which is not above zero")));
+        }
+        "log" => x.ln(),
+        "log2" => x.log2(),
+        "log10" => x.log10(),
         "min" => x.min(y),
         "max" => x.max(y),
         "abs" => x.abs(),

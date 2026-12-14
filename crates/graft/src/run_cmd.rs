@@ -1,6 +1,7 @@
 //! `graft run`: submit a graph, follow it, print results, map the outcome to an exit code.
 
 use crate::{
+    batch,
     cli::RunArgs,
     engine::{self, Mode, Session},
     exit::{self, CliError, CliResult},
@@ -14,11 +15,21 @@ use graft_engine::RunEvent;
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 pub async fn run(args: RunArgs) -> CliResult {
+    if args.skip_existing && args.each.is_none() && args.watch.is_none() {
+        return Err(CliError::usage("--skip-existing needs --each or --watch"));
+    }
     let mut graph = graph_io::load_graph(&args.graph)?;
     // The Queue names the run the way the app does: the graph's title, else the file's name.
     if graph.meta.title.is_empty() && Path::new(&args.graph).is_file() {
         graph.meta.title = graft_types::docfile::run_title("", Some(Path::new(&args.graph)));
     }
+    let batch = if args.each.is_some() || args.watch.is_some() {
+        Some(batch::file_input(&graph, args.each_input.as_deref())?)
+    } else {
+        None
+    };
+    // Resolved before the run starts: a bad pattern fails now, not after the engine is up.
+    let files = args.each.as_deref().map(batch::expand).transpose()?;
     let request = RunRequest {
         source: GraphSource::Graph { graph },
         inputs: graph_io::inputs(&args.inputs)?,
@@ -75,9 +86,129 @@ pub async fn run(args: RunArgs) -> CliResult {
             }
         );
     }
-    let outcome = follow(&session, request, &args).await;
+    let outcome = match (&batch, files) {
+        (Some(input), Some(files)) => each(&session, &request, input, files, &args).await,
+        (Some(input), None) => watch(&session, &request, input, &args).await,
+        _ => follow(&session, request, &args).await,
+    };
     session.close().await;
     outcome
+}
+
+/// The nodes of the graph that name their saved files (a `filename_prefix` input): a batch run sets it
+/// to the input file's stem.
+async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
+    let GraphSource::Graph { graph } = &request.source else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (id, node) in graph.nodes.iter() {
+        if let Ok(spec) = session.api.describe_node(node.ty.clone()).await
+            && spec
+                .inputs
+                .iter()
+                .any(|p| p.name.as_str() == "filename_prefix")
+        {
+            found.push(id.0.to_string());
+        }
+    }
+    found
+}
+
+/// One batch file: skipped when its outputs exist (`--skip-existing`), else a run with the file as the
+/// input and its stem as the filename prefix. A failure is reported and returned, not raised.
+async fn one(
+    session: &Session,
+    base: &RunRequest,
+    input: &str,
+    prefixed: &[String],
+    file: &Path,
+    args: &RunArgs,
+) -> u8 {
+    let stem = batch::stem(file);
+    let out_dir = args
+        .out
+        .clone()
+        .unwrap_or_else(|| session.config.outputs_dir.clone());
+    if args.skip_existing && batch::has_outputs(&out_dir, &stem) {
+        eprintln!("skipping {}: outputs exist", file.display());
+        return exit::OK;
+    }
+    let mut request = base.clone();
+    let abs = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+    request.inputs.insert(
+        input.into(),
+        serde_json::json!({ "path": abs.to_string_lossy() }),
+    );
+    request.set.extend(
+        prefixed
+            .iter()
+            .map(|n| (format!("{n}:filename_prefix"), serde_json::json!(stem))),
+    );
+    request.count = 1;
+    eprintln!("== {}", file.display());
+    match follow(session, request, args).await {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("graft: {}: {}", file.display(), e.message);
+            e.code
+        }
+    }
+}
+
+/// The worse of two exit codes: cancelled stops everything, then failed.
+fn worst(a: u8, b: u8) -> u8 {
+    if a == exit::CANCELLED || b == exit::CANCELLED {
+        exit::CANCELLED
+    } else {
+        a.max(b)
+    }
+}
+
+async fn each(
+    session: &Session,
+    base: &RunRequest,
+    input: &str,
+    files: Vec<std::path::PathBuf>,
+    args: &RunArgs,
+) -> CliResult {
+    let prefixed = prefix_nodes(session, base).await;
+    let (mut code, mut failed) = (exit::OK, 0);
+    for file in &files {
+        let c = one(session, base, input, &prefixed, file, args).await;
+        if c == exit::FAILED || c == exit::INVALID {
+            failed += 1;
+        }
+        code = worst(code, c);
+        if code == exit::CANCELLED {
+            break;
+        }
+    }
+    if failed > 0 {
+        eprintln!("{failed} of {} files failed", files.len());
+    }
+    Ok(code)
+}
+
+async fn watch(session: &Session, base: &RunRequest, input: &str, args: &RunArgs) -> CliResult {
+    let dir = args.watch.as_deref().unwrap_or(Path::new("."));
+    let mut watcher = batch::Watcher::new(args, dir)?;
+    let prefixed = prefix_nodes(session, base).await;
+    eprintln!("watching {} (Ctrl-C stops)", dir.display());
+    let mut code = exit::OK;
+    loop {
+        for file in watcher.poll() {
+            let c = one(session, base, input, &prefixed, &file, args).await;
+            code = worst(code, c);
+            if c == exit::CANCELLED {
+                return Ok(exit::CANCELLED);
+            }
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+            _ = tokio::signal::ctrl_c() => return Ok(if code == exit::OK { exit::OK } else { code }),
+        }
+    }
 }
 
 fn targets(names: &[String]) -> RunTargets {

@@ -58,6 +58,8 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
         WidgetKind::Model { kind, .. } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
         WidgetKind::Abc => (json!({"abc_score": {}}), json!({"multiline": true})),
+        WidgetKind::Lyrics { max_chars, max_tokens } => (json!({"lyrics": {"max_chars": max_chars, "max_tokens": max_tokens}}), json!({"multiline": true})),
+        WidgetKind::Caption => (json!({"structured_caption": {}}), json!({"multiline": true})),
     }
 }
 

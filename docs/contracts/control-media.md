@@ -291,6 +291,15 @@ Added to the closed widget set (plugin-manifest.md §4), drawn by `graft-ui::med
 | `text_file {extensions}` | `File<text/*>` | pick / drop, scrollable monospace preview of the first 200 lines |
 | `abc_score {}` | `String` (ABC notation) | lead sheet drawn as the text is typed (staff, notes, chord symbols, section labels), click a note to select its text, structure check (bar lengths, voice bar counts, ties), sine audition from the cursor's bar |
 | `time_range {audio_port, start, end}` | `Float` (seconds) | a number row; the waveform of the audio file input `audio_port` shows the region and dragging on its ruler or edges writes `start` and `end` in one edit (one undo entry), snapped to the beat of a `bpm` input (Shift: free) |
+| `lyrics {max_chars?, max_tokens?}` | `String` (song lyrics) | section tags (`[Verse]`, `[Chorus 2]`) on their own lines highlighted and listed as an outline (click: cursor on the tag), warnings for unknown tags, tags sharing a line with words and unclosed brackets, an insert-section strip, line breaks kept exactly, counts of sections, lines, characters and estimated tokens against the limits given (e.g. 4,096 characters for ACE-Step, 5,000 tokens for MiniMax Music) |
+| `structured_caption {}` | `String` (music caption) | a form of genre, subgenre, BPM, key, scale, time signature, vocals, timbre, instruments, arrangement, mood, language and duration; the value is the composed caption below, shown under the form as it will be sent |
+
+**Structured caption text.** One `Label: value` line per filled field, in this order: `Genre`, `Subgenre`,
+`BPM`, `Key` (note and scale on one line: `Key: A minor`; a scale alone: `Key: minor`), `Time signature`,
+`Vocals`, `Timbre`, `Instruments`, `Arrangement`, `Mood`, `Language`, `Duration` (`Duration: 30 s` when a
+number of seconds). Lines the form does not know are kept, after its own. Nodes that feed a model with its own
+caption layout (`MusicCaption`) read these labels; a caption typed by hand in this layout reads back into
+the form (labels case-insensitive).
 
 Defaults by type: `File<video/*>` → `video`, `File<audio/*>` → `audio`, `File<text/*>` → `text_file`.
 

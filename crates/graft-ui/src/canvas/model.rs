@@ -105,6 +105,10 @@ pub enum WidgetKind {
     Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
     /// ABC notation: the lead sheet over the editable text, with a sine audition.
     Abc,
+    /// Song lyrics: section tags highlighted and checked, an outline, insert-section, counts against limits.
+    Lyrics { max_chars: Option<u32>, max_tokens: Option<u32> },
+    /// A music caption form whose value is the composed caption text.
+    Caption,
 }
 
 impl WidgetKind {
@@ -124,6 +128,8 @@ impl WidgetKind {
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Model { .. } => "model",
             WidgetKind::Abc => "abc",
+            WidgetKind::Lyrics { .. } => "lyrics",
+            WidgetKind::Caption => "caption",
         }
     }
 }

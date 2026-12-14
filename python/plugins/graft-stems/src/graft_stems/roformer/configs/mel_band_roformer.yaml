@@ -1,0 +1,15 @@
+# Defaults for a Mel-Band RoFormer checkpoint whose own config is not at hand (the released safetensors carry none).
+# Sizes (dim, depth, heads, bands) are read from the checkpoint's tensor shapes; only what shapes cannot say is here.
+# A file next to the weights with the same name and a .yaml suffix (Music-Source-Separation-Training format) overrides these.
+audio:
+  chunk_size: 352800
+  n_fft: 2048
+  hop_length: 441
+  win_length: 2048
+  sample_rate: 44100
+inference:
+  num_overlap: 2
+model:
+  dim_head: 64
+  zero_dc: true
+  mask_estimator_depth: auto

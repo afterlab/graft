@@ -85,6 +85,22 @@ pub struct RunArgs {
     /// Directory for the outputs (default: the configured outputs folder).
     #[arg(long)]
     pub out: Option<PathBuf>,
+    /// Run the graph once per file: a glob (`photos/**/*.png`) or a comma-separated list of files and
+    /// globs. Each run's saved files are named after the input file's stem. A failed file is reported and
+    /// the rest still run (exit 1 at the end).
+    #[arg(long, conflicts_with = "watch")]
+    pub each: Option<String>,
+    /// Watch a folder and run the graph once for each file that appears in it (until Ctrl-C). Files
+    /// already there are run only with --skip-existing.
+    #[arg(long)]
+    pub watch: Option<PathBuf>,
+    /// The interface input that receives the file with --each or --watch (default: the graph's only
+    /// Image, Video, Audio or File input).
+    #[arg(long = "each-input")]
+    pub each_input: Option<String>,
+    /// With --each or --watch: skip a file whose outputs (`<stem>_NNNNN.*`) already exist in the outputs folder.
+    #[arg(long = "skip-existing")]
+    pub skip_existing: bool,
     /// Cache use: use | refresh | off.
     #[arg(long, default_value = "use")]
     pub cache: String,

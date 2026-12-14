@@ -102,7 +102,9 @@ badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
 playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
 `abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
-check, sine audition), `time_range {audio_port, start, end}` (on a `Float` seconds input: a region dragged on the waveform of the
+check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
+checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption
+form whose value is the composed `Label: value` lines, control-media.md §6), `time_range {audio_port, start, end}` (on a `Float` seconds input: a region dragged on the waveform of the
 audio file input `audio_port` writes the `start` and `end` inputs in one edit, beat-snapped to a `bpm` input when there is one).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for

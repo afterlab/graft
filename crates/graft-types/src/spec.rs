@@ -472,6 +472,19 @@ pub enum WidgetHint {
         start: PortName,
         end: PortName,
     },
+    /// On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings
+    /// for unknown tags and tags not on their own line, an outline, an insert-section menu, and the
+    /// character and line counts (and an estimated token count) against the model's limits.
+    Lyrics {
+        #[serde(default)]
+        max_chars: Option<u32>,
+        #[serde(default)]
+        max_tokens: Option<u32>,
+    },
+    /// On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,
+    /// vocals, timbre, instruments, arrangement, mood, language, duration) whose value is the
+    /// composed caption, one `Label: value` line per filled field (control-media.md §6).
+    StructuredCaption {},
 }
 
 impl WidgetHint {
