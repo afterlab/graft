@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from graft_core.loras.stack.tags import strip_for_encoder
+
 CHUNK_TOKENS = 75
 BREAK = "BREAK"
 _WEIGHT = re.compile(r":\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)")
@@ -30,7 +32,9 @@ class Segment:
 
 
 def parse_prompt(text: str) -> list[Segment]:
-    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`."""
+    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`. `<lora:name:w>` tags are removed
+    with a warning (a Prompt LoRAs node applies them; an encoder would read them as words)."""
+    text = strip_for_encoder(text)
     pieces: list[list] = []  # [text, weight]
     stack: list[tuple[str, int]] = []  # (opener, index into pieces)
     buf: list[str] = []
