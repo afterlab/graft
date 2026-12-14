@@ -100,6 +100,9 @@ pub const FRAME_TITLE_MIN_PX: f32 = 11.0;
 /// Margin around the content when fitting the view (screen px).
 pub const FIT_MARGIN: f32 = 48.0;
 
+/// Width of a named-wire card (Set, Get) as a share of the node card width.
+pub const NAMED_WIDTH_SHARE: f32 = 0.6;
+
 /// Frame-time overlay backdrop opacity over `SurfaceSunken`.
 pub const OVERLAY_OPACITY: f32 = 0.88;
 /// Frames averaged by the overlay.
