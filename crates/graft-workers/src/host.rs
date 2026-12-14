@@ -2,15 +2,17 @@
 //! (VRAM, RAM): the NVIDIA driver through `nvidia-smi`, and the host's memory.
 //!
 //! Why `nvidia-smi` is looked up and not just started by name: on Windows it lives in
-//! `%SystemRoot%\System32` (DCH drivers) or `%ProgramFiles%\NVIDIA Corporation\NVSMI` (older ones),
-//! and neither is reliably on the PATH a program started from the Start menu or the installer gets.
-//! Started by bare name it then "is not there", and a machine with a GPU silently got the CPU build of
-//! PyTorch. It also runs without a console window (the app is a windowed program) and with a time
-//! limit, so a hung driver never stalls the setup or the status bar.
+//! `%SystemRoot%\System32` (DCH drivers) or `%ProgramFiles%\NVIDIA Corporation\NVSMI` (older drivers).
+//! A bare-name start finds the System32 copy (Rust searches the system folder before PATH) but never the
+//! NVSMI one, so a machine with an older driver silently got the CPU build of PyTorch, and nothing said
+//! why. Looking it up in each place lets the setup's Details name where it looked. It also runs without
+//! a console window (the app is a windowed program) and with a time limit, so a hung driver never
+//! stalls the setup or the status bar.
 
 use std::{
+    ffi::OsString,
     io::Read,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
     time::{Duration, Instant},
@@ -30,19 +32,25 @@ pub enum Driver {
 
 /// The places `nvidia-smi` is looked for, in order: PATH, then where NVIDIA's installers put it.
 pub fn smi_candidates() -> Vec<PathBuf> {
+    candidates_in(&|name| std::env::var_os(name))
+}
+
+/// [`smi_candidates`] with the environment variables (PATH, SystemRoot, ProgramFiles) read through
+/// `var`: the tests point them at folders of their own.
+fn candidates_in(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let name = crate::platform::exe_name("nvidia-smi");
-    let mut out: Vec<PathBuf> = std::env::var_os("PATH")
+    let mut out: Vec<PathBuf> = var("PATH")
         .map(|p| std::env::split_paths(&p).map(|d| d.join(&name)).collect())
         .unwrap_or_default();
     #[cfg(windows)]
     {
-        let root = std::env::var_os("SystemRoot")
-            .or_else(|| std::env::var_os("windir"))
+        let root = var("SystemRoot")
+            .or_else(|| var("windir"))
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         out.push(root.join("System32").join(&name));
-        for var in ["ProgramW6432", "ProgramFiles"] {
-            if let Some(dir) = std::env::var_os(var) {
+        for var_name in ["ProgramW6432", "ProgramFiles"] {
+            if let Some(dir) = var(var_name) {
                 out.push(
                     PathBuf::from(dir)
                         .join("NVIDIA Corporation")
@@ -72,11 +80,24 @@ fn not_found() -> String {
 /// Runs `nvidia-smi <args>` (found by [`smi_candidates`]) with no console window and a time limit, and
 /// returns its output, or a sentence saying why it gave none.
 pub fn run_smi(args: &[&str]) -> Result<String, String> {
-    let exe = smi_candidates()
-        .into_iter()
+    run_from(&smi_candidates(), args, SMI_TIMEOUT)
+}
+
+/// The first of `candidates` that exists.
+fn find_smi(candidates: &[PathBuf]) -> Option<&Path> {
+    candidates
+        .iter()
+        .map(PathBuf::as_path)
         .find(|p| p.is_file())
-        .ok_or_else(not_found)?;
-    let mut cmd = Command::new(&exe);
+}
+
+fn run_from(candidates: &[PathBuf], args: &[&str], timeout: Duration) -> Result<String, String> {
+    run_at(find_smi(candidates).ok_or_else(not_found)?, args, timeout)
+}
+
+/// Runs the program `exe` with `args`, killed after `timeout`.
+fn run_at(exe: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let mut cmd = Command::new(exe);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -111,7 +132,7 @@ pub fn run_smi(args: &[&str]) -> Result<String, String> {
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < SMI_TIMEOUT => {
+            Ok(None) if started.elapsed() < timeout => {
                 std::thread::sleep(Duration::from_millis(25))
             }
             Ok(None) => {
@@ -119,7 +140,7 @@ pub fn run_smi(args: &[&str]) -> Result<String, String> {
                 let _ = child.wait();
                 return Err(format!(
                     "nvidia-smi did not answer within {} s (the driver may be hung or still starting)",
-                    SMI_TIMEOUT.as_secs()
+                    timeout.as_secs()
                 ));
             }
             Err(e) => return Err(format!("waiting for nvidia-smi: {e}")),
@@ -160,7 +181,18 @@ pub fn driver() -> Driver {
     {
         return d;
     }
-    let d = match run_smi(&["--query-gpu=driver_version", "--format=csv,noheader"]) {
+    let d = driver_from(&smi_candidates(), SMI_TIMEOUT);
+    if let Driver::Missing(why) = &d {
+        tracing::info!(target: "graft::host", "no NVIDIA driver: {why}");
+    }
+    *crate::lock(&CACHE) = Some((Instant::now(), d.clone()));
+    d
+}
+
+/// The driver as the `nvidia-smi` first found among `candidates` reports it.
+fn driver_from(candidates: &[PathBuf], timeout: Duration) -> Driver {
+    let args = ["--query-gpu=driver_version", "--format=csv,noheader"];
+    match run_from(candidates, &args, timeout) {
         Ok(text) => match parse_driver(&text) {
             Some((major, version)) => Driver::Found { major, version },
             None => Driver::Missing(format!(
@@ -169,12 +201,7 @@ pub fn driver() -> Driver {
             )),
         },
         Err(why) => Driver::Missing(why),
-    };
-    if let Driver::Missing(why) = &d {
-        tracing::info!(target: "graft::host", "no NVIDIA driver: {why}");
     }
-    *crate::lock(&CACHE) = Some((Instant::now(), d.clone()));
-    d
 }
 
 /// [`driver`] off the async runtime's threads.
@@ -198,6 +225,10 @@ pub fn parse_vram(text: &str) -> Option<(u64, u64)> {
 /// Used and total VRAM of GPU `index` (the first one when `None`), from the same `nvidia-smi` the
 /// setup uses; `None` without an NVIDIA driver.
 pub fn vram(index: Option<&str>) -> Option<(u64, u64)> {
+    vram_from(&smi_candidates(), index, SMI_TIMEOUT)
+}
+
+fn vram_from(candidates: &[PathBuf], index: Option<&str>, timeout: Duration) -> Option<(u64, u64)> {
     let mut args = vec![
         "--query-gpu=memory.used,memory.total",
         "--format=csv,noheader,nounits",
@@ -205,7 +236,7 @@ pub fn vram(index: Option<&str>) -> Option<(u64, u64)> {
     if let Some(i) = index {
         args.extend(["-i", i]);
     }
-    parse_vram(&run_smi(&args).ok()?)
+    parse_vram(&run_from(candidates, &args, timeout).ok()?)
 }
 
 /// Used and total bytes of the host's RAM.
@@ -246,53 +277,5 @@ pub fn ram() -> Option<(u64, u64)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_driver_and_memory_lines() {
-        assert_eq!(parse_driver("581.57\n"), Some((581, "581.57".into())));
-        assert_eq!(
-            parse_driver("\n  560.35.03\n560.35.03\n"),
-            Some((560, "560.35.03".into()))
-        );
-        assert_eq!(parse_driver("No devices were found"), None);
-        assert_eq!(parse_vram("1024, 24576\n"), Some((1024 << 20, 24576 << 20)));
-        assert_eq!(parse_vram("[N/A], [N/A]"), None);
-    }
-
-    #[test]
-    fn candidates_include_the_windows_install_folders() {
-        let c = smi_candidates();
-        assert!(!c.is_empty());
-        if cfg!(windows) {
-            let all: Vec<String> = c
-                .iter()
-                .map(|p| p.to_string_lossy().to_ascii_lowercase())
-                .collect();
-            assert!(
-                all.iter().any(|p| p.ends_with(r"system32\nvidia-smi.exe")),
-                "{all:?}"
-            );
-            assert!(
-                all.iter().any(|p| p.ends_with(r"nvsmi\nvidia-smi.exe")),
-                "{all:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_missing_driver_gives_a_reason() {
-        // CI machines have no NVIDIA driver; a machine with one reports its version.
-        match driver() {
-            Driver::Missing(why) => assert!(!why.is_empty()),
-            Driver::Found { major, .. } => assert!(major > 0),
-        }
-    }
-
-    #[test]
-    fn host_ram_is_known() {
-        let (used, total) = ram().expect("RAM");
-        assert!(total > 0 && used <= total);
-    }
-}
+#[path = "host_tests.rs"]
+mod tests;
