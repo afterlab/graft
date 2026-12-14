@@ -1,4 +1,4 @@
-# Hunyuan3D 2.1 shape: provenance
+# Hunyuan3D 2.1 shape and paint: provenance
 
 Clean-room implementation. No Tencent code was opened, read or copied (the Tencent Hunyuan community licence covers the
 release's inference code). The modules here were written from:
@@ -36,3 +36,49 @@ Defaults in `config.Conventions`; `python -m graft_3d.hunyuan3d.probe <file>` sc
 The weights (tencent/Hunyuan3D-2.1) carry the Tencent Hunyuan 3D 2.1 Community License, which excludes use in the
 European Union, the United Kingdom and South Korea and has its own use conditions; users bring the weights, and the
 declared download shows the licence. The upstream shape pipeline applies no watermark, so Graft adds none.
+
+## Paint (`paint/`)
+
+Clean-room as well: no Tencent code was opened (the release's paint folder ships `unet/model.py`, `modules.py` and
+`attn_processor.py` under the Tencent licence; they were not downloaded or read). Written from:
+
+- the Hunyuan3D 2.0 and 2.1 reports and the MaterialMVP report (arXiv 2503.10289): a multi-view UNet built on SD 2.1
+  (zero-terminal-SNR, v-prediction) conditioned on normal and position maps of the views, a reference branch (a second UNet
+  run on the reference image whose features the views attend to), multi-view attention added in parallel with the
+  self-attention, 3-D-aware rotary positions in the multi-view attention, DINOv2 image features, and two material channels
+  (albedo, metallic-roughness) sharing the network with their own self-attention projections and aligned reference
+  attention;
+- the folder's published configs (`model_index.json`, `unet/config.json`, `vae/config.json`, `scheduler/scheduler_config.json`):
+  the SD 2.x layer plan, DDIM v-prediction, trailing timesteps, zero-SNR rescale;
+- the checkpoint layout: tensor names and shapes of `unet/diffusion_pytorch_model.bin` (read from its pickle with a
+  restricted unpickler that builds no objects but name/shape records): `unet.*` (12 input channels), `unet_dual.*` (4),
+  `learned_text_clip_{albedo,mr,ref}` [77, 1024], `image_proj_model_dino` (1536 -> 4 x 1024 + LayerNorm), per block
+  `transformer.*` (the SD block), `attn_multiview`, `attn_refview` (+ `processor.to_{v,out}_mr`), `attn_dino`, and
+  `transformer.attn1.processor.to_{q,k,v,out}_mr`.
+
+Permissive code used: diffusers' `UNet2DConditionModel` and `AutoencoderKL` (Apache-2.0) for the SD 2.x layers;
+transformers' `Dinov2Model` (Apache-2.0); the zero-SNR rescale and DDIM step follow the paper formulas. The 1536-wide
+DINOv2 is ViT-g/14 (facebook/dinov2-giant, Apache-2.0), a separate download.
+
+### Paint conventions the layout leaves open
+
+Defaults in `paint.config.Conventions`; `python -m graft_3d.hunyuan3d.paint.probe <paint folder> <dino folder> --mesh M.obj
+--texture T.png` measures the albedo branch's velocity error on a textured mesh for each alternative (one at a time).
+
+| Choice | Default | Alternatives |
+|---|---|---|
+| geometry latents after the noisy latent | normal, position | position, normal |
+| normal map frame | world | camera |
+| geometry background | white | black, grey |
+| orthographic half-height over the mesh in [-1, 1]^3 | 1.1 | 1.0, 1.2 |
+| multi-view rotary positions | 3-D (voxel of the position map at each level's resolution; head dims 22/22/20, rotate-half, theta 10000) | none |
+| reference feature | the block's normalised self-attention input | the hidden state before the norm |
+| metallic-roughness reference attention | albedo's attention weights, its own values | its own queries |
+| DINOv2 tokens | all (class token first), 224 px, after the final norm | class token only; 518 px |
+| reference UNet timestep | 0 | |
+| CFG negative | reference latent and DINOv2 features zeroed | reference and image attentions left out |
+| view set | front, right, back, left, top, bottom | any azimuth:elevation list |
+| reference image | the object on white with a 0.1 border at the view size | |
+| sampler defaults | 30 steps, CFG 3 | |
+
+The paint model applies no watermark; Graft adds none.
