@@ -16,7 +16,9 @@ Batch size is one. A pack whose LM is not a transformers decoder subclasses `LLM
 
 from __future__ import annotations
 
+import contextlib
 import json
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -27,7 +29,9 @@ from torch import nn
 
 from graft_core.text.api import NotReady
 
+log = logging.getLogger("graft.text")
 LOADER = "graft_core.llm"
+SMALL_M = 16  # rows (tokens) up to which a quantised linear runs as dequantise + bf16 matmul on the fast decode path
 # Subtypes whose release has a separate (untied) lm_head: a file of theirs without one is an encoder export.
 UNTIED = frozenset({"qwen3_8b", "qwen3_14b", "qwen3_32b", "qwen3vl_8b", "qwen3vl_32b", "qwen3vl_32b_h3", "qwen25vl_7b", "qwen35_9b"})
 # generation_config.json keys kept as sampling defaults (transformers names -> ours).
@@ -87,19 +91,85 @@ class LLM(nn.Module):
         self.generation = dict(generation or {})
         self.info = info
         self.source = None if source is None else str(source)
+        object.__setattr__(self, "_encoder", None)  # the text encoder this LM was built from (VL towers attach to it)
+        object.__setattr__(self, "_look", None)  # pictures of the running generation (see `looking`)
+        self.fast = False  # static KV cache + compiled decode step (see `set_fast`)
+        self.cache_len = 0  # prompt + new tokens of the generation about to start (sizes a static cache)
+        object.__setattr__(self, "_compiled", None)
 
     def new_cache(self) -> Any:
         from transformers import DynamicCache
 
+        if self.fast and self.cache_len and self._look is None:
+            try:
+                from transformers import StaticCache
+
+                return StaticCache(config=self.model.config, max_cache_len=self.cache_len)
+            except Exception as err:  # a config the static cache does not know: the dynamic one works for everything
+                log.warning("static KV cache unavailable (%s): using the dynamic cache", err)
+                self.fast = False
         return DynamicCache(config=self.model.config)
+
+    def set_fast(self, on: bool) -> "LLM":
+        """Fast decoding: a static KV cache, a CUDA-graph decode step (`torch.compile` reduce-overhead, accelerator only)
+        and plain-bf16 matmuls for the few-token steps of quantised linears (no padded int8 / fp8 kernels). Pictures
+        keep the dynamic cache."""
+        self.fast = bool(on)
+        small_batch_dequant(self.model, self.fast)
+        return self
 
     def step(self, ids: torch.Tensor, cache: Any) -> torch.Tensor:
         """Logits `[1, vocab]` (float32) of the token after `ids` `[1, n]`; with a cache, `ids` are the tokens not
         in it yet and the cache is extended."""
         # the layers' device: a host-RAM quantised embedding table stays on the CPU and returns rows on the ids' device
         device = next((p.device for p in self.model.layers.parameters()), self.model.embed_tokens.weight.device)
-        out = self.model(input_ids=ids.to(device), cache=cache, use_cache=cache is not None)
+        if self._look is not None:
+            out = self._step_vl(ids, cache, device)
+        else:
+            call = self._decode_call(ids, cache, device)
+            out = call(input_ids=ids.to(device), cache=cache, use_cache=cache is not None)
         return self.lm_head(out.last_hidden_state[:, -1:])[:, -1].float()
+
+    def _decode_call(self, ids: torch.Tensor, cache: Any, device: Any) -> Callable[..., Any]:
+        """The decoder call; a one-token step on the accelerator with a static cache goes through a compiled model."""
+        if not (self.fast and cache is not None and ids.shape[1] == 1 and torch.device(device).type == "cuda"
+                and type(cache).__name__ == "StaticCache"):
+            return self.model
+        if self._compiled is None:
+            object.__setattr__(self, "_compiled", _Compiled(self.model))
+        return self._compiled
+
+    def _step_vl(self, ids: torch.Tensor, cache: Any, device: Any) -> Any:
+        """One step through the multimodal wrapper: the first call (or every call without a cache) carries the
+        pictures, later calls only the new tokens (the wrapper keeps the rotary offsets of the pictures)."""
+        enc, (vision, types) = self._encoder, self._look
+        vl = enc.vl
+        first = cache is None or cache.get_seq_length() == 0
+        kwargs: dict[str, Any] = {"input_ids": ids.to(device), "cache": cache, "use_cache": cache is not None}
+        if first:
+            n = ids.shape[1]
+            kwargs["mm_token_type_ids"] = torch.tensor([list(types[:n]) + [0] * max(0, n - len(types))], dtype=torch.long, device=device)
+            kwargs["attention_mask"] = torch.ones(1, n, dtype=torch.long, device=device)
+            kwargs.update({k: v.to(device) for k, v in vision.items()})
+        return vl(**kwargs)
+
+    @contextlib.contextmanager
+    def looking(self, family_inputs: tuple[dict[str, Any], list[int]]):
+        """Generate with pictures: `(vision tensors, modality token types)` of the prompt ids (`text.vision.processing.expand`).
+        The vision tower is attached to the encoder on first use (it needs a file that ships one)."""
+        enc = self._encoder
+        if enc is None:
+            raise ValueError("this LLM was not built from a decoder-LLM file: no pictures")
+        enc.ensure_vision()
+        device = next((p.device for p in self.model.layers.parameters()), None)
+        if device is not None and next(enc.visual.parameters()).device != device:
+            enc.visual.to(device)
+        object.__setattr__(self, "_look", family_inputs)
+        try:
+            yield self
+        finally:
+            object.__setattr__(self, "_look", None)
+            enc.visual.to("cpu")  # the tower is not in the model manager's accounting: it does not stay on the card
 
 
 # ---- loading ----
@@ -186,7 +256,62 @@ def load_llm(path: Any, *, device: Any = "auto", storage: Any = None, mmproj: An
     head = _lm_head(info, path, encoder.model, where, st)
     tok = tokenizer(info.tokenizer)
     generation, eos = _generation_config(path)
-    return LLM(encoder.model, head, tokenizer=tok, eos=eos or default_eos(tok), generation=generation, info=info, source=path)
+    llm = LLM(encoder.model, head, tokenizer=tok, eos=eos or default_eos(tok), generation=generation, info=info, source=path)
+    object.__setattr__(llm, "_encoder", encoder)
+    return llm
+
+
+class _Compiled:
+    """`torch.compile(model, mode="reduce-overhead")` for the one-token decode step: a CUDA graph with its own memory
+    pool (replay needs stable input addresses, which the static cache and a fixed-size id tensor give). The first
+    failure (a driver, an allocator setting such as expandable segments that the capture refuses, an op the compiler
+    cannot trace) turns compilation off for this model and the step runs eagerly; generation never fails on it."""
+
+    def __init__(self, model: nn.Module):
+        self.model = model
+        self.fn: Callable[..., Any] | None = None
+        self.broken = False
+
+    def __call__(self, **kwargs: Any) -> Any:
+        if self.broken:
+            return self.model(**kwargs)
+        try:
+            if self.fn is None:
+                self.fn = torch.compile(self.model, mode="reduce-overhead", fullgraph=False)
+            return self.fn(**kwargs)
+        except Exception as err:
+            log.warning("compiled decode step failed (%s: %s): running the decode step eagerly", type(err).__name__, str(err)[:200])
+            self.broken = True
+            return self.model(**kwargs)
+
+
+def small_batch_dequant(model: nn.Module, on: bool = True, rows: int = SMALL_M) -> int:
+    """For quantised linears that would run on int8 / fp8 tensor cores: steps of at most `rows` rows dequantise the weight
+    and use a plain bf16 matmul (the native kernels pad small batches to their minimum tile; ComfyUI measured the same
+    on decode). `on` False restores the linears. Returns how many were switched. Idempotent."""
+    from graft_core.components.quant.linear import QuantLinear, dequant_weight
+
+    count = 0
+    for module in model.modules():
+        if not isinstance(module, QuantLinear):
+            continue
+        if not on:
+            module.__dict__.pop("forward", None)
+            continue
+        if "forward" in module.__dict__:
+            continue
+        original = module.forward
+
+        def forward(x: torch.Tensor, _m: QuantLinear = module, _orig: Callable[..., torch.Tensor] = original) -> torch.Tensor:
+            if x.numel() // max(x.shape[-1], 1) > rows or _m.qweight.convrot or x.device.type != "cuda":
+                return _orig(x)
+            dt = _m.compute_dtype
+            bias = None if _m.bias is None else _m.bias.to(device=x.device, dtype=dt)
+            return nn.functional.linear(x.to(dt), dequant_weight(_m.qweight, dt, x.device, False), bias)
+
+        module.forward = forward
+        count += 1
+    return count
 
 
 # ---- generation ----
@@ -257,6 +382,7 @@ def generate_ids(llm: LLM, ids: Any, sampling: dict[str, Any] | None = None, *, 
     prompt = _ids(llm, ids)
     if not prompt:
         raise ValueError("generate needs at least one prompt token")
+    llm.cache_len = len(prompt) + s.max_new_tokens
     generator = None if s.greedy or s.temperature == 0.0 else torch.Generator().manual_seed(s.seed)
     eos = set(s.eos)
     cache = llm.new_cache() if s.cache else None
@@ -338,9 +464,10 @@ def chat_ids(llm: LLM, prompt: str, *, system: str | None = None, **template: An
 
 
 def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[str] | None = None,
-                  on_token: Callable[[str], None] | None = None) -> str:
+                  on_token: Callable[[str], None] | None = None, *, look: Any = None, fast: bool = False) -> str:
     """`generate` for a LoadLLM handle inside a node: the model manager places it (the handle's `device`), progress is
-    reported per token (activity `generate`, the text so far as the message), cancel is checked before every token."""
+    reported per token (activity `generate`, the text so far as the message), cancel is checked before every token.
+    `look`: the pictures of the prompt, `(vision tensors, token types)` (`LLM.looking`); `fast`: `LLM.set_fast`."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
 
@@ -355,4 +482,7 @@ def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[st
         ctx.progress(n, max(total, 1), "generate", "".join(seen)[-200:] or None)
 
     with use_model(ctx, handle, device=encoder_device(ctx, handle.descriptor)) as entry:
-        return generate(entry.module, ids, sampling, stop, stream, cancel=ctx.check_cancelled, progress=report)
+        llm = entry.module
+        llm.set_fast(fast)
+        with (llm.looking(look) if look is not None else contextlib.nullcontext()):
+            return generate(llm, ids, sampling, stop, stream, cancel=ctx.check_cancelled, progress=report)
