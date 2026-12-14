@@ -35,6 +35,8 @@ def describe(msg: Any) -> str:
         return f"progress task={msg.task} {msg.activity} {msg.step}/{msg.total}" + (f" ({msg.message})" if msg.message else "")
     if isinstance(msg, p.Preview):
         return f"preview task={msg.task} {msg.width}x{msg.height} rgb={len(msg.rgb)} bytes"
+    if isinstance(msg, p.AudioChunk):
+        return f"audio_chunk task={msg.task} port={msg.port} {msg.sample_rate} Hz x{msg.channels} pcm={len(msg.pcm)} bytes"
     if isinstance(msg, p.LogLine):
         return f"log {msg.level} task={msg.task} {msg.message!r}"
     if isinstance(msg, p.WorkerResult):
@@ -76,6 +78,7 @@ class FakeHost:
         self._burst_last = ""
         self._burst_lock = threading.Lock()
         self._previews = 0
+        self._audio: dict[tuple[int, str], list[Any]] = {}  # (task, port) -> [rate, channels, f32le bytes]
         self._t0 = time.monotonic()
         env = {**os.environ, "PYTHONNOUSERSITE": "1", "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
                "GRAFT_WORKER": "1", **(extra_env or {})}
@@ -141,7 +144,24 @@ class FakeHost:
             self._previews += 1
             path = self.preview_dir / f"preview-{msg.task}-{self._previews:03d}.png"
             png.write_png(path, msg.width, msg.height, msg.rgb)
+        elif isinstance(msg, p.AudioChunk):
+            slot = self._audio.setdefault((msg.task, msg.port), [msg.sample_rate, msg.channels, bytearray()])
+            slot[2] += msg.pcm
+        elif isinstance(msg, (p.WorkerResult, p.WorkerFailed, p.WorkerCancelled)):
+            self.flush_audio(msg.task)
         return msg
+
+    def flush_audio(self, task: int | None = None) -> None:
+        """Write the audio chunks received so far (of one task, or all) as FLAC files next to the previews."""
+        for key in [k for k in self._audio if task is None or k[0] == task]:
+            rate, channels, data = self._audio.pop(key)
+            path = self.preview_dir / f"audio-{key[0]}-{key[1]}.flac"
+            cmd = ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", str(channels), "-i", "-", "-c:a", "flac", str(path)]
+            try:
+                subprocess.run(cmd, input=bytes(data), check=True, capture_output=True, timeout=60)
+                self.say(self._stamp(f"audio {path.name}: {len(data) // (4 * channels)} samples, {rate} Hz x{channels}"))
+            except (OSError, subprocess.SubprocessError) as e:
+                self.say(self._stamp(f"audio {key[1]} of task {key[0]} not written: {e}"))
 
     def exited(self, msg: Any) -> bool:
         return msg is _EXIT
@@ -196,6 +216,7 @@ class FakeHost:
                 return msg
 
     def shutdown(self) -> None:
+        self.flush_audio()
         if self.proc.poll() is not None:
             return
         self.send(p.HostShutdown(grace_ms=2000))
