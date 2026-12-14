@@ -7,7 +7,9 @@
 mod gallery;
 mod library;
 
-use gpui_kit::component::dock::{BasePanel, BasePanelView, DockPlacement, Panel, PanelControl, PanelEvent, panel_handle};
+use gpui_kit::component::dock::{
+    BasePanel, BasePanelView, DockPlacement, Panel, PanelControl, PanelEvent, panel_handle,
+};
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::sync::Arc;
@@ -45,7 +47,13 @@ pub struct SidebarEntry {
 impl SidebarEntry {
     /// A registered entry that is not shown yet; `build` draws a placeholder.
     pub const fn stub(name: &'static str, title: &'static str, side: Side) -> Self {
-        Self { name, title, side, enabled: false, build: placeholder_build }
+        Self {
+            name,
+            title,
+            side,
+            enabled: false,
+            build: placeholder_build,
+        }
     }
 }
 
@@ -55,11 +63,20 @@ fn placeholder_build(_: &Entity<EngineBridge>, cx: &mut App) -> Arc<dyn BasePane
 }
 
 /// Every sidebar a lane module adds, in tab order.
-pub static ENTRIES: &[&SidebarEntry] = &[&gallery::ENTRY, &library::ENTRY, &crate::models::info::SIDEBAR, &crate::models::manage::SIDEBAR, &crate::canvas::frames_panel::SIDEBAR];
+pub static ENTRIES: &[&SidebarEntry] = &[
+    &gallery::ENTRY,
+    &library::ENTRY,
+    &crate::models::info::SIDEBAR,
+    &crate::models::manage::SIDEBAR,
+    &crate::canvas::frames_panel::SIDEBAR,
+];
 
 /// The enabled entries of one side.
 pub fn on(side: Side) -> impl Iterator<Item = &'static SidebarEntry> {
-    ENTRIES.iter().copied().filter(move |e| e.enabled && e.side == side)
+    ENTRIES
+        .iter()
+        .copied()
+        .filter(move |e| e.enabled && e.side == side)
 }
 
 pub fn enabled() -> impl Iterator<Item = &'static SidebarEntry> {
@@ -80,7 +97,11 @@ pub struct Placeholder {
 
 impl Placeholder {
     pub fn view(name: &'static str, title: &'static str, cx: &mut App) -> Arc<dyn BasePanelView> {
-        panel_handle(cx.new(|cx| Placeholder { name, title, focus: cx.focus_handle() }))
+        panel_handle(cx.new(|cx| Placeholder {
+            name,
+            title,
+            focus: cx.focus_handle(),
+        }))
     }
 }
 

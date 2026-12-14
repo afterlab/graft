@@ -611,7 +611,7 @@ pub fn top_tags(json: &str, n: usize) -> Vec<String> {
         }
     }
     let mut ranked: Vec<(String, u64)> = counts.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1));
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.1));
     ranked.into_iter().take(n).map(|(t, _)| t).collect()
 }
 

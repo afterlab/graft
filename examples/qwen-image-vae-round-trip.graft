@@ -4,7 +4,7 @@
   "id": "7a139671-1efa-465b-aa57-b5d6458cbfba",
   "meta": {
     "title": "Qwen-Image VAE round trip",
-    "description": "Encodes a picture at 1024x1024 with the Wan 2.1 / Qwen-Image VAE (the VAE Qwen-Image, Krea 2, Anima and Wan 2.1 share) and decodes it again. The run log gives the encode and decode times; set GRAFT_VAE_FAST_FRAME=0 for the engine to time the padded 3-D path instead.",
+    "description": "Encodes a picture at 1024x1024 with the Qwen-Image VAE (the file Qwen-Image, Krea 2 and Anima share; the Wan 2.1 VAE has the same architecture but other weights) and decodes it again. The run log gives the encode and decode times; set GRAFT_VAE_FAST_FRAME=0 for the engine to time the padded 3-D path instead.",
     "tags": [
       "vae",
       "qwen-image",

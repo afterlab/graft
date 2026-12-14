@@ -72,15 +72,29 @@ impl CanvasView {
         source: &str,
         cx: &mut Context<Self>,
     ) {
+        self.import_settings_as(p, source, None, cx);
+    }
+
+    /// [`Self::open_settings`]; 'lead' (a ComfyUI file) starts the notice instead of "Opened the settings of".
+    fn import_settings_as(
+        &mut self,
+        p: &import::a1111::Params,
+        source: &str,
+        lead: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let models = self.engine.as_ref().map(|e| e.models());
         let catalog = self.editor.catalog().clone();
         match import::import_settings(p, source, &catalog, models.as_deref()) {
             Ok(imported) => {
-                self.open_workflow(imported.doc, None, cx);
-                let mut msg = format!(
-                    "Opened the {} settings of {source} as a new workflow.",
-                    imported.family
-                );
+                self.open_workflow(stack_by_height(imported.doc, &catalog), None, cx);
+                let mut msg = match lead {
+                    Some(lead) => format!("{lead} opened as a new {} workflow.", imported.family),
+                    None => format!(
+                        "Opened the {} settings of {source} as a new workflow.",
+                        imported.family
+                    ),
+                };
                 for n in imported.notes.iter().take(2) {
                     msg.push(' ');
                     msg.push_str(n);
@@ -216,6 +230,43 @@ impl CanvasView {
             ));
         }
     }
+}
+
+/// Room between two cards of a column of an imported graph (graph units).
+const STACK_GAP: f32 = 40.0;
+
+/// An imported graph with each column (the nodes at one x) stacked by the heights the canvas draws its cards at,
+/// [`STACK_GAP`] apart, so a tall card (a long prompt, a LoRA loader) never runs into the one below it.
+fn stack_by_height(
+    doc: graft_graph::GraphDoc,
+    catalog: &std::sync::Arc<crate::editor::Catalog>,
+) -> graft_graph::GraphDoc {
+    let editor = crate::editor::Editor::new(doc, catalog.clone());
+    let graph = super::project::project(&editor, &Default::default(), &Default::default(), &[]);
+    let mut doc = (*editor.doc()).clone();
+    let Some(layout) = doc.layout.0.get_mut("root") else {
+        return doc;
+    };
+    let mut columns: std::collections::BTreeMap<i64, Vec<(f32, f32, &str)>> = Default::default();
+    for n in &graph.nodes {
+        columns.entry(n.pos.x.round() as i64).or_default().push((
+            n.pos.y,
+            super::geometry::node_height(n),
+            n.id.as_ref(),
+        ));
+    }
+    for column in columns.values_mut() {
+        column.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut bottom = f32::NEG_INFINITY;
+        for (y, height, id) in column.iter() {
+            let top = y.max(bottom + STACK_GAP);
+            if let Some(l) = layout.nodes.get_mut(&graft_types::NodeId::new(*id)) {
+                l.pos[1] = top;
+            }
+            bottom = top + height;
+        }
+    }
+    doc
 }
 
 /// 'src' copied into 'dir' (kept where it is when it already lies there); a different file of the

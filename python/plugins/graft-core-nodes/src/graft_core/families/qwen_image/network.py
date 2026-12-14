@@ -67,8 +67,11 @@ def config_from(header: dict[str, Any], **flags: bool) -> NetConfig:
     inner, cin = shape("img_in.weight")
     head = shape("transformer_blocks.0.attn.norm_q.weight")[0]
     out = shape("proj_out.weight")[0]
-    if "time_text_embed.addition_t_embedding.weight" in header:
+    if "__index_timestep_zero__" in header:  # the Edit 2511 marker some conversions carry
+        flags.setdefault("zero_cond_t", True)
+    if "time_text_embed.addition_t_embedding.weight" in header:  # Layered: the layer embedding and the layer 3-D RoPE
         flags.setdefault("use_additional_t_cond", True)
+        flags.setdefault("use_layer3d_rope", True)
     return NetConfig(num_layers=max(blocks) + 1, attention_head_dim=head, num_attention_heads=inner // head,
                      joint_attention_dim=shape("txt_norm.weight")[0], in_channels=cin, out_channels=out // (C.PATCH * C.PATCH),
                      **flags)

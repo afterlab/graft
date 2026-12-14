@@ -11,7 +11,7 @@ use super::ui::{group, heading, note, row, segment, switch, text_button};
 use crate::theme;
 
 /// The scales offered, as fractions of the design size.
-pub const SCALES: [(f32, &'static str); 8] = [
+pub const SCALES: [(f32, &str); 8] = [
     (0.75, "75%"),
     (0.9, "90%"),
     (1.0, "100%"),

@@ -67,13 +67,8 @@
     },
     "n_load": {
       "type": "graft.core@1.0/LoadImage",
-      "inputs": {
-        "file": {
-          "value": {
-            "path": "input/source.png"
-          }
-        }
-      }
+      "title": "Image",
+      "inputs": {}
     },
     "n_fit": {
       "type": "graft.core@1.0/ImageScale",
@@ -326,19 +321,19 @@
         "n_canny": {
           "pos": [
             1125,
-            325
+            575
           ]
         },
         "n_cn": {
           "pos": [
             1500,
-            325
+            975
           ]
         },
         "n_samp": {
           "pos": [
             0,
-            650
+            675
           ]
         }
       }

@@ -23,7 +23,33 @@ use graft_types::fs_util::size_label;
 use crate::bridge::EngineBridge;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{progress_bar, text_button};
+use std::cell::Cell;
 use std::rc::Rc;
+
+thread_local! {
+    /// Where the card was laid out last (window coordinates), while it shows.
+    static CARD: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
+}
+
+/// The card's bounds while it shows, so the toasts stack above it instead of under it.
+pub fn card_bounds() -> Option<Bounds<Pixels>> {
+    CARD.with(Cell::get)
+}
+
+/// How far above the bottom of `container` (window coordinates) a bottom toast sits so the card does not cover
+/// it: `base`, or just above the card's top edge when the card reaches into the container's bottom strip.
+pub fn toast_lift(container: Bounds<Pixels>, base: Pixels) -> Pixels {
+    match card_bounds() {
+        Some(card)
+            if card.origin.x < container.right()
+                && card.right() > container.origin.x
+                && card.origin.y < container.bottom() - base =>
+        {
+            base.max(container.bottom() - card.origin.y + theme::px_space(tk::Space::S))
+        }
+        _ => base,
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct DownloadItem {
@@ -141,6 +167,7 @@ pub fn downloads_card(
         .filter(|(_, i)| models_open || !(i.finished || i.failed))
         .collect();
     if shown.is_empty() && get_view.is_none() && needs_view.is_none() {
+        CARD.with(|c| c.set(None));
         return None;
     }
     let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
@@ -166,6 +193,11 @@ pub fn downloads_card(
             .occlude()
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Foreground))
+            .child(
+                canvas(|b, _, _| CARD.with(|c| c.set(Some(b))), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
             .children(needs_view.map(|v| v.into_any_element()))
             .children(get_view.map(|v| v.into_any_element()))
             .when(!shown.is_empty(), |d| {

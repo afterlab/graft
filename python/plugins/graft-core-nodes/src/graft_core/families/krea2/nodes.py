@@ -1,6 +1,7 @@
-"""Krea 2 nodes: LoadKrea2 (the transformer) and TextEncodeKrea2. The text encoder is LoadTextEncoder (family krea2, a
-Qwen3-VL-4B file), the VAE is LoadVAE (the Qwen-Image VAE, family krea2); sampling, latents, LoRA and VAE encode /
-decode are the shared nodes."""
+"""Krea 2 nodes: LoadKrea2 (the transformer), TextEncodeKrea2, and for reference editing TextEncodeKrea2Edit (the
+instruction grounded on the pictures) and Krea2EditReference (a picture fitted to the output, encoded and attached).
+The text encoder is LoadTextEncoder (family krea2, a Qwen3-VL-4B file), the VAE is LoadVAE (the Qwen-Image VAE, family
+krea2); sampling, latents, LoRA and VAE encode / decode are the shared nodes."""
 
 from __future__ import annotations
 
@@ -8,12 +9,14 @@ import graft as g
 from graft import In, Out
 
 from graft_core.families.krea2 import config as C
+from graft_core.families.krea2 import edit
 from graft_core.families.krea2 import loaders  # noqa: F401  (registers the model loader)
 from graft_core.families.krea2.family import ARCH, TITLE
 from graft_core.families.krea2.inspect import NotKrea2, inspect, variant_of
 from graft_core.families.krea2.text import encode
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -95,7 +98,101 @@ def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dty
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     context = encode(ctx, clip, text)
     ctx.log.info("encoded %d tokens", context.shape[1])
     return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[g.CondEntry(cross_attn=context)])}
+
+
+@g.node(
+    id="TextEncodeKrea2Edit",
+    version="1.0",
+    title="Text encode (Krea 2 edit)",
+    category="conditioning/text-encode",
+    keywords=["Krea2EditGroundedEncode", "krea 2 edit", "krea2 edit", "identity edit", "reference edit", "grounded prompt", "qwen3-vl"],
+    description="Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference "
+                "pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 "
+                "edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one "
+                "with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower "
+                "(Load text encoder, vision auto).",
+    type_params={"A": g.arch(bound=ARCH)},
+    inputs=[
+        In("clip", "Clip<A>", label="Text encoder"),
+        In("text", "String", default="", multiline=True, widget=g.w.prompt()),
+        In("image", "Image", description="The picture to edit (two-picture edits: the scene)."),
+        In("image_b", "Image", optional=True, description="A second reference (two-picture edits: the subject)."),
+        In("grounding_px", "Int", default=edit.GROUNDING_PX, min=0, max=2048, step=16, advanced=True,
+           description="Longest side the encoder sees (0: as is). Lower follows the instruction more, higher keeps more "
+                       "likeness; the LoRAs were trained at 384 to 768."),
+    ],
+    outputs=[Out("conditioning", "Conditioning<A>")],
+    device="gpu",
+    models=["clip"],
+    chain=True,
+    cache="disk",
+)
+@schedulable("text")
+def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_b: g.ImageValue | None = None,
+                           grounding_px: int = edit.GROUNDING_PX) -> dict:
+    pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_b) if v is not None]
+    context = edit.encode(ctx, clip, text, pictures)
+    ctx.log.info("encoded %d tokens with %d picture(s) (%s)", context.shape[1], len(pictures), ", ".join("x".join(map(str, p.size)) for p in pictures))
+    return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[g.CondEntry(cross_attn=context)])}
+
+
+@g.node(
+    id="Krea2EditReference",
+    version="1.0",
+    title="Krea 2 edit reference",
+    category="conditioning/guidance",
+    keywords=["Krea2EditModelPatch", "ReferenceLatent", "krea 2 edit", "krea2 edit", "identity edit", "edit reference", "source image"],
+    description="Fit a picture to the output size (the edit LoRAs' trained protocol), encode it with the VAE and attach it "
+                "as a reference to the positive prompt of a Krea 2 edit. Chain two for two-picture edits (scene first, then "
+                "subject). The negative needs none: it shares the positive's references.",
+    type_params={"A": g.arch(bound=ARCH)},
+    inputs=[
+        In("conditioning", "Conditioning<A>"),
+        In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
+        In("image", "Image"),
+        In("target", "Latent<A>", description="The latent the sampler starts from (Empty latent): the output size."),
+        In("fit", "String", default="fit", choices=list(edit.FITS),
+           description="fit: keep the picture's aspect inside the output (trained); crop: centre-crop to the output's aspect."),
+        In("position", "String", default="aligned", choices=list(edit.POSITIONS),
+           description="aligned: on the output's layout (trained); beside: next to the canvas, so the layout is free (a person "
+                       "into a scene: scene aligned, person beside); bag of features: experimental."),
+        In("boost", "Float", default=1.0, min=0.0, max=10.0, step=0.05,
+           description="Pull toward the reference's look (above 1) or loosen it (below 1); 1 is off."),
+    ],
+    outputs=[Out("conditioning", "Conditioning<A>")],
+    device="gpu",
+    models=["vae"],
+    chain=True,
+)
+def krea2_edit_reference(ctx: g.Context, *, conditioning: g.ConditioningValue, vae: g.ModelHandle, image: g.ImageValue,
+                         target: g.LatentValue, fit: str = "fit", position: str = "aligned", boost: float = 1.0) -> dict:
+    import torch
+
+    from graft_core.components.vae.registry import vae_for
+    from graft_core.conditioning import references
+
+    if fit not in edit.FITS or position not in edit.POSITIONS:
+        raise g.UserError(f"fit must be one of {list(edit.FITS)} and position one of {list(edit.POSITIONS)}")
+    if not vae.descriptor.get("can_encode", True):
+        raise g.UserError("vae.no_encoder: this VAE file has no usable encoder")
+    if target.samples.ndim != 4:
+        raise g.UserError(f"the target is an image latent [B, C, h, w], got {tuple(target.samples.shape)}")
+    count = len(references.of(conditioning.entries[0])) if conditioning.entries else 0
+    if count >= edit.MAX_REFERENCES:
+        raise g.UserError(f"Krea 2 edits take at most {edit.MAX_REFERENCES} references (the LoRAs are trained with one or two)")
+    height, width = target.samples.shape[-2] * C.SPATIAL, target.samples.shape[-1] * C.SPATIAL
+    pixels = image.tensor[:1, ..., :3].permute(0, 3, 1, 2).float()
+    fitted = edit.fit_pixels(pixels, height, width, fit)
+    entry = ctx.models.materialize(vae)
+    with ctx.models.use(entry):
+        latent = vae_for(vae.descriptor).encode(entry.module, fitted.contiguous(), tile=None, overlap=0, check=ctx.check_cancelled)
+    latent = latent.float().cpu() if isinstance(latent, torch.Tensor) else latent
+    out = edit.with_options(references.add(conditioning, latent), position, boost)
+    ctx.log.info("reference %d: %dx%d picture fitted (%s) to %dx%d of the %dx%d output, %s, boost %.2f", count + 1, pixels.shape[-1],
+                 pixels.shape[-2], fit, fitted.shape[-1], fitted.shape[-2], width, height, position, boost)
+    return {"conditioning": out}

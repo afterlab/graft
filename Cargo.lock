@@ -3637,7 +3637,7 @@ dependencies = [
 
 [[package]]
 name = "graft"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3662,7 +3662,7 @@ dependencies = [
 
 [[package]]
 name = "graft-compile"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "blake3",
  "graft-graph",
@@ -3680,7 +3680,7 @@ dependencies = [
 
 [[package]]
 name = "graft-core"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3712,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "graft-engine"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "blake3",
@@ -3736,7 +3736,7 @@ dependencies = [
 
 [[package]]
 name = "graft-graph"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "graft-tokens",
  "graft-types",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "graft-ipc"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3772,7 +3772,7 @@ dependencies = [
 
 [[package]]
 name = "graft-mcp"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3792,7 +3792,7 @@ dependencies = [
 
 [[package]]
 name = "graft-protocol"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "graft-types",
@@ -3807,7 +3807,7 @@ dependencies = [
 
 [[package]]
 name = "graft-registry"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "blake3",
  "graft-graph",
@@ -3827,7 +3827,7 @@ dependencies = [
 
 [[package]]
 name = "graft-std"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "graft-compile",
  "graft-graph",
@@ -3843,14 +3843,14 @@ dependencies = [
 
 [[package]]
 name = "graft-tokens"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "graft-types",
 ]
 
 [[package]]
 name = "graft-types"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "schemars",
  "semver",
@@ -3863,7 +3863,7 @@ dependencies = [
 
 [[package]]
 name = "graft-ui"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -3899,7 +3899,7 @@ dependencies = [
 
 [[package]]
 name = "graft-workers"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "blake3",
@@ -10367,7 +10367,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.4"
 dependencies = [
  "anyhow",
  "graft-graph",

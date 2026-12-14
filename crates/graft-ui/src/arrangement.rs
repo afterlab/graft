@@ -48,12 +48,16 @@ pub fn install_default(
     area.set_dock_collapsible(DockPlacement::Bottom, true, window, cx);
     for side in [Side::Left, Side::Right] {
         let placement = side.placement();
-        let views: Vec<_> = sidebar::on(side).filter_map(|e| panels.sidebar(e.name)).collect();
+        let views: Vec<_> = sidebar::on(side)
+            .filter_map(|e| panels.sidebar(e.name))
+            .collect();
         if views.is_empty() {
             area.remove_dock(placement, window, cx);
             continue;
         }
-        let layout = views.into_iter().fold(DockLayout::tabs(), |l, v| l.panel_view(v, cx));
+        let layout = views
+            .into_iter()
+            .fold(DockLayout::tabs(), |l, v| l.panel_view(v, cx));
         area.set_dock(placement, layout, window, cx);
         area.set_dock_size(placement, px(tk::dock::SIDEBAR_WIDTH), window, cx);
         area.set_dock_collapsible(placement, true, window, cx);

@@ -8,7 +8,7 @@ LoRA and VAE nodes.
 | Role | Where | Notes |
 |---|---|---|
 | Transformer | `diffusion_models/` | BFL / ComfyUI names, bare or under `model.diffusion_model.`; bf16, fp8 or GGUF (blocks stay quantised). Detected by the shared `double_stream_modulation_img` tensor and the widths: `flux2.klein4b` (3072 wide, 5 double / 20 single blocks), `flux2.klein9b` (4096 wide, 8 / 24) and `flux2.dev` (6144 wide, 8 / 48, guidance embedder, text 15360). Distilled and base files of one size look the same |
-| Text encoder | `text_encoders/` | **dev:** Mistral-Small-3 24B (nvfp4 / fp8 mixed / bf16 safetensors or GGUF, about 12 GB at 4 bits), loaded with **Load FLUX.2 text encoder**. **klein:** Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed); loaded with **Load text encoder**, family `flux2` |
+| Text encoder | `text_encoders/` | **dev:** Mistral-Small-3 24B (nvfp4 / fp8 mixed / bf16 safetensors or GGUF, about 12 GB at 4 bits), loaded with **Load FLUX.2 text encoder**. **klein:** Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed); loaded with **Load FLUX.2 klein text encoder** |
 | VAE | `vae/` | the FLUX.2 VAE (32 channels, batch-norm statistics) or its small-decoder variant, with **Load VAE** |
 | LoRA | `loras/` | ComfyUI / BFL names (`diffusion_model.double_blocks.0.img_attn.qkv`), kohya (`lora_unet_double_blocks_0_img_attn_qkv`) and diffusers / ai-toolkit names; LoRA, LoCon, LoHa, LoKr, DoRA |
 

@@ -1,0 +1,344 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "62ecd97f-b9b2-4d78-aea2-8bd65cf3d860",
+  "meta": {
+    "title": "Qwen-Image-Edit 2511, two pictures",
+    "description": "Qwen-Image-Edit 2511 combines two pictures by instruction, naming them Picture 1 and Picture 2: input/source.png and a centre crop of it; 20 steps, true CFG 4, 12 GB VRAM budget, fixed seed 42. Look for the crop shown as a framed photo inside the full scene.",
+    "tags": [
+      "qwen-image",
+      "edit",
+      "multi-image",
+      "gguf",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "edit_2511"
+        },
+        "budget_gb": {
+          "value": 12
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_img2": {
+      "type": "graft.core@1.0/ImageCrop",
+      "title": "Second picture",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 384
+        },
+        "height": {
+          "value": 384
+        },
+        "from_center": {
+          "value": true
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1.05
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_size": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "Output size (the first picture at about 1 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Edit instruction",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "place Picture 2 as a small framed photo standing on a wooden table in the foreground of the scene of Picture 1, same lighting, photograph"
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "image_2": {
+          "from": "n_img2:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "image_2": {
+          "from": "n_img2:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_size:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-edit-2511-two"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            400,
+            250
+          ]
+        },
+        "n_img2": {
+          "pos": [
+            400,
+            800
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_size": {
+          "pos": [
+            775,
+            975
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            775,
+            1675
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            850
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1525,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

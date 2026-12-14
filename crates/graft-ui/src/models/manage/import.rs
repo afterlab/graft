@@ -155,10 +155,9 @@ fn expand(value: &str, base: &Path) -> PathBuf {
     if let Some(rest) = value
         .strip_prefix("~/")
         .or_else(|| value.strip_prefix("~\\"))
+        && let Some(home) = directories::UserDirs::new()
     {
-        if let Some(home) = directories::UserDirs::new() {
-            return home.home_dir().join(rest);
-        }
+        return home.home_dir().join(rest);
     }
     let p = Path::new(value);
     if p.is_absolute() {

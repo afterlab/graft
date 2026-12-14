@@ -18,6 +18,7 @@ import graft as g
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from graft_core.components.attention import attention
 
 PROBE = "bb.patch_embed.proj.weight"
 MEAN = (0.485, 0.456, 0.406)
@@ -88,11 +89,11 @@ class WindowAttention(nn.Module):
         q, k, v = self.qkv(x).reshape(b, n, 3, h, c // h).permute(2, 0, 3, 1, 4)
         bias = self.relative_position_bias_table[self.relative_position_index.view(-1)].view(n, n, h).permute(2, 0, 1).to(q.dtype)
         if mask is None:
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=bias[None])
+            out = attention(q, k, v, mask=bias[None])
         else:
             nw = mask.shape[0]
             q, k, v = (t.reshape(b // nw, nw, h, n, c // h) for t in (q, k, v))
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=bias[None, None] + mask[None, :, None].to(q.dtype)).reshape(b, h, n, c // h)
+            out = attention(q, k, v, mask=bias[None, None] + mask[None, :, None].to(q.dtype)).reshape(b, h, n, c // h)
         return self.proj(out.transpose(1, 2).reshape(b, n, c))
 
 

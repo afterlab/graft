@@ -200,7 +200,7 @@ fn triples(v: Option<&Json>, len: usize, scale: [f32; 2]) -> Vec<Point3> {
         return Vec::new();
     }
     let mut out: Vec<Point3> = flat
-        .chunks_exact(3)
+        .as_chunks::<3>().0.iter()
         .map(|c| {
             let ok = c.iter().all(|v| v.is_finite()) && c[2] > 0.0;
             if ok { [c[0] * scale[0], c[1] * scale[1], c[2]] } else { [0.0, 0.0, 0.0] }
@@ -329,11 +329,10 @@ impl Pose {
     pub fn mirror(&mut self, person: Option<usize>) {
         match person {
             Some(i) => {
-                if let Some(p) = self.people.get_mut(i) {
-                    if let Some(c) = p.center() {
+                if let Some(p) = self.people.get_mut(i)
+                    && let Some(c) = p.center() {
                         p.mirror(c[0]);
                     }
-                }
             }
             None => {
                 let axis = self.width * 0.5;
