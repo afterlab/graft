@@ -52,7 +52,12 @@
       }
     }
   ],
-  "opaque_types": [],
+  "opaque_types": [
+    {
+      "kind": "graft.ltx.dfr_keyframes",
+      "title": "DFR keyframes"
+    }
+  ],
   "nodes": [
     {
       "id": "EmptyLTXLatent",
@@ -249,6 +254,474 @@
       ],
       "category_labels": {
         "video": "Video"
+      }
+    },
+    {
+      "id": "LTXDFRSample",
+      "version": "1.0",
+      "title": "LTX DFR pass",
+      "category": "video/ltx",
+      "description": "One DFR pass of LTX-2.5 distilled (the keyframe canvas): the clip is padded to whole segments of 3 or 4 latent frames and the model generates one extra single-frame keyframe at every segment border along with the video (mode slots), or re-denoises a canvas with the keyframes of the previous pass pinned at keyframe_strength (mode pinned, the spatial epilogue). Without keyframes it starts the canvas (stage 1, usually at half size); with the keyframes of a pass it continues it (stage 2 after LTX DFR upscale, seeded from the latent). frame_tiles > 0 tiles the network call (height and width in two, time in frame_tiles cut on the keyframe seams) and blends the predictions every step. freeze_audio keeps the audio as it is while the video still listens to it. Frame guides in the prompt (LTX frame guides at this size) are honoured; reference is an IC-LoRA reference video (the stage-1 latent at a fraction of this size). The output keeps the padded canvas: LTX DFR trim before decoding.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>",
+          "description": "Joint latent: Empty LTX-2.5 latent (stage 1) or the latent of a previous DFR node.",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes",
+          "description": "The keyframes of a previous DFR node.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference",
+          "ty": "Latent<ltx2>",
+          "description": "IC-LoRA reference (e.g. the stage-1 latent); its size sets the scale.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "sigmas",
+          "ty": "String",
+          "description": "The pass's schedule without the final 0 (stage 1: the 8 distilled sigmas; stage 2 and the epilogue: 0.909375, 0.725, 0.421875). The first sigma is the noise the canvas starts at.",
+          "constraints": {},
+          "default": "1, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875"
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "slots: generate the keyframes with the video; pinned: hold the given keyframes (epilogue).",
+          "constraints": {
+            "choices": [
+              "slots",
+              "pinned"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "slots"
+        },
+        {
+          "name": "keyframe_strength",
+          "ty": "Float",
+          "description": "Strength of pinned keyframes (1 holds them clean).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "freeze_audio",
+          "ty": "Bool",
+          "description": "Keep the latent's audio unchanged (the epilogue follows the stage-1 sound).",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "frame_tiles",
+          "ty": "Int",
+          "description": "0: one network call per step; n: 2 x 2 spatial tiles and n tiles in time, blended each step.",
+          "constraints": {
+            "min": 0,
+            "max": 16
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>"
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_dfr_sample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "DFR",
+        "diffusion fidelity rendering",
+        "keyframe canvas",
+        "keyframe slots",
+        "ltx 1080p",
+        "LTX2DFRPipeline",
+        "spatial epilogue"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/ltx": "LTX"
+      }
+    },
+    {
+      "id": "LTXDFRTemporalRefine",
+      "version": "1.0",
+      "title": "LTX DFR temporal refine",
+      "category": "video/ltx",
+      "description": "One temporal round of DFR: the temporal latent upscaler doubles the canvas in time (and the frame rate), then the canvas is denoised in tiles cut on the keyframe seams (2, 4, ... tiles in rounds 1, 2, ...): each tile holds its seam keyframes at 0.95, generates a new keyframe in the middle of every segment and listens to its window of the stage-1 audio, which stays as it is; ancestral Euler with eta 0.5 on 0.975, 0.909375, 0.725, 0.421875. The tiles are stitched on the seams and the keyframes merged. Run it once per doubling.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>",
+          "description": "The latent of the previous DFR node.",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes",
+          "constraints": {}
+        },
+        {
+          "name": "upscaler",
+          "ty": "ModelFile<latent_upscaler>",
+          "label": "Temporal upscaler",
+          "widget": {
+            "model": {
+              "kind": "latent_upscaler",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<ltx2>",
+          "label": "VAE",
+          "description": "The LTX-2.5 video VAE (its latent statistics).",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "sigmas",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "0.975, 0.909375, 0.725, 0.421875"
+        },
+        {
+          "name": "eta",
+          "ty": "Float",
+          "description": "Ancestral noise of each step.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>"
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_dfr_temporal",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "DFR",
+        "double frame rate",
+        "frame interpolation",
+        "LTX2DFRTemporalRefinePipeline",
+        "temporal refine",
+        "temporal upscale"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/ltx": "LTX"
+      }
+    },
+    {
+      "id": "LTXDFRTrim",
+      "version": "1.0",
+      "title": "LTX DFR trim",
+      "category": "video/ltx",
+      "description": "Cut a DFR canvas back to the requested length (the canvas is padded to whole keyframe segments, and doubles with every temporal round): the video to the frames asked for, the audio to the same duration. Then Split audio-video latent and decode.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_dfr_trim",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "DFR",
+        "ltx",
+        "padding",
+        "trim canvas"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/ltx": "LTX"
+      }
+    },
+    {
+      "id": "LTXDFRUpscale",
+      "version": "1.0",
+      "title": "LTX DFR upscale",
+      "category": "video/ltx",
+      "description": "Double a DFR canvas in space with the spatial latent upscaler, keyframes included: upscale passes every keyframe through the upscaler on its own (before stage 2); rebuild decodes each keyframe to a picture, enlarges it 2x (Lanczos) and encodes it again (before the spatial epilogue, whose keyframes are finished frames pinned clean). The audio is kept.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes",
+          "constraints": {}
+        },
+        {
+          "name": "upscaler",
+          "ty": "ModelFile<latent_upscaler>",
+          "label": "Spatial upscaler",
+          "widget": {
+            "model": {
+              "kind": "latent_upscaler",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<ltx2>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "keyframes_method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "upscale",
+              "rebuild"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "upscale"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<ltx2>"
+        },
+        {
+          "name": "keyframes",
+          "ty": "Opaque<graft.ltx.dfr_keyframes>",
+          "label": "DFR keyframes"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.nodes:ltx_dfr_upscale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "DFR",
+        "epilogue",
+        "keyframes",
+        "latent upsampler",
+        "spatial upscale",
+        "x2"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/ltx": "LTX"
       }
     },
     {
@@ -1085,6 +1558,6 @@
       "description": "LTX-2.x audio-video transformer"
     }
   ],
-  "manifest_hash": "1b3b43c328c210dd590e19ded93f9acc09307fa17b73ff612d36298b8ecd773e",
-  "code_hash": "0c2a7c943bcba425cc723427b136ce5afbd25475228b57c7b483850dd73b3d58"
+  "manifest_hash": "6867e871007e91ae2b0902ac11706b986f9adfcc8452ddbe30fb8bc2254f8d74",
+  "code_hash": "0216406a6b72ce25147743b354db83d98db9f95270dbe2c200dd745f1627ccb2"
 }

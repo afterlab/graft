@@ -48,6 +48,22 @@ def unpack_video(tokens: torch.Tensor, f: int, h: int, w: int) -> torch.Tensor:
     return tokens.transpose(1, 2).reshape(n, c, f, h, w)
 
 
+def keyframe_coords(f: int, h: int, w: int, pixel_frame: int, pixels: int, fps: float, device: torch.device) -> torch.Tensor:
+    """diffusers `_prepare_keyframe_coords`: positions of appended keyframe tokens `[1, 3, f * h * w, 2]` (no causal fix, time offset by
+    the pixel frame, a single picture spans one pixel frame, time in seconds)."""
+    dev = device
+    grid = torch.stack(torch.meshgrid(torch.arange(f, dtype=torch.float32, device=dev), torch.arange(h, dtype=torch.float32, device=dev),
+                                      torch.arange(w, dtype=torch.float32, device=dev), indexing="ij"), dim=0)
+    ends = grid + torch.ones(3, 1, 1, 1, device=dev)
+    coords = torch.stack([grid, ends], dim=-1).flatten(1, 3).unsqueeze(0)
+    coords = coords * torch.tensor((8.0, 32.0, 32.0), device=dev).view(1, 3, 1, 1)
+    coords[:, 0] = coords[:, 0] + pixel_frame
+    if pixels == 1:
+        coords[:, 0, :, 1:] = coords[:, 0, :, :1] + 1
+    coords[:, 0] = coords[:, 0] / fps
+    return coords
+
+
 def _scalar_t(t: Any, n: int, device: torch.device) -> torch.Tensor:
     t = torch.as_tensor(t, dtype=torch.float32, device=device)
     return t.reshape(1).expand(n) if t.numel() == 1 else t.reshape(n, -1)[:, 0]
@@ -94,18 +110,7 @@ class LtxAdapter:
 
     # -- conditions -------------------------------------------------------------------------------------------------
     def _keyframe_coords(self, f: int, h: int, w: int, pixel_frame: int, pixels: int, fps: float) -> torch.Tensor:
-        """diffusers `_prepare_keyframe_coords`: no causal fix, time offset by the pixel frame, a single picture spans one frame."""
-        dev = self.device
-        grid = torch.stack(torch.meshgrid(torch.arange(f, dtype=torch.float32, device=dev), torch.arange(h, dtype=torch.float32, device=dev),
-                                          torch.arange(w, dtype=torch.float32, device=dev), indexing="ij"), dim=0)
-        ends = grid + torch.ones(3, 1, 1, 1, device=dev)
-        coords = torch.stack([grid, ends], dim=-1).flatten(1, 3).unsqueeze(0)
-        coords = coords * torch.tensor((8.0, 32.0, 32.0), device=dev).view(1, 3, 1, 1)
-        coords[:, 0] = coords[:, 0] + pixel_frame
-        if pixels == 1:
-            coords[:, 0, :, 1:] = coords[:, 0, :, :1] + 1
-        coords[:, 0] = coords[:, 0] / fps
-        return coords
+        return keyframe_coords(f, h, w, pixel_frame, pixels, fps, self.device)
 
     def _fixed_noise(self, key: tuple, like: torch.Tensor) -> torch.Tensor:
         n = self._noise.get(key)

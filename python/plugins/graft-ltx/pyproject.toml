@@ -30,6 +30,7 @@ modules = ["graft_ltx.nodes"]
 # Shares the core pack's environment group.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+opaque_types = [{ kind = "graft.ltx.dfr_keyframes", title = "DFR keyframes" }]
 
 [tool.graft.category_labels]
 "video" = "Video"
