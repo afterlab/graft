@@ -1236,11 +1236,71 @@
       }
     },
     {
+      "id": "ImageInfo",
+      "version": "1.0",
+      "title": "Image info",
+      "category": "image/info",
+      "description": "The width, height, batch size and channel count of an image, as numbers to wire into other nodes.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:image_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "get size",
+        "image batch size",
+        "image size",
+        "width height"
+      ],
+      "category_labels": {
+        "image": "Image"
+      }
+    },
+    {
       "id": "ImageScale",
       "version": "1.0",
       "title": "Scale image",
       "category": "image/transform",
-      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow. The optional mask is scaled with the image; with no mask the mask output is all ones.",
+      "description": "Resize an image. Modes: to_size (width x height; a zero side keeps the aspect ratio), by_factor, fit_inside (largest size inside the box, aspect kept), fill_crop (covers the box and trims the overflow), longest_side and shortest_side (to size pixels) and megapixels. divisible_by rounds the result to a multiple (nearest, up or down). pad keeps the aspect ratio and letterboxes the picture to the exact size with a colour, the edge pixels or a mirror; pad_mask is 1 over the padding and x, y, content_width and content_height give the picture's box. Lanczos is exact (Pillow, in float); the other methods run on the device. The optional mask follows the same transform (padding is 0); with no mask the mask output is all ones.",
       "inputs": [
         {
           "name": "image",
@@ -1260,7 +1320,12 @@
           "constraints": {
             "choices": [
               "to_size",
-              "by_factor"
+              "by_factor",
+              "fit_inside",
+              "fill_crop",
+              "longest_side",
+              "shortest_side",
+              "megapixels"
             ]
           },
           "widget": {
@@ -1271,6 +1336,7 @@
         {
           "name": "width",
           "ty": "Int",
+          "description": "Target width (to_size, fit_inside, fill_crop).",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1281,6 +1347,7 @@
         {
           "name": "height",
           "ty": "Int",
+          "description": "Target height (to_size, fit_inside, fill_crop).",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1291,12 +1358,35 @@
         {
           "name": "factor",
           "ty": "Float",
+          "description": "For by_factor.",
           "constraints": {
             "min": 0.05,
             "max": 16.0,
             "step": 0.05
           },
           "default": 2.0
+        },
+        {
+          "name": "size",
+          "ty": "Int",
+          "description": "For longest_side and shortest_side.",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "megapixels",
+          "ty": "Float",
+          "description": "For megapixels.",
+          "constraints": {
+            "min": 0.01,
+            "max": 268.0,
+            "step": 0.05
+          },
+          "default": 1.0
         },
         {
           "name": "method",
@@ -1328,6 +1418,66 @@
             "select": {}
           },
           "default": "none"
+        },
+        {
+          "name": "divisible_by",
+          "ty": "Int",
+          "description": "Round the output size to a multiple of this.",
+          "constraints": {
+            "min": 1,
+            "max": 128
+          },
+          "default": 1
+        },
+        {
+          "name": "round",
+          "ty": "String",
+          "description": "How divisible_by rounds.",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "up",
+              "down"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "nearest"
+        },
+        {
+          "name": "pad",
+          "ty": "Bool",
+          "description": "Letterbox the picture, aspect kept, to the exact output size.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "pad_mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "color",
+              "edge",
+              "reflect"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "color"
+        },
+        {
+          "name": "pad_color",
+          "ty": "String",
+          "description": "Padding colour for pad_mode = color.",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#000000"
         }
       ],
       "outputs": [
@@ -1338,6 +1488,26 @@
         {
           "name": "mask",
           "ty": "Mask"
+        },
+        {
+          "name": "pad_mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "x",
+          "ty": "Int"
+        },
+        {
+          "name": "y",
+          "ty": "Int"
+        },
+        {
+          "name": "content_width",
+          "ty": "Int"
+        },
+        {
+          "name": "content_height",
+          "ty": "Int"
         }
       ],
       "type_params": [],
@@ -1373,8 +1543,14 @@
         ]
       },
       "keywords": [
+        "divisible by",
+        "fit",
         "ImageScale",
         "ImageScaleBy",
+        "letterbox",
+        "longest side",
+        "megapixels",
+        "pad",
         "resize",
         "resize image",
         "Scale",
@@ -1445,6 +1621,91 @@
       "category_labels": {
         "latent": "Latent",
         "latent/batch": "Batch"
+      }
+    },
+    {
+      "id": "LatentInfo",
+      "version": "1.0",
+      "title": "Latent info",
+      "category": "latent/info",
+      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is 0 when the layout has no frame rate).",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "label": "pixel width"
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "label": "pixel height"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "arch",
+          "ty": "String"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:latent_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "frames",
+        "latent batch size",
+        "latent size",
+        "seconds",
+        "width height"
+      ],
+      "category_labels": {
+        "latent": "Latent"
       }
     },
     {
@@ -2135,6 +2396,135 @@
       }
     },
     {
+      "id": "LoadImagesFromFolder",
+      "version": "1.0",
+      "title": "Load images from folder",
+      "category": "image/io",
+      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks follow Load Image: a transparent pixel is selected. Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all).",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "The folder to read.",
+          "widget": {
+            "text": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "glob",
+          "ty": "String",
+          "description": "File name pattern, for example *.png or portrait_*.",
+          "constraints": {},
+          "default": "*"
+        },
+        {
+          "name": "sort",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "name",
+              "natural",
+              "mtime",
+              "random"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "natural"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Order for sort = random.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "start",
+          "ty": "Int",
+          "description": "Files to skip after sorting.",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "limit",
+          "ty": "Int",
+          "description": "Most files to load; 0 loads all.",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "recursive",
+          "ty": "Bool",
+          "description": "Also read the sub-folders.",
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "masks",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "filenames",
+          "ty": "List<String>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.folder:load_images_from_folder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "batch load",
+        "directory",
+        "folder",
+        "image sequence",
+        "load many images"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "LoadLoRA",
       "version": "1.0",
       "title": "Load LoRA",
@@ -2632,6 +3022,61 @@
         "expand mask",
         "GrowMask",
         "shrink mask"
+      ],
+      "category_labels": {
+        "mask": "Mask"
+      }
+    },
+    {
+      "id": "MaskInfo",
+      "version": "1.0",
+      "title": "Mask info",
+      "category": "mask/info",
+      "description": "The width, height and batch size of a mask, as numbers to wire into other nodes.",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:mask_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "mask batch size",
+        "mask size",
+        "width height"
       ],
       "category_labels": {
         "mask": "Mask"
@@ -4381,6 +4826,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "d3cffbc1883bc865c8ad1cb43fc539cac4464470f0de70186749a7b7908ab3fc",
-  "code_hash": "2118ac11b240d82143ab37bd48b07a3275a2281e564c5db09667f23eeb3ffe8a"
+  "manifest_hash": "ab4acb41e049f263115fc47a1c15f1f53cd4c20bfe60d954f1fc43c25c00d368",
+  "code_hash": "f49194a777cfbe4dc13d5db4830856090109b70b7bf828f699d0b7962b4cb8d0"
 }
