@@ -9562,6 +9562,61 @@
           "constraints": {}
         },
         {
+          "name": "extra_references",
+          "ty": "Image",
+          "description": "More pictures of the character(s) (other views), each with its mask in extra_masks or extra_reference_masks.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "extra_masks",
+          "ty": "Mask",
+          "description": "The character on each extra reference picture (as character_mask).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "extra_reference_masks",
+          "ty": "Image",
+          "description": "Colour-coded masks of the extra reference pictures, one per picture (overrides extra_masks).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "history",
+          "ty": "Image",
+          "description": "Long clips: the previous segment's decoded frames; its last overlap frames start this segment unchanged.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "History frames shared with the previous segment (4n+1).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 33,
+            "step": 4
+          },
+          "default": 5
+        },
+        {
+          "name": "pose_start",
+          "ty": "Int",
+          "description": "First frame of pose_video and driving_mask for this segment (long clips: previous pose_start + length - overlap).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 100000
+          },
+          "default": 0
+        },
+        {
           "name": "replace",
           "ty": "Bool",
           "description": "Replacement mode.",
@@ -16572,6 +16627,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "a741f995543ea5ee3ab26fd939b1d8753bb2f40418afab38d8e02fbeb22a88ae",
-  "code_hash": "38eb6f654221435ceb874771f341987748070e6c73009ae81c3477724304d86e"
+  "manifest_hash": "aa1ff393b4cd33c3f9869e2c87510ae29db4893cc5a92043271e4eb4fdc87202",
+  "code_hash": "006728306fd1e4ecb0e98a6345abe0fbc85ef8a8a4fd0166873e42d88aee6919"
 }
