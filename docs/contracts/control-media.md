@@ -307,7 +307,10 @@ New optional `NodeSpec.view` (closed set): `{"compare": {"a": <output port>, "b"
 "media": "image"|"video"|"audio", "mode_input": <input port>?}}` (audio: both waveforms stacked on one clock, A/B switches
 at the same position, optional loudness matching), or `{"audio_range": {"source": <output port>, "start": <input port>,
 "end": <input port>}}` (the sound of `source` with the region of two `Float` seconds inputs, written back in one edit when
-dragged). Output nodes without `view` show their latest output files inline, one viewer per mime (lists: a strip with the
+dragged), or `{"stems": {"sources": [<output port>, ...]}}` (the audio outputs of the node as stacked lanes on one clock, one per
+port that has a file, each with solo, mute and gain; the audio output sums the lanes, so the changes are heard at once; "Apply" writes the heard
+lanes as nodes: a Gain per lane whose gain is not 0 dB, a Make list and a Mix audio list; a `PlaceAt` node fed straight from a lane's port
+shows as a read-only bar on a "placed clips" lane). Output nodes without `view` show their latest output files inline, one viewer per mime (lists: a strip with the
 selected item large).
 
 The audio viewer (`graft-ui::media::audio`): a peak/RMS pyramid built off the UI thread (any zoom, one column per device

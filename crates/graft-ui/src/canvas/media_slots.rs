@@ -23,7 +23,10 @@ use super::rows;
 use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::Lod;
-use crate::media::{CompareMedia, CompareMode, FrameRange, MediaEvent, MediaKind, MediaSource, NodeMedia};
+use crate::media::{
+    CompareMedia, CompareMode, FrameRange, MediaEvent, MediaKind, MediaSource, NodeMedia,
+    stems::{self, PlacedClip, StemLane, StemMix},
+};
 
 struct Slot {
     id: SharedString,
@@ -160,6 +163,8 @@ enum Reply {
     Commit(super::controls::Key, Value),
     /// Both range inputs of node `ix` (row indices) to these seconds.
     Range(u32, (usize, usize), (f64, f64)),
+    /// "Apply" in the stems view of node `ix`.
+    Stems(u32, Vec<StemMix>),
     Notice(String),
 }
 
@@ -193,7 +198,23 @@ impl CanvasView {
         }
         let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
         let base = self.editor.path().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), cx);
+        let placed: HashMap<SharedString, Vec<PlacedClip>> = {
+            let doc = self.editor.doc();
+            let scope = self.editor.scope();
+            graph
+                .borrow()
+                .nodes
+                .iter()
+                .filter_map(|n| match &n.media {
+                    Some(MediaSpec::Stems { sources }) => {
+                        let ports: Vec<String> = sources.iter().map(ToString::to_string).collect();
+                        Some((n.id.clone(), stems::placed_clips(&doc, scope, &graft_types::NodeId::new(n.id.as_ref()), &ports)))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &placed, cx);
         // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
         if changed || self.media_slots.unsettled {
             let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
@@ -269,6 +290,7 @@ impl CanvasView {
                     };
                     rows.map(|rows| Reply::Range(ix, rows, (*a, *b)))
                 }
+                (MediaEvent::ApplyStems(mix), Some(MediaSpec::Stems { .. })) => Some(Reply::Stems(ix, mix.clone())),
                 (MediaEvent::Error(why), _) => Some(Reply::Notice(why.clone())),
                 _ => None,
             }
@@ -276,6 +298,7 @@ impl CanvasView {
         match reply {
             Some(Reply::Commit(key, value)) => self.commit_value(key, value, false, cx),
             Some(Reply::Range(ix, rows, region)) => self.commit_range(ix, rows, region, cx),
+            Some(Reply::Stems(ix, mix)) => self.commit_stems(ix, &mix, cx),
             Some(Reply::Notice(text)) => self.notice(text),
             None => {}
         }
@@ -284,6 +307,31 @@ impl CanvasView {
 }
 
 impl CanvasView {
+    /// "Apply" in a stems view: a Gain per stem whose gain is not 0 dB, a MakeList of the heard stems
+    /// and a MixList, added to the right of the node in one transaction (one undo entry).
+    fn commit_stems(&mut self, ix: u32, mix: &[StemMix], cx: &mut Context<Self>) {
+        let Some(types) = stems::mix_types() else { return };
+        let catalog = self.editor.catalog().clone();
+        if [&types.gain, &types.list, &types.mix].iter().any(|t| catalog.resolve(t).is_none()) {
+            return self.notice("The mix needs the Gain and Mix audio list nodes (graft.media) and Make list (graft.std)");
+        }
+        let (id, at, step) = {
+            let graph = self.shared.graph.borrow();
+            let Some(node) = graph.nodes.get(ix as usize) else { return };
+            let gap = graft_tokens::space(graft_tokens::Space::L) * 2.0;
+            (graft_types::NodeId::new(node.id.as_ref()), [node.pos.x + node.width + gap, node.pos.y], node.width + gap)
+        };
+        let doc = self.editor.doc();
+        let scope = self.editor.scope().clone();
+        match stems::apply_ops(&doc, &scope, &id, mix, [self.placed(at)[0], self.placed(at)[1]], step, &types) {
+            Ok(ops) => {
+                self.log(format_args!("apply stems {id}: {} stems", mix.len()));
+                self.transact(Transaction { ops, label: Some("Apply stem mix".into()), coalesce: None }, cx);
+            }
+            Err(why) => self.notice(why),
+        }
+    }
+
     /// A region dragged on a waveform: both range inputs in one `SetInput` edit each, one
     /// transaction (one undo entry), rounded to the millisecond and kept in the inputs' bounds.
     fn commit_range(&mut self, ix: u32, (start, end): (usize, usize), (a, b): (f64, f64), cx: &mut Context<Self>) {
@@ -322,7 +370,15 @@ impl CanvasView {
 }
 
 /// Feeds every slot and sets the node heights; true when a node's height changed.
-fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String], base: Option<&std::path::Path>, cx: &mut Context<CanvasView>) -> bool {
+fn feed_all(
+    slots: &mut MediaSlots,
+    runs: &RunLog,
+    graph: &mut CanvasGraph,
+    prefixes: &[String],
+    base: Option<&std::path::Path>,
+    placed: &HashMap<SharedString, Vec<PlacedClip>>,
+    cx: &mut Context<CanvasView>,
+) -> bool {
     let mut changed = false;
     slots.by_ix.clear();
     // The nodes wired straight into each node: an output node plays what its producer streams.
@@ -356,6 +412,10 @@ fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, pref
                     slot.host.update(cx, |h, cx| h.set_audio_region(region, bpm_of(node), cx));
                 }
                 streamed || slot.shown.is_some() && !slot.host.read(cx).is_empty()
+            }
+            MediaSpec::Stems { sources } => {
+                feed_stems(slot, node, runs.files_any(&paths), sources, placed.get(&node.id).cloned().unwrap_or_default(), cx);
+                slot.shown.is_some()
             }
             MediaSpec::Compare { a, b, video, audio, mode, .. } => {
                 let mode = mode.as_deref().and_then(CompareMode::from_input).unwrap_or(CompareMode::Wipe);
@@ -441,6 +501,30 @@ fn feed_port(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, port: &
     let sources = side(&files.records, port);
     slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
     slot.shown = Some((files.job.clone(), paths));
+}
+
+/// The sounds of a stems view: the first file of each source port that has one, one lane each.
+fn feed_stems(slot: &mut Slot, node: &CanvasNode, files: Option<&super::runinfo::NodeFiles>, sources: &[SharedString], placed: Vec<PlacedClip>, cx: &mut Context<CanvasView>) {
+    if let Some(files) = files {
+        let lanes: Vec<(StemLane, PathBuf)> = sources
+            .iter()
+            .filter_map(|port| {
+                let record = files.records.iter().filter(|r| r.port == port.as_ref()).min_by_key(|r| r.index)?;
+                let label = node.outputs.iter().find(|p| p.name == *port).map_or_else(|| port.to_string(), |p| p.label.to_string());
+                Some((StemLane::new(port.to_string(), label), record.path.clone()))
+            })
+            .collect();
+        let paths: Vec<PathBuf> = lanes.iter().map(|(_, p)| p.clone()).collect();
+        let fresh = !slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths);
+        if fresh && !lanes.is_empty() {
+            renew(slot, &files.job, &paths, cx);
+            slot.host.update(cx, |h, cx| h.set_stems(lanes, cx));
+            slot.shown = Some((files.job.clone(), paths));
+        }
+    }
+    if slot.shown.is_some() {
+        slot.host.update(cx, |h, cx| h.set_placed(placed, cx));
+    }
 }
 
 fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &str, b: &str, media: CompareMedia, mode: CompareMode, cx: &mut Context<CanvasView>) {

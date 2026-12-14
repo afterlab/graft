@@ -385,6 +385,17 @@ fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
         graft_types::NodeView::Compare {
             a, b, mode_input, ..
         } => (a, b, mode_input),
+        graft_types::NodeView::Stems { sources } => {
+            return sources
+                .iter()
+                .find(|p| !output(p))
+                .map(|p| format!("stems names {p}, which is not an output"))
+                .or_else(|| {
+                    sources
+                        .is_empty()
+                        .then(|| "stems names no output".to_owned())
+                });
+        }
         graft_types::NodeView::AudioRange { source, start, end } => {
             if !output(source) {
                 return Some(format!(

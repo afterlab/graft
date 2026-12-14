@@ -539,6 +539,9 @@ pub enum NodeView {
         start: PortName,
         end: PortName,
     },
+    /// The sounds of the output ports `sources` (one lane each, in this order, a port without a file
+    /// is left out) on one clock, each with solo, mute and gain; "Apply" writes the mix as nodes.
+    Stems { sources: Vec<PortName> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

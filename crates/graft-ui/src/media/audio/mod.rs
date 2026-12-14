@@ -12,12 +12,13 @@ mod pcm;
 mod player;
 mod ruler;
 mod spectrum;
+mod stems;
 mod summary;
 mod view;
 mod waveform;
 
 pub use decode::decode_track;
-pub use output::{AudioOutput, DeliveryStats};
+pub use output::{AudioOutput, DeliveryStats, Source};
 pub use pcm::Pcm;
 pub use player::{AudioLayout, AudioPlayer};
 pub use view::audio_transport_height;
