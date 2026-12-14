@@ -535,3 +535,10 @@ impl SetupScreen {
 pub struct SetupClosed;
 
 impl EventEmitter<SetupClosed> for SetupScreen {}
+
+// Mount points from C0-ui (SM21); lane SET fills them.
+pub(crate) fn install(_cx: &mut App) {}
+
+pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<MenuItem> {
+    Vec::new()
+}
