@@ -36,6 +36,11 @@ def _common_inputs() -> list[In]:
         In("sigmas", "List<Float>", optional=True, advanced=True,
            description="A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, "
                        "usually ending in 0; for flow models sigma is the time t in [0, 1]."),
+        In("model_2", "Model<A>", label="Second expert", optional=True, advanced=True,
+           description="The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the "
+                       "family's boundary, in the same run."),
+        In("cfg_2", "Float", label="CFG (second expert)", default=-1.0, min=-1.0, max=30.0, step=0.1, advanced=True,
+           description="CFG while the second expert runs; -1 uses CFG."),
     ]
 
 
@@ -43,16 +48,21 @@ def _list(values) -> list[float] | None:
     return None if values is None else [float(v) for v in values]
 
 
-_RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model"], "chain": True, "cache": "disk"}
+def _cfg_2(value) -> float | None:
+    return None if value is None or float(value) < 0.0 else float(value)
+
+
+_RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model", "model_2"], "chain": True, "cache": "disk"}
 
 
 @g.node(
     id="Sampler",
-    version="1.2",
+    version="1.3",
     title="Sampler",
     category="sampling",
     keywords=["KSampler", "ksampler", "sample", "denoise", "txt2img", "img2img"],
-    description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
+    description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; "
+                "two-expert models with a second model).",
     inputs=_common_inputs(),
     outputs=[Out("latent", "Latent<A>")],
     comfy=g.comfy(
@@ -64,15 +74,16 @@ _RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model
     **_RESOURCES,
 )
 def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise, cfg_rescale,
-            region, sigmas=None) -> dict:
+            region, sigmas=None, model_2=None, cfg_2=-1.0) -> dict:
     req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale,
-                  sigmas=_list(sigmas))
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
+                  sigmas=_list(sigmas), cfg_2=_cfg_2(cfg_2))
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region),
+                             model_2=model_2)}
 
 
 @g.node(
     id="SamplerAdvanced",
-    version="1.2",
+    version="1.3",
     title="Sampler (advanced)",
     category="sampling/advanced",
     keywords=["KSamplerAdvanced", "ksampler advanced", "start at step", "leftover noise"],
@@ -98,11 +109,13 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, c
     **_RESOURCES,
 )
 def sampler_advanced(ctx: g.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise,
-                     cfg_rescale, region, add_noise, start_step, end_step, return_leftover_noise, sigmas=None) -> dict:
+                     cfg_rescale, region, add_noise, start_step, end_step, return_leftover_noise, sigmas=None, model_2=None,
+                     cfg_2=-1.0) -> dict:
     req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale,
                   add_noise=add_noise, start_step=start_step, end_step=end_step, return_leftover_noise=return_leftover_noise,
-                  sigmas=_list(sigmas))
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
+                  sigmas=_list(sigmas), cfg_2=_cfg_2(cfg_2))
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region),
+                             model_2=model_2)}
 
 
 SHIFT_NODE_MODES = ["dynamic", "fixed", "sigma_shift"]

@@ -11,6 +11,7 @@ import torch
 from graft import In, Out
 from PIL import Image, ImageOps
 
+from graft_core.image.encode import to_srgb
 from graft_core.image.scale import resize_mask
 from graft_core.image.tensors import check_side, pil_to_tensor
 
@@ -36,13 +37,16 @@ def _alpha(img: Image.Image) -> np.ndarray | None:
     return None
 
 
-def load_frames(path: Path) -> tuple[torch.Tensor, torch.Tensor | None]:
-    """`(image [B, H, W, 3], alpha [B, H, W] or None)`; every frame of an animation (up to MAX_FRAMES)."""
+def load_frames(path: Path, apply_icc: bool = True) -> tuple[torch.Tensor, torch.Tensor | None]:
+    """`(image [B, H, W, 3], alpha [B, H, W] or None)`; every frame of an animation (up to MAX_FRAMES). A file with an
+    embedded colour profile is converted to sRGB unless `apply_icc` is false."""
     img = open_image(path)
     frames, alphas, size = [], [], None
     for i in range(min(getattr(img, "n_frames", 1), MAX_FRAMES)):
         img.seek(i)
         frame = ImageOps.exif_transpose(img.copy())
+        if apply_icc:
+            frame = to_srgb(frame)
         if size is None:
             size = frame.size
         elif frame.size != size:
@@ -68,17 +72,21 @@ def load_painted_mask(path: Path) -> torch.Tensor:
 
 @g.node(
     id="LoadImage",
-    version="1.0",
+    version="1.1",
     title="Load image",
     category="image/io",
     keywords=["LoadImage", "open image", "import image"],
     description="Read an image file. The mask comes from the painted mask file when there is one (painted or white = "
                 "selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when "
                 "the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' "
-                "returns transparent = selected, empty when there is no transparency.",
+                "returns transparent = selected, empty when there is no transparency. AVIF, TIFF and 16-bit grayscale files load too "
+                "(16-bit colour PNG and TIFF are read at 8 bits).",
     inputs=[
         In("file", "File<image/*>", widget=g.w.image()),
         In("mask_file", "File<image/png>", optional=True, widget=g.w.mask_painter("file")),
+        In("icc", "String", default="convert to sRGB", choices=["convert to sRGB", "ignore"], advanced=True,
+           description="convert to sRGB: a file with an embedded colour profile (AdobeRGB, Display P3, CMYK, ...) is converted so it "
+                       "looks the same as in other viewers. ignore: use the stored values as they are."),
         In("mask_from", "String", default="alpha", choices=["alpha", "selection"], advanced=True,
            description="alpha: the file's alpha as the mask (1 = opaque). selection: transparent pixels are selected."),
     ],
@@ -86,8 +94,8 @@ def load_painted_mask(path: Path) -> torch.Tensor:
     device="cpu",
     comfy=g.comfy("LoadImage", inputs={"image": "file"}, outputs=["image", "mask"], widgets=["file", "~upload"]),
 )
-def load_image(ctx: g.Context, *, file, mask_file, mask_from="alpha") -> dict:
-    image, alpha = load_frames(Path(file.path))
+def load_image(ctx: g.Context, *, file, mask_file, mask_from="alpha", icc="convert to sRGB") -> dict:
+    image, alpha = load_frames(Path(file.path), icc != "ignore")
     b, h, w, _ = image.shape
     if mask_file is not None:
         mask = load_painted_mask(Path(mask_file.path))

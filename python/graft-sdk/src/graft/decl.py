@@ -165,6 +165,33 @@ class w:
         """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
         return {"text_file": {"extensions": list(extensions)}}
 
+    @staticmethod
+    def rows(*columns: dict[str, Any], files: str | None = None, tags_from: str | None = None) -> dict[str, Any]:
+        """Rows the user adds, removes and reorders, one cell per column (`w.row_model`, `w.row_toggle`,
+        `w.row_number`). On a `String` port the value is a JSON array of row objects keyed by column name;
+        on a `List<ModelFile<kind>>` port with one model column, the list of references. `files`: a
+        `List<ModelFile<kind>>` input editors keep equal to the model column (the engine resolves model
+        files only on model-typed ports). `tags_from`: a prompt input whose `<lora:name:w>` tags editors
+        add as rows."""
+        hint: dict[str, Any] = {"columns": list(columns)}
+        if files:
+            hint["files"] = files
+        if tags_from:
+            hint["tags_from"] = tags_from
+        return {"repeat_rows": hint}
+
+    @staticmethod
+    def row_model(name: str, kind: str, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"model": {"kind": kind}}}
+
+    @staticmethod
+    def row_toggle(name: str, default: bool = True, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"toggle": {"default": default}}}
+
+    @staticmethod
+    def row_number(name: str, *, min: float, max: float, step: float, default: float, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"number": {"min": min, "max": max, "step": step, "default": default}}}
+
 
 class views:
     """The closed set of node views (`NodeSpec.view`)."""

@@ -47,6 +47,10 @@ pub struct GgufInfo {
 pub struct Header {
     pub tensors: BTreeMap<String, TensorMeta>,
     pub gguf: Option<GgufInfo>,
+    /// The quantisation format of a safetensors file whose raw dtype (`int8`, `uint8`, `fp8_*`) does not say it:
+    /// `int8_convrot`, `int8`, `w4a8`, `w6a8`, `nvfp4`, `mxfp8`, `fp8_scaled`, or several joined with `+` for a
+    /// mixed file (most layers first).
+    pub quant: Option<String>,
 }
 
 impl Header {
@@ -72,6 +76,14 @@ impl Header {
     /// converter wrote.
     pub(crate) fn dominant_dtype(&self) -> Option<String> {
         let dominant = self.dominant_tensor_dtype()?;
+        if let Some(q) = &self.quant
+            && matches!(
+                dominant.as_str(),
+                "int8" | "uint8" | "fp8_e4m3fn" | "fp8_e5m2"
+            )
+        {
+            return Some(q.clone());
+        }
         let named = self
             .gguf
             .as_ref()
@@ -117,15 +129,30 @@ pub(crate) fn read_safetensors_header(path: &Path) -> Result<Header, HeaderError
     let mut json = vec![0u8; len as usize];
     f.read_exact(&mut json)?;
     let data_len = file_len - 8 - len;
-    parse_safetensors(&json, data_len)
+    let (mut header, probes, metadata) = parse_safetensors(&json, data_len)?;
+    header.quant = quant_badge(&mut f, 8 + len, &header, &probes, metadata.as_ref());
+    Ok(header)
 }
 
-fn parse_safetensors(json: &[u8], data_len: u64) -> Result<Header, HeaderError> {
+/// At most this many `comfy_quant` config tensors are read per file, each at most `MAX_QUANT_CONFIG` bytes.
+const MAX_QUANT_PROBES: usize = 48;
+const MAX_QUANT_CONFIG: u64 = 4096;
+
+/// A small per-layer config tensor to read: (start, end) in the data section.
+type Probe = (u64, u64);
+
+fn parse_safetensors(
+    json: &[u8],
+    data_len: u64,
+) -> Result<(Header, Vec<Probe>, Option<serde_json::Value>), HeaderError> {
     let map: BTreeMap<String, serde_json::Value> = serde_json::from_slice(json)
         .map_err(|e| HeaderError::Malformed(format!("header json: {e}")))?;
     let mut tensors = BTreeMap::new();
+    let mut probes = Vec::new();
+    let mut metadata = None;
     for (name, v) in map {
         if name == "__metadata__" {
+            metadata = Some(v);
             continue;
         }
         let dtype = v
@@ -137,14 +164,19 @@ fn parse_safetensors(json: &[u8], data_len: u64) -> Result<Header, HeaderError> 
             .and_then(|s| s.as_array())
             .and_then(|a| a.iter().map(|d| d.as_u64()).collect())
             .ok_or_else(|| HeaderError::Malformed(format!("{name}: bad shape")))?;
-        let end = v
-            .get("data_offsets")
-            .and_then(|o| o.get(1))
-            .and_then(|e| e.as_u64());
+        let offsets = v.get("data_offsets");
+        let start = offsets.and_then(|o| o.get(0)).and_then(|e| e.as_u64());
+        let end = offsets.and_then(|o| o.get(1)).and_then(|e| e.as_u64());
         if end.is_some_and(|e| e > data_len) {
             return Err(HeaderError::Truncated(format!(
                 "{name} ends past the end of the file"
             )));
+        }
+        if let (true, Some(s), Some(e)) = (name.ends_with(".comfy_quant"), start, end)
+            && s < e
+            && e - s <= MAX_QUANT_CONFIG
+        {
+            probes.push((s, e));
         }
         tensors.insert(
             name,
@@ -154,10 +186,101 @@ fn parse_safetensors(json: &[u8], data_len: u64) -> Result<Header, HeaderError> 
             },
         );
     }
-    Ok(Header {
-        tensors,
-        gguf: None,
+    Ok((
+        Header {
+            tensors,
+            gguf: None,
+            quant: None,
+        },
+        probes,
+        metadata,
+    ))
+}
+
+/// The format a `comfy_quant` JSON names, as a badge: `int8_convrot`, `int8`, `fp8_scaled`, `w4a8`, `nvfp4`, ….
+fn config_badge(cfg: &serde_json::Value) -> Option<String> {
+    let name = cfg.get("format")?.as_str()?.to_ascii_lowercase();
+    let convrot = cfg
+        .get("convrot")
+        .and_then(|c| c.as_bool())
+        .unwrap_or(false);
+    Some(match name.as_str() {
+        "int8_convrot" => "int8_convrot".into(),
+        "int8" | "int8_tensorwise" | "int8_rowwise" if convrot => "int8_convrot".into(),
+        "int8" | "int8_tensorwise" | "int8_rowwise" => "int8".into(),
+        "float8_e4m3fn" | "float8_e5m2" | "fp8_e4m3fn" | "fp8_e5m2" | "fp8" | "fp8_scaled" => {
+            "fp8_scaled".into()
+        }
+        n if n.contains("a8") => n.strip_prefix("asym_").unwrap_or(n).to_owned(),
+        other => other.to_owned(),
     })
+}
+
+/// Counts of badges joined most-frequent first (`nvfp4+fp8_scaled`).
+fn join_badges(counts: BTreeMap<String, u32>) -> Option<String> {
+    let mut v: Vec<_> = counts.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    (!v.is_empty()).then(|| v.into_iter().map(|(k, _)| k).collect::<Vec<_>>().join("+"))
+}
+
+/// Which quantisation format a safetensors file holds, from (in order) its per-layer `comfy_quant` configs (a few
+/// small reads, spread over the file), the `_quantization_metadata` header entry, the legacy `scaled_fp8` marker,
+/// and finally the scale tensors' names. `None` for a plain float file.
+fn quant_badge(
+    f: &mut File,
+    data_start: u64,
+    h: &Header,
+    probes: &[Probe],
+    metadata: Option<&serde_json::Value>,
+) -> Option<String> {
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    let step = probes.len().div_ceil(MAX_QUANT_PROBES).max(1);
+    for &(s, e) in probes.iter().step_by(step) {
+        let mut buf = vec![0u8; (e - s) as usize];
+        if f.seek(SeekFrom::Start(data_start + s)).is_err() || f.read_exact(&mut buf).is_err() {
+            break;
+        }
+        let text = String::from_utf8_lossy(&buf);
+        if let Some(b) = serde_json::from_str::<serde_json::Value>(text.trim_matches(['\0', ' ']))
+            .ok()
+            .and_then(|c| config_badge(&c))
+        {
+            *counts.entry(b).or_default() += 1;
+        }
+    }
+    if let Some(b) = join_badges(counts) {
+        return Some(b);
+    }
+    let layers = metadata
+        .and_then(|m| m.get("_quantization_metadata"))
+        .and_then(|q| match q {
+            serde_json::Value::String(s) => serde_json::from_str::<serde_json::Value>(s).ok(),
+            other => Some(other.clone()),
+        })
+        .and_then(|q| q.get("layers").cloned());
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    if let Some(serde_json::Value::Object(layers)) = layers {
+        for cfg in layers.values().take(4096) {
+            if let Some(b) = config_badge(cfg) {
+                *counts.entry(b).or_default() += 1;
+            }
+        }
+    }
+    if let Some(b) = join_badges(counts) {
+        return Some(b);
+    }
+    if h.tensors.contains_key("scaled_fp8") {
+        return Some("fp8_scaled".into());
+    }
+    let has = |suffix: &str| h.tensors.keys().any(|k| k.ends_with(suffix));
+    match h.dominant_tensor_dtype()?.as_str() {
+        "uint8" if has(".weight_scale_2") => Some("nvfp4".into()),
+        "int8" if has(".weight_scale") => Some("int8".into()),
+        "fp8_e4m3fn" | "fp8_e5m2" if has(".weight_scale") || has(".scale_weight") => {
+            Some("fp8_scaled".into())
+        }
+        _ => None,
+    }
 }
 
 /// Contract dtype names: `fp16`, `bf16`, `fp8_e4m3fn`, …
@@ -242,6 +365,7 @@ pub(crate) fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
     Ok(Header {
         tensors,
         gguf: Some(info),
+        quant: None,
     })
 }
 
@@ -348,12 +472,25 @@ fn gguf_type_name(ty: u32) -> String {
         13 => "Q5_K",
         14 => "Q6_K",
         15 => "Q8_K",
+        16 => "IQ2_XXS",
+        17 => "IQ2_XS",
+        18 => "IQ3_XXS",
+        19 => "IQ1_S",
+        20 => "IQ4_NL",
+        21 => "IQ3_S",
+        22 => "IQ2_S",
+        23 => "IQ4_XS",
         24 => "int8",
         25 => "int16",
         26 => "int32",
         27 => "int64",
         28 => "fp64",
+        29 => "IQ1_M",
         30 => "bf16",
+        34 => "TQ1_0",
+        35 => "TQ2_0",
+        39 => "MXFP4",
+        40 => "NVFP4",
         other => return format!("ggml_{other}"),
     }
     .to_owned()
@@ -378,7 +515,23 @@ fn gguf_file_type_name(ft: u32) -> Option<&'static str> {
         16 => "Q5_K_S",
         17 => "Q5_K_M",
         18 => "Q6_K",
+        19 => "IQ2_XXS",
+        20 => "IQ2_XS",
+        21 => "Q2_K_S",
+        22 => "IQ3_XS",
+        23 => "IQ3_XXS",
+        24 => "IQ1_S",
+        25 => "IQ4_NL",
+        26 => "IQ3_S",
+        27 => "IQ3_M",
+        28 => "IQ2_S",
+        29 => "IQ2_M",
+        30 => "IQ4_XS",
+        31 => "IQ1_M",
         32 => "bf16",
+        36 => "TQ1_0",
+        37 => "TQ2_0",
+        39 => "NVFP4",
         _ => return None,
     })
 }

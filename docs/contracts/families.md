@@ -89,7 +89,25 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   `A := from_input(family)`; `family` lists the families with a `decoder_llm` text slot; the file's subtype
   (`qwen3_4b`, `qwen3vl_8b`, `qwen25vl_7b`, `qwen35_9b`, `qwen3vl_32b_h3`, ...; plugin header rules give the registry
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
-  `subtype`, `layers`, `storage`, `device` (stream = sequential offload).
+  `subtype`, `layers`, `storage`, `device` (stream = sequential offload), `vision` (auto: a VL file's tower is attached
+  on the first picture; off: pictures are refused).
+- **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
+  prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
+  picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:
+  Qwen2.5-VL patch 14, Qwen3-VL and Qwen3.5 patch 16, merge 2, temporal patch 2) expands each to `grid.prod() //
+  merge**2` pad tokens (Qwen3-VL videos: a `<t seconds>` label per merged frame pair; `extras["fps"]`), and the
+  forward runs through transformers' multimodal model class (features at the pads, deepstack, 3-axis rotary positions
+  from the token types and the attention mask; a recipe's `positions` applies only without pictures). Pictures come
+  as Graft images (`[H, W, C]` / `[1, H, W, C]`, 4 channels = RGBA), numpy or PIL. Outputs add `extras["image_pad_mask"]`
+  and `extras["vision_mask"]` in the layout of `embeds`. Render helpers: `recipe.chat` (image / video items before the
+  text), `recipe.template(text, image_block=, joiner=, image_text=, image_rule=)`; rules in `vision.resize`: `area`
+  (Edit-Plus 384x384 area, multiple 32), `on_white` (Qwen-Image 2.1), `h3_canvas` / `h3_keyframes` (stretch the first,
+  cover-crop the rest), `h3_video_frames` (reference-video sampling). `api.encode_ids(module, ids, taps, vision=)` runs
+  an already tokenized presentation; `api.vision_inputs(family, images=, videos=)` and `api.tokens_per_image` build one.
+- **Image encoders** (`api.load_image_encoder(path)`, `api.encode_images(encoder, images, hidden_layer=)`): CLIP ViT
+  (`vision_model.*` + `visual_projection`; ViT-H/14 for Wan), SigLIP (729 tokens at 384 px) and SigLIP2 (NaFlex,
+  `spatial_shapes`), sizes from the header, transformers classes, the release's image processor; returns
+  `last_hidden_state`, `pooled`, `image_embeds` (CLIP projection) and `hidden` (`hidden_states[hidden_layer]`, Wan: -2).
 
 ## 5. Shared call sites (seam SM17)
 
@@ -98,7 +116,10 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   `attn_implementation`.
 - `CN/patches`: `point(name, hidden, ctx)` at the family's `patch_points` and `run_blocks(name, hidden, ctx, blocks)`
   around the block loop (`hidden` may be a tuple); both are no-ops until `attach(name, patch)` / `set_runner(name, fn)`,
-  so the plain loop's output is unchanged.
+  so the plain loop's output is unchanged. **Model patches** (`CN/patches/model_patch`): a plugin registers a kind
+  (`register_kind(name, detect, build, attach)`: recognise the file, build its module, return `{point: fn}` for a run);
+  `ApplyModelPatch` lists the file on the model's `model_patch` sampler hook, whose run joins the patch modules to the
+  network's model use, attaches at the points and detaches when the run ends.
 
 ## 6. Sampling: shifts, references and hooks (`CN/sampling`, `CN/conditioning/references.py`)
 
@@ -122,6 +143,26 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
+- **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
+  `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
+  channels × the adapter's `token_patch`, Qwen-Image), cond_anchored (c + s(c − u), Krea 2 / Z-Image), none (one
+  pass); `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
+  `cfg_truncation` p runs one pass once 1 − t > p; `uncond_skip_layers` gives the unconditional side its own call
+  with `extra["skip_layers"]`; `output_heads` (descending sigmas) gives every call `extra["output_head"]`. Adapters
+  that opt into these read the extras. `experts` (high noise first, `until_t`) with the Sampler's `model_2`: each
+  step runs the expert of its model time (flow: σ) with `cfg` / `cfg_2`, the samplers' history carried over; each
+  expert is placed in its own model use. Hooks and extensions may define `entry_weights(entries, like, sigma)`
+  (per-entry weights of one CFG side; default: the entries' strength / mask / area extras, equal for plain entries)
+  and `guide(step)` (`GuideStep`: replace the guided x0; `step.predict(entries, extra)` runs one more pass).
+- **LoRA mapping helpers.** `FamilySpec.lora` builds the indexes; `targets.split_into_fused(index, "qkv",
+  ("to_q", "to_k", "to_v"), rows=None)` adds split names that land in their rows of a fused module (`Target.into`;
+  merge, side path and bias in those rows only; DoRA there is refused). File keys may carry PEFT's
+  `base_model.model.` wrapper and `lora_A.default` names. A clip handle's towers are found under CLIP-L / CLIP-G /
+  T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes. DiT families build
+  their index with `vocab.vocab_index(component, weight_shapes(meta_network), vocab.VOCABS[<name>], live="auto")`
+  (names of the other world, fused / split / reordered rows, DiffSynth's per-head rows as a `styles` entry);
+  `side_inputs.register(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
+  reference inputs) from the patched model's `lora_inputs`.
 - **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,

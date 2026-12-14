@@ -10,6 +10,7 @@ import torch
 
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, _ids, _PAD, _weigh, tokenize_prompt
 from graft_core.loading.sdxl import text_tower
+from graft_core.text.embeddings import EmbeddingTable
 
 
 @dataclass
@@ -34,14 +35,16 @@ def encode_sd15(clip_l, text: str, *, last_layer: int = -1, weighting: str = "co
         raise ValueError(f"weighting must be one of {WEIGHTINGS}")
     if not -48 <= last_layer <= -1:
         raise ValueError("last_layer must be a negative layer index (-1 = last)")
-    chunks = tokenize_prompt(text)
+    table = EmbeddingTable()
+    chunks = tokenize_prompt(text, table)
     weighted = any(w != 1.0 for chunk in chunks for _, w in chunk)
     batch = chunks + ([[]] if weighted else [])  # the empty prompt rides along for comfy weighting
     device = device or next(clip_l.parameters()).device
     rows = [_ids(chunk, _PAD["clip_l"]) for chunk in batch]
     ids = torch.tensor([r[0] for r in rows], device=device)
     weights = torch.tensor([r[1] for r in rows], device=device)
-    hidden = _hidden(clip_l, ids, last_layer)
+    with table.inject(text_tower(clip_l), "clip_l"):
+        hidden = _hidden(clip_l, ids, last_layer)
     if weighted:
         hidden = _weigh(hidden[:-1], weights[:-1], hidden[-1:] if weighting == "comfy" else None, weighting)
     z = hidden[: len(chunks)]

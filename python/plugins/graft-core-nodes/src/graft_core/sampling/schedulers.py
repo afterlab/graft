@@ -115,3 +115,10 @@ def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 
     if discard_penultimate and len(sigmas) > 2:
         sigmas = torch.cat([sigmas[:-2], sigmas[-1:]])
     return sigmas[-(steps + 1) :]
+
+
+# Schedulers written in the SMX lane's sampling/ext/guiders/solvers.py (kl_optimal), registered here (seam).
+from graft_core.sampling.ext.guiders.solvers import EXTRA_SCHEDULERS  # noqa: E402
+
+_BY_NAME.update(EXTRA_SCHEDULERS)
+SCHEDULERS = (*SCHEDULERS, *EXTRA_SCHEDULERS)
