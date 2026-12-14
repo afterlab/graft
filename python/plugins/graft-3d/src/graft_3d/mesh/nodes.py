@@ -1,4 +1,4 @@
-"""SaveMesh, RenderMesh and VoxelsToMesh: the nodes every 3D family's output goes through."""
+"""SaveMesh, RenderMesh, VoxelsToMesh and CleanMesh: the nodes every 3D family's output goes through."""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ import graft as g
 import torch
 from graft import In, Out
 
+from graft_3d.bake import vertex_normals
+from graft_3d.mesh import clean
 from graft_3d.mesh.glb import write_glb
 from graft_3d.mesh.mesh import KIND, Mesh
 from graft_3d.mesh.obj import write_obj
 from graft_3d.mesh.render import render, turntable
+from graft_3d.mesh.simplify import simplify
 from graft_3d.mesh.voxels import KIND as VOXELS_KIND
 from graft_3d.mesh.voxels import voxel_mesh
 from graft_core.image.save import next_path, safe_prefix
@@ -132,3 +135,73 @@ def voxels_to_mesh(ctx: g.Context, *, voxels) -> dict:
     mesh = voxel_mesh(voxels)
     ctx.log.info("%d voxels at %d^3 -> %s", len(voxels), voxels.resolution, mesh.summary())
     return {"mesh": mesh, "faces": mesh.num_faces}
+
+
+@g.node(
+    id="CleanMesh",
+    version="1.0",
+    title="Clean up mesh",
+    category="3d/mesh",
+    keywords=["simplify mesh", "decimate", "reduce polygons", "fill holes", "remove floaters", "fix normals", "repair mesh"],
+    description="Repair and lighten a generated mesh: drop degenerate, duplicate and non-manifold faces, wind every face the "
+                "same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric "
+                "error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh "
+                "before it is UV-mapped and textured: one with UVs or textures is refused.",
+    inputs=[
+        In("mesh", MESH),
+        In("target_faces", "Int", default=200000, min=0, max=10000000, step=1000, label="Target faces",
+           description="Simplify to at most this many triangles; 0 = no simplification."),
+        In("fill_holes", "Float", default=0.02, min=0.0, max=1.0, step=0.005, label="Fill holes up to",
+           description="Largest hole perimeter that is closed, as a share of the bounding-box diagonal; 0 = off."),
+        In("min_part_area", "Float", default=0.00001, min=0.0, max=0.5, step=0.00001, advanced=True, label="Smallest part",
+           description="Floating parts with a smaller area are removed, as a share of the squared bounding-box diagonal; 0 = keep all."),
+        In("fix_winding", "Bool", default=True, advanced=True,
+           description="Wind every face consistently and outwards (hole filling needs it)."),
+    ],
+    outputs=[Out("mesh", MESH), Out("vertices", "Int"), Out("faces", "Int")],
+    device="any",
+    cache="memory",
+)
+def clean_mesh(ctx: g.Context, *, mesh: Mesh, target_faces, fill_holes, min_part_area, fix_winding) -> dict:
+    if mesh.num_faces == 0:
+        raise g.UserError("the mesh has no faces")
+    if mesh.uvs is not None or mesh.textures:
+        raise g.UserError("the mesh has UVs or textures, which clean-up would break; clean it before it is UV-mapped and textured")
+    device = _device(ctx)
+    v, f = mesh.vertices.to(device), mesh.faces.to(device)
+    lo, hi = mesh.bounds()
+    diag = float((hi - lo).norm()) or 1.0
+    names = [("colors", mesh.colors)] + [(k, t) for k, t in mesh.attributes.items()]
+    widths = [t.shape[1] for _, t in names if t is not None]
+    attrs = torch.cat([t for _, t in names if t is not None], dim=1).to(device) if widths else None
+    before = mesh.num_faces
+    with torch.no_grad():
+        f = clean.clean(v, f)
+        if fix_winding:
+            f = clean.unify_orientation(v, f, check=ctx.check_cancelled)
+            v, f, attrs = clean.fill_holes(v, f, float(fill_holes) * diag, attrs)
+        f = clean.remove_small_parts(v, f, float(min_part_area) * diag * diag)
+        if int(target_faces) > 0 and f.shape[0] > int(target_faces):
+            def check(n: int, r: int) -> None:
+                ctx.progress(max(0, before - n), max(1, before - int(target_faces)), "simplify")
+                ctx.check_cancelled()
+            v, f, attrs = simplify(v, f, int(target_faces), attrs=attrs, check=check)
+            f = clean.clean(v, f)
+            if fix_winding:
+                f = clean.unify_orientation(v, f)
+        out = clean.compact(v, f, *([attrs] if attrs is not None else []))
+    v, f = out[0], out[1]
+    if f.shape[0] == 0:
+        raise g.UserError("nothing is left of the mesh after clean-up; lower min_part_area")
+    split, kept = {}, out[2] if attrs is not None else None
+    at = 0
+    for name, t in names:
+        if t is not None:
+            split[name] = kept[:, at : at + t.shape[1]].cpu()
+            at += t.shape[1]
+    colors = split.pop("colors", None)
+    result = Mesh(v.cpu(), f.cpu(), normals=vertex_normals(v, f).cpu(), colors=None if colors is None else colors.clamp(0, 1), material=mesh.material,
+                  attributes=split, up=mesh.up, name=mesh.name)
+    ctx.log.info("clean-up: %d -> %d faces, %d vertices, %d open edges", before, result.num_faces, result.num_vertices,
+                 clean.boundary_edge_count(result.faces, result.num_vertices))
+    return {"mesh": result, "vertices": result.num_vertices, "faces": result.num_faces}

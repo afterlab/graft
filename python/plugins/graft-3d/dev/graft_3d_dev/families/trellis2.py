@@ -4,8 +4,8 @@ Tiny random checkpoints in the release's layouts (bf16 flows, fp16 decoders, a D
 4.56 names its keys), the sparse-structure flow on a 4^3 grid (its sibling .json says so) and a decoder that upsamples it
 4x, and SC-VAE shape and texture decoders with the release's five levels (16x) at small widths. The first chain loads
 every stage in a worker process; the `full` chains run image -> conditioning -> sparse structure -> shape latent ->
-texture latent -> shape and texture decoding (O-Voxel, dual-grid mesh) -> render in-process, with the image passed as a
-value; `cascade` grows the shape latent's cells with the shape decoder (1024 cascade) and samples the shape again.
+texture latent -> shape and texture decoding (O-Voxel, dual-grid mesh) -> textured mesh export (clean-up,
+simplification, UV atlas, PBR bake) and the generic mesh clean-up -> renders in-process, with the image passed as a value; `cascade` grows the shape latent's cells with the shape decoder (1024 cascade) and samples the shape again.
 `dry` dry-loads captured headers of every stage and of DINOv3 (`$GRAFT_SCRATCH_DIR/headers/trellis2/`).
 """
 
@@ -16,13 +16,15 @@ from pathlib import Path
 
 NAME = "trellis2"
 PLUGIN = "python/plugins/graft-3d"
-EXAMPLES = ["python/plugins/graft-3d/examples/trellis2-structure-512.graft", "python/plugins/graft-3d/examples/trellis2-decode-512.graft"]
+EXAMPLES = ["python/plugins/graft-3d/examples/trellis2-structure-512.graft", "python/plugins/graft-3d/examples/trellis2-decode-512.graft",
+            "python/plugins/graft-3d/examples/trellis2-image-to-glb-512.graft"]
 MODEL_FOLDER = "mesh_models"
 DRY = ("ss_flow", "ss_decoder", "shape_flow", "tex_flow", "shape_decoder", "tex_decoder")
 SIZE = 64
 SHAPES = {name: {"render.image": (2, SIZE, SIZE, 3), "render.mask": (2, SIZE, SIZE)} for name in ("full", "full_seed2")}
 DIFFERENT = [("full", "shape.latent", "full_seed2", "shape.latent"), ("full", "texture.latent", "full_seed2", "texture.latent"),
-             ("full", "dec_shape.ovoxel", "full_seed2", "dec_shape.ovoxel"), ("full", "dec_tex.mesh", "full_seed2", "dec_tex.mesh")]
+             ("full", "dec_shape.ovoxel", "full_seed2", "dec_shape.ovoxel"), ("full", "dec_tex.mesh", "full_seed2", "dec_tex.mesh"),
+             ("full", "glb.mesh", "full_seed2", "glb.mesh"), ("full", "cleaned.mesh", "full_seed2", "cleaned.mesh")]
 EQUAL = [("full", "ss.voxels", "full_seed2", "ss.voxels")]  # the sparse structure keeps its seed; only the latents' seeds change
 
 C, HEADS, COND, BLOCKS = 64, 4, 32, 2
@@ -166,14 +168,14 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
              load("shape_dec", "shape_decoder"), load("tex_dec", "tex_decoder"),
              {"id": "dino", "node": "LoadDINOv3", "inputs": {"folder": _file(files["dinov3"], "image_encoder", "dinov3")}}]
 
-    def head(seed: int) -> list[dict]:
+    def head(seed: int, grid: int = 8) -> list[dict]:
         image, mask = _image()
         return [*loads,
                 {"id": "cond", "node": "Trellis2EncodeImage", "inputs": {"encoder": {"$from": "dino.encoder"}, "image": image, "mask": mask,
                                                                           "resolution": 512}},
                 {"id": "ss", "node": "Trellis2SparseStructure", "inputs": {"flow": {"$from": "ss_flow.model"}, "decoder": {"$from": "ss_dec.model"},
                                                                            "conditioning": {"$from": "cond.conditioning"}, "seed": 7, "steps": 3,
-                                                                           "resolution": 8}},
+                                                                           "resolution": grid}},
                 {"id": "shape", "node": "Trellis2ShapeLatent", "inputs": {"flow": {"$from": "shape_flow.model"}, "conditioning": {"$from": "cond.conditioning"},
                                                                           "voxels": {"$from": "ss.voxels"}, "seed": seed, "steps": 3}}]
 
@@ -185,9 +187,12 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "dec_shape", "node": "Trellis2DecodeShape", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"}}},
                 {"id": "dec_tex", "node": "Trellis2DecodeTexture", "inputs": {"decoder": {"$from": "tex_dec.model"}, "latent": {"$from": "texture.latent"},
                                                                               "shape": {"$from": "dec_shape.ovoxel"}}},
-                {"id": "render", "node": "RenderMesh", "inputs": {"mesh": {"$from": "dec_tex.mesh"}, "frames": 2, "width": SIZE, "height": SIZE}}]
+                {"id": "render", "node": "RenderMesh", "inputs": {"mesh": {"$from": "dec_tex.mesh"}, "frames": 2, "width": SIZE, "height": SIZE}},
+                {"id": "glb", "node": "Trellis2TexturedMesh", "inputs": {"ovoxel": {"$from": "dec_tex.ovoxel"}, "target_faces": 100, "texture_size": 256}},
+                {"id": "cleaned", "node": "CleanMesh", "inputs": {"mesh": {"$from": "dec_tex.mesh"}, "target_faces": 100}}]
 
-    cascade = [*head(11),
+    # grid 4: the grown 1024 cells stay near a thousand tokens, so the attention cross-check's math-kernel rerun fits a CPU
+    cascade = [*head(11, 4),
                {"id": "grow", "node": "Trellis2UpsampleStructure", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"},
                                                                                "resolution": 1024}},
                {"id": "shape_hr", "node": "Trellis2ShapeLatent", "inputs": {"flow": {"$from": "shape_flow.model"}, "conditioning": {"$from": "cond.conditioning"},

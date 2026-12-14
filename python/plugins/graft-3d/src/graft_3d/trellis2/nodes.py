@@ -6,7 +6,8 @@ rescale 0.7, interval 0.6-1.0, time warp 5) and its decoder give a 64^3 occupanc
 1.0, interval 0.6-0.9, warp 3) samples 32 more from the normalised shape latent. The SC-VAE decoders turn the shape latent
 into an O-Voxel (and its dual-grid surface) on a 16x finer grid and the texture latent into PBR attributes on the same
 cells. The 1024 cascade samples the shape at 512, grows its cells with the shape decoder and samples again with the 1024
-flow. Each stage takes its own seed.
+flow. Each stage takes its own seed. The textured mesh node is the release's GLB export: clean-up, simplification, UV
+atlas and PBR texture bake from the O-Voxel.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from graft import In, Out
 
 from graft_3d.mesh.nodes import MESH, VOXELS
 from graft_3d.mesh.voxels import Voxels
-from graft_3d.trellis2 import dino, loaders
+from graft_3d.trellis2 import dino, export, loaders
 from graft_3d.trellis2.ovoxel import KIND as OVOXEL_KIND
 from graft_3d.trellis2.ovoxel import OVoxel, to_mesh
 from graft_3d.trellis2.sampler import sample
@@ -452,3 +453,47 @@ def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, 
         ctx.log.warning("too many cells for %d: the resolution is reduced to %d", resolution, hr)
     ctx.log.info("cascade: %d latent cells at %d grow to %d cells at %d (grid %d)", len(latent), latent.resolution, coords.shape[0], hr, hr // up)
     return {"voxels": Voxels(coords.cpu(), hr // up), "resolution": hr, "count": int(coords.shape[0])}
+
+
+@g.node(
+    id="Trellis2TexturedMesh",
+    version="1.0",
+    title="TRELLIS.2 textured mesh",
+    category="3d/trellis2",
+    keywords=["glb export", "uv unwrap", "texture bake", "pbr textures", "simplify", "decimate", "fill holes", "trellis"],
+    description="The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate, duplicate and "
+                "non-manifold faces, floating parts), wound consistently and outwards, small holes are filled, and it is simplified "
+                "to the target face count; then it is UV-unwrapped into one atlas (xatlas) and the O-Voxel's PBR attributes are "
+                "baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without "
+                "PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured.",
+    inputs=[
+        In("ovoxel", OVOXEL, description="The O-Voxel of TRELLIS.2 decode texture (or decode shape, for geometry only)."),
+        In("target_faces", "Int", default=500000, min=100, max=4000000, step=1000, label="Target faces",
+           description="Simplify to at most this many triangles (the release's app default is 500,000). UV unwrapping runs on the CPU "
+                       "and takes longer the more faces are kept."),
+        In("texture_size", "Int", default=2048, min=256, max=8192, step=256, description="Width and height of both textures, in texels."),
+        In("fill_holes", "Float", default=0.03, min=0.0, max=1.0, step=0.005, advanced=True, label="Fill holes up to",
+           description="Largest hole perimeter that is closed, in object units (the object spans a unit cube); 0 = off."),
+        In("min_part_area", "Float", default=0.00001, min=0.0, max=0.1, step=0.00001, advanced=True, label="Smallest part",
+           description="Floating parts with a smaller surface area are removed (object units squared); 0 = keep all."),
+        In("double_sided", "Bool", default=True, advanced=True, description="Mark the material double-sided, as the release does."),
+    ],
+    outputs=[Out("mesh", MESH), Out("vertices", "Int"), Out("faces", "Int")],
+    device="any",
+    cache="memory",
+)
+def trellis2_textured_mesh(ctx: g.Context, *, ovoxel, target_faces, texture_size, fill_holes, min_part_area, double_sided) -> dict:
+    if len(ovoxel) == 0:
+        raise g.UserError("the O-Voxel has no cells")
+    if ovoxel.attrs is None:
+        ctx.log.warning("the O-Voxel has no PBR attributes (decode texture gives them): the mesh is not textured")
+    opts = export.ExportOptions(target_faces=int(target_faces), texture_size=int(texture_size), fill_holes=float(fill_holes),
+                                min_part_area=float(min_part_area), double_sided=bool(double_sided))
+    device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
+    try:
+        with torch.no_grad():
+            mesh = export.textured_mesh(ovoxel, opts, device, log=ctx.log.info, check=ctx.check_cancelled)
+    except ValueError as e:
+        raise g.UserError(str(e)) from e
+    ctx.log.info("textured mesh: %s", mesh.summary())
+    return {"mesh": mesh, "vertices": mesh.num_vertices, "faces": mesh.num_faces}

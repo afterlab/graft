@@ -1,0 +1,358 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-7d31-7b52-a4e1-3d0a2f6c9c41",
+  "meta": {
+    "title": "TRELLIS.2: image to textured GLB (512)",
+    "description": "The whole TRELLIS.2 512 pipeline to a game-ready asset: DINOv3 encoding of an object image (a PNG with a transparent background), sparse structure, shape and texture latents, the SC-VAE shape and texture decoders, then the textured mesh export (clean-up, hole filling, simplification to 500,000 faces, UV atlas, 2048 px base colour and metallic-roughness textures baked from the O-Voxel). Saves a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
+    "tags": [
+      "3d",
+      "trellis2",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/object.png"
+          }
+        }
+      }
+    },
+    "n_dino": {
+      "type": "graft.mesh3d@1.0/LoadDINOv3",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*dinov3*",
+            "kind": "image_encoder",
+            "arch": "dinov3",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_cond": {
+      "type": "graft.mesh3d@1.0/Trellis2EncodeImage",
+      "inputs": {
+        "encoder": {
+          "from": "n_dino:encoder"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "mask_is": {
+          "value": "background"
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_ss_flow": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_flow*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_shape_flow": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*img2shape*512*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_tex_flow": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*imgshape2tex*512*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss": {
+      "type": "graft.mesh3d@1.0/Trellis2SparseStructure",
+      "inputs": {
+        "flow": {
+          "from": "n_ss_flow:model"
+        },
+        "decoder": {
+          "from": "n_ss_dec:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "resolution": {
+          "value": 32
+        }
+      }
+    },
+    "n_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2ShapeLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_flow:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "voxels": {
+          "from": "n_ss:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_tex": {
+      "type": "graft.mesh3d@1.0/Trellis2TextureLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_tex_flow:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "shape": {
+          "from": "n_shape:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_shape_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*shape_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_tex_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*tex_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_dec_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeShape",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape:latent"
+        }
+      }
+    },
+    "n_dec_tex": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeTexture",
+      "inputs": {
+        "decoder": {
+          "from": "n_tex_dec:model"
+        },
+        "latent": {
+          "from": "n_tex:latent"
+        },
+        "shape": {
+          "from": "n_dec_shape:ovoxel"
+        }
+      }
+    },
+    "n_glb": {
+      "type": "graft.mesh3d@1.0/Trellis2TexturedMesh",
+      "inputs": {
+        "ovoxel": {
+          "from": "n_dec_tex:ovoxel"
+        },
+        "target_faces": {
+          "value": 500000
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_glb:mesh"
+        },
+        "filename_prefix": {
+          "value": "trellis2/asset"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_dino": {
+          "pos": [
+            0,
+            260
+          ]
+        },
+        "n_cond": {
+          "pos": [
+            360,
+            120
+          ]
+        },
+        "n_ss_flow": {
+          "pos": [
+            360,
+            420
+          ]
+        },
+        "n_ss_dec": {
+          "pos": [
+            360,
+            560
+          ]
+        },
+        "n_shape_flow": {
+          "pos": [
+            360,
+            700
+          ]
+        },
+        "n_tex_flow": {
+          "pos": [
+            360,
+            840
+          ]
+        },
+        "n_ss": {
+          "pos": [
+            760,
+            160
+          ]
+        },
+        "n_shape": {
+          "pos": [
+            1120,
+            300
+          ]
+        },
+        "n_tex": {
+          "pos": [
+            1480,
+            300
+          ]
+        },
+        "n_shape_dec": {
+          "pos": [
+            360,
+            980
+          ]
+        },
+        "n_tex_dec": {
+          "pos": [
+            360,
+            1120
+          ]
+        },
+        "n_dec_shape": {
+          "pos": [
+            1840,
+            160
+          ]
+        },
+        "n_dec_tex": {
+          "pos": [
+            2200,
+            300
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2920,
+            300
+          ]
+        },
+        "n_glb": {
+          "pos": [
+            2560,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
