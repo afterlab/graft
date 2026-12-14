@@ -1,0 +1,5 @@
+{
+  "title": "Cinematic",
+  "prompt": "cinematic still of {prompt}, dramatic lighting, shallow depth of field, anamorphic lens, film grain",
+  "negative": "flat lighting, cartoon, lowres, blurry, text"
+}

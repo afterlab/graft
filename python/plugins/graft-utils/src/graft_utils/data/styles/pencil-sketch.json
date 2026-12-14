@@ -1,0 +1,5 @@
+{
+  "title": "Pencil sketch",
+  "prompt": "pencil sketch of {prompt}, graphite shading, hatching, on white paper",
+  "negative": "color, photo, painting, lowres, smudged"
+}
