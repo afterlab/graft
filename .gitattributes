@@ -1,0 +1,11 @@
+# Every text file is checked out with LF line endings, on Windows too. Git for Windows (and the Windows CI
+# runners) default to core.autocrlf=true, which turned the Python sources of the built-in plugins into CRLF:
+# their committed manifests' code_hash no longer matched, so every start on Windows warned and rebuilt them.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.safetensors binary

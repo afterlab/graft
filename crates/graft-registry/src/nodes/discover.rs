@@ -144,3 +144,37 @@ fn sorted(value: &serde_json::Value) -> serde_json::Value {
         other => other.clone(),
     }
 }
+
+/// Every plugin manifest committed in this repository describes its code as checked out (its nodes hash
+/// and its `code_hash`): the built-in packs, the worker's diagnostic plugin and the example plugins. A stale
+/// one makes every start warn and rebuild it. A checkout that converts line endings (Windows'
+/// `core.autocrlf`, which `.gitattributes` turns off) makes all of them stale, so this runs on Windows too.
+#[cfg(test)]
+#[test]
+fn committed_manifests_match_their_code() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (mut checked, mut stale) = (0, Vec::new());
+    for parent in [
+        "python/plugins",
+        "python/graft-worker/plugins",
+        "examples/plugins",
+    ] {
+        for entry in fs::read_dir(repo.join(parent)).expect(parent).flatten() {
+            let dir = entry.path();
+            if !dir.join(MANIFEST_FILE).is_file() {
+                continue;
+            }
+            checked += 1;
+            let (manifest, fresh) = read_manifest_checked(&dir).expect("manifest");
+            let code = super::python_code_hash(&dir);
+            if !fresh || code.is_some_and(|h| h != manifest.code_hash) {
+                stale.push(dir.display().to_string());
+            }
+        }
+    }
+    assert!(checked >= 8, "found only {checked} committed manifests");
+    assert!(
+        stale.is_empty(),
+        "out of date (rebuild each with `python -m graft build-manifest <folder>` and commit it): {stale:?}"
+    );
+}
