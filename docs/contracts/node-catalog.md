@@ -354,7 +354,9 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     the weight's fp16/bf16. Streamed models (sequential offload) are patched per block on the accelerator as each
     block arrives (`BlockStreamer.on_upload`), resident blocks once; a changed streaming plan re-applies. `apply:
     bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
-    stochastic rounding, originals restored on unmerge. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+    stochastic rounding, one weight at a time and in place on the device (originals kept by reference as for a merge),
+    resident blocks of a streamed model included (streaming blocks take the side path); originals restored on unmerge,
+    and a set that fails part-way is restored before the next apply. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
     once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch

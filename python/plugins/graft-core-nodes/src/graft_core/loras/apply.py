@@ -17,7 +17,13 @@
 - **Bake** (on request, for a static LoRA set on fp8 / int8 weights): the dequantised weight plus the change is
   quantised again with a recalculated scale (per tensor for fp8 with Q1's scaled-fp8 writer, per row for int8, ConvRot
   rotation kept) and seeded stochastic rounding (one seed per module name), so the patched model runs at the base
-  model's speed; the original buffers are kept by reference and restored. Other formats fall back to the side path.
+  model's speed. One weight at a time, written in place on the device (a CPU weight gets a new tensor bound), with the
+  originals kept by reference as for a merge (the file tensor or the streamer's source), so a bake needs no second copy
+  of the model on the device. Resident blocks of a streamed model bake too; blocks that stream, and other formats, take
+  the side path.
+
+A patch set that fails part-way (out of memory in a bake, say) leaves its applied modules recorded; the next sync
+restores the base before it applies anything, so a retry never stacks a side path on a baked layer.
 
 A split source feeding a slice of a fused module (`Target.into`) adds its delta, bias and side term in those rows only.
 
@@ -346,37 +352,68 @@ def _upload_term(state: PatchState, ctx: _Apply, module: nn.Module, planned: Pla
         ctx.streaming.streamer.on_upload.append(on_upload)
 
 
+def _bake_slots(module: nn.Module) -> tuple[nn.Module, tuple[str, ...]]:
+    """The owner and names of the tensors a bake rewrites: the fp8 weight, or a QuantWeight's weight and scale."""
+    qw = getattr(module, "qweight", None)
+    return (module, ("weight",)) if qw is None else (qw, ("weight", "weight_scale"))
+
+
+def _bind(owner: nn.Module, name: str, t: torch.Tensor) -> None:
+    if name in owner._parameters:
+        owner._parameters[name].data = t
+    else:
+        owner._buffers[name] = t
+
+
+@torch.no_grad()
+def _store(ctx: _Apply, owner: nn.Module, name: str, new: torch.Tensor) -> None:
+    """Write a baked tensor: a CPU tensor the streamer does not manage gets a new tensor bound (a memory-mapped file
+    tensor is never written); a device tensor (or a resident block's view) is overwritten in place, so the bake never
+    holds a second copy of the weight on the device."""
+    cur = getattr(owner, name)
+    if ctx.rebind(owner, name):
+        _bind(owner, name, new.to("cpu", cur.dtype))
+    else:
+        cur.copy_(new.reshape(cur.shape))
+
+
 @torch.no_grad()
 def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
-    """Requantise an fp8 / int8 weight with the change baked in (module docstring)."""
+    """Requantise an fp8 / int8 weight with the change baked in (module docstring). One tensor at a time: the float32
+    work copies are those of this weight only, and the originals are references to the file (or streamer source)
+    tensors, never device copies."""
     from graft_core.components.quant.formats.float import key_seed, stochastic_downcast
     from graft_core.components.quant.formats.fp8_scaled import quantize_fp8_scaled
     from graft_core.components.quant.formats.int8 import rotate
 
     name = f"{key[0]}.{key[1]}"
-    orig = state.backups.get(key)
+    owner, names = _bake_slots(module)
+    if key not in state.backups:
+        state.backups[key] = Original(None, ctx._ref(module, "bias"), {n: ctx._ref(owner, n) for n in names})
     qw = getattr(module, "qweight", None)
-    if orig is None:
-        buffers = dict(qw._buffers) if qw is not None else {"weight": module.weight.data}
-        orig = state.backups[key] = Original(None, ctx._ref(module, "bias"), buffers)
-    dense = plain_weight(module).to(ctx.work)
-    new = dense + _change(planned, p, dense, strength)
+    new = plain_weight(module).to(ctx.work)
+    new.add_(_change(planned, p, new, strength))
     if qw is None:  # plain fp8 cast weight: stochastic rounding, no scale to recalculate
-        module.weight.data = stochastic_downcast(new, module.weight.dtype, key=name).to(module.weight.device)
+        q = stochastic_downcast(new, module.weight.dtype, key=name)
+        del new
+        _store(ctx, module, "weight", q)
     elif qw.fmt == "fp8_scaled":
         q, scale = quantize_fp8_scaled(new, dtype=qw.weight.dtype, stochastic=True, key=name)
-        qw.weight = q.to(qw.weight.device)
-        qw.weight_scale = scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.device, qw.weight_scale.dtype)
+        del new
+        _store(ctx, qw, "weight", q)
+        _store(ctx, qw, "weight_scale", scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.dtype))
     else:  # int8 per row, ConvRot rotation kept
         w = rotate(new, qw.convrot) if qw.convrot else new
+        del new
         scale = (w.abs().amax(dim=1, keepdim=True) / 127.0).clamp_min(torch.finfo(F32).tiny)
         gen = torch.Generator(device=w.device).manual_seed(key_seed(name))
-        noise = torch.rand(w.shape, generator=gen, device=w.device, dtype=F32)
-        q = torch.floor(w / scale + noise).clamp_(-127, 127).to(torch.int8)
-        qw.weight = q.to(qw.weight.device)
-        qw.weight_scale = scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.device, qw.weight_scale.dtype)
-    if getattr(module, "bias", None) is not None:
-        _write_bias(module, planned, p, strength, ctx.work, rebind=module.bias.device.type == "cpu")
+        q = torch.rand(w.shape, generator=gen, device=w.device, dtype=F32)
+        q.add_(w.div_(scale)).floor_().clamp_(-127, 127)
+        del w
+        _store(ctx, qw, "weight", q.to(torch.int8))
+        _store(ctx, qw, "weight_scale", scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.dtype))
+    if getattr(module, "bias", None) is not None and not ctx.streamed(module, "bias"):
+        _write_bias(module, planned, p, strength, ctx.work, rebind=ctx.rebind(module, "bias"))
 
 
 @torch.no_grad()
@@ -455,14 +492,11 @@ def restore(state: PatchState, components: Mapping[str, nn.Module], streaming: S
     with torch.no_grad():
         for (component, name), orig in state.backups.items():
             module = components[component].get_submodule(name)
-            if orig.buffers is not None:
-                qw = getattr(module, "qweight", None)
+            if orig.buffers is not None:  # bake: the rewritten fp8 / int8 tensors back, in place on the device
+                owner, _names = _bake_slots(module)
                 for buf, t in orig.buffers.items():
-                    owner, cur = (qw, qw._buffers[buf]) if qw is not None else (module, module.weight)
-                    if owner is qw:
-                        qw._buffers[buf] = t.to(cur.device)
-                    else:
-                        module.weight.data = t.to(cur.device)
+                    _put_back(owner, buf, t, managed(owner, buf))
+                    _fix_source(streaming, owner, buf, t)
             elif orig.weight is not None:
                 _put_back(module, "weight", orig.weight, managed(module, "weight"))
                 _fix_source(streaming, module, "weight", orig.weight)
@@ -484,6 +518,12 @@ def restore(state: PatchState, components: Mapping[str, nn.Module], streaming: S
     state.plan = None
 
 
+def _streams(ctx: _Apply, module: nn.Module) -> bool:
+    """Whether a bake target's tensors stream through device slots (those take the side path; resident blocks bake)."""
+    owner, names = _bake_slots(module)
+    return any(ctx.streamed(owner, n) for n in names)
+
+
 def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch, *, root: nn.Module | None = None,
                 streaming: Streaming | None = None) -> tuple[int, int]:
     """Apply one patch on top of the state; returns (merged or baked, side-path) placement counts."""
@@ -496,7 +536,7 @@ def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: P
             if not patch.side and key not in state.hooks and mergeable(module):
                 _merge(state, ctx, key, module, planned, p, patch.strength)
                 merged += 1
-            elif patch.bake and key not in state.hooks and bakeable(module) and streaming is None:
+            elif patch.bake and key not in state.hooks and bakeable(module) and not _streams(ctx, module):
                 _bake(state, ctx, key, module, planned, p, patch.strength)
                 merged += 1
             else:
@@ -520,8 +560,16 @@ def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence
     if want[: len(state.signature)] != state.signature or (state.signature and state.plan != plan):
         restore(state, components, streaming)
         done.append("restored the base")
+    root.__dict__[STATE_ATTR] = state  # recorded before applying, so a failure part-way can still be undone
     for patch in patches[len(state.signature):]:
-        merged, side = apply_patch(state, components, patch, root=root, streaming=streaming)
+        try:
+            merged, side = apply_patch(state, components, patch, root=root, streaming=streaming)
+        except BaseException:
+            # Some modules may be patched (a bake that ran out of memory half-way): a signature no set matches makes
+            # the next sync (the out-of-memory retry, say) restore the base before applying, so no layer gets the
+            # LoRA twice (baked and again on the side path) and the base can always come back.
+            state.signature = (*state.signature, ("partial",))
+            raise
         done.append(f"{patch.signature[0][:12]} at {patch.strength:g}: {merged} {'baked' if patch.bake else 'merged'}, {side} side path"
                     + (f", {sum(len(v) for v in state.uploads.values())} patched per upload" if state.uploads else ""))
     root.__dict__[STATE_ATTR] = state
