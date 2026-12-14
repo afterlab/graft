@@ -117,13 +117,27 @@ def _bytes(path: Path, info: EncoderInfo, layers: int, storage: str) -> int:
     return int(info.vocab * info.hidden * 2 + per_layer * layers)
 
 
+def _mmproj(ctx: g.Context, ref: g.ModelFileRef) -> Path:
+    """The path of a GGUF vision projector (mmproj), checked to be a Qwen VL tower `text.gguf` maps."""
+    from graft_core.text.gguf import GGUFMapError, is_gguf, plan_for
+
+    path = ctx.resolve_model(ref)
+    try:
+        plan = plan_for(path) if is_gguf(path) else None
+    except (GGUFMapError, ValueError, OSError) as err:
+        raise g.Unsupported(f"{ref.name or path.name}: {err}") from err
+    if plan is None or plan.arch != "clip":
+        raise g.UserError(f"{ref.name or path.name} is not a GGUF vision projector (mmproj); wire the encoder's mmproj file here")
+    return path
+
+
 @g.node(
     id="LoadTextEncoder",
     version="1.0",
     title="Load text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],
-    description="Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. "
+    description="Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. "
                 "Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. "
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
     type_params={"A": g.arch(from_input="family")},
@@ -132,7 +146,7 @@ def _bytes(path: Path, info: EncoderInfo, layers: int, storage: str) -> int:
         In("family", "String", default=ARCHS[0] if ARCHS else "", choices=ARCHS or None, const_only=True,
            description="The model family this encoder conditions (its text slot decides the recipe and depth)."),
         In("mmproj", "ModelFile<text_encoder>", optional=True, advanced=True,
-           description="Vision projector of a GGUF encoder (GGUF text encoders land later)."),
+           description="Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded."),
         In("storage", "String", default="auto", choices=STORAGE, advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
@@ -151,8 +165,6 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
     if storage not in STORAGE or device not in DEVICES or vision not in ("auto", "off"):
         raise g.UserError(f"storage must be one of {STORAGE}, device one of {DEVICES} and vision auto or off; "
                           f"got {storage!r}, {device!r}, {vision!r}")
-    if mmproj is not None:
-        raise g.Unsupported("a vision projector (mmproj) belongs to GGUF text encoders, which this loader does not read yet")
     if not family:
         raise g.UserError("choose the model family this text encoder is for")
     path = ctx.resolve_model(file)
@@ -162,16 +174,18 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
         info = inspect(path, prefer=prefer)
     except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
+    vision_file = _mmproj(ctx, mmproj) if mmproj is not None else None
     slot = _slot_for(family, info)
     if slot.subtype != info.subtype:
         ctx.log.warning("%s is %s, %s's %s slot expects %s", file.name or path.name, info.subtype, family, slot.name, slot.subtype)
     layers = _layers(slot, info)
     nbytes = _bytes(path, info, layers, storage)
-    tag = f"{storage}:L{layers}"
+    tag = f"{storage}:L{layers}" + (f":mm{file_identity(mmproj, vision_file)[:16]}" if vision_file else "")
     desc = component(LOADER, "text encoder", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch=family, nbytes=nbytes,
                      encoder=info.family, subtype=info.subtype, slot=slot.name, layers=layers, storage=storage, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     vision=vision, **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
+                     vision=vision, **({"mmproj": str(vision_file)} if vision_file else {}),
+                     **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
     desc = g.with_residency(desc, residency)
     ctx.log.info("text encoder %s: %s %s, %d of %d layers, file storage %s%s, held as %s, about %.2f GB, device %s",
                  file.name or path.name, FAMILIES[info.family].title, info.subtype, layers, info.layers, info.storage,
@@ -188,6 +202,7 @@ def build_text_encoder(descriptor: dict[str, Any]) -> TextTowers:
     info = inspect(descriptor["path"], prefer=descriptor.get("encoder"))
     encoder = build(info, descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=STORAGES[descriptor.get("storage", "auto")])
     encoder.vision_policy = descriptor.get("vision", "auto")  # auto: the VL tower is attached on the first picture
+    encoder.vision_file = descriptor.get("mmproj")  # a GGUF mmproj holds the tower instead of the encoder file
     return TextTowers(descriptor.get("slot", "text"), encoder)
 
 
