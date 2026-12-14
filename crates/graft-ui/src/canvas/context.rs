@@ -1,5 +1,5 @@
 //! Context menus: a right press selects what it hit (when it was not selected) and opens the
-//! commands for it: nodes (rename, colour, collapse, lock, Reset to Defaults, clipboard, bypass,
+//! commands for it: nodes (Run to Here, or Run This Output on an output node; rename, colour, collapse, lock, Reset to Defaults, clipboard, bypass,
 //! mute, group, frame, dissolve, delete), a widget (Reset on top), links (insert a node, add a
 //! reroute, delete), reroutes (delete), frames (rename, colour, fit to contents, select contents,
 //! lock, convert to subgraph, remove the frame, delete it with its contents) or the canvas (Add Node with the category
@@ -24,6 +24,8 @@ use crate::menu::{Mark, Nav, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
+    /// Run the selected nodes and what they read (`true`: the node is an output, "Run This Output").
+    RunTo(bool),
     Rename,
     /// Reset every changed constant input of the selected nodes to its default.
     ResetDefaults,
@@ -82,6 +84,8 @@ pub enum Command {
 impl Command {
     pub(super) fn label(self) -> String {
         let s = match self {
+            Command::RunTo(false) => "Run to Here",
+            Command::RunTo(true) => "Run This Output",
             Command::Rename => "Rename…",
             Command::ResetDefaults => "Reset to Defaults",
             Command::ResetInput(_) => "Reset",
@@ -151,6 +155,7 @@ impl Command {
         }
         let label = match self {
             Command::Category(0) => "Add node".to_owned(),
+            Command::RunTo(_) => "Run to selected".to_owned(),
             Command::Rename => "Rename".to_owned(),
             Command::Collapse(_) => "Collapse".to_owned(),
             Command::Lock(_) => "Lock".to_owned(),
@@ -254,6 +259,7 @@ impl CanvasView {
         if let Some(key) = reset {
             items.extend([C::ResetInput(key), C::Separator]);
         }
+        items.extend([C::RunTo(self.is_output_node(ix)), C::Separator]);
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
@@ -261,6 +267,14 @@ impl CanvasView {
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
+    }
+
+    /// Whether the card `ix` is an output node (Save, Preview): its Run to Here reads "Run This Output".
+    fn is_output_node(&self, ix: u32) -> bool {
+        let Some(id) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| graft_types::NodeId::new(&*n.id)) else { return false };
+        let doc = self.editor.doc();
+        let node = doc.scope_nodes(self.editor.scope()).and_then(|nodes| nodes.get(&id).cloned());
+        node.is_some_and(|n| self.editor.catalog().resolve(&n.ty).is_some_and(|s| s.output_node))
     }
 
     /// The frame menu: rename, colour, fit, select, lock, convert, remove, delete with contents.
@@ -363,6 +377,7 @@ impl CanvasView {
         self.close_context(window, cx);
         self.log(format_args!("command {label}"));
         match cmd {
+            Command::RunTo(_) => window.dispatch_action(Box::new(crate::actions::RunToSelected), cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
@@ -452,8 +467,8 @@ impl CanvasView {
         use crate::actions as a;
         let is = |other: &dyn Action| action.partial_eq(other);
         let nodes = || !self.selected_nodes().is_empty();
-        let needs_nodes: [&dyn Action; 11] =
-            [&a::Cut, &a::Copy, &a::Duplicate, &a::GroupNodes, &a::FrameSelection, &a::BypassNodes, &a::MuteNodes, &a::LockNodes, &a::CollapseNodes, &a::DissolveNodes, &a::RenameNode];
+        let needs_nodes: [&dyn Action; 12] =
+            [&a::RunToSelected, &a::Cut, &a::Copy, &a::Duplicate, &a::GroupNodes, &a::FrameSelection, &a::BypassNodes, &a::MuteNodes, &a::LockNodes, &a::CollapseNodes, &a::DissolveNodes, &a::RenameNode];
         match () {
             _ if is(&a::Undo) => self.editor.with(|s| !s.history().undo.is_empty()),
             _ if is(&a::Redo) => self.editor.with(|s| !s.history().redo.is_empty()),
