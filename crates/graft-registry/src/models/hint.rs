@@ -9,10 +9,23 @@ use std::path::Path;
 pub struct FolderHint {
     pub kind: Option<String>,
     pub subtype: Option<String>,
+    /// The lower-cased file name, for the few variants a header cannot tell apart (FLUX.1 Krea dev and Kontext dev
+    /// have the shapes of FLUX.1 dev).
+    pub name: Option<String>,
 }
 
 /// The hint for a root-relative path.
 pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
+    FolderHint {
+        name: relative
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_ascii_lowercase),
+        ..folder_hint_of(layout, relative)
+    }
+}
+
+fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
     if layout == RootLayout::Flat {
         return FolderHint::default();
     }
@@ -58,6 +71,7 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
             return FolderHint {
                 kind: Some("annotator".into()),
                 subtype: annotator_subtype(relative),
+                name: None,
             };
         }
         "ultralytics" => match parts.next() {
@@ -71,6 +85,7 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
     FolderHint {
         kind: Some(kind.to_owned()),
         subtype: subtype.map(str::to_owned),
+        name: None,
     }
 }
 
