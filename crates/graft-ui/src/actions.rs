@@ -218,6 +218,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
     shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
     shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),

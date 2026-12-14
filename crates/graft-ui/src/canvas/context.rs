@@ -49,6 +49,9 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The selected node's help page / publish the subgraph to the user's node pack.
+    NodeHelp,
+    Publish,
     FrameSelection,
     SelectAll,
     /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
@@ -109,6 +112,8 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::NodeHelp => "Node Help",
+            Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
             Command::Category(_) | Command::Entry(_) => "",
@@ -266,7 +271,10 @@ impl CanvasView {
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
-            items.extend([C::OpenGroup(ix), C::Ungroup]);
+            items.extend([C::OpenGroup(ix), C::Ungroup, C::Publish]);
+        }
+        if self.has_node_help() {
+            items.extend([C::Separator, C::NodeHelp]);
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
@@ -403,6 +411,8 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::NodeHelp => self.node_help(cx),
+            Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
             Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
