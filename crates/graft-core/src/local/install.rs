@@ -40,7 +40,11 @@ fn looks_like_url(s: &str) -> bool {
 
 fn git(args: &[&str], cwd: Option<&Path>) -> Result<String> {
     let mut cmd = Command::new("git");
-    cmd.args(args)
+    // The files exactly as committed: Git for Windows converts line endings by default
+    // (core.autocrlf=true), and a `.py` file with CRLF no longer matches the committed manifest's
+    // code_hash, so each add rebuilt it. The plugin store clones the same way (gitsrc/store.rs).
+    cmd.args(["-c", "core.autocrlf=false", "-c", "core.eol=lf"])
+        .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null());
     // Windows: no console window over the app for each git call.
