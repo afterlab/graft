@@ -50,8 +50,11 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 
 - `CN/components/quant`: `FORMATS`, `QuantSpec`, `QuantWeight` (plain buffers, never a tensor subclass),
   `QuantLinear` / `QuantEmbedding` / `QuantExperts`, `detect_scheme(header, meta)`, `read_quant_state`, `load_quantized`,
-  `register_format`. Until the quant lane lands, plain dtypes, fp8 and GGUF types are detected and today's loaders do
-  the work; scaled or int8 formats raise `UnsupportedFormat` naming the format. LoRA never merges a `QuantWeight`.
+  `register_format`. `read_quant_state` returns each quantised layer as one `QuantWeight` under `P.weight` (int8 and
+  ConvRot int8, scaled fp8 new-style and legacy, w3a8–w6a8, nvfp4 with AWQ, mxfp8, ConvRot W4A4; GGUF stays GGUF);
+  `load_quantized` turns linears into `QuantLinear` and embeddings into `QuantEmbedding`. An unknown format or a
+  stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
+  adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
 - `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/api.py` (`load`,
   `encode`) and `CN/text/generate.py` (`load_llm`, `generate`) raise `NotReady` until the text lane lands.
 

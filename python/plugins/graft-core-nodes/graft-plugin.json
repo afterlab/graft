@@ -1575,6 +1575,103 @@
       }
     },
     {
+      "id": "JoinImageAlpha",
+      "version": "1.0",
+      "title": "Join image and alpha",
+      "category": "image/blend",
+      "description": "Combine an image with an alpha mask (1 = opaque). With background 'none' the pair is kept (the image is resized-free, the mask is resampled to its size); 'colour' or 'image' composes the cut-out onto that background and returns an opaque result. Decontaminate removes the old background colour from soft edges.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque, 0 = transparent.",
+          "constraints": {}
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "colour",
+              "image"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "colour",
+          "ty": "String",
+          "description": "Hex colour used when background is 'colour'.",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "background_image",
+          "ty": "Image",
+          "description": "Used when background is 'image'; resampled to the image's size.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "decontaminate",
+          "ty": "Bool",
+          "description": "Estimate the foreground colour of soft edges so they carry no halo of the old background.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:join_image_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "background",
+        "composite on colour",
+        "cut out",
+        "rgba",
+        "transparent"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
+      }
+    },
+    {
       "id": "LatentBatch",
       "version": "1.0",
       "title": "Batch latents",
@@ -1640,7 +1737,7 @@
       "version": "1.0",
       "title": "Latent info",
       "category": "latent/info",
-      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is 0 when the layout has no frame rate).",
+      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is reported for audio latents, which have a rate).",
       "inputs": [
         {
           "name": "latent",
@@ -2334,7 +2431,7 @@
       "version": "1.0",
       "title": "Load image",
       "category": "image/io",
-      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency.",
       "inputs": [
         {
           "name": "file",
@@ -2354,6 +2451,22 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "mask_from",
+          "ty": "String",
+          "description": "alpha: the file's alpha as the mask (1 = opaque). selection: transparent pixels are selected.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "alpha",
+              "selection"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "alpha"
         }
       ],
       "outputs": [
@@ -2412,7 +2525,7 @@
       "version": "1.0",
       "title": "Load images from folder",
       "category": "image/io",
-      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks follow Load Image: a transparent pixel is selected. Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all).",
+      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks mark transparent pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all).",
       "inputs": [
         {
           "name": "folder",
@@ -3095,6 +3208,59 @@
       }
     },
     {
+      "id": "Premultiply",
+      "version": "1.0",
+      "title": "Premultiply alpha",
+      "category": "image/blend",
+      "description": "Multiply the colour by the alpha mask. Images in Graft are straight (not premultiplied) by default; use this before an operation that expects premultiplied colour.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:premultiply_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "multiply by alpha",
+        "premultiplied alpha",
+        "premultiply"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
+      }
+    },
+    {
       "id": "PreviewImage",
       "version": "1.0",
       "title": "Preview image",
@@ -3104,6 +3270,13 @@
         {
           "name": "images",
           "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Transparency, 1 = opaque; kept in the preview file.",
+          "optional": true,
           "constraints": {}
         }
       ],
@@ -3708,7 +3881,7 @@
       "version": "1.0",
       "title": "Save image",
       "category": "image/io",
-      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes.",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes. An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it.",
       "inputs": [
         {
           "name": "images",
@@ -3747,6 +3920,13 @@
             "max": 100
           },
           "default": 95
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Transparency, 1 = opaque. Saved in png and webp; ignored for jpeg.",
+          "optional": true,
+          "constraints": {}
         }
       ],
       "outputs": [
@@ -4615,6 +4795,59 @@
       }
     },
     {
+      "id": "Unpremultiply",
+      "version": "1.0",
+      "title": "Unpremultiply alpha",
+      "category": "image/blend",
+      "description": "Divide the colour by the alpha mask where alpha is above zero (the inverse of Premultiply).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:unpremultiply_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "divide by alpha",
+        "straight alpha",
+        "unpremultiply"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
+      }
+    },
+    {
       "id": "UpscaleWithModel",
       "version": "1.0",
       "title": "Upscale with model",
@@ -4808,6 +5041,77 @@
       }
     },
     {
+      "id": "VAEDecodeAlpha",
+      "version": "1.0",
+      "title": "VAE decode with alpha",
+      "category": "latent/vae",
+      "description": "Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_decode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "decode rgba",
+        "latent to transparent image",
+        "layered"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
       "id": "VAEEncode",
       "version": "1.0",
       "title": "VAE encode",
@@ -4908,6 +5212,83 @@
         "latent": "Latent",
         "latent/vae": "VAE Encode and Decode"
       }
+    },
+    {
+      "id": "VAEEncodeAlpha",
+      "version": "1.0",
+      "title": "VAE encode with alpha",
+      "category": "latent/vae",
+      "description": "Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). Alpha is a mask with 1 = opaque; without one the image is opaque. Sides are cropped to the VAE's multiple.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "1 = opaque, 0 = transparent (resized to the image if it differs).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_encode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "encode rgba",
+        "layered",
+        "transparent image to latent"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
     }
   ],
   "subgraph_nodes": [],
@@ -4944,6 +5325,299 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "2e7662317945fdd87f4b1be4d9f25d98978ed042e57678ab06dc20a280136623",
-  "code_hash": "20bc147abbb3f14b411c248039e669e842da4d2af88ba2b10f335a215cb3de80"
+  "model_rules": [
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            128,
+            128,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
+    }
+  ],
+  "manifest_hash": "4d274ab6c2b9b9eb4715199305b47e7bb4e4e917e0ccb546d4034473eb924dcb",
+  "code_hash": "4382120d88185fa21b27d6b3d92aa5aa0f1922400ff7d16db976bdf691e2d470"
 }

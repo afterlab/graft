@@ -33,6 +33,13 @@ modules = ["graft_utils.nodes"]
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 
+subgraph_nodes = [
+    { id = "XYSeed", version = "1.0", file = "subgraphs/xy-seed.graft.json" },
+    { id = "XYCfg", version = "1.0", file = "subgraphs/xy-cfg.graft.json" },
+    { id = "XYSteps", version = "1.0", file = "subgraphs/xy-steps.graft.json" },
+    { id = "XYLora", version = "1.0", file = "subgraphs/xy-lora.graft.json" },
+]
+
 [tool.graft.category_labels]
 "image" = "Image"
 "image/adjust" = "Adjust"

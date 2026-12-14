@@ -2,7 +2,8 @@
 
 `dry_load(header, build, convert)`: `build(shapes)` returns the family's network on the meta device (config from
 shapes), `convert(shapes)` maps the file's names to the network's (identity by default); the report lists missing,
-unexpected and shape-mismatched keys and the quant formats `components.quant.detect_scheme` reads from the header.
+unexpected and shape-mismatched keys and the quant formats `components.quant.detect_scheme` reads from the header (with
+the file's `meta` and per-layer `configs` when given; a captured header alone is detected from dtypes and suffixes).
 A header-only file is proven by a clean report.
 """
 
@@ -52,18 +53,28 @@ def read_captured(path: Path) -> dict[str, Info]:
 
 
 def dry_load(header: dict[str, Any], build: Callable[[dict[str, tuple[int, ...]]], Any],
-             convert: Callable[[dict[str, tuple[int, ...]]], dict[str, tuple[int, ...]]] | None = None) -> DryReport:
+             convert: Callable[[dict[str, tuple[int, ...]]], dict[str, tuple[int, ...]]] | None = None, *,
+             meta: dict[str, Any] | None = None, configs: dict[str, dict] | None = None) -> DryReport:
     import torch
 
     from graft_core.components.quant import UnsupportedFormat, detect_scheme
 
+    from graft_core.components.quant.formats import WEIGHT_CLASSES
+
     report = DryReport()
     shapes = {k: tuple(getattr(v, "shape", v[1] if isinstance(v, (tuple, list)) else ())) for k, v in header.items()}
     try:
-        report.formats = dict(Counter(s.fmt for s in detect_scheme(header).values()))
+        specs = detect_scheme(header, meta, configs=configs)
     except UnsupportedFormat as err:
         report.error = f"quant format: {err}"
         return report
+    report.formats = dict(Counter(s.fmt for s in specs.values()))
+    if any(s.fmt in WEIGHT_CLASSES for s in specs.values()):  # quantised layers: their logical [out, in] only
+        logical = {}
+        for key, spec in specs.items():
+            cls = WEIGHT_CLASSES.get(spec.fmt)
+            logical[key] = cls.logical_shape({"weight": torch.empty(shapes[key], device="meta")}, spec) if cls else shapes[key]
+        shapes = logical
     named = convert(shapes) if convert else shapes
     with torch.device("meta"):
         module = build(shapes)
