@@ -299,10 +299,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Only the two packed channels: the staged folders and first-run logs are artifacts too.
       - uses: actions/download-artifact@v8
         with:
+          name: graft-win
           path: Releases
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: graft-linux
+          path: Releases
 
       - name: Create the release
         env:
