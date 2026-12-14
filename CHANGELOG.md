@@ -8,12 +8,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **Windows: the first-run setup failed at "Installer (uv)"** with "restarting the download file: Access is
-  denied. (os error 5)", so Graft could not set up Python at all on Windows. Every download (uv, Python,
-  models, plugin files) now opens its file in a way Windows allows to be restarted and resumed.
+  denied. (os error 5)", so Graft could not set up Python at all on Windows. Every download through Graft's
+  own downloader (uv, models, plugin files) now opens its file in a way Windows allows to be restarted and
+  resumed.
 - **Windows: a machine with an NVIDIA GPU could get the CPU build of PyTorch** and show no VRAM in the status
-  bar, when `nvidia-smi` was not on the PATH Graft started with. Graft now also looks where the NVIDIA driver
-  installs it, and the setup's Details say why the CPU build was chosen when no usable driver is found. The
-  status bar also shows RAM on Windows before the first run.
+  bar, when its `nvidia-smi` sits in Program Files\NVIDIA Corporation\NVSMI (older drivers) and not on the
+  PATH. Graft now looks in System32 and there too, and the setup's Details say why the CPU build was chosen
+  when no usable driver is found. The status bar also shows RAM on Windows before the first run.
+- **Windows: every start warned that the built-in plugins' manifests were out of date** and rebuilt them after
+  setup, because the package's Python files had Windows line endings. The package now ships them as committed,
+  and plugins added from a local git repository are cloned the same way.
+- **Windows: rebuilding a plugin manifest failed for user names outside the ANSI code page** (such as "Đorđe"
+  or "张伟"): the SDK now runs in UTF-8 mode, as the workers do.
+- **Windows: `graft plugin update` and `graft plugin remove` could fail with "Access is denied"**, or leave a
+  half-deleted plugin, while the plugin's worker still had a file in its folder open. Its workers are now
+  stopped first.
+- **Windows: `graft plugin add --link` of a network folder** (a `\\server\share` path or a mapped network
+  drive) without Developer Mode reported success and the plugin then failed to load. It now says to turn on
+  Developer Mode or add the folder without `--link`.
+- **Windows: recent files from 0.1.0-alpha.1 showed up twice** on the start screen after reopening them.
 - **Setup on a machine without an NVIDIA GPU (or with an older driver) failed** with "conflicting indexes for
   package torch": the CPU build (and the older CUDA builds) of PyTorch now install.
 - **Windows: fewer "file in use" failures.** Replacing, moving and deleting files and folders (downloads,
