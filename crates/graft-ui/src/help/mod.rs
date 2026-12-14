@@ -64,7 +64,10 @@ pub(crate) fn publish_subgraph(
 ) -> Result<String, String> {
     let root = layout_store::resolve_data_dir(None).join("plugins");
     let done = pack::publish(doc, id, &root)?;
-    Ok(format!("Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.", done.title))
+    Ok(format!(
+        "Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.",
+        done.title
+    ))
 }
 
 /// Each step: a title and one or two sentences.

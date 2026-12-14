@@ -424,7 +424,13 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .role(role)
         .aria_label(spec.label.clone())
         .when_some(spec.shortcut.clone(), |d, s| d.aria_keyshortcuts(s))
-        .when_some(match spec.mark { Mark::Check(on) => Some(on), _ => None }, |d, on| d.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+        .when_some(
+            match spec.mark {
+                Mark::Check(on) => Some(on),
+                _ => None,
+            },
+            |d, on| d.aria_toggled(if on { Toggled::True } else { Toggled::False }),
+        )
         .when(spec.submenu, |d| d.aria_expanded(false))
         .h(px_size(Size::Control))
         .px(px_space(Space::MenuItemX))

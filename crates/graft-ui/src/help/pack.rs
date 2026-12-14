@@ -308,12 +308,13 @@ mod tests {
             .iter()
             .find(|n| n.plugin.as_str() == PACK_NAME)
             .expect("the published node");
-        assert!(n
-            .doc
-            .interface
-            .inputs
-            .iter()
-            .any(|i| i.port.name.as_str() == "model"));
+        assert!(
+            n.doc
+                .interface
+                .inputs
+                .iter()
+                .any(|i| i.port.name.as_str() == "model")
+        );
         assert_eq!(n.doc.interface.outputs.len(), 1);
         assert!(root.join(PACK_NAME).join("docs/nodes/OneCell.md").is_file());
         let _ = std::fs::remove_dir_all(&root);
