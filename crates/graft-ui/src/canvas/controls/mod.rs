@@ -9,6 +9,8 @@
 //! input, created only for nodes drawn as live cards (every visible node at the full level of
 //! detail, the live ones at the compact level) and evicted least recently used.
 
+pub mod bbox;
+pub mod crop;
 pub mod kit;
 pub mod pose;
 pub mod rem;
@@ -95,6 +97,8 @@ pub enum RowAct {
     EditPrompt(Key),
     /// The pose editor of a pose input.
     Pose(Key, pose::PoseAct),
+    /// The box, point or crop editor of a `bbox`, `points` or `crop` input.
+    Region(Key, bbox::RegionAct),
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
@@ -353,6 +357,9 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
 pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     if let WidgetKind::Pose { .. } = row.kind {
         return pose::control(&row, window, cx);
+    }
+    if let WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Crop { .. } = row.kind {
+        return bbox::control(set, row, window, cx);
     }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
