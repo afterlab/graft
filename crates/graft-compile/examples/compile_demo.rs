@@ -5,7 +5,9 @@
 //! changes none; resolves `TextEncodeFlux.max_length = auto` for dev and schnell; refuses a
 //! decoder-only VAE where an encoder is needed (also inside an explicit `Map` body that receives the VAE
 //! as a parameter); compiles a graph with every region kind; advances increment seeds; shows that
-//! side-effect and `cache: none` nodes, everything reading them and every region holding them have no key.
+//! side-effect and `cache: none` nodes, everything reading them and every region holding them have no key;
+//! shows that a run targeting one node (Run to Here) plans exactly that node and what it reads, with the
+//! full run's keys.
 //! `--plugins <dir>` reads the generated manifests from another plugin folder.
 
 mod support;
@@ -152,6 +154,37 @@ fn downstream(plan: &Plan, from: &str) -> BTreeSet<String> {
         };
         if n.inputs.values().any(reads) {
             hit.insert(i);
+        }
+    }
+    hit.into_iter()
+        .map(|i| plan.nodes[i].path.0.clone())
+        .collect()
+}
+
+/// Top-level plan nodes the node `to` reads (transitively), itself included.
+fn upstream(plan: &Plan, to: &str) -> BTreeSet<String> {
+    let mut stack: Vec<usize> = plan
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.path.0 == to)
+        .map(|(i, _)| i)
+        .collect();
+    let mut hit = BTreeSet::new();
+    while let Some(i) = stack.pop() {
+        if !hit.insert(i) {
+            continue;
+        }
+        for v in plan.nodes[i].inputs.values() {
+            match v {
+                PlanInput::Link { node, .. } => stack.push(*node),
+                PlanInput::Lazy(inner) => {
+                    if let PlanInput::Link { node, .. } = **inner {
+                        stack.push(node);
+                    }
+                }
+                _ => {}
+            }
         }
     }
     hit.into_iter()
@@ -492,6 +525,15 @@ fn main() {
         )
         .expect("compiles");
     summary("target n_decode only", &upto);
+    // Run to Here: the targeted plan is exactly the full plan's n_decode and what it reads, with the
+    // same keys, so the run cache gives back every result the full run made.
+    let (full, part) = (keys(&p1), keys(&upto));
+    let same_keys = part.iter().all(|(p, k)| full.get(p) == Some(k));
+    let top: BTreeSet<String> = upto.nodes.iter().map(|n| n.path.0.clone()).collect();
+    println!(
+        "   Run to Here plan == the full plan's n_decode and its ancestors: {}; keys equal: {same_keys}",
+        top == upstream(&p1, "n_decode")
+    );
     let style = [
         ("seed", json!({"mode": "fixed", "value": 42})),
         ("look_strength", json!(1.2)),

@@ -1,4 +1,6 @@
-"""Writers for tiny weight files: safetensors, an fp8 e4m3fn copy, GGUF with Q8_0 linears, kohya and PEFT LoRAs."""
+"""Writers for tiny weight files: safetensors, an fp8 e4m3fn copy, GGUF with Q8_0 linears, kohya and PEFT LoRAs, and
+the quantised layouts `components.quant` reads (int8 / ConvRot, w4a8, w6a8, nvfp4, mxfp8, scaled fp8 new-style and
+legacy, ConvRot W4A4)."""
 
 from __future__ import annotations
 
@@ -85,3 +87,66 @@ def write_peft_lora(path: Path, targets: Mapping[str, tuple[int, int]], *, prefi
     for module, down, up in _pairs(targets, rank, seed):
         out[f"{prefix}{module}.lora_A.weight"], out[f"{prefix}{module}.lora_B.weight"] = down, up
     return write_safetensors(path, out)
+
+
+# -- quantised layouts --------------------------------------------------------------------------------------------
+
+_FILE_FORMAT = {"int8": "int8_tensorwise", "w4a8": "asym_w4a8_int8", "w6a8": "w6a8_int8", "nvfp4": "nvfp4", "mxfp8": "mxfp8",
+                "fp8_scaled": "float8_e4m3fn", "convrot_w4a4": "convrot_w4a4"}
+
+
+def _quantise(fmt: str, w: torch.Tensor, convrot: int | None) -> dict[str, torch.Tensor]:
+    from graft_core.components.quant.formats import (ConvRotW4A4Weight, Fp8ScaledWeight, Int8Weight, Mxfp8Weight, Nvfp4Weight,
+                                                     WxA8Weight)
+
+    if fmt == "int8":
+        return Int8Weight.quantize(w, convrot=convrot)
+    if fmt == "w4a8":
+        return WxA8Weight.quantize(w, bits=4, group_size=16, convrot=convrot or 256)
+    if fmt == "w6a8":
+        return WxA8Weight.quantize(w, bits=6, group_size=32, convrot=convrot or 256)
+    if fmt == "nvfp4":
+        return Nvfp4Weight.quantize(w)
+    if fmt == "mxfp8":
+        return Mxfp8Weight.quantize(w)
+    if fmt in ("fp8_scaled", "fp8_legacy"):
+        return Fp8ScaledWeight.quantize(w)
+    if fmt == "convrot_w4a4":
+        return ConvRotW4A4Weight.quantize(w, convrot=convrot or 256)
+    raise ValueError(f"no tiny writer for {fmt}")
+
+
+def write_quantized(path: Path, tensors: Mapping[str, torch.Tensor], fmt: str, *, layers: Iterable[str] | None = None,
+                    style: str = "comfy_quant", convrot: int | None = None, rest: torch.dtype = torch.bfloat16) -> Path:
+    """`tensors` with the 2-D `<P>.weight` of every layer in `layers` (default: every 2-D weight) quantised to `fmt`
+    (int8, w4a8, w6a8, nvfp4, mxfp8, fp8_scaled, fp8_legacy, convrot_w4a4). `style`: `comfy_quant` (a U8 JSON tensor per
+    layer), `metadata` (`__metadata__._quantization_metadata`) or, for fp8_legacy, the `scaled_fp8` marker with
+    `scale_weight`. Everything else is stored in `rest`."""
+    import json
+
+    chosen = set(layers) if layers is not None else {k[: -len(".weight")] for k, v in tensors.items()
+                                                       if k.endswith(".weight") and v.ndim == 2}
+    out: dict[str, torch.Tensor] = {}
+    meta_layers: dict[str, dict] = {}
+    for key, value in tensors.items():
+        layer = key[: -len(".weight")] if key.endswith(".weight") else None
+        if layer not in chosen:
+            out[key] = value.to(rest) if value.is_floating_point() else value
+            continue
+        parts = _quantise(fmt, value, convrot)
+        cfg: dict = {"format": _FILE_FORMAT.get(fmt, "float8_e4m3fn")}
+        if fmt == "int8" and convrot:
+            cfg.update(convrot=True, convrot_groupsize=convrot)
+        if fmt == "fp8_legacy":
+            out[f"{layer}.weight"], out[f"{layer}.scale_weight"] = parts["weight"], parts["weight_scale"].reshape(1)
+            continue
+        for suffix, t in parts.items():
+            out[f"{layer}.{suffix}"] = t
+        if style == "comfy_quant":
+            out[f"{layer}.comfy_quant"] = torch.frombuffer(bytearray(json.dumps(cfg).encode()), dtype=torch.uint8)
+        else:
+            meta_layers[layer] = cfg
+    if fmt == "fp8_legacy":
+        out["scaled_fp8"] = torch.empty(0, dtype=torch.float8_e4m3fn)
+    metadata = {"_quantization_metadata": json.dumps({"format_version": "1.0", "layers": meta_layers})} if meta_layers else None
+    return write_safetensors(path, out, metadata=metadata)

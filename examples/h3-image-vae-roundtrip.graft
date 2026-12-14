@@ -1,0 +1,125 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e6a1-4c2b-7d35-9e48-6f1a2b3c4d5e",
+  "meta": {
+    "title": "MiniMax H3-Image VAE round trip",
+    "description": "Encode a picture with the MiniMax H3-Image VAE and decode it again at 2048x2048 (spatial tiling on, as upstream), next to the scaled input: a check of the VAE alone, no diffusion model.",
+    "tags": [
+      "h3_image",
+      "vae",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 2048
+        },
+        "height": {
+          "value": 2048
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "h3_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save_in": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "h3-image-vae-input"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "h3-image-vae-roundtrip"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

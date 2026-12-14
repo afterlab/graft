@@ -466,6 +466,13 @@ fn worker_messages() -> Vec<WorkerMsg> {
             height: 2,
             rgb: (0..24u8).map(|i| i * 10).collect(),
         }),
+        WorkerMsg::AudioChunk(AudioChunk {
+            task: 42,
+            port: "audio".into(),
+            sample_rate: 48_000,
+            channels: 2,
+            pcm: (0..32u8).collect(),
+        }),
         WorkerMsg::Log(LogLine {
             level: "warning".into(),
             message: "hello".into(),
