@@ -278,7 +278,11 @@ impl LocalEngine {
     }
 
     /// Stops the workers of `envs` that are running; none while a job runs (stopping would kill it).
-    async fn stop_workers(&self, envs: Vec<EnvId>, issues: &mut Vec<PluginIssue>) -> Vec<String> {
+    pub(super) async fn stop_workers(
+        &self,
+        envs: Vec<EnvId>,
+        issues: &mut Vec<PluginIssue>,
+    ) -> Vec<String> {
         let pool = &self.runtime.workers;
         let live: Vec<EnvId> = pool
             .workers()

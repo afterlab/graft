@@ -301,6 +301,12 @@ impl LocalEngine {
                     "{name} has no install record; remove it and add it again"
                 ))
             })?;
+        // Windows: a folder cannot be renamed while the plugin's worker holds a file in it open (a `.pyd`,
+        // a memory-mapped weights file), for as long as the worker lives; stop it first.
+        let mut issues = Vec::new();
+        if source.kind != SourceKind::Link {
+            self.stop_plugin_workers(&name, &mut issues).await;
+        }
         {
             let (root, source, user_dir) =
                 (root.clone(), source.clone(), self.config.user_plugin_dir());
@@ -308,12 +314,20 @@ impl LocalEngine {
                 .await
                 .map_err(|e| other(e.to_string()))??;
         }
-        let report = self.reload(ReloadOptions::default()).await?;
+        let mut report = self.reload(ReloadOptions::default()).await?;
+        report.issues.extend(issues);
         Ok(PluginAction {
             plugin: self.info_of(&name),
             report,
             note: None,
         })
+    }
+
+    /// Stops the workers of `name`'s environment (none while a job runs, which then says so in `issues`).
+    async fn stop_plugin_workers(&self, name: &str, issues: &mut Vec<PluginIssue>) {
+        if let Some(env) = self.runtime.workers.envs.env_of(name) {
+            self.stop_workers(vec![env], issues).await;
+        }
     }
 
     pub(crate) async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
@@ -322,6 +336,10 @@ impl LocalEngine {
             return self.remove_git_plugin(&name).await;
         }
         let env_before = self.runtime.workers.envs.env_of(&name);
+        // Windows: deleting the folder while the worker holds a file in it would fail half-way and
+        // leave a broken plugin; stop it first.
+        let mut issues = Vec::new();
+        self.stop_plugin_workers(&name, &mut issues).await;
         let meta = root
             .symlink_metadata()
             .map_err(|e| io_err(root.display(), e))?;
@@ -335,17 +353,19 @@ impl LocalEngine {
         } else {
             graft_types::fs_util::remove_dir_all(&root).map_err(|e| io_err(root.display(), e))?;
         }
-        let report = self
+        let mut report = self
             .reload(ReloadOptions {
                 regenerate: false,
                 ..ReloadOptions::default()
             })
             .await?;
-        // The plugin's own environment has no use any more.
+        report.issues.extend(issues);
+        // The plugin's own environment has no use any more (retried on Windows: its workers just stopped).
         if let Some(env) = env_before
             && self.runtime.workers.envs.info(&env).is_none()
         {
-            let _ = std::fs::remove_dir_all(self.config.data_dir.join("e").join(&env.0));
+            let _ =
+                graft_types::fs_util::remove_dir_all(&self.config.data_dir.join("e").join(&env.0));
         }
         Ok(PluginAction {
             plugin: None,
