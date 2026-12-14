@@ -9,6 +9,7 @@
 //! input, created only for nodes drawn as live cards (every visible node at the full level of
 //! detail, the live ones at the compact level) and evicted least recently used.
 
+pub mod abc;
 pub mod kit;
 pub mod rem;
 pub mod rich;

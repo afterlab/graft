@@ -28,6 +28,7 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
         .map(|p| match values::widget_for(p, p.ty.concrete()) {
             Some(super::model::WidgetKind::Prompt) => caption + rows::prompt_field("", width),
             Some(super::model::WidgetKind::Curve { .. }) => caption + tk::size(Size::NodeCurveHeight),
+            Some(super::model::WidgetKind::Abc) => caption + super::controls::abc::empty_height(width),
             _ => rows::row(),
         })
         .sum();
