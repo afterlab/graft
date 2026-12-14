@@ -1,10 +1,11 @@
 //! The frame context menu's commands: fit to contents, select contents, lock, convert to a
-//! subgraph, remove the frame (keeping its nodes), delete it with its contents, colour and rename.
+//! subgraph, remove the frame (keeping its nodes), delete it with its contents, colour, rename, and
+//! the frame modes (bypass or mute everything inside, also from the frames panel and the shortcuts).
 //! Each is one undoable transaction on the document. A frame's contents are the nodes that lie
 //! wholly inside it (as a frame drag carries them).
 
 use gpui_kit::*;
-use graft_graph::{EditOp, Frame as DocFrame, Item, SelectOp, Transaction};
+use graft_graph::{EditOp, Frame as DocFrame, FrameMode, Item, NodeMode, SelectOp, Transaction};
 use graft_tokens as tk;
 use graft_types::{FrameId, NodeId, SubgraphId, TokenName};
 
@@ -12,6 +13,18 @@ use super::geometry;
 use super::labels;
 use super::project::is_fixed;
 use super::view::CanvasView;
+use super::viewport::Viewport;
+
+/// One frame of the current scope as the frames panel lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct FrameRow {
+    pub id: FrameId,
+    pub title: String,
+    pub label: u8,
+    pub mode: FrameMode,
+    /// The nodes whose innermost frame this is.
+    pub members: usize,
+}
 
 impl CanvasView {
     /// The document frame behind view-model frame `ix`.
@@ -157,5 +170,89 @@ impl CanvasView {
         }
         ops.push(EditOp::RemoveFrames { scope, ids: vec![fid] });
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    /// The frames of the current scope, top to bottom then left to right, for the frames panel.
+    pub(super) fn frame_rows(&self) -> Vec<FrameRow> {
+        let doc = self.editor.doc();
+        let Some(layout) = doc.scope_layout(self.editor.scope()) else { return Vec::new() };
+        let members = layout.frame_members();
+        let mut rows: Vec<(f32, f32, FrameRow)> = layout
+            .frames
+            .iter()
+            .map(|(id, f)| {
+                let row = FrameRow {
+                    id: id.clone(),
+                    title: labels::frame(&f.title),
+                    label: super::project::label_index(&f.color).unwrap_or(1),
+                    mode: f.mode,
+                    members: members.values().filter(|m| *m == id).count(),
+                };
+                (f.rect[1], f.rect[0], row)
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        rows.into_iter().map(|(_, _, r)| r).collect()
+    }
+
+    /// Bypass or mute the frames `ids` of the current scope; when every one of them already has `mode`,
+    /// they go back to active. One undo entry.
+    pub(super) fn toggle_frames_mode(&mut self, ids: &[FrameId], mode: FrameMode, cx: &mut Context<Self>) {
+        let doc = self.editor.doc();
+        let scope = self.editor.scope().clone();
+        let Some(layout) = doc.scope_layout(&scope) else { return };
+        let frames: Vec<(FrameId, DocFrame)> = ids.iter().filter_map(|id| Some((id.clone(), layout.frames.get(id)?.clone()))).collect();
+        if frames.is_empty() {
+            return;
+        }
+        let target = if frames.iter().all(|(_, f)| f.mode == mode) { FrameMode::Active } else { mode };
+        let verb = match target {
+            FrameMode::Active => "Activate",
+            FrameMode::Bypass => "Bypass",
+            FrameMode::Mute => "Mute",
+        };
+        let named = match frames.as_slice() {
+            [(_, f)] => labels::frame(&f.title),
+            many => format!("{} frames", many.len()),
+        };
+        let ops: Vec<EditOp> = frames
+            .into_iter()
+            .filter(|(_, f)| f.mode != target)
+            .map(|(id, mut frame)| {
+                frame.mode = target;
+                EditOp::UpdateFrame { scope: scope.clone(), id, frame }
+            })
+            .collect();
+        self.transact(Transaction { ops, label: Some(format!("{verb} {named}")), coalesce: None }, cx);
+    }
+
+    /// Bypass or Mute (shortcut or menu) with only frames selected acts on those frames. False when nodes
+    /// are selected or no frame is, so the nodes' own toggle runs.
+    pub(super) fn toggle_selected_frames(&mut self, mode: NodeMode, cx: &mut Context<Self>) -> bool {
+        if !self.selected_nodes().is_empty() || self.sel.frames.is_empty() {
+            return false;
+        }
+        let ids: Vec<FrameId> = {
+            let graph = self.shared.graph.borrow();
+            self.sel.frames.iter().filter_map(|ix| graph.frames.get(*ix as usize)).map(|f| FrameId::new(f.id.as_ref())).collect()
+        };
+        let mode = if mode == NodeMode::Bypass { FrameMode::Bypass } else { FrameMode::Mute };
+        self.toggle_frames_mode(&ids, mode, cx);
+        true
+    }
+
+    /// Jump to a frame: it becomes the selection and the view fits it.
+    pub(super) fn jump_to_frame(&mut self, id: &FrameId, cx: &mut Context<Self>) {
+        let bounds = {
+            let graph = self.shared.graph.borrow();
+            graph.find_frame(id.as_str()).and_then(|ix| graph.frames.get(ix as usize)).map(|f| f.bounds)
+        };
+        let Some(bounds) = bounds else { return };
+        self.select(SelectOp::Set(vec![Item::Frame(self.editor.scope().clone(), id.clone())]), cx);
+        if let Some(canvas) = self.shared.bounds.get() {
+            self.viewport = Viewport::fit(bounds, canvas);
+            self.auto_fit = None;
+        }
+        cx.notify();
     }
 }

@@ -277,7 +277,7 @@ impl CanvasView {
         node.is_some_and(|n| self.editor.catalog().resolve(&n.ty).is_some_and(|s| s.output_node))
     }
 
-    /// The frame menu: rename, colour, fit, select, lock, convert, remove, delete with contents.
+    /// The frame menu: rename, colour, fit, select, lock, bypass, mute, convert, remove, delete with contents.
     fn frame_menu(&self, f: u32) -> Vec<Command> {
         use Command as C;
         let locked = self.shared.graph.borrow().frames.get(f as usize).is_some_and(|fr| fr.locked);
@@ -288,6 +288,9 @@ impl CanvasView {
             C::FitFrame(f),
             C::SelectFrame(f),
             C::LockFrame(f, !locked),
+            C::Separator,
+            C::Bypass,
+            C::Mute,
             C::Separator,
             C::ConvertFrame(f),
             C::Separator,
