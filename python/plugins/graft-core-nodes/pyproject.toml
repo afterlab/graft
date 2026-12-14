@@ -17,6 +17,7 @@ dependencies = [
     "scipy>=1.15",
     "pillow>=11",
     "numpy>=2.2",
+    "c2pa-python>=0.30",
     "bitsandbytes>=0.48; sys_platform == 'linux' or sys_platform == 'win32'",
 ]
 
