@@ -1,0 +1,278 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "f0a3faab-94b2-46b3-829d-2dbfbb345fa8",
+  "meta": {
+    "title": "Wan 2.2 I2V A14B, 4 steps",
+    "description": "Wan 2.2 I2V A14B (the two Q4_K_M GGUF experts work) with the lightx2v 4-step LoRA on each expert: input/source.png as the first frame of a 33-frame clip at 832x480, 4 Euler steps at CFG 1, the hand-off to the low-noise expert at model time 0.9 (2 + 2 steps at shift 5); saved as mp4 at 16 fps.",
+    "tags": [
+      "wan",
+      "video",
+      "image-to-video",
+      "lora",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "High-noise expert (Wan 2.2 I2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_high_noise"
+        }
+      }
+    },
+    "n_model2": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "Low-noise expert (Wan 2.2 I2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_low_noise"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "4-step LoRA (high noise)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_lora2": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "4-step LoRA (low noise)",
+      "inputs": {
+        "model": {
+          "from": "n_model2:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Start picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_i2v": {
+      "type": "graft.core@1.0/WanImageToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "start_image": {
+          "from": "n_image:image"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 33
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_i2v:positive"
+        },
+        "negative": {
+          "from": "n_i2v:negative"
+        },
+        "latent": {
+          "from": "n_i2v:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "model_2": {
+          "from": "n_lora2:model"
+        },
+        "cfg_2": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-i2v-a14b-4-step"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

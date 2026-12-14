@@ -41,8 +41,30 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
     return t._cached(("shapes", "wan", cfg), lambda: t.weight_shapes(empty_module(lambda: WanModel(cfg))))
 
 
+# What a file may name that a network does not take: the lightx2v files' modulation offsets (`diff_m`, a parameter, not
+# a module: skipped, as other loaders skip them) and, on networks without the CLIP branch (Wan 2.1 T2V, the Wan 2.2
+# A14B experts), that branch's modules (some A14B distillation files were trained on the Wan 2.1 I2V layout).
+MODULATION = "modulation offsets (diff_m)"
+IMAGE_BRANCH = "Wan 2.1 image branch, which this model does not have"
+_IMAGE_NAMES = ("cross_attn.k_img", "cross_attn.v_img", "cross_attn.norm_k_img", "attn2.add_k_proj", "attn2.add_v_proj",
+                "attn2.norm_added_k")
+
+
+def _build(base: Path) -> t.ComponentIndex:
+    from graft_core.families.wan.inspect import inspect
+
+    cfg = inspect(base).config
+    index = vocab_index("transformer", _shapes(base), VOCAB, live="reference")
+    index.mark_absent([f"blocks.{n}.modulation" for n in range(cfg.num_layers)] + ["head.modulation"], MODULATION)
+    if cfg.img_dim is None:
+        index.mark_absent([f"blocks.{n}.{x}" for n in range(cfg.num_layers) for x in _IMAGE_NAMES], IMAGE_BRANCH)
+        index.mark_absent([f"img_emb.proj.{i}" for i in (0, 1, 3, 4)] + [f"condition_embedder.image_embedder.{x}" for x in
+                          ("norm1", "ff.net.0.proj", "ff.net.2", "norm2")], IMAGE_BRANCH)
+    return index
+
+
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("wan", base), lambda: vocab_index("transformer", _shapes(base), VOCAB, live="reference"))
+    return t._cached(t._model_key("wan", base), lambda: _build(base))
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:
