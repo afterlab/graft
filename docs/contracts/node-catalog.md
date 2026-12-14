@@ -59,8 +59,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/Sampler (1.1) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale; `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8) |
-| core/SamplerAdvanced (1.1) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
+| core/Sampler (1.3) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced), `sigmas: List<Float>` (opt., advanced), `model_2: Model<A>` (opt., advanced), `cfg_2: Float` (advanced, -1 = cfg) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and flow families; CFG rescale and the family's CFG mode (families.md §6); `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8); `model_2` is the second expert of a two-expert model, taking over at the family's boundary with `cfg_2` |
+| core/SamplerAdvanced (1.3) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
 
 **Image**
@@ -192,7 +192,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   img2img) starts at the same σ as on other SDXL models (karras, 20 steps at 0.3: σ ≈ 0.33). ComfyUI cuts these
   passes from the 4518.8 curve and starts them near σ 10, close to pure noise, which redraws the picture. A full
   run (`denoise = 1`) keeps σ_max ≈ 4518.8.
-- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
+- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution; `res_multistep` and `er_sde` written
+  from their papers): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
@@ -202,8 +203,14 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
-  next sampler of a chain starts on the noising path.
-  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the eight (`uni_pc_bh2`,
+  next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order
+  multistep exponential integrator in data prediction with the exact φ₁/φ₂ coefficients of a line through the last
+  two x0 estimates (first step first order, a final σ of 0 returns x0). `er_sde` (ER-SDE-Solver, Cui et al. 2023):
+  the extended reverse-time SDE solver up to third order with the paper's noise scale φ(r) = r·(e^(r^0.3) + 10) in
+  r = σ/α, its integrals by the trapezoid rule in log r, fresh Gaussian noise from the ancestral generator. Both
+  run in both spaces; on an analytic Gaussian denoiser `res_multistep` converges at order 2 and `er_sde` samples
+  the data's mean and spread. Every sampler drops its step's tensors before the next model call.
+  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the ten (`uni_pc_bh2`,
   `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
   samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
