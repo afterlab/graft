@@ -1,0 +1,5 @@
+{
+  "title": "Photographic",
+  "prompt": "photograph of {prompt}, natural light, sharp focus, detailed, 35mm film",
+  "negative": "drawing, painting, illustration, cartoon, blurry, lowres"
+}

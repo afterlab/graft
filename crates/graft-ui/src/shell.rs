@@ -103,6 +103,10 @@ impl Shell {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
         }
+        for entry in crate::sidebar::enabled() {
+            let (set, name) = (panels.clone(), entry.name);
+            register_panel(cx, name, move |_, _, _| set.sidebar(name).expect("an enabled sidebar entry has a view"));
+        }
         let (area, skin): (Entity<DockArea>, Rc<DockSkin>) =
             DockSkin::dock_area("graft", Some(LAYOUT_VERSION), window, cx);
         skin.set_panel_style(PanelStyle::Auto, cx);
@@ -321,6 +325,11 @@ impl Shell {
         self.area.read(cx).is_dock_open(DockPlacement::Bottom)
     }
 
+    /// View > Left Sidebar and Right Sidebar's check.
+    pub(crate) fn dock_open(&self, placement: DockPlacement, cx: &App) -> bool {
+        self.area.read(cx).is_dock_open(placement)
+    }
+
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
         self.area
             .update(cx, |area, cx| area.toggle_dock(placement, window, cx));
@@ -422,7 +431,8 @@ impl Render for Shell {
             .relative()
             .child(self.area.clone())
             .children(self.start_open.then(|| self.start.clone()))
-            .children(self.start_notice_toast());
+            .children(self.start_notice_toast())
+            .children(crate::help::overlay(window, cx));
 
         div()
             .id("shell")
@@ -455,6 +465,12 @@ impl Render for Shell {
             )
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| {
                 this.toggle(DockPlacement::Bottom, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ToggleLeftSidebar, w, cx| {
+                this.toggle(DockPlacement::Left, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ToggleRightSidebar, w, cx| {
+                this.toggle(DockPlacement::Right, w, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
