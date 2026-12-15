@@ -759,10 +759,28 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "annotator - - z/annotators/vitpose-l-wholebody.onnx",
             "detector - segm z/ultralytics/segm/yolo11m-seg.pt",
             "sam - sam2 a/sams/sam2_hiera_large.safetensors",
-            "frame_interp - - z/frame_interp/rife49.pth",
         ]
         .map(given),
     );
+    // by the media pack's own rules, in a folder below the family's
+    for (name, keys) in [
+        (
+            "rife_v4.25",
+            ["blocks.0.conv0.0.0.weight", "encode.cnn0.weight"],
+        ),
+        (
+            "film_net",
+            [
+                "extract.extract_sublevels.convs.0.0.conv.weight",
+                "fuse.output_conv.weight",
+            ],
+        ),
+    ] {
+        let name = format!("z/restore/frame_interpolation/{name}.safetensors");
+        let file = scanned(rules, &name, &keys.map(|k| (k, vec![1, 1, 3, 3])));
+        assert_eq!(file.detected.kind.as_str(), "frame_interp", "{name}");
+        all.push(file);
+    }
     all
 }
 
@@ -998,6 +1016,32 @@ fn two_lora_slots_differ_and_two_vae_slots_agree() {
     let names: Vec<String> = slots(&graph).into_iter().map(|(_, m)| m.name).collect();
     assert_ne!(names[0], names[1]);
     assert_eq!(names[2], names[3]);
+}
+
+#[test]
+fn a_pattern_set_for_one_run_takes_an_installed_file() {
+    let models = [
+        given("vae ltx2 - z/vae/ltx-2.5-video-vae-conv.safetensors"),
+        given("vae ltx2 - z/vae/ltx-2.5-video-vae.safetensors"),
+    ];
+    let vae = |name: &str| serde_json::json!({ "name": name, "kind": "vae", "arch": "ltx2" });
+    let graph: GraphDoc = serde_json::from_value(serde_json::json!({
+        "format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d01",
+        "nodes": { "n": { "type": "graft.core@1.0/LoadVAE", "inputs": { "vae": { "value": vae("*audio*") } } } }
+    }))
+    .expect("a graph");
+    let at = |port: &str| format!("n:{port}").parse::<InPortRef>().expect("a port");
+    let mut set = vec![
+        (at("vae"), vae("*conv*")),
+        (at("dtype"), serde_json::json!("fp32")),
+    ];
+    fill_open_values(&graph, &mut set, &models);
+    assert_eq!(set[0].1["name"], "z/vae/ltx-2.5-video-vae-conv.safetensors");
+    assert_eq!(set[1].1, "fp32");
+    // nothing fits: the pattern stays, and the run names it
+    let mut none = vec![(at("vae"), vae("*missing*"))];
+    fill_open_values(&graph, &mut none, &models);
+    assert_eq!(none[0].1["name"], "*missing*");
 }
 
 #[test]

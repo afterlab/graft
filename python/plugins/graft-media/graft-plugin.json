@@ -6596,6 +6596,37 @@
     "video": "Video",
     "video/text": "Titles and subtitles"
   },
+  "model_rules": [
+    {
+      "kind": "frame_interp",
+      "subtype": "rife",
+      "prefixes": [
+        "module."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.conv0.*"
+        },
+        {
+          "name": "encode.cnn*"
+        }
+      ],
+      "description": "RIFE 4.25 / 4.26 frame interpolation"
+    },
+    {
+      "kind": "frame_interp",
+      "subtype": "film",
+      "prefixes": [
+        "module."
+      ],
+      "tensors": [
+        {
+          "name": "extract.extract_sublevels.*"
+        }
+      ],
+      "description": "FILM frame interpolation"
+    }
+  ],
   "manifest_hash": "035bfdb70197ad7f51cda378ef9803f69d44fa8cecb163a1c55e640e6a76dc8b",
-  "code_hash": "257bc9a16572f519c6c607035ec5e15c77a883d0e57388dca2610fd3f8123074"
+  "code_hash": "335a152114fe403125be75db1c3a6fe3075413db53a22bedeb71d5311a202615"
 }

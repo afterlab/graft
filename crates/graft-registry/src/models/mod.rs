@@ -30,7 +30,7 @@ pub(crate) use detect_plugin::rules_fingerprint;
 pub use hash::{hash_file, hash_folder};
 pub use header::Header;
 pub(crate) use header::TensorMeta;
-pub use open_slots::fill_open_slots;
+pub use open_slots::{fill_open_slots, fill_open_values};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
 pub use walk::folder_files;

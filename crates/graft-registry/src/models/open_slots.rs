@@ -8,7 +8,7 @@
 //! the family's standard release comes before its variants (see [`rank`]).
 
 use graft_graph::{GraphDoc, Input, Node, NodeMap, for_each_node_mut};
-use graft_types::{ModelRef, PortName, needs_family};
+use graft_types::{InPortRef, ModelRef, PortName, needs_family};
 use std::path::PathBuf;
 
 use super::{
@@ -247,6 +247,39 @@ pub fn fill_open_slots(graph: &mut GraphDoc, models: &[ModelEntry]) -> usize {
         }
     }
     filled
+}
+
+/// The same for values that override inputs of root nodes for one run (`graft run --set n:ckpt={"name":"*xl*",...}`): each
+/// pattern becomes the installed file its slot would get if the document held it.
+pub fn fill_open_values(
+    graph: &GraphDoc,
+    values: &mut [(InPortRef, serde_json::Value)],
+    models: &[ModelEntry],
+) {
+    let open = |value: &serde_json::Value| {
+        serde_json::from_value::<ModelRef>(value.clone())
+            .is_ok_and(|m| m.sha256.is_none() && is_pattern(&m.name))
+    };
+    if !values.iter().any(|(_, value)| open(value)) {
+        return;
+    }
+    let mut graph = graph.clone();
+    for (to, value) in values.iter() {
+        if let Some(node) = graph.nodes.get_mut(&to.node) {
+            let value = value.clone();
+            node.inputs.insert(to.port.clone(), Input::Const { value });
+        }
+    }
+    fill_open_slots(&mut graph, models);
+    for (to, value) in values.iter_mut().filter(|(_, value)| open(value)) {
+        if let Some(Input::Const { value: file }) = graph
+            .nodes
+            .get(&to.node)
+            .and_then(|n| n.inputs.get(&to.port))
+        {
+            *value = file.clone();
+        }
+    }
 }
 
 /// What a slot asks for beyond the files that fit it.

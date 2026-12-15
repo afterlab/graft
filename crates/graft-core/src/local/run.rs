@@ -185,7 +185,7 @@ impl LocalEngine {
         dir: Option<PathBuf>,
         parts: &RunRequestParts,
     ) -> Result<CompileInput> {
-        let set = parts
+        let mut set = parts
             .set
             .iter()
             .map(|(target, value)| {
@@ -195,6 +195,11 @@ impl LocalEngine {
                 Ok((port, value.clone()))
             })
             .collect::<Result<Vec<_>>>()?;
+        graft_registry::fill_open_values(
+            &graph,
+            &mut set,
+            &self.models.list(&graft_registry::ModelQuery::default()),
+        );
         Ok(CompileInput {
             graph,
             inputs: parts.inputs.clone(),
