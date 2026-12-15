@@ -103,10 +103,13 @@ def snap_edges(near_map: torch.Tensor) -> torch.Tensor:
     their foreground or their background instead of being smeared as streaks across the gap between them."""
     h, w = near_map.shape
     k = max(3, int(round(0.012 * min(h, w))) | 1)
-    m = near_map[None, None]
+    # an opening first: the thin overshoot ridge that upsampling leaves along an edge would otherwise become the edge's depth
+    r = max(3, k // 2 | 1)
+    m = F.max_pool2d(-F.max_pool2d(-near_map[None, None], r, 1, r // 2), r, 1, r // 2)
     hi = F.max_pool2d(m, k, 1, k // 2)[0, 0]
     lo = -F.max_pool2d(-m, k, 1, k // 2)[0, 0]
-    snapped = torch.where(near_map - lo < hi - near_map, lo, hi)
+    # the colour edge sits on the background side of the depth model's soft ramp: give the foreground the upper two thirds
+    snapped = torch.where(near_map - lo < (hi - lo) * 0.35, lo, hi)
     return torch.where(hi - lo > EDGE_STEP, snapped, near_map)
 
 
