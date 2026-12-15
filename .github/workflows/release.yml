@@ -267,6 +267,9 @@ jobs:
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # A failed test names its line without debug info, and the build and its cache are much smaller.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         shell: bash
