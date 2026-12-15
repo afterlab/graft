@@ -272,9 +272,10 @@ hit equals a miss.
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
-| `model_state() -> MemoryState` (these four are `LocalEngine` methods, not `EngineApi`: only the app calls them) | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`; from the live workers' last `model_state` reports |
+| `model_state() -> MemoryState` (these five are `LocalEngine` methods, not `EngineApi`: only the app calls them) | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`, `results {entries, ram_bytes, vram_bytes, ram_limit, vram_limit}` (what the memory cache holds, §8 Caches); from the live workers' last `model_state` reports |
 | `free_vram(mode, target_free_gb?) -> FreeReport` | Run menu → Free VRAM: `offload` \| `unload` \| `trim` (to `target_free_gb` free) in every live worker; models in use or kept loaded stay; `FreeReport {mode, before, after, freed_bytes, moved}` (`freed_bytes`: the sizes of the models that moved, not the change in free VRAM, which other processes also move) |
-| `unload_all()` | Run menu → Unload All Models: every model not in use, kept-loaded ones included |
+| `unload_all() -> UnloadReport` | Run menu → Unload All Models: every model not in use, kept-loaded ones included; `UnloadReport {unloaded, after}`: the models that left and the memory picture afterwards (what is still held) |
+| `clear_results() -> ClearReport` | Run menu → Clear Results: drops the results in the memory cache, except those a running job needs; `ClearReport {entries, ram_bytes, vram_bytes, after}`. The disk cache stays |
 | `unload_model(env, key)` | the unload button of one resident model (`ResidentModel.env`, `.key`) |
 | `list_plugins() -> Vec<PluginInfo>` | every plugin: name, version, origin (`builtin` / `pack` / `user`), install source (`git` / `path` / `link`, location, commit), Python environment and its state, node count, `active`, issues per plugin (manifest problems, disabled reason) |
 | `reload_plugins(ReloadOptions { plugins, regenerate }) -> ReloadReport` | re-reads every plugin folder; manifests whose code changed (`code_hash`, `manifest_hash`) are rebuilt first with `python -m graft build-manifest` in the plugin's environment (in the plugin folder only under `<data>/plugins`; for built-in packs and configured plugin folders into `<data>/manifests/<folder>-<path hash>/graft-plugin.json`, which the registry loads while the folder's own manifest is out of date); the node registry is replaced (`SharedRegistry`: open documents, `describe_node`, `validate` and the runtime see the new specs at once); the workers of changed plugins are stopped so the next run starts them on the new code (not while a job runs: reported as an issue). The report lists added / updated / removed plugins, rebuilt manifests, stopped workers and every manifest problem per plugin. Emits `plugins_changed` |
@@ -390,9 +391,15 @@ Runtime details (`crates/graft-engine`):
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
   memory hit. Jobs waiting for the slot keep their queue order and never hold up the jobs behind them: a
   job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
-- **Caches.** Memory: LRU over node entries (`memory_cache_entries`, default 2048); a hit is used only
-  while each resident value is held by the live worker or has a descriptor; evicted values are
-  released. Resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the body
+- **Caches.** Memory: LRU over node entries, bounded by `RuntimeConfig.results` (`ResultLimits {entries, ram, vram,
+  keep_free}`; defaults 2048 entries, an eighth of the RAM (1 to 16 GiB), a tenth of the card (at most 2 GiB)). The
+  worker reports the storages behind every resident value (`TaskStats.sizes`), so a tensor that several results share
+  counts once and a view counts its whole storage; models and other handles count nothing. Every 2 s, and after
+  every stored result, the system's available RAM is compared with `keep_free` (default an eighth of the RAM, 1 to
+  8 GiB): when there is less, the oldest results go until the difference is made up. Entries a running job has read or
+  stored are pinned until it ends. A hit is used only
+  while each resident value is held by the live worker or has a descriptor; a value is
+  released when neither the cache nor a job holds it. Resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the body
   instance that made them ends (every node it evaluated has finished): a `Map` element, a `Loop`
   iteration, an `If` branch, a `Retry` attempt (a rejected one right after its `accept`). Values that
   leave the instance through its outputs or came in through its parameters, the root instance's values
@@ -462,7 +469,8 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   defaults → user `config.toml` → development file (`GRAFT_DEV_CONFIG`, else `.graft-dev/config.toml`) →
   `GRAFT_DATA_DIR`, `GRAFT_OUTPUT_DIR`, `GRAFT_UV`, `GRAFT_PLUGIN_DIRS`, `GRAFT_MODEL_DIRS` (the list
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
-  error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
+  error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
+  `[cache] disk_gb / memory_entries / memory_mb / memory_vram_mb / memory_keep_free_mb` (not set: the defaults of §8),
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
