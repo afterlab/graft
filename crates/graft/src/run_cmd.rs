@@ -556,3 +556,29 @@ impl Printer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_memory_line_shows_the_results_next_to_the_models() {
+        let mut m = graft_core::MemoryState {
+            ram: Some(graft_core::MemUse {
+                used: 20_000_000_000,
+                total: 64_000_000_000,
+            }),
+            ..Default::default()
+        };
+        m.results.entries = 7;
+        m.results.ram_bytes = 444_000_000;
+        m.results.ram_limit = 8_100_000_000;
+        let line = memory_line(&m);
+        assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
+        assert!(line.contains("7 cached results: 444"), "{line}");
+        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(!line.contains("of VRAM"), "{line}");
+        m.results.vram_bytes = 1_000_000_000;
+        assert!(memory_line(&m).contains("of VRAM"));
+    }
+}
