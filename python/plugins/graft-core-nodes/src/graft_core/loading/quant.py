@@ -76,6 +76,16 @@ class QuantReport:
         return f"linears: {kinds}; weight storage: {stores}; tensors assigned {self.assigned}; unfilled {len(self.unfilled)}"
 
 
+def _decode_caps(device: str | torch.device) -> policy.Capabilities:
+    """The capability decode-at-load is decided for: the load device's, or the accelerator's when the module is loaded
+    on the CPU tier of a machine with one (the model manager moves it there to run, and a grouped w*a8 weight left
+    packed would be dequantised in float32 on every call)."""
+    caps = policy.capabilities(device)
+    if caps.kind == "cpu" and torch.cuda.is_available():
+        return policy.capabilities(torch.device("cuda"))
+    return caps
+
+
 def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
                   *, compute: str | None = None, device: str | torch.device = "cpu"):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
@@ -108,7 +118,7 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         has_bias = child.bias is not None
         if is_quant_weight(weight):
             weight.fit((child.out_features, child.in_features))
-            if policy.decide(weight.spec, policy.capabilities(device), policy.configured_mode(compute),
+            if policy.decide(weight.spec, _decode_caps(device), policy.configured_mode(compute),
                              compute_dtype=compute_dtype) == policy.DECODE and hasattr(weight, "decode_int8"):
                 weight = weight.decode_int8()
             new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)

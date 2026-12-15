@@ -26,8 +26,12 @@ Anything you set on the node (system, max tokens, temperature, top p, top k, gre
 
 ## Fast decoding
 
-`fast_decode` turns on a static KV cache with a CUDA-graph decode step (`torch.compile`, reduce-overhead) and, for quantised weights,
-plain bf16 matmuls for the few-token decode steps. It falls back to the normal path by itself when the setup refuses it (for example an
-allocator setting the graph capture does not accept). Pictures keep the normal cache.
+On a card, generation keeps a static KV cache sized for the prompt and the new tokens. `fast_decode` replays the one-token decode
+step as a CUDA graph (`torch.compile` with the `cudagraphs` backend: the eager step's own kernels, so the text is the same as without
+it); it saves kernel launches per token, which helps small models on long outputs, and its capture costs 10-20 s on the first
+call (a 9B model already decodes at about the same speed without it). It falls back to the normal path
+by itself when the setup refuses it (for example an allocator setting the graph capture does not accept). Pictures keep the dynamic
+cache and run eagerly. Grouped w4a8 / w6a8 weights are decoded to int8 when the model is loaded for a card, so decoding runs on the
+int8 matmul instead of unpacking the weights at every token.
 
 Examples: `examples/image-captions.graft`, `examples/prompt-enhancer-qwen-image-21.graft`.
