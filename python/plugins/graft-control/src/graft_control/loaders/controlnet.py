@@ -44,6 +44,7 @@ PREFIXES = ("control_model.", "controlnet.")
 FAMILY_SDXL, FAMILY_UNION, FAMILY_SD15 = "sdxl", "sdxl_union", "sd15"
 SDXL_ADM_DIM = 2816
 SD15_CROSS = 768
+SD2_CROSS = 1024  # SD 2.x (OpenCLIP text): recognised to refuse it by name
 SD15_ATTN2 = {"diffusers": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight",
               "ldm": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight"}
 CONFIG_DIR = Path(__file__).resolve().parent / "configs"
@@ -79,6 +80,16 @@ def _shape(shapes: Mapping[str, Any], key: str) -> tuple[int, ...] | None:
     if s is None:
         return None
     return tuple(getattr(s, "shape", s))
+
+
+def is_sd2_controlnet(shapes: Mapping[str, Any]) -> bool:
+    """Whether the tensors are an SD 2.x ControlNet: an SD-layout ControlNet whose cross attention takes 1024 inputs."""
+    for prefix in ("", *PREFIXES):
+        for layout, probe in (("diffusers", "controlnet_cond_embedding.conv_in.weight"), ("ldm", "input_hint_block.0.weight")):
+            cross = _shape(shapes, prefix + SD15_ATTN2[layout])
+            if prefix + probe in shapes and cross is not None and cross[-1] == SD2_CROSS:
+                return True
+    return False
 
 
 def detect_controlnet(shapes: Mapping[str, Any]) -> Detected | None:
