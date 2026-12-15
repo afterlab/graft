@@ -14362,7 +14362,7 @@
       "version": "1.0",
       "title": "Text encode with keyframes (MiniMax H3 FL2VA)",
       "category": "conditioning/text-encode",
-      "description": "Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound.",
+      "description": "Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (cover-cropped when its shape differs), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound.",
       "inputs": [
         {
           "name": "clip",
@@ -23612,6 +23612,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "564e6ccd01dc6d8ce84c568c15a31031adae79cd1698b2a820b71f9c7a7998ea",
-  "code_hash": "10d1d6ca6e73ce5473c7346c8862eb1a4a45b84de942d22212fec1c8ec27aebf"
+  "manifest_hash": "2620e06d94dab8c618fbc524ac3e8bd4d7e150445186317144c4ffbc198e1762",
+  "code_hash": "40fafeccdf6861033bf4df541ff803c4413904d6442ca795e90aa6f4586016fd"
 }
