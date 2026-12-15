@@ -37,13 +37,19 @@ class Kind:
     detect: Callable[[Iterable[str], Mapping[str, Any]], bool]
     build: Callable[[Mapping[str, Any], Mapping[str, Any]], Any]
     attach: Callable[[Any, Any, dict], Mapping[str, patches.Patch]]
+    load: Callable[[Path], Any] | None = None  # reads the file itself (quantised patch files); else safetensors -> build
+    control: bool = False  # needs a control image: applied by ApplyControlPatch on the conditioning (patches.control)
 
 
 _KINDS: dict[str, Kind] = {}
 
 
-def register_kind(name: str, *, detect, build, attach) -> None:
-    _KINDS[str(name)] = Kind(str(name), detect, build, attach)
+def register_kind(name: str, *, detect, build=None, attach=None, load=None, control: bool = False) -> None:
+    _KINDS[str(name)] = Kind(str(name), detect, build, attach, load, bool(control))
+
+
+def kind_of(name: str) -> Kind | None:
+    return _KINDS.get(str(name))
 
 
 def kinds() -> list[str]:
@@ -63,6 +69,14 @@ def read_header(path: Path) -> tuple[list[str], dict[str, Any]]:
         raise ValueError(f"{path.name}: model patches are read as safetensors only (pickle formats can run code)")
     with safe_open(str(path), framework="pt", device="cpu") as handle:
         return list(handle.keys()), dict(handle.metadata() or {})
+
+
+def load_module(path: Path, kind: Kind) -> Any:
+    """The patch module of a file (CPU, eval, no grad)."""
+    if kind.load is not None:
+        module = kind.load(Path(path))
+        return module.eval().requires_grad_(False) if hasattr(module, "eval") else module
+    return _load(path, kind)
 
 
 def _load(path: Path, kind: Kind) -> Any:
@@ -90,7 +104,9 @@ class AttachedPatches:
             if kind is None:
                 raise LookupError(f"{file.get('name')}: no loaded plugin handles model patches of kind {params['kind']!r}")
             path = Path(file["path"])
-            entry = info.ctx.models.get(patch_key(file, kind.name), load=lambda path=path, kind=kind: _load(path, kind),
+            if kind.control:
+                raise LookupError(f"{file.get('name')}: a {kind.name} patch needs a control image; apply it with Apply control patch")
+            entry = info.ctx.models.get(patch_key(file, kind.name), load=lambda path=path, kind=kind: load_module(path, kind),
                                         label=f"{file.get('name') or path.name} (model patch)")
             self.loaded.append((kind, entry, params))
         self._detach: list[Callable[[], None]] = []

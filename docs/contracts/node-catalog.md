@@ -30,6 +30,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
+| core/ApplyControlPatch | `positive: Conditioning<A>`, `negative: Conditioning<A>` (optional), `patch: ModelFile<model_patch>`, `image: Image`, `strength: Float = 1`, `start_percent: Float = 0`, `end_percent: Float = 1`, `vae: Vae<A>` (optional), `resize: crop\|fit\|stretch` (advanced) | `positive`, `negative: Conditioning<A>` | control patches that take a map (`patches.control`): Fun ControlNet Union for `zimage` (2.1 and 2.1 lite), `qwen_image` (2512) and `qwen_image21` (map encoded by the wired VAE at the sampling size), Anima ControlNet-LLLite v2 (map in pixels); records on the entries (`patch_control` extras), run as a sampler extension inside every sampling path; control modes only (inpainting releases refused); chain to stack; strength 0 returns the inputs |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -42,8 +43,11 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/TextEncodeSDXL | `clip: Clip<sdxl>`, `text: String (prompt widget)`, `width, height, crop_w, crop_h, target_width, target_height: Int` (default 1024/0), `weighting: comfy\|a1111` | `conditioning: Conditioning<sdxl>` | both encoders, size/crop conditioning, weights, BREAK; negatives are a second encode wired to `negative` |
 | core/TextEncodeFlux | `clip: Clip<flux1>`, `clip_text: String`, `t5_text: String` (empty = same as clip_text), `guidance: Float = 3.5`, `max_length: String = auto` (`auto \| 256 \| 512`, advanced; `arch_defaults: {flux1: 512, flux1.schnell: 256}`) | `conditioning: Conditioning<flux1>` | distilled guidance as an input; ignored by schnell; T5 length rule in §4.5 |
 | core/FluxGuidance | `conditioning: Conditioning<flux1>`, `guidance: Float` | `conditioning` | |
-| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling |
+| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling (regional entries composited, §4.4 Regional conditioning) |
 | core/ConditioningConcat | `to: Conditioning<A>`, `from: Conditioning<A>` | `conditioning` | token-axis concat |
+| core/ConditioningSetMask | `conditioning: Conditioning<A>`, `mask: Mask`, `strength: Float = 1` (0–10), `set_cond_area: default\|mask_bounds` | `conditioning` | every entry gets `CondEntry.mask` / `mask_strength` / `set_cond_area` (§4.4 Regional conditioning); ComfyUI's `mask bounds` accepted |
+| core/ConditioningSetArea | `conditioning: Conditioning<A>`, `x, y: Int = 0`, `width, height: Int = 512` (pixels, step 8), `strength: Float = 1` | `conditioning` | `CondEntry.area` in latent cells (pixels / the family's downscale) |
+| core/ConditioningSetAreaPercent | `conditioning: Conditioning<A>`, `x, y: Float = 0`, `width: Float = 0.5`, `height: Float = 1` (fractions), `strength: Float = 1` | `conditioning` | `CondEntry.area` with `area_unit = fraction` |
 
 **Latent**
 
@@ -65,7 +69,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
 | core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
 | core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
-| core/StepCache | `model: Model<A>`, `method: auto\|fbcache\|teacache`, `threshold = 0.1`, `start_percent = 0`, `end_percent = 1`, `max_consecutive_skips = 3` (advanced, 0 = no limit) | `model: Model<A>` | sampler hook `step_cache` on the descriptor (§4.4 Step cache); threshold 0 never skips |
+| core/StepCache | `model: Model<A>`, `method: auto\|fbcache\|teacache`, `threshold = 0.1`, `start_percent = 0.2`, `end_percent = 0.9`, `max_consecutive_skips = 3` (advanced, 0 = no limit) | `model: Model<A>` | sampler hook `step_cache` on the descriptor (§4.4 Step cache); threshold 0 never skips |
 | core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
 | core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
 | core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
@@ -95,6 +99,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
+| core/RectangleMask | `width, height: Int = 1024`, `x, y: Float = 0`, `rect_width: Float = 0.5`, `rect_height: Float = 1` (fractions), `feather: Int = 0` (pixels) | `mask: Mask` | 1 inside the rectangle; edges on the picture's border stay hard |
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
@@ -311,6 +316,19 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
   the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
   for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
+- **Regional conditioning** (`graft_core/sampling/ext/regional/`, rules in `composite.py`'s docstring): the SDK's
+  `CondEntry.mask` (pixel space), `area` (`x, y, w, h` in latent cells, or fractions with `area_unit = "fraction"`),
+  `mask_strength` and `set_cond_area` live in the entry's extras (`regional`, `regional_mask`), so copies, uploads and
+  worker transfers keep them; families never read them. An entry with them builds the `regional` sampler extension:
+  per CFG side, a regional entry weighs mask (resized per latent frame for 5-D) x area rectangle x mask_strength x its
+  own strength, an unmasked background entry weighs clamp(1 - the regional sum, 0, 1), and the weights are normalised by
+  their sum (the entry-combine hook); cells no weight covers are shared by the entries whose prediction covers the whole
+  latent (logged). Area and mask-bounds entries run the network on the cropped latent (the `model_call` wrapper, crops
+  aligned to the family's pixel multiple, one call per crop) and are pasted back with a ramp of up to 4 cells inside
+  inner edges; per-token model time, or a network that refuses a crop, runs uncropped. CFG mixes after the composite,
+  so each region gets CFG against the unchanged negative side. A sampler region (tile, detection crop) cuts masks and
+  areas given in the frame. Each regional entry is one more row per step (batched with equal shapes as any entry). An
+  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
@@ -370,7 +388,9 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     the weight's fp16/bf16. Streamed models (sequential offload) are patched per block on the accelerator as each
     block arrives (`BlockStreamer.on_upload`), resident blocks once; a changed streaming plan re-applies. `apply:
     bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
-    stochastic rounding, originals restored on unmerge. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+    stochastic rounding, one weight at a time and in place on the device (originals kept by reference as for a merge),
+    resident blocks of a streamed model included (streaming blocks take the side path); originals restored on unmerge,
+    and a set that fails part-way is restored before the next apply. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
     once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch

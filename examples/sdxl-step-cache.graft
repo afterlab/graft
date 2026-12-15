@@ -4,7 +4,7 @@
   "id": "5fd92b98-ec4d-4624-a3fc-273f083f9aff",
   "meta": {
     "title": "SDXL with a step cache",
-    "description": "sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.1) on the model: while the accumulated change of the UNet input stays under the threshold the call is skipped and the last output residual is reused. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
+    "description": "sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.05) on the model (no skips in the first 20 % and the last 10 % of the steps): while the accumulated change of the UNet input stays under the threshold the call is skipped and the last output residual is reused. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
     "tags": [
       "sdxl",
       "example",
@@ -153,13 +153,13 @@
           "value": "teacache"
         },
         "threshold": {
-          "value": 0.1
+          "value": 0.05
         },
         "start_percent": {
-          "value": 0
+          "value": 0.2
         },
         "end_percent": {
-          "value": 1
+          "value": 0.9
         },
         "max_consecutive_skips": {
           "value": 3

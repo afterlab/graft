@@ -1,0 +1,419 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f72",
+  "meta": {
+    "title": "LTX-2.5 distilled: DFR keyframe canvas to 1536x1024 at 48 fps",
+    "description": "DFR text to video with sound: stage 1 at 384x256 generates the clip (49 frames at 24 fps) with one extra keyframe at every segment border; the spatial upscaler doubles the canvas and its keyframes and stage 2 refines it at 768x512; one temporal round doubles the frames (97 at 48 fps) in tiles cut on the keyframe seams, the stage-1 sound frozen; the canvas is doubled again with the keyframes rebuilt as pictures, and the spatial epilogue refines 1536x1024 in 2 x 2 x 2 tiles with the keyframes pinned. LTX DFR trim cuts the padded canvas before decoding.",
+    "tags": [
+      "ltx",
+      "video",
+      "audio",
+      "dfr",
+      "keyframes",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*gemma*",
+            "kind": "text_encoder"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptyLTXLatent",
+      "title": "Stage 1 canvas (half size)",
+      "inputs": {
+        "width": {
+          "value": 384
+        },
+        "height": {
+          "value": 256
+        },
+        "frames": {
+          "value": 49
+        },
+        "fps": {
+          "value": 24
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_stage1": {
+      "type": "graft.ltx@1.0/LTXDFRSample",
+      "title": "Stage 1 (keyframe slots)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "sigmas": {
+          "value": "1, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875"
+        },
+        "mode": {
+          "value": "slots"
+        },
+        "keyframe_strength": {
+          "value": 1
+        },
+        "freeze_audio": {
+          "value": false
+        },
+        "frame_tiles": {
+          "value": 0
+        }
+      }
+    },
+    "n_up1": {
+      "type": "graft.ltx@1.0/LTXDFRUpscale",
+      "title": "x2 (keyframes upscaled)",
+      "inputs": {
+        "latent": {
+          "from": "n_stage1:latent"
+        },
+        "keyframes": {
+          "from": "n_stage1:keyframes"
+        },
+        "upscaler": {
+          "value": {
+            "name": "*spatial*",
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
+          }
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "keyframes_method": {
+          "value": "upscale"
+        }
+      }
+    },
+    "n_stage2": {
+      "type": "graft.ltx@1.0/LTXDFRSample",
+      "title": "Stage 2 (768x512)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_up1:latent"
+        },
+        "keyframes": {
+          "from": "n_up1:keyframes"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        "sigmas": {
+          "value": "0.909375, 0.725, 0.421875"
+        },
+        "mode": {
+          "value": "slots"
+        },
+        "keyframe_strength": {
+          "value": 1
+        },
+        "freeze_audio": {
+          "value": false
+        },
+        "frame_tiles": {
+          "value": 0
+        }
+      }
+    },
+    "n_round": {
+      "type": "graft.ltx@1.0/LTXDFRTemporalRefine",
+      "title": "Temporal round (x2 frames)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_stage2:latent"
+        },
+        "keyframes": {
+          "from": "n_stage2:keyframes"
+        },
+        "upscaler": {
+          "value": {
+            "name": "*temporal*",
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
+          }
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 44
+          }
+        },
+        "sigmas": {
+          "value": "0.975, 0.909375, 0.725, 0.421875"
+        },
+        "eta": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_up2": {
+      "type": "graft.ltx@1.0/LTXDFRUpscale",
+      "title": "x2 (keyframes rebuilt)",
+      "inputs": {
+        "latent": {
+          "from": "n_round:latent"
+        },
+        "keyframes": {
+          "from": "n_round:keyframes"
+        },
+        "upscaler": {
+          "value": {
+            "name": "*spatial*",
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
+          }
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "keyframes_method": {
+          "value": "rebuild"
+        }
+      }
+    },
+    "n_epilogue": {
+      "type": "graft.ltx@1.0/LTXDFRSample",
+      "title": "Spatial epilogue (1536x1024, tiled)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_up2:latent"
+        },
+        "keyframes": {
+          "from": "n_up2:keyframes"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 45
+          }
+        },
+        "sigmas": {
+          "value": "0.909375, 0.725, 0.421875"
+        },
+        "mode": {
+          "value": "pinned"
+        },
+        "keyframe_strength": {
+          "value": 1
+        },
+        "freeze_audio": {
+          "value": true
+        },
+        "frame_tiles": {
+          "value": 2
+        }
+      }
+    },
+    "n_trim": {
+      "type": "graft.ltx@1.0/LTXDFRTrim",
+      "inputs": {
+        "latent": {
+          "from": "n_epilogue:latent"
+        },
+        "keyframes": {
+          "from": "n_epilogue:keyframes"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_trim:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 48
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-2.5-dfr"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}

@@ -10,6 +10,7 @@ import torch
 import torch.nn.functional as F
 
 _FP8_MAX = float(torch.finfo(torch.float8_e4m3fn).max)  # 448
+_TINY = float(torch.finfo(torch.float16).tiny)  # the dynamic activation scale's floor (an all-zero input)
 
 
 def _pad_rows(x: torch.Tensor, multiple: int, at_least: int = 0) -> torch.Tensor:
@@ -20,8 +21,10 @@ def _pad_rows(x: torch.Tensor, multiple: int, at_least: int = 0) -> torch.Tensor
 
 def fp8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, input_scale: torch.Tensor | None,
                bias: torch.Tensor | None, dtype: torch.dtype) -> torch.Tensor | None:
-    """x [..., K] @ weight [N, K] (float8_e4m3fn, per-tensor scale). Activations are clamped to +-448 and cast with the
-    file's input scale (a unit scale without one: no per-call amax); more than 2-D inputs are flattened; bias in `dtype`."""
+    """x [..., K] @ weight [N, K] (float8_e4m3fn, per-tensor scale). Activations are scaled by the file's input scale, or
+    without one by this call's own (amax / 448, so no activation is clipped: a unit scale clipped every value past 448 and
+    left the small ones in fp8's subnormal range), then clamped to +-448 and cast; more than 2-D inputs are flattened; bias
+    in `dtype`."""
     n, k = weight.shape
     if weight.dtype != torch.float8_e4m3fn or k % 16 or n % 16 or dtype not in (torch.bfloat16, torch.float16):
         return None
@@ -33,7 +36,8 @@ def fp8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor
         s_a = input_scale.to(device=x.device, dtype=torch.float32).reshape(())
         x2 = x2 * (1.0 / s_a).to(dtype)
     else:
-        s_a = torch.ones((), device=x.device, dtype=torch.float32)
+        s_a = (x2.abs().amax().to(torch.float32) / _FP8_MAX).clamp_min(_TINY)
+        x2 = (x2.to(torch.float32) * (1.0 / s_a)).to(dtype)
     xq = x2.clamp(-_FP8_MAX, _FP8_MAX).to(torch.float8_e4m3fn)
     s_b = weight_scale.to(device=x.device, dtype=torch.float32).reshape(-1)[0]
     y = torch._scaled_mm(xq, weight.to(x.device).t(), s_a, s_b, out_dtype=dtype)

@@ -50,7 +50,7 @@ def _two_parts(layout, arch: str) -> tuple[str, str]:
                 "decoders, or to edit one part and join them again).",
     type_params={"A": g.arch()},
     inputs=[In("latent", "Latent<A>")],
-    outputs=[Out("video", "Latent<A>"), Out("audio", "Latent")],
+    outputs=[Out("video", "Latent<A>"), Out("audio", "Latent<A>")],
     device="cpu",
 )
 def split_av_latent(ctx: g.Context, *, latent: g.LatentValue) -> dict:

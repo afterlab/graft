@@ -153,6 +153,7 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
     result = torch.empty((len(plan), h, w, 3), dtype=out_dtype)
     made: dict[tuple[int, float], torch.Tensor] = {}
     with ctx.models.use(entry, device=device), torch.inference_mode():
+        entry.module.to(dtype)
         done = 0
         for i, ts in wanted.items():
             ctx.check_cancelled()

@@ -49,6 +49,12 @@ impl OutputsPanel {
                 .child(text_button("fit", "Fit", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
                 .child(text_button("actual", "1:1", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))));
         }
+        if viewing {
+            tools = tools.child(super::guides::toggle(cx));
+            if self.mode == ViewMode::Single {
+                tools = tools.child(super::scopes::toggle(cx));
+            }
+        }
         tools = tools.child(icon_text_button("open", Icon::FolderOpen, "Open", true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_dialog(cx))));
         modes.child(div().flex_1()).child(tools)
     }
@@ -140,6 +146,25 @@ impl Render for OutputsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body(cx);
         let header = self.header(cx);
+        let guide_row = if matches!(self.mode, ViewMode::Single | ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Mask) { super::guides::controls(cx) } else { None };
+        let scope_row = if self.mode == ViewMode::Single { super::scopes::controls(cx) } else { None };
+        // Guide and scope choices share one line that scrolls sideways, so a narrow panel keeps the image's height.
+        let tools: Vec<Div> = guide_row.into_iter().chain(scope_row).collect();
+        let tool_row = (!tools.is_empty()).then(|| {
+            div()
+                .id("viewer-tools")
+                .w_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::M))
+                .overflow_x_scroll()
+                .px(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::Xxs))
+                .border_b_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .children(tools)
+        });
         let info = self.info_strip(cx);
         let notice = self.notice_line(cx);
         let gallery = self.gallery(cx);
@@ -182,6 +207,7 @@ impl Render for OutputsPanel {
             .on_action(cx.listener(|this, _: &ToggleErase, _, cx| this.mask_edit(|m| m.erase = !m.erase, cx)))
             .child(measure)
             .child(header)
+            .children(tool_row)
             .child(
                 div()
                     .flex_1()

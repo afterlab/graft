@@ -216,7 +216,7 @@ class StepCache:
             raise ValueError(f"step cache method must be one of {', '.join(METHODS)}, got {method!r}")
         self.info, self.method = info, method
         self.threshold = max(0.0, float(params.get("threshold", 0.1)))
-        self.start, self.end = float(params.get("start_percent", 0.0)), float(params.get("end_percent", 1.0))
+        self.start, self.end = float(params.get("start_percent", 0.2)), float(params.get("end_percent", 0.9))
         self.max_skips = max(0, int(params.get("max_consecutive_skips", 0)))
         self.coefficients = tuple(float(c) for c in params.get("rescale", DEFAULT_RESCALE))
         self.mode: str | None = None if method == "auto" else method

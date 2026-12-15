@@ -28,8 +28,11 @@ pub async fn run(args: RunArgs) -> CliResult {
     } else {
         None
     };
-    // Resolved before the run starts: a bad pattern fails now, not after the engine is up.
-    let files = args.each.as_deref().map(batch::expand).transpose()?;
+    // Resolved before the run starts: a bad pattern or CSV fails now, not after the engine is up.
+    let files = match (&batch, args.each.as_deref()) {
+        (Some(input), Some(spec)) => Some(batch::items(spec, input)?),
+        _ => None,
+    };
     let request = RunRequest {
         source: GraphSource::Graph { graph },
         inputs: graph_io::inputs(&args.inputs)?,
@@ -45,6 +48,10 @@ pub async fn run(args: RunArgs) -> CliResult {
     if let Some(out) = &args.out {
         std::fs::create_dir_all(out)?;
         config.outputs_dir = std::path::absolute(out)?;
+    } else if let Some(out) = project_outputs(&args.graph) {
+        // A workflow inside a project folder writes to `<project>/outputs`, as it does in the app.
+        std::fs::create_dir_all(&out)?;
+        config.outputs_dir = out;
     }
     let mode = Mode::from_flags(args.attach, args.headless);
     let session = engine::open(mode, true, "graft run", config).await?;
@@ -95,6 +102,12 @@ pub async fn run(args: RunArgs) -> CliResult {
     outcome
 }
 
+/// `<project>/outputs` when the graph file sits in a project folder (or up to four folders below one).
+fn project_outputs(graph: &Path) -> Option<std::path::PathBuf> {
+    let dir = std::path::absolute(graph).ok()?.parent()?.to_path_buf();
+    graft_core::project::outputs_dir(&dir)
+}
+
 /// The nodes of the graph that name their saved files (a `filename_prefix` input): a batch run sets it
 /// to the input file's stem.
 async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
@@ -123,6 +136,7 @@ async fn one(
     input: &str,
     prefixed: &[String],
     file: &Path,
+    row: Option<&batch::Item>,
     args: &RunArgs,
 ) -> u8 {
     let stem = batch::stem(file);
@@ -135,6 +149,11 @@ async fn one(
         return exit::OK;
     }
     let mut request = base.clone();
+    if let Some(row) = row {
+        request
+            .inputs
+            .extend(row.inputs.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
     let abs = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     request.inputs.insert(
         input.into(),
@@ -169,13 +188,22 @@ async fn each(
     session: &Session,
     base: &RunRequest,
     input: &str,
-    files: Vec<std::path::PathBuf>,
+    files: Vec<batch::Item>,
     args: &RunArgs,
 ) -> CliResult {
     let prefixed = prefix_nodes(session, base).await;
     let (mut code, mut failed) = (exit::OK, 0);
-    for file in &files {
-        let c = one(session, base, input, &prefixed, file, args).await;
+    for item in &files {
+        let c = one(
+            session,
+            base,
+            input,
+            &prefixed,
+            &item.file,
+            Some(item),
+            args,
+        )
+        .await;
         if c == exit::FAILED || c == exit::INVALID {
             failed += 1;
         }
@@ -198,7 +226,7 @@ async fn watch(session: &Session, base: &RunRequest, input: &str, args: &RunArgs
     let mut code = exit::OK;
     loop {
         for file in watcher.poll() {
-            let c = one(session, base, input, &prefixed, &file, args).await;
+            let c = one(session, base, input, &prefixed, &file, None, args).await;
             code = worst(code, c);
             if c == exit::CANCELLED {
                 return Ok(exit::CANCELLED);

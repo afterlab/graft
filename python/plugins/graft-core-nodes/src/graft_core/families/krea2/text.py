@@ -39,7 +39,7 @@ def _truncated(prompt: str) -> str:
 
 def render(prompt: str, images: Any = None, videos: Any = None) -> RenderedPrompt:
     if images or videos:
-        raise g.Unsupported("reference images in the Krea 2 prompt arrive with Krea 2 reference editing")
+        raise g.Unsupported("reference pictures in a Krea 2 prompt: use Text encode (Krea 2 edit)")
     body = _truncated(prompt)
     return RenderedPrompt(text=PREFIX + body + SUFFIX, extras={"middle": PREFIX + body})
 

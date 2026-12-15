@@ -18,9 +18,10 @@ LoRA files name their target modules in several schemes. Every key is split into
 
 A PEFT `base_model.model.` wrapper is dropped first; what follows is read as above, a bare module path being the
 model's; so is a dotted key with an adapter suffix and no known prefix (DiffSynth, reference trainers). Suffixes become one vocabulary: `lora_A`/`down` (also PEFT's `lora_A.<adapter>.weight` with the adapter
-name `default`) -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
+name `default`, and bare `lora_A` / `lora_B` without `.weight`) -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
 PEFT's `lora_magnitude_vector` -> `dora_scale`; LyCORIS names (`hada_*`, `lokr_*`, `lora_mid`, `diff`,
-`diff_b`, `alpha`, `dora_scale`, `oft_blocks`, `rescale`, GLoRA's `a1`/`a2`/`b1`/`b2`) stay as they are.
+`diff_b`, `alpha`, `dora_scale`, `oft_blocks`, `rescale`, GLoRA's `a1`/`a2`/`b1`/`b2`) stay as they are. `<module>.diff_m`
+(the lightx2v distillation files' offset of a block's `modulation` parameter) is read as `<module>.modulation.diff`.
 
 `file_style` names the one producer whose fused rows differ from everyone else's: DiffSynth-Studio writes PEFT's
 `.default.` infix without PEFT's wrapper and keeps a checkpoint's per-head interleaved fused QKV rows (MiniMax-H3), so
@@ -48,6 +49,7 @@ _SUFFIXES = {
     "lora_down.weight": "lora_down.weight", "lora_up.weight": "lora_up.weight", "lora_mid.weight": "lora_mid.weight",
     "lora_A.weight": "lora_down.weight", "lora_B.weight": "lora_up.weight",
     "lora_A.default.weight": "lora_down.weight", "lora_B.default.weight": "lora_up.weight",
+    "lora_A": "lora_down.weight", "lora_B": "lora_up.weight",  # bare PEFT factors without ".weight" (the MOSS edit LoRA)
     "lora_magnitude_vector.weight": "dora_scale", "lora_magnitude_vector": "dora_scale",
     "lora.down.weight": "lora_down.weight", "lora.up.weight": "lora_up.weight",
     "down.weight": "lora_down.weight", "up.weight": "lora_up.weight",
@@ -55,7 +57,7 @@ _SUFFIXES = {
     "hada_t1": "hada_t1", "hada_t2": "hada_t2",
     "lokr_w1": "lokr_w1", "lokr_w1_a": "lokr_w1_a", "lokr_w1_b": "lokr_w1_b",
     "lokr_w2": "lokr_w2", "lokr_w2_a": "lokr_w2_a", "lokr_w2_b": "lokr_w2_b", "lokr_t2": "lokr_t2",
-    "diff": "diff", "diff_b": "diff_b", "alpha": "alpha", "dora_scale": "dora_scale",
+    "diff": "diff", "diff_b": "diff_b", "diff_m": "diff", "alpha": "alpha", "dora_scale": "dora_scale",
     "oft_blocks": "oft_blocks", "rescale": "rescale",
     "a1.weight": "a1.weight", "a2.weight": "a2.weight", "b1.weight": "b1.weight", "b2.weight": "b2.weight",
 }
@@ -90,12 +92,14 @@ def locate(key: str) -> Located | None:
         if key.startswith(prefix):
             name, dot, suffix = key[len(prefix):].partition(".")
             if dot and suffix in _SUFFIXES:
-                return Located(ns, name, True, _SUFFIXES[suffix])
+                return Located(ns, name + ("_modulation" if suffix == "diff_m" else ""), True, _SUFFIXES[suffix])
             return None
     m = _DOTTED_SUFFIX.search(key)
     if m is None:
         return None
     module, suffix = key[: m.start()], _SUFFIXES[m.group(1)]
+    if m.group(1) == "diff_m":
+        module += ".modulation"
     peft = module.startswith(PEFT_WRAPPER)
     if peft:
         module = module[len(PEFT_WRAPPER):]

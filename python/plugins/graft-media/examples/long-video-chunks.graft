@@ -1,0 +1,246 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d7a2-5c11-7e20-8b3a-6f2d9c4e1a07",
+  "meta": {
+    "title": "Long video in chunks: scale every frame with resume",
+    "description": "Opens a clip lazily, cuts it into 96-frame chunks, scales the frames of each chunk to half size inside a Map, saves every chunk as it finishes and joins them with the source sound. Only one chunk is decoded at a time, and a stopped run carries on from the first unfinished chunk. The clip path is a placeholder: pick a file on the Load video clip node.",
+    "tags": [
+      "media",
+      "video",
+      "long video",
+      "chunks",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.flow": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "mode": {
+          "value": "lazy"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.media@1.0/SplitVideoChunks",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "chunk_frames": {
+          "value": 96
+        },
+        "overlap": {
+          "value": 0
+        },
+        "job": {
+          "value": "long-video"
+        },
+        "resume": {
+          "value": true
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.flow@1.0/Map",
+      "inputs": {
+        "chunk": {
+          "from": "n_split:chunks"
+        },
+        "index": {
+          "from": "n_split:indexes"
+        },
+        "job": {
+          "from": "n_split:job"
+        }
+      },
+      "title": "Scale and save each chunk",
+      "props": {
+        "body": "sg_chunk",
+        "over": [
+          "chunk",
+          "index"
+        ]
+      }
+    },
+    "n_join": {
+      "type": "graft.media@1.0/JoinVideoChunks",
+      "inputs": {
+        "job": {
+          "from": "n_split:job"
+        },
+        "chunks": {
+          "from": "n_map:file"
+        },
+        "filename_prefix": {
+          "value": "long-video"
+        },
+        "sound": {
+          "value": "source"
+        },
+        "keep_chunks": {
+          "value": true
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_chunk": {
+      "title": "One chunk: frames, scale, save",
+      "inputs": [
+        {
+          "name": "chunk",
+          "type": "Video"
+        },
+        {
+          "name": "index",
+          "type": "Int"
+        },
+        {
+          "name": "job",
+          "type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "type": "File<video/*>",
+          "from": "n_save:file"
+        }
+      ],
+      "nodes": {
+        "n_frames": {
+          "type": "graft.core@1.0/VideoFrames",
+          "inputs": {
+            "video": {
+              "from": "$in:chunk"
+            }
+          }
+        },
+        "n_scale": {
+          "type": "graft.core@1.0/ImageScale",
+          "inputs": {
+            "image": {
+              "from": "n_frames:images"
+            },
+            "mode": {
+              "value": "by_factor"
+            },
+            "factor": {
+              "value": 0.5
+            },
+            "method": {
+              "value": "lanczos"
+            },
+            "divisible_by": {
+              "value": 2
+            }
+          }
+        },
+        "n_video": {
+          "type": "graft.core@1.0/VideoFromFrames",
+          "inputs": {
+            "images": {
+              "from": "n_scale:image"
+            },
+            "fps": {
+              "from": "n_frames:fps"
+            }
+          }
+        },
+        "n_save": {
+          "type": "graft.media@1.0/SaveVideoChunk",
+          "inputs": {
+            "video": {
+              "from": "n_video:video"
+            },
+            "job": {
+              "from": "$in:job"
+            },
+            "index": {
+              "from": "$in:index"
+            },
+            "format": {
+              "value": "mp4"
+            },
+            "quality": {
+              "value": 80
+            }
+          }
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_clip": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_map": {
+          "pos": [
+            700,
+            0
+          ],
+          "width": 350
+        },
+        "n_join": {
+          "pos": [
+            1150,
+            0
+          ]
+        }
+      }
+    },
+    "sg_chunk": {
+      "nodes": {
+        "n_frames": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_video": {
+          "pos": [
+            700,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1050,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,525 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "10ec6aa8-0402-4b19-bec7-e78dcf7e7268",
+  "meta": {
+    "title": "Wan 2.2 text to video (A14B)",
+    "description": "Wan 2.2 T2V A14B: 33 frames at 832x480, 30 UniPC steps, the high-noise expert at CFG 4 until model time 0.875, then the low-noise expert at CFG 3 (shift 12 from the files).",
+    "tags": [
+      "wan",
+      "video",
+      "text-to-video"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "High-noise expert (Wan 2.2 T2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_high_noise"
+        }
+      }
+    },
+    "n_model2": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "Low-noise expert (Wan 2.2 T2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_low_noise"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a red fox trotting through fresh snow in a pine forest at dawn, the camera tracking alongside, soft golden light, breath visible in the cold air"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "wan21"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "batch": {
+          "value": 1
+        },
+        "frames": {
+          "value": 33
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "model_2": {
+          "from": "n_model2:model"
+        },
+        "cfg_2": {
+          "value": 3
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 16
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-t2v-a14b"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "a red fox trotting through fresh snow in a pine forest at dawn, the camera tracking alongside, soft golden light, breath visible in the cold air",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+        "widget": {
+          "prompt": {}
+        },
+        "advanced": true
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 832,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 480,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (4n+1)",
+        "group": "Video",
+        "bind": [
+          "n_latent:frames"
+        ],
+        "default": 33,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 5,
+          "max": 161,
+          "step": 4
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 30,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "guidance",
+        "type": "Float",
+        "label": "Guidance (high noise)",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:cfg"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "guidance_2",
+        "type": "Float",
+        "label": "Guidance (low noise)",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:cfg_2"
+        ],
+        "default": 3,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "High-noise expert (Wan 2.2 T2V A14B)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "model_2",
+        "type": "ModelFile<diffusion_model>",
+        "label": "Low-noise expert (Wan 2.2 T2V A14B)",
+        "group": "Models",
+        "bind": [
+          "n_model2:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (umT5-XXL)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE (Wan 2.1)",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_decode:video",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model2": {
+          "pos": [
+            0,
+            200
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            400
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            600
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            100
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            350
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            600
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            850
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1050,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1400,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1750,
+            200
+          ]
+        }
+      }
+    }
+  }
+}

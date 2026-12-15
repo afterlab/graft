@@ -19,6 +19,8 @@ dependencies = [
     "numpy>=2.2",
     "c2pa-python>=0.30",
     "bitsandbytes>=0.48; sys_platform == 'linux' or sys_platform == 'win32'",
+    "onnxruntime-gpu>=1.22; sys_platform == 'linux' or sys_platform == 'win32'",
+    "onnxruntime>=1.22; sys_platform == 'darwin'",
 ]
 
 [tool.uv.sources]
@@ -56,6 +58,7 @@ opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
     { kind = "graft.core.frame_guides", title = "Frame guides" },
+    { kind = "graft.core.h3_references", title = "MiniMax H3 references" },
     { kind = "graft.core.llm", title = "Language model" },
 ]
 

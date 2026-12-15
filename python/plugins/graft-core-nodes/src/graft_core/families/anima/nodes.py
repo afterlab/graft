@@ -15,6 +15,7 @@ from graft_core.families.anima.family import ARCH
 from graft_core.families.anima.inspect import NotAnima, inspect_file
 from graft_core.family.descriptor import component, derive, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.text.schedule import schedulable
 
 WEIGHT_DTYPES = list(loaders.STORAGE)
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
@@ -99,6 +100,7 @@ def load_anima_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_anima(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     enc = anima_text.encode(ctx, clip, text)
     ctx.log.info("encoded %d Qwen3 tokens and %d T5 ids%s", enc.qwen_tokens, enc.t5_ids.shape[1], " (weighted)" if enc.weighted else "")

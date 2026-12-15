@@ -208,7 +208,7 @@ pub fn install(
         let result = match (&f.sha256, f.size) {
             (Some(sha), size) if size > 0 => {
                 let token = (model.host == Host::HuggingFace && model.gated)
-                    .then(|| auth.hf_token.as_deref())
+                    .then_some(auth.hf_token.as_deref())
                     .flatten();
                 let entry = entry_of(
                     f,

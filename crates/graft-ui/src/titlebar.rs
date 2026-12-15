@@ -89,8 +89,14 @@ impl Shell {
                 None,
             ),
             _ if is(&actions::ToggleBottomDock) => (true, Some(self.bottom_dock_open(cx))),
-            _ if is(&actions::ToggleLeftSidebar) => (true, Some(self.dock_open(gpui_kit::component::dock::DockPlacement::Left, cx))),
-            _ if is(&actions::ToggleRightSidebar) => (true, Some(self.dock_open(gpui_kit::component::dock::DockPlacement::Right, cx))),
+            _ if is(&actions::ToggleLeftSidebar) => (
+                true,
+                Some(self.dock_open(gpui_kit::component::dock::DockPlacement::Left, cx)),
+            ),
+            _ if is(&actions::ToggleRightSidebar) => (
+                true,
+                Some(self.dock_open(gpui_kit::component::dock::DockPlacement::Right, cx)),
+            ),
             _ => {
                 let canvas = self.panels.graph().read(cx);
                 (canvas.menu_enabled(action, cx), canvas.menu_checked(action))

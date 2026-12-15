@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 108 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (24). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 389 nodes in 10 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (67), `graft.std` (39), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -22,6 +22,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Audio](#audio)
 - [Text and Prompts](#text-and-prompts)
 - [Preview and Compare](#preview-and-compare)
+- [Sweep](#sweep)
 - [Utilities](#utilities)
 
 ## Loaders
@@ -30,38 +31,97 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Load Checkpoint | `graft.core@1.0/LoadCheckpoint` | Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. |
+| Load checkpoint | `graft.core@1.0/LoadCheckpoint` | Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set. |
+
+### CLIP Vision
+
+| Node | Type | What it does |
+|---|---|---|
+| Load CLIP vision | `graft.control@1.0/LoadClipVision` | Read an image encoder: SigLIP so400m-patch14-384 (FLUX.1 Redux), or a CLIP / SigLIP2 vision tower in the Hugging Face layout. |
 
 ### Diffusion Model
 
 | Node | Type | What it does |
 |---|---|---|
-| Load Diffusion Model | `graft.core@1.0/LoadDiffusionModel` | Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). |
+| Load Anima model | `graft.core@1.0/LoadAnimaModel` | Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps. |
+| Load diffusion model | `graft.core@1.0/LoadDiffusionModel` | Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model. |
+| Load FLUX 3 model | `graft.flux2@1.0/LoadFlux3Model` | Load a FLUX 3 Image Klein transformer from a single file (bf16 safetensors or GGUF, kept in the file's format). The distilled file (a flow map) samples in 16 Euler steps at CFG 1; the base file in 50 steps at CFG 3.5 with a negative prompt. Use the simple scheduler: on a full schedule it is exactly the release's. |
+| Load FLUX.2 model | `graft.flux2@1.0/LoadFlux2Model` | Load a FLUX.2 transformer (klein 4B / 9B, distilled or base, or dev) from a single file: bf16 / fp8 safetensors or GGUF, kept in the file's format. The size is read from the file. Distilled klein samples in 4 steps at CFG 1, the base files in about 50 steps at CFG 4 with a negative prompt; dev takes the Mistral text encoder (Load FLUX.2 text encoder), a guidance value (FLUX.2 guidance) and about 50 steps. |
+| Load HunyuanVideo 1.5 model | `graft.hunyuan_video@1.0/LoadHunyuanVideo15Model` | Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled, or the 720p / 1080p super-resolution one) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the file does not say. 480p: shift 5, CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the step-distilled 480p I2V file 8 to 12 steps at CFG 1; super-resolution shift 2, CFG 1, 6 steps (720p) or 8 (1080p). |
+| Load Krea 2 model | `graft.core@1.0/LoadKrea2` | Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2). |
+| Load LTX-2.5 model | `graft.ltx@1.0/LoadLTXModel` | Load an LTX-2.5 audio-video transformer (22B, distilled or dev) from a single file: GGUF, fp8 or bf16 safetensors, kept in the file's format. The text connectors in the file run with it. The distilled file samples 8 steps at CFG 1 on its saved schedule; dev about 30 steps at CFG 3 with LTX guidance and a negative prompt. variant auto reads 'distilled' in the file name. |
+| Load MiniMax H3 model | `graft.core@1.0/LoadMiniMaxH3` | Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first. |
+| Load MiniMax H3-Image model | `graft.core@1.0/LoadMiniMaxH3Image` | Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. The model is step-distilled: it samples its own 6-step grid (one output head per step) without guidance, so steps 6 and no negative prompt. Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file) and Load VAE (the H3-Image VAE). |
+| Load MOSS-Image model | `graft.core@1.0/LoadMossModel` | Load a MOSS-Image diffusion model (Base, SFT or a fine-tune such as Kromoss; bf16, fp8 or int8 / ConvRot safetensors), kept in its storage format. Pair it with Load text encoder (family moss, Qwen3.5-9B) and Load VAE (family moss, the FLUX.2 VAE). Defaults: Euler, 50 steps, CFG 3, sigma shift 5, the negative side skipping block 22; a DMD speed LoRA samples in 8 steps at CFG 1. |
+| Load Qwen-Image 2.1 model | `graft.core@1.0/LoadQwenImage21` | Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-8B file) and Load VAE (the Qwen-Image 2.1 VAE). |
+| Load Qwen-Image model | `graft.core@1.0/LoadQwenImage` | Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or the Layered RGBA VAE for Layered). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest. |
+| Load SCAIL-2 model | `graft.core@1.0/LoadScail` | Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single file: fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as stored. Its DPO and relight LoRAs load with Load LoRA. Condition it with SCAIL-2 animate. |
+| Load Wan Animate model | `graft.core@1.0/LoadWanAnimate` | Load the Wan 2.2 Animate 14B DiT from a single file (bf16, fp16, scaled fp8, int8 and the other quantised formats and GGUF stay as stored). Its defaults: shift 5, 20 steps, CFG 1 (above 1 only for expression control), 30 fps. The relight LoRA (replacement lighting) loads with Load LoRA. |
+| Load Wan Animate-2 model | `graft.core@1.0/LoadWanAnimate2` | Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). Animate-2 copies the motion of a driving clip in context (no pose or face videos). Its defaults: shift 5, 40 steps, CFG 3, 81-frame segments at 24 fps. Its reference keys and values are large (about 27 GB in bf16 for 81 frames at 832x480): kv_cache cpu keeps them in RAM. |
+| Load Wan Fun model | `graft.core@1.0/LoadWanFun` | Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control. |
+| Load Wan HuMo model | `graft.core@1.0/LoadWanHuMo` | Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video. |
+| Load Wan InfiniteTalk model | `graft.core@1.0/LoadWanInfiniteTalk` | Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or 720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch merged in. Defaults: shift 7 (11 suits 720p), 40 steps, text guidance 5 (the Sampler's CFG) and audio guidance 4, 25 fps, 81-frame clips. A model larger than the card streams block by block; a VRAM budget keeps that much on the card. |
+| Load Wan model | `graft.core@1.1/LoadWan` | Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2. A 14B model larger than the card streams block by block; a VRAM budget keeps that much of it on the card and streams the rest. |
+| Load Wan S2V model | `graft.core@1.0/LoadWanS2V` | Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps. |
+| Load Wan VACE model | `graft.core@1.0/LoadWanVace` | Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video). |
+| Load Z-Image model | `graft.core@1.0/LoadZImageModel` | Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it. |
+
+### LLM
+
+| Node | Type | What it does |
+|---|---|---|
+| Load FLUX 3 prompt upsampler | `graft.flux2@1.0/LoadFlux3Upsampler` | Load the FLUX 3 prompt upsampler (a Qwen3.5-9B fine-tune: the GGUF or safetensors file) for the FLUX 3 prompt upsampler node; mmproj is its GGUF vision file, needed to upsample edits from reference pictures. The release's system_prompts.json must be beside the model or the mmproj file. |
+| Load LLM | `graft.core@1.0/LoadLLM` | Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) for text generation. All layers and lm_head are loaded (a file without lm_head uses the input embeddings, as the small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. Text encoder files of the same models load here too. |
 
 ### LoRA
 
 | Node | Type | What it does |
 |---|---|---|
-| Load LoRA | `graft.core@1.0/LoadLoRA` | Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). |
+| Load LoRA | `graft.core@1.1/LoadLoRA` | Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report. |
+| LoRA stack | `graft.core@1.0/LoraStack` | Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects. |
+| LoRA strength schedule | `graft.core@1.0/LoraStrengthSchedule` | Change LoRA strengths during sampling. Keyframes are when: multiplier pairs; when is a step number, or a fraction of the steps when written with a point (0.5); a keyframe applies after that step, and before the first one the multiplier is 1. "0: 1, 0.5: 0" uses the LoRAs for the first half only, "0: 0, 0.3: 1" leaves them out of the first 30%. lora names one LoRA file (empty: every LoRA on the model). Each change of multiplier re-applies the LoRAs once, so a few keyframes cost little. |
+| Prompt LoRAs | `graft.core@1.0/PromptLoras` | Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:clip_weight>) and outputs the prompt without them, for the text encoder. A tag names a file of LoRA files by its file name without the extension; Graft adds the files of the tags you type to that list. Each LoRA is applied like a Load LoRA node, in tag order. |
+
+### Patches
+
+| Node | Type | What it does |
+|---|---|---|
+| Apply Model Patch | `graft.core@1.0/ApplyModelPatch` | Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given. |
+
+### Style Model
+
+| Node | Type | What it does |
+|---|---|---|
+| Load style model | `graft.control@1.0/LoadStyleModel` | Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model. |
 
 ### Text Encoders
 
 | Node | Type | What it does |
 |---|---|---|
-| Load FLUX Text Encoders | `graft.core@1.0/LoadFluxTextEncoders` | Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. |
-| Set CLIP Last Layer | `graft.core@1.0/ClipSetLastLayer` | Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). |
+| Load FLUX 3 text encoder | `graft.flux2@1.0/LoadFlux3TextEncoder` | Load the Qwen3-VL-4B text encoder of FLUX 3 (bf16, fp8 or int8 safetensors, or GGUF). Only the 32 layers the conditioning reads are built; the vision tower and lm_head are never loaded. |
+| Load FLUX text encoders | `graft.core@1.0/LoadFluxTextEncoders` | Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they do not fit the card's free memory. |
+| Load FLUX.2 klein text encoder | `graft.flux2@1.0/LoadFlux2KleinTextEncoder` | Load the Qwen3 text encoder of FLUX.2 klein: Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer. |
+| Load FLUX.2 text encoder | `graft.flux2@1.0/LoadFlux2TextEncoder` | Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder. |
+| Load HunyuanVideo 1.5 glyph encoder | `graft.hunyuan_video@1.0/LoadHunyuanVideo15GlyphEncoder` | Load the byT5-small glyph encoder of HunyuanVideo 1.5 (Glyph-SDXL-v2). It encodes the text a prompt quotes ("..." or curly quotes) so the video can show it written; prompts without quotes do not use it. |
+| Load HunyuanVideo 1.5 text encoder | `graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder` | Load the Qwen2.5-VL-7B text encoder of HunyuanVideo 1.5 (bf16, fp16 or fp8 safetensors; the same file as Qwen-Image's). Only the 26 layers the conditioning reads are built; the vision tower and lm_head are never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer. |
+| Load LTX-2.5 text encoder | `graft.ltx@1.0/LoadLTXTextEncoder` | Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text projection; bf16, fp8 or int8 layouts). All 48 blocks are built (the conditioning reads every hidden state); the vision and audio towers are never loaded. device stream runs it block by block from the memory-mapped file (no RAM copy of the 26 GB file), gpu casts it to the storage asked. |
+| Load text encoder | `graft.core@1.0/LoadTextEncoder` | Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer. |
+| Load Wan text encoder | `graft.core@1.0/LoadWanTextEncoder` | Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B. |
+| Set CLIP last layer | `graft.core@1.0/ClipSetLastLayer` | Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; the weights stay shared. |
 
 ### Upscale Model
 
 | Node | Type | What it does |
 |---|---|---|
-| Load Upscale Model | `graft.core@1.0/LoadUpscaleModel` | Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). |
+| Load upscale model | `graft.core@1.0/LoadUpscaleModel` | Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Safetensors and pickle (.pth, .pt) files both load, with no approval. |
 
 ### VAE
 
 | Node | Type | What it does |
 |---|---|---|
-| Load VAE | `graft.core@1.0/LoadVAE` | Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). |
+| Anima VAE | `graft.core@1.0/AnimaVAE` | Use the Qwen-Image VAE (the Wan 2.1 VAE file, from Load VAE) with Anima: the same weights, typed for Anima latents so VAE encode / decode connect to Anima's sampler. |
+| FLUX 3 VAE | `graft.flux2@1.0/Flux3VAE` | Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 latents so VAE encode / decode connect to FLUX 3's sampler and references. |
+| Load VAE | `graft.core@1.0/LoadVAE` | Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used. |
 
 ## Sampling
 
@@ -69,53 +129,167 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Sampler | `graft.core@1.1/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow). |
+| Sampler | `graft.core@1.3/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model). |
 
 ### Advanced
 
 | Node | Type | What it does |
 |---|---|---|
-| Sampler (Advanced) | `graft.core@1.1/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
-
-### Schedulers and Sigmas
-
-| Node | Type | What it does |
-|---|---|---|
-| Set Flow Shift | `graft.core@1.0/SetFlowShift` | Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). |
-
-## Conditioning
-
-### Combine and Concat
-
-| Node | Type | What it does |
-|---|---|---|
-| Combine Conditioning | `graft.core@1.0/ConditioningCombine` | Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged by their strengths. |
-| Concat Conditioning | `graft.core@1.0/ConditioningConcat` | Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`. |
-
-### ControlNet
-
-| Node | Type | What it does |
-|---|---|---|
-| Apply ControlNet | `graft.control@1.0/ApplyControlNet` | Guide sampling with a ControlNet and a control map. |
+| Audio-video part sampling | `graft.core@1.0/AVPartSampling` | Sampling settings for one part of a joint audio-video model: its denoise (times the Sampler's; 0 keeps the part as it is while the other part is generated) and, when above 0, its sigma shift. Changes the descriptor only. |
+| Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
+| Context windows | `graft.core@1.0/ContextWindows` | Sample a clip longer than the model's length in overlapping windows whose predictions are blended every step. Window and overlap are in pixel frames, rounded to the family's frames rule. Looped windows wrap around so the clip loops. Changes the model's descriptor only. |
+| Model attention | `graft.core@1.0/ModelAttention` | Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. A call the backend cannot take (mask, fp32, head size, CPU) runs on sdpa. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
+| Sampler (advanced) | `graft.core@1.3/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
+| Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the accumulated input change stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.03 to 0.08); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped. |
+| Variation seed | `graft.core@1.0/VariationSeed` | Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed. |
 
 ### Guidance
 
 | Node | Type | What it does |
 |---|---|---|
-| FLUX Guidance | `graft.core@1.0/FluxGuidance` | Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it). |
+| APG (adaptive projected guidance) | `graft.core@1.0/AdaptiveProjectedGuidance` | Replace the CFG difference by its part orthogonal to the conditional prediction (plus eta times the parallel part), with momentum and a norm cap: high CFG without the over-saturation. Needs a negative prompt and CFG above 1. |
+| CFG-Zero* | `graft.core@1.0/CFGZeroStar` | Scale the unconditional prediction by its least-squares fit to the conditional one before CFG, and give the first steps a zero prediction (flow models). Needs a negative prompt and CFG above 1. |
+| FreeU | `graft.core@1.0/FreeU` | UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2. |
+| FreSca (frequency-scaled guidance) | `graft.core@1.0/FreSca` | Scale the CFG difference separately in low and high spatial frequencies. Needs a negative prompt and CFG above 1. |
+| LTX guidance | `graft.ltx@1.0/LTXGuidance` | LTX-2 guidance for the dev model (the Sampler's CFG is the video's): spatio-temporal guidance (one more pass with the self-attention of the listed blocks perturbed), modality guidance (one more pass with the audio and video streams cut apart) and the audio's own CFG. The release defaults: CFG 3, STG 1 at block 28, modality 3, audio CFG 7. |
+| Mahiro guidance | `graft.core@1.0/MahiroGuidance` | Pull the CFG result toward the scaled conditional prediction by how much the scaled unconditional prediction agrees with it. Needs a negative prompt and CFG above 1. |
+| NAG (normalized attention guidance) | `graft.core@1.0/NormalizedAttentionGuidance` | A negative prompt that works at CFG 1 (distilled and turbo models): inside every attention layer the result is pushed away from the negative prompt's, with its size capped. Wire the result as the Sampler's positive. |
+| PAG (perturbed-attention guidance) | `graft.core@1.0/PerturbedAttentionGuidance` | One more conditional pass per step with the self-attention of some layers replaced by identity; the result is pushed away from it. Works with or without CFG. |
+| Perp-Neg | `graft.core@1.0/PerpNegGuidance` | Use only the part of the negative prompt that does not overlap the positive one (relative to the empty prompt). Wire the result as the Sampler's positive, keep the negative; needs CFG above 1. |
+| SAG (self-attention guidance) | `graft.core@1.0/SelfAttentionGuidance` | UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction. |
+| SLG (skip layer guidance) | `graft.core@1.0/SkipLayerGuidance` | Within a window of the schedule, one more conditional pass without some layers; the result is pushed away from it. Layers are skipped whole on networks that take a skip list, else their attention is skipped. |
+| TCFG (tangential damping CFG) | `graft.core@1.0/TangentialDampingCFG` | Keep only the unconditional prediction's component along the main direction shared with the conditional one before CFG. Needs a negative prompt and CFG above 1. |
+
+### Resolution
+
+| Node | Type | What it does |
+|---|---|---|
+| Deep Shrink | `graft.core@1.0/DeepShrink` | Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the features after one input block are downscaled, so the deep blocks lay out one subject at the size they know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged. |
+| DyPE (beyond-native resolution) | `graft.core@1.0/DyPE` | Render a rotary DiT (FLUX.1, FLUX.2, Krea 2, Qwen-Image, Z-Image) above the size it was trained at: the position embedding is extrapolated (YaRN, NTK or position interpolation) for each axis larger than the base size, strongly at the noisy start and back to native for the last steps (kappa = lambda_s * t^lambda_t), so the layout stays one picture and the detail stays sharp. At or below the base size on both sides the model runs unchanged. |
+| HyperTile | `graft.core@1.0/HyperTile` | Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it needs max_depth 1 or more. A tile size as large as the picture leaves the model unchanged. |
+
+### Schedulers and Sigmas
+
+| Node | Type | What it does |
+|---|---|---|
+| Custom sigmas | `graft.core@1.0/CustomSigmas` | A sigma list from text: numbers separated by commas, spaces or new lines, falling and ending in 0 (for a flow model, t values from 1 down to 0). |
+| Detail Daemon | `graft.core@1.0/DetailDaemon` | Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run. |
+| Model sampling override | `graft.core@1.0/ModelSamplingOverride` | Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). auto keeps the model's own. Changes the descriptor only. |
+| Multiply sigmas | `graft.core@1.0/MultiplySigmas` | Scale every sigma by a factor (the final 0 stays 0): above 1 starts from more noise, below 1 from less. |
+| Scheduler sigmas | `graft.core@1.0/SchedulerSigmas` | The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here. |
+| Set flow shift | `graft.core@1.1/SetFlowShift` | Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only. |
+| Split sigmas | `graft.core@1.0/SplitSigmas` | Cut a sigma list at a step: `high` holds the first steps up to and including the split value, `low` the rest from that value on (both share it), so two samplers can run the two halves. |
+
+## Conditioning
+
+### General
+
+| Node | Type | What it does |
+|---|---|---|
+| Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
+| Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
+| Conditioning set mask | `graft.core@1.0/ConditioningSetMask` | Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's bounding box only (more detail for small regions); default lets it see the whole picture. |
+
+### Combine and Concat
+
+| Node | Type | What it does |
+|---|---|---|
+| Combine conditioning | `graft.core@1.0/ConditioningCombine` | Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged by their strengths. |
+| Concat conditioning | `graft.core@1.0/ConditioningConcat` | Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`. |
+
+### ControlNet
+
+| Node | Type | What it does |
+|---|---|---|
+| Apply control patch | `graft.core@1.0/ApplyControlPatch` | Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image, Qwen-Image 2.1 and FLUX.2 dev (the map is encoded with the model's VAE), Fun ControlNet Union for MiniMax H3 with a control video (the frames of the image batch, encoded with the H3 video VAE; text to video only), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales. |
+| Apply ControlNet | `graft.control@1.0/ApplyControlNet` | Guide sampling with a ControlNet (or an SD 1.x T2I-Adapter) and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop). |
+
+### Guidance
+
+| Node | Type | What it does |
+|---|---|---|
+| FLUX 3 layout box | `graft.flux2@1.0/Flux3LayoutBox` | Place one element of a FLUX 3 picture: a box (x0, y0, x1, y1 in 0..1) and what goes there. Chain several; the layout goes to the FLUX 3 prompt upsampler (which writes the caption around the boxes and keeps them exactly) or to Text encode (FLUX 3) (cite each box in the prompt as <id>). source target adds a new element; reference N moves or keeps an element of reference picture N (its box in that picture is source_box). |
+| FLUX guidance | `graft.core@1.0/FluxGuidance` | Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it). |
+| FLUX.2 guidance | `graft.flux2@1.0/Flux2Guidance` | Set the distilled guidance value of every entry of a FLUX.2 conditioning (dev embeds it in the transformer; the default is 4; klein ignores it). Leave the sampler's CFG at 1. |
+| Kontext reference | `graft.core@1.0/FluxKontextReference` | Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5. |
+| Krea 2 edit reference | `graft.core@1.0/Krea2EditReference` | Fit a picture to the output size (the edit LoRAs' trained protocol), encode it with the VAE and attach it as a reference to the positive prompt of a Krea 2 edit. Chain two for two-picture edits (scene first, then subject). The negative needs none: it shares the positive's references. |
+| Reference latent | `graft.core@1.0/ReferenceLatent` | Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. |
+
+### Identity
+
+| Node | Type | What it does |
+|---|---|---|
+| Apply InstantID | `graft.control@1.0/ApplyInstantID` | Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints to place the face like another image; lower both weights for more prompt freedom. |
+| Apply PuLID | `graft.control@1.0/ApplyPuLID` | Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) becomes id tokens the network attends to. The PuLID file decides the family. SDXL: fidelity keeps the face closer, style leaves the prompt more room; the release suggests weight 0.8 there, 1.0 on FLUX. |
+| Face Similarity | `graft.control@1.0/FaceSimilarity` | How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON list with one score per image (null where no face was found). |
+
+### Image
+
+| Node | Type | What it does |
+|---|---|---|
+| Qwen-Image-Layered input | `graft.core@1.0/QwenImageLayeredInput` | Prepare a picture for Qwen-Image-Layered: it is resized to the release's bucket (about 640x640 or 1024x1024 in its aspect), encoded with the Layered RGBA VAE and attached to both prompts as the picture to split; the latent holds the recomposed picture and the layers to sample (one batch row each). Caption the picture in the positive prompt (the release captions it itself when the prompt is empty; here write the caption, or generate one with a describe node). |
 
 ### IP-Adapter
 
 | Node | Type | What it does |
 |---|---|---|
-| Apply IP-Adapter | `graft.control@1.0/ApplyIPAdapter` | Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the uncond tokens. |
+| Apply IP-Adapter | `graft.control@1.0/ApplyIPAdapter` | Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack. |
+
+### Style
+
+| Node | Type | What it does |
+|---|---|---|
+| Apply style model | `graft.control@1.0/ApplyStyleModel` | Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 text-width tokens appended to every entry's T5 tokens. multiply scales the tokens by strength; attn_bias adds log(strength) to how strongly the image tokens are attended to. Chain to add more pictures. |
+| CLIP vision encode | `graft.control@1.0/ClipVisionEncode` | Run pictures through an image encoder. crop center takes the largest centred square first; none gives the whole picture to the encoder's own resize (a non-square picture is stretched to the square input). |
 
 ### Text Encode
 
 | Node | Type | What it does |
 |---|---|---|
-| Text Encode (FLUX) | `graft.core@1.0/TextEncodeFlux` | Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). |
-| Text Encode (SDXL) | `graft.core@1.0/TextEncodeSDXL` | Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, and the size / crop / target micro-conditioning. |
+| Text encode (Anima) | `graft.core@1.0/TextEncodeAnima` | Encode a prompt for Anima: Qwen3 0.6B hidden states plus the T5 token ids the model's LLM adapter reads. Danbooru tags and natural language both work; (tag:1.5) weights scale the tag's tokens (use larger weights than for SDXL) and \( \) write literal parentheses. A negative prompt is a second encode. |
+| Text encode (FLUX 3) | `graft.flux2@1.0/TextEncodeFlux3` | Encode a prompt for FLUX 3 with its Qwen3-VL-4B text encoder: the chat template, padded to a multiple of 80 tokens, the hidden states of layers 4, 8, ..., 32. The text is used as written (no weight markup; FLUX 3 reads long, detailed captions: see the FLUX 3 prompt upsampler). A layout (FLUX 3 layout box) is appended as the caption's box table; cite each box in the text as <id>. A negative prompt (base model) is a second encode. |
+| Text encode (FLUX.2) | `graft.flux2@1.0/TextEncodeFlux2` | Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load FLUX.2 klein text encoder), the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers 10, 20 and 30. A negative prompt (base models) is a second encode. |
+| Text encode (FLUX) | `graft.core@1.0/TextEncodeFlux` | Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell. |
+| Text encode (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15` | Encode a prompt for HunyuanVideo 1.5: Qwen2.5-VL-7B with the release's system turn (layer 26 states), plus the byT5 glyph tokens of any quoted text when the glyph encoder is wired. Use a second encode (often empty) as the negative prompt; cfg-distilled models sample at CFG 1 without one. |
+| Text encode (Krea 2 edit) | `graft.core@1.0/TextEncodeKrea2Edit` | Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto). |
+| Text encode (Krea 2) | `graft.core@1.0/TextEncodeKrea2` | Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw). |
+| Text encode (LTX-2.5) | `graft.ltx@1.0/TextEncodeLTX` | Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all 49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection in the text-encoder file). Describe the picture and the sound together; frame_rate is the clip's (the model times its positions in seconds). A negative prompt (dev) is a second encode. |
+| Text encode (MiniMax H3-Image) | `graft.core@1.0/TextEncodeMiniMaxH3Image` | Encode a prompt for MiniMax H3-Image with its Qwen3-VL-32B encoder (the H3 one): the text as written, no chat template, read at layer 50. H3-Image is guidance-distilled: there is no negative prompt. |
+| Text encode (MiniMax H3) | `graft.core@1.0/TextEncodeMiniMaxH3` | Encode a prompt for MiniMax H3 (video with sound) with its Qwen3-VL-32B encoder: the text as written, no chat template, read at layer 50. H3 is guidance-distilled: there is no negative prompt. Describe the sound in the prompt too. |
+| Text encode (MOSS-Image) | `graft.core@1.0/TextEncodeMoss` | Encode a prompt for MOSS-Image with its Qwen3.5-9B text encoder (Load text encoder, family moss): the chat template with thinking on, the final hidden states, up to 4096 tokens, no padding. Natural language, tag lists and the model's JSON layout prompts (boxes in pixels from the image centre) are passed through unchanged; English works best, Chinese works. A negative prompt is a second encode. |
+| Text encode (Qwen-Image 2.1) | `graft.core@1.0/TextEncodeQwenImage21` | Encode a prompt for Qwen-Image 2.1 with its Qwen3-VL-8B text encoder (the release's template and layer). Plain text: weight markup is removed. The model samples without guidance; a negative prompt is only read with CFG above 1. |
+| Text encode (Qwen-Image-Edit) | `graft.core@1.0/TextEncodeQwenImageEdit` | Encode an edit instruction for Qwen-Image-Edit 2509 / 2511 with up to three pictures: the text encoder reads each picture (at about 384x384) as "Picture 1", "Picture 2" ... before the instruction, and with a VAE connected each picture is also encoded (at about 1024x1024) as a reference the model edits from. Encode the negative prompt with this node and the same pictures too (an empty negative is the release's single space). Set the output size with Empty latent (about 1024x1024 in the last picture's aspect is the release's default). |
+| Text encode (Qwen-Image) | `graft.core@1.0/TextEncodeQwenImage` | Encode a prompt for Qwen-Image with its Qwen2.5-VL-7B text encoder (the release's template and layer, up to 1024 tokens). Plain text: weight markup is removed. Qwen-Image samples with true CFG, so the negative prompt is read (an empty one is the release's single space). |
+| Text encode (SD 1.5) | `graft.core@1.0/TextEncodeSD15` | Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode. |
+| Text encode (SDXL) | `graft.core@1.0/TextEncodeSDXL` | Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, and the size / crop / target micro-conditioning. A negative prompt is a second encode. |
+| Text encode (Wan) | `graft.core@1.0/TextEncodeWan` | Encode a prompt for Wan with umT5-XXL (the release recipe: HTML entities decoded, whitespace collapsed, at most 512 tokens, padding zeroed). Plain text: weight markup is removed. The Wan templates use the release's negative prompt. |
+| Text encode (Z-Image) | `graft.core@1.0/TextEncodeZImage` | Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, family zimage): the chat template with thinking on, the second-to-last layer, up to 512 tokens. Chinese and English prompts both work; text to render goes in quotes. A negative prompt (Base with CFG) is a second encode. |
+| Text encode with images (Qwen-Image 2.1) | `graft.core@1.0/TextEncodeQwenImage21Edit` | Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit, combine, restyle). Each picture is resized to about resolution x resolution pixels at its own aspect ratio (sides multiples of 32); that one picture goes to the Qwen3-VL-8B text encoder (alpha composited over white) and through the VAE (with alpha) into the latent tokens the transformer sees. Every picture of a batch is its own condition image, in input order. latent is an empty target sized like the last picture; encode a negative prompt with the same pictures when CFG is above 1. |
+| Text encode with keyframes (MiniMax H3 FL2VA) | `graft.core@1.0/TextEncodeMiniMaxH3Keyframes` | Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound. |
+| Text encode with pictures (MiniMax H3-Image edit) | `graft.core@1.0/TextEncodeMiniMaxH3ImageEdit` | Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'. |
+| Text encode with references (MiniMax H3 Ref2VA) | `graft.core@1.0/TextEncodeMiniMaxH3References` | Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). |
+
+### Video
+
+| Node | Type | What it does |
+|---|---|---|
+| Image to video (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo` | Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty (length 4n+1, 24 fps). Use an I2V model file. |
+| LTX duration from the prompt | `graft.ltx@1.0/LTXDuration` | Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of its own): the prompt's text features go through the model's text connectors, the head gives seconds, and frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames into Empty LTX-2.5 latent. |
+| LTX frame guides | `graft.ltx@1.0/LTXApplyGuides` | Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (the LoRA's own factor when it records one). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take. |
+| MiniMax H3 reference (Ref2VA) | `graft.core@1.0/MiniMaxH3Reference` | Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length. |
+| SCAIL-2 animate | `graft.core@1.0/ScailAnimate` | Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames from OpenPose (DWPose) or another pose render of the driving clip). Masks tie the character to the motion: character_mask marks the character on the reference picture (drawn blue on white, white = its background shows), or wire reference_mask, a colour-coded picture (white background shows, black does not, one colour per character); driving_mask is the colour-coded clip of where each character moves (default: the drawn pose in blue on black). replace: put the character into the driving clip instead (replacement mode; the pose video is then the driving clip itself and driving_mask the region to replace). Sides are multiples of 32. |
+| Super-resolution (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15SuperResolution` | Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 (1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the picture; the prompt conditionings may be the ones the first pass used. |
+| Wan animate preprocess | `graft.core@1.0/WanAnimatePreprocess` | The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out. |
+| Wan animate to video | `graft.core@1.0/WanAnimateToVideo` | Wan 2.2 Animate conditioning for one segment of length frames at 30 fps: the reference character (letterboxed to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip). Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode. |
+| Wan animate-2 to video | `graft.core@1.0/WanAnimate2ToVideo` | Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode. |
+| Wan Fun camera | `graft.core@1.0/WanFunCamera` | A camera trajectory for Wan Fun Control-Camera: one preset move, or two at once (their rotations and translations add), reached at the end of the clip at speed 1. Wire it to camera on Wan Fun control. The trajectory text can also be written by hand: JSON rows of fx fy cx cy 0 0 and a 3 x 4 world-to-camera matrix. |
+| Wan Fun control | `graft.core@1.0/WanFunControl` | Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_video: the control frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does not read is ignored. The latent is the clip to sample: length pixel frames (4n+1). |
+| Wan HuMo to video | `graft.core@1.0/WanHuMoToVideo` | Conditioning for HuMo: up to four reference pictures of the person (or props) and an audio track (speech or singing, encoded with Whisper-large-v3) on the positive prompt, and HuMo's guidance mix of text, picture and audio passes (the Sampler's cfg is the text scale; audio_scale and image_scale are the others). Without pictures the clip follows text and audio; without audio, text and pictures. The latent holds the clip and one latent frame per picture after it: sample it, then Wan HuMo trim references before VAE decode video. HuMo was trained on 97-frame clips at 25 fps (480p and 720p). |
+| Wan image to video | `graft.core@1.1/WanImageToVideo` | Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1). |
+| Wan InfiniteTalk to video | `graft.core@1.0/WanInfiniteTalkToVideo` | Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length frames at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; clips tells how many clips the speech fills. |
+| Wan MAGREF reference to video | `graft.core@1.0/WanMagrefToVideo` | Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it with Load Wan model). Up to eight subject pictures (people, objects, a background) are laid out on one white canvas at the video size, in the order given, each scaled to fit its block with white padding; the canvas is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch, on both prompts. Describe how the subjects appear and move in the prompt. The latent is the clip to sample. |
+| Wan sound to video | `graft.core@1.0/WanSoundToVideo` | Speech-to-video conditioning for Wan 2.2 S2V, one clip of length frames at 16 fps: the reference picture (the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. clips tells how many clips the speech fills. |
+| Wan VACE | `graft.core@1.0/WanVace` | The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_video: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts. |
 
 ## Latent
 
@@ -123,32 +297,69 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Batch Latents | `graft.core@1.0/LatentBatch` | Concatenate latents into one batch; later items are resized to the first one's size (bilinear). |
+| Batch latents | `graft.core@1.0/LatentBatch` | Concatenate latents into one batch; later items are resized to the first one's size (bilinear). |
 
 ### Empty Latent
 
 | Node | Type | What it does |
 |---|---|---|
-| Empty Latent | `graft.core@1.0/EmptyLatent` | A zero latent of the given size for text-to-image. |
+| Canvas (MiniMax H3-Image) | `graft.core@1.0/MiniMaxH3ImageCanvas` | The empty latent MiniMax H3-Image generates on. An image smaller than min_megapixels is generated on a larger canvas of the same aspect (the release renders at 4 MP and more) and resized back: scale the decoded image to width x height (the outputs) with Scale image. Canvas sides are multiples of 32. |
+| Empty audio-video latent | `graft.core@1.0/EmptyAVLatent` | A zero latent for a joint audio-video family (video of `frames` at `fps`, with audio of the same length) or for an audio family (`seconds`). The family's latent layout sets the sizes. |
+| Empty latent | `graft.core@1.0/EmptyLatent` | A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX). |
+| Empty latent (FLUX 3) | `graft.flux2@1.0/EmptyFlux3Latent` | A zero FLUX 3 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16). |
+| Empty latent (FLUX.2) | `graft.flux2@1.0/EmptyFlux2Latent` | A zero FLUX.2 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16). |
+| Empty latent (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/EmptyHunyuanVideo15Latent` | A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (length - 1) / 4 + 1 latent frames (length 4n+1), 24 fps. 480p is 848x480, 720p 1280x720. |
+| Empty LTX-2.5 latent | `graft.ltx@1.0/EmptyLTXLatent` | A zero audio-video latent for LTX-2.5: video of `frames` (8n+1, rounded down) at width x height (multiples of 32), with audio of the same length (25 audio latents per second). Give the Sampler this latent; Split audio-video latent separates the parts for the two VAE decodes. |
+| Empty MiniMax H3 latent | `graft.core@1.0/EmptyMiniMaxH3Latent` | The joint latent MiniMax H3 generates: video at 24 fps (frames rounded up to 17n+5, 5n+2 latent frames) and stereo 32 kHz sound of the same length (40 audio latents per second). The release generates 5 to 15 s with a short edge of 768 and at most 768x1344 (1344x768 is its 16:9 canvas); shorter clips run too (unconfirmed quality). 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first. |
+
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Latent info | `graft.core@1.0/LatentInfo` | The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is reported for audio latents, which have a rate). |
 
 ### Inpaint
 
 | Node | Type | What it does |
 |---|---|---|
-| Set Latent Noise Mask | `graft.core@1.0/SetLatentNoiseMask` | Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. |
+| Set latent noise mask | `graft.core@1.0/SetLatentNoiseMask` | Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. |
 
 ### Upscale
 
 | Node | Type | What it does |
 |---|---|---|
-| Upscale Latent | `graft.core@1.0/LatentUpscale` | Resize a latent by a factor or to a pixel size (the hires-fix building block). |
+| Latent upsample (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15LatentUpsample` | Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for 1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it directly gives a soft preview of the upscale. |
+| Upscale latent | `graft.core@1.0/LatentUpscale` | Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it. |
 
 ### VAE Encode and Decode
 
 | Node | Type | What it does |
 |---|---|---|
-| VAE Decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. |
-| VAE Encode | `graft.core@1.0/VAEEncode` | Encode an image into a latent (the distribution mean, so it is deterministic). |
+| Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB. |
+| VAE decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE). |
+| VAE decode video | `graft.core@1.0/VAEDecodeVideo` | Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles. |
+| VAE decode with alpha | `graft.core@1.0/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
+| VAE encode | `graft.core@1.0/VAEEncode` | Encode an image into a latent (the distribution mean, so it is deterministic). Sides are cropped to the VAE's multiple. A decoder-only VAE is a compile-time error (vae.no_encoder). |
+| VAE encode video | `graft.core@1.0/VAEEncodeVideo` | Encode a clip with a video VAE into one video latent [1, C, T, h, w] that keeps the clip's fps. Frames are cut to the VAE's frame rule (e.g. 4n+1) and sides to its multiple. Long clips run in time chunks and, when tiled or short of memory, in spatial tiles. |
+| VAE encode with alpha | `graft.core@1.0/VAEEncodeAlpha` | Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). Alpha is a mask with 1 = opaque; without one the image is opaque. Sides are cropped to the VAE's multiple. |
+| Video to video latent | `graft.core@1.0/VideoToVideoLatent` | Prepare a clip for video to video and encode it with a video VAE: set its frame rate, take a range of frames, fit it to a size (centre crop or stretch), cut it to the family's frames rule, then encode. Feed the latent to the Sampler at a denoise below 1 (about 0.5 to 0.7): the clip's motion and layout stay, the prompt changes the look. A joint audio-video family (LTX) gets a zero audio part to generate; set the video part's denoise with Audio-video part sampling and leave the Sampler's at 1. Outputs the prepared clip too. |
+| Wan animate decode | `graft.core@1.0/WanAnimateDecode` | Decode a Wan Animate or Animate-2 segment: the reference latent frame is dropped, a continuing segment drops its overlap frames, and the result is appended to the video so far. max_frames (0 = all) cuts the video to the driving clip's length; optional audio is fitted to it. |
+| Wan InfiniteTalk decode | `graft.core@1.0/WanInfiniteTalkDecode` | Decode an InfiniteTalk / MultiTalk clip: a clip that continues the video drops its motion frames, the rest is appended to the video so far. With the speech wired the video is cut to the speech's length (the last clip runs past it) and the speech is muxed in. |
+| Wan S2V decode | `graft.core@1.0/WanS2VDecode` | Decode a Wan S2V clip the way the release does: behind its motion frames (or, for the first clip, its reference latent, then the first 3 frames dropped), and append it to the previous video. Optional audio is fitted to the whole video. |
+
+### Audio-Video
+
+| Node | Type | What it does |
+|---|---|---|
+| Join audio-video latent | `graft.core@1.0/JoinAVLatent` | One joint latent from a video latent and an audio latent of the same model family (their noise masks become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated. |
+| Split audio-video latent | `graft.core@1.0/SplitAVLatent` | The video part and the audio part of a joint audio-video latent, each with its noise mask (for the VAE decoders, or to edit one part and join them again). |
+
+### Video
+
+| Node | Type | What it does |
+|---|---|---|
+| Wan HuMo trim references | `graft.core@1.0/WanHuMoTrimLatent` | Drop the reference pictures' latent frames that Wan HuMo to video appends after the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan HuMo node. |
+| Wan VACE trim references | `graft.core@1.0/WanVaceTrimLatent` | Drop the reference pictures' latent frames that Wan VACE puts before the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan VACE node (no references: unchanged). |
 
 ## Image
 
@@ -156,124 +367,296 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Adjust Colors | `graft.core@1.0/ColorAdjust` | Basic colour correction, including sharpness. |
+| Adjust colors | `graft.core@1.0/ColorAdjust` | Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma; sharpness mixes with a 3x3 smoothed copy (0 soft, 1 unchanged, 2 sharper). The optional curve is a master tone curve (control points, evaluated as a monotone cubic). |
 | Apply LUT | `graft.core@1.0/ApplyLUT` | Apply a .cube colour lookup table (3-D with trilinear interpolation, or 1-D) and blend it in by strength. |
-| Color Ramp | `graft.utils@1.0/ColorRamp` | Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. |
+| Color match | `graft.core@1.0/ColorMatch` | Give the image the colour statistics of a reference: `mean_std` (per RGB channel mean and deviation), `reinhard_lab` (the same in Lab, Reinhard 2001), `mkl` (Monge-Kantorovich linear transport of the colour covariance, Pitie and Kokaram 2007) or `histogram` (per channel quantile matching). A batch of frames is matched frame by frame; one reference serves every frame, or the reference batch pairs with the frames. `strength` mixes with the original. |
+| Color ramp | `graft.utils@1.0/ColorRamp` | Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. Intensity mixes the mapped result with the original. |
+| Curves | `graft.core@1.0/Curves` | Tone curves. The curve is a list of [x, y] control points in 0..1 (the master curve), or an object with any of master, r, g and b; the master curve runs first, then each colour channel's own curve. Points are joined by a monotone cubic, so a curve never overshoots. `strength` mixes with the original. |
+| Dodge and burn | `graft.core@1.0/DodgeBurn` | Lighten (dodge) or darken (burn) the image, optionally only where a mask is set and only in the shadows, midtones or highlights. Dodge is a colour dodge and burn a colour burn, so both keep hue and never clip abruptly; `amount` 1 is a strong move. |
 | Levels | `graft.utils@1.0/SimpleLevels` | Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma). |
-| Split Toning | `graft.utils@1.0/SplitToning` | Tint the highlights and the shadows with different colours. |
+| Split toning | `graft.utils@1.0/SplitToning` | Tint the highlights and the shadows with different colours. Pixels whose luminance is above the balance are highlights, the rest are shadows; intensity is how far each pixel moves to its tint. |
 
 ### Batch and List
 
 | Node | Type | What it does |
 |---|---|---|
-| Batch to List | `graft.core@1.0/BatchToList` | Turn a batch (images, masks or latents) into a list with one item per batch entry, so downstream nodes run once per entry. |
-| Image Batch | `graft.core@1.0/ImageBatch` | Join images and batches into one batch, in input order. |
-| List to Batch | `graft.core@1.0/ListToBatch` | Join a list of images, masks or latents into one batch, in list order (sizes follow the first item). |
+| Batch to list | `graft.core@1.0/BatchToList` | Turn a batch (images, masks or latents) into a list with one item per batch entry, so downstream nodes run once per entry. |
+| Image batch | `graft.core@1.0/ImageBatch` | Join images and batches into one batch, in input order. Images of another size are resized to the first. |
+| List to batch | `graft.core@1.0/ListToBatch` | Join a list of images, masks or latents into one batch, in list order (sizes follow the first item). |
 
 ### Blend and Composite
 
 | Node | Type | What it does |
 |---|---|---|
-| Blend Images | `graft.utils@1.0/Blend` | Blend the whole of image B over image A with a blend mode and an opacity, in float. |
-| Paste Image | `graft.core@1.0/ImageComposite` | Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). |
+| Blend images | `graft.utils@1.0/Blend` | Blend the whole of image B over image A with a blend mode and an opacity, in float. B is resized to A with Lanczos when the sizes differ; a batch of one repeats against a longer batch. To place a smaller image at a position or through a mask, use Paste image. |
+| Join image and alpha | `graft.core@1.0/JoinImageAlpha` | Combine an image with an alpha mask (1 = opaque). With background 'none' the pair is kept (the image is resized-free, the mask is resampled to its size); 'colour' or 'image' composes the cut-out onto that background and returns an opaque result. Decontaminate removes the old background colour from soft edges. |
+| Paste image | `graft.core@1.0/ImageComposite` | Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges. To mix two whole images, use Blend images. |
+| Premultiply alpha | `graft.core@1.0/Premultiply` | Multiply the colour by the alpha mask. Images in Graft are straight (not premultiplied) by default; use this before an operation that expects premultiplied colour. |
+| Unpremultiply alpha | `graft.core@1.0/Unpremultiply` | Divide the colour by the alpha mask where alpha is above zero (the inverse of Premultiply). |
 
 ### Effects
 
 | Node | Type | What it does |
 |---|---|---|
 | Blur | `graft.utils@1.0/Blur` | Gaussian or box blur with a radius in pixels (0 leaves the image unchanged). |
-| Chromatic Aberration | `graft.utils@1.0/ChromaticAberration` | Shift the red channel by (strength, angle) and the blue channel the opposite way. |
-| Color Filter | `graft.utils@1.0/ColorFilter` | Sepia, grayscale or hard black-and-white (threshold 128), mixed with the original by intensity. |
-| Edge Enhance | `graft.utils@1.0/EdgeEnhance` | Edge enhance, edge enhance more, or find edges (an edge map). |
+| Chromatic aberration | `graft.utils@1.0/ChromaticAberration` | Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge. |
+| Color filter | `graft.utils@1.0/ColorFilter` | Sepia, grayscale or hard black-and-white (threshold 128), mixed with the original by intensity. |
+| Edge enhance | `graft.utils@1.0/EdgeEnhance` | Edge enhance, edge enhance more, or find edges (an edge map). |
 | Glare | `graft.utils@1.0/Glare` | Glow: keep the pixels brighter than the threshold (mean of R, G, B), blur them with a Gaussian of blur_radius and add the result to the image scaled by intensity. |
-| Grain | `graft.utils@1.0/Grain` | Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. |
+| GLSL shader | `graft.utils@1.0/GLSLShader` | Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader writes comes out as the mask. |
+| Grain | `graft.utils@1.0/Grain` | Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible. |
 | Invert | `graft.utils@1.0/Invert` | Invert the colours (negative). |
 | Pixelate | `graft.utils@1.0/Pixelate` | Shrink to 1/pixel_size of the size with nearest sampling and scale back up (nearest: hard blocks, bilinear: soft blocks). |
 | Posterize | `graft.utils@1.0/Posterize` | Keep only the top N bits of every channel (1 to 8). |
 | Sharpen | `graft.utils@1.0/Sharpen` | A fixed sharpen kernel, or an unsharp mask with radius, percent and threshold. |
-| Vignette | `graft.utils@1.0/Vignette` | Darken towards the corners. |
+| Vignette | `graft.utils@1.0/Vignette` | Darken towards the corners. Distance from the centre is normalised to the corner; the darkening starts at radius and reaches full intensity softness later. |
+
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Image info | `graft.core@1.0/ImageInfo` | The width, height, batch size and channel count of an image, as numbers to wire into other nodes. |
 
 ### Load and Save
 
 | Node | Type | What it does |
 |---|---|---|
-| Compress and Save | `graft.utils@1.0/CompressAndSave` | Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. |
-| Load Image | `graft.core@1.0/LoadImage` | Read an image file. |
-| Save Image | `graft.core@1.0/SaveImage` | Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. |
+| Compress and save | `graft.utils@1.0/CompressAndSave` | Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: JPEG and WebP quality (WebP is lossless from 95), for PNG it sets the compression effort (100 = fastest and largest, the pixels are never changed). PNG files embed the run manifest and graph like Save image. Reports every file with its size. |
+| Load image | `graft.core@1.1/LoadImage` | Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency. AVIF, TIFF and 16-bit grayscale files load too (16-bit colour PNG and TIFF are read at 8 bits). |
+| Load image sequence | `graft.media@1.0/LoadImageSequence` | Read frame-numbered image files (shot.0101.png, shot_0101.tif, ...) as a batch of frames and a Video value at the given fps. Give one frame of the sequence in file (the rest of the set is found next to it), or a pattern path with #### or %04d where the number goes. first_frame and last_frame are frame numbers, not positions (0 = from the first / to the last file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range starts, so a Save image sequence after the edit can keep the numbering. |
+| Load images from folder | `graft.core@1.0/LoadImagesFromFolder` | Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks mark transparent pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all). |
+| Load PSD | `graft.utils@1.0/LoadPSD` | Read a .psd file into its pixel layers, top layer first: the RGB image of each layer, its alpha (1 = opaque), its name and its position on the canvas. Groups and adjustment layers are skipped. A file without layers gives its flattened image as one layer. 8 and 16 bit RGB or grayscale files load; layer sizes can differ, so use the offsets to place them. |
+| Save image | `graft.core@1.2/SaveImage` | Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel (bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; tiff and avif are also available (avif needs a Pillow build with AVIF). |
+| Save image sequence | `graft.media@1.0/SaveImageSequence` | Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on. png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames. |
+| Save layers as PSD | `graft.utils@1.0/SaveLayersPSD` | Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, top layer first, with the names you give. Pass the layers' alphas when the images carry only RGB. Offsets place layers of different sizes on the canvas; without them every layer sits at the top left. The canvas is the largest extent unless you set a size. Opens in Photoshop, Krita, GIMP, Affinity and Photopea. |
+
+### Size
+
+| Node | Type | What it does |
+|---|---|---|
+| Resolution preset | `graft.utils@1.0/ResolutionPreset` | Width and height for a model family from an aspect ratio and a size in megapixels (1 = 1024x1024 pixels), both sides rounded to the family's pixel multiple (8 for SD 1.5 and SDXL, 16 for the transformer families). Megapixels 0 uses the family's own size. Connect an image to `match input` to take its aspect ratio instead. `custom` family uses the multiple below. Feed the outputs to Empty latent's width and height. |
+
+### Stylize
+
+| Node | Type | What it does |
+|---|---|---|
+| ASCII art | `graft.core@1.0/AsciiArt` | Redraw the image in text characters: each cell takes the character whose weight matches the cell's brightness, drawn in the cell's own colour (`source`) or in white, green or amber on black. The character ramp runs from dark to bright; the image keeps its size. |
+| Dissolve | `graft.core@1.0/Dissolve` | Transition from the first image to the second through random pixels (or blocks of `grain` pixels): at amount 0 the result is the first image, at 1 the second. `softness` widens the fade of each pixel. A second image of another size is resized to the first. |
+| VHS | `graft.core@1.0/VHS` | A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. Every frame of a batch draws its own noise from the seed. |
 
 ### Transform
 
 | Node | Type | What it does |
 |---|---|---|
-| Crop Image | `graft.core@1.0/ImageCrop` | Cut a rectangle out of an image, losslessly, with an optional mask cut the same way. |
+| Crop image | `graft.core@1.0/ImageCrop` | Cut a rectangle out of an image, losslessly. A box that runs past the edge is trimmed to the image; from center treats x and y as the centre of the box. A box with no pixels inside the image is an error. The optional mask is cut with the image; with no mask the mask output is all ones. |
 | Flip | `graft.utils@1.0/Flip` | Mirror the image horizontally, vertically or both. |
-| Rotate | `graft.utils@1.0/Rotate` | Rotate counter-clockwise by an angle in degrees around the centre. |
-| Scale Image | `graft.core@1.0/ImageScale` | Resize an image to a size or by a factor, with an optional mask scaled the same way. |
+| FLUX 3 reference image | `graft.flux2@1.0/Flux3ReferenceImage` | Size a picture as FLUX 3 takes a reference (diffusers' Flux3ImageProcessor, from BFL's pipeline). one: the only reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the 16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then VAE encode (FLUX 3 VAE) and Reference latent. |
+| Image concat | `graft.utils@1.0/ImageConcat` | Join a list of images into one, side by side (right) or stacked (down). `resize` scales every image to the first one's height (right) or width (down); `pad` keeps sizes and centres each image on the background. Spacing is the gap in pixels. |
+| Image grid | `graft.utils@1.0/ImageGrid` | Lay a list of images out in rows of `columns`, left to right then top to bottom. Every cell has the size of the largest image; smaller ones are centred. The last row may be short (the rest is background). |
+| Rotate | `graft.utils@1.0/Rotate` | Rotate counter-clockwise by an angle in degrees around the centre. The corners are filled black; expand grows the canvas so nothing is cut off. |
+| Scale image | `graft.core@1.0/ImageScale` | Resize an image. Modes: to_size (width x height; a zero side keeps the aspect ratio), by_factor, fit_inside (largest size inside the box, aspect kept), fill_crop (covers the box and trims the overflow), longest_side and shortest_side (to size pixels) and megapixels. divisible_by rounds the result to a multiple (nearest, up or down). pad keeps the aspect ratio and letterboxes the picture to the exact size with a colour, the edge pixels or a mirror; pad_mask is 1 over the padding and x, y, content_width and content_height give the picture's box. Lanczos is exact (Pillow, in float); the other methods run on the device. The optional mask follows the same transform (padding is 0); with no mask the mask output is all ones. |
+| Scale image for Kontext | `graft.core@1.0/FluxKontextImageScale` | Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the reference encodes at a size the model knows. |
+| Sweep values | `graft.utils@1.0/SweepValues` | Turn two comma-separated lists of numbers (the x and y axis of a sweep) into the lists a Map node needs: one entry per grid cell, row by row (every y with every x). `x`/`y` are the values as decimals, `x int`/`y int` as whole numbers, and the labels (one per axis value) and the column count go to XY grid. Leave y empty for a single row. |
 | Transform | `graft.utils@1.0/Transform` | Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) and translate on a same-size black canvas, in that order. |
 | Translate | `graft.utils@1.0/Translate` | Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut. |
+| XY grid | `graft.utils@1.0/XYGrid` | An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read row by row; the column count is `columns`, or the number of x labels when `columns` is 0. With no y labels there is one label row only. An optional title sits on top. |
 
 ### Upscale
 
 | Node | Type | What it does |
 |---|---|---|
-| Tiled Upscale | `graft.core@1.0/TiledUpscale` | Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. |
-| Upscale with Model | `graft.core@1.0/UpscaleWithModel` | Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. |
+| Tiled upscale | `graft.core@1.0/TiledUpscale` | Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k. |
+| Upscale with model | `graft.core@1.0/UpscaleWithModel` | Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 runs the whole image at once; an out-of-memory error halves the tile and retries. |
 
 ## Mask
 
+### General
+
 | Node | Type | What it does |
 |---|---|---|
-| Feather Mask | `graft.core@1.0/MaskFeather` | Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2). |
-| Grow Mask | `graft.core@1.0/MaskGrow` | Grow a mask by a number of pixels, or shrink it with a negative number. |
-| Split Detections | `graft.detect@1.0/SplitDetections` | One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, keeping at most `limit` (0 keeps all). |
+| Feather mask | `graft.core@1.0/MaskFeather` | Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2). |
+| Filter masks | `graft.core@1.0/FilterMasks` | Keep some of a list of masks and put them in order. `min_area` and `max_area` are fractions of the image (a mask's pixels above 0.5); with labels, `keep_labels` keeps only the listed names and `drop_labels` removes them (comma separated, case-insensitive). `order` sorts by area (largest first), left to right, top to bottom or by score (highest first); `limit` keeps the first N (0 keeps all). Labels and scores are filtered with the masks. |
+| Grow mask | `graft.core@1.0/MaskGrow` | Grow a mask by a number of pixels, or shrink it with a negative number. Tapered rounds the corners (an octagonal footprint); otherwise the footprint is a square. |
+| Rectangle mask | `graft.core@1.0/RectangleMask` | A mask of the given size that is 1 inside a rectangle (fractions of the size, x, y from the top left) and 0 outside, with an optional soft edge in pixels: for regional prompts (Conditioning set mask) without painting a mask. |
+| Split detections | `graft.detect@1.0/SplitDetections` | One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting. |
+
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Mask info | `graft.core@1.0/MaskInfo` | The width, height and batch size of a mask, as numbers to wire into other nodes. |
 
 ## Detail and Restore
 
+### General
+
 | Node | Type | What it does |
 |---|---|---|
-| Face Detailer | `graft.detect@1.1/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. |
+| Detail pass | `graft.core@1.0/DetailPass` | Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3. |
+| Face detailer | `graft.detect@1.1/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node. |
 
 ### Crop and Stitch
 
 | Node | Type | What it does |
 |---|---|---|
-| Crop to Mask | `graft.core@1.0/CropToMask` | Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. |
-| Stitch Crops | `graft.core@1.0/StitchCrops` | Paste processed crops back into the base image, each resized to the region it was cut from and blended with its mask softened by `feather` pixels. |
+| Crop to mask | `graft.core@1.0/CropToMask` | Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. Returns the crop, the mask cut the same way and the crop region for StitchCrops. An empty mask is an error. |
+| Stitch crops | `graft.core@1.0/StitchCrops` | Paste processed crops back into the base image, each resized to the region it was cut from and blended with its mask softened by `feather` pixels. The three lists pair up by position; an empty list leaves the base unchanged. |
 
 ### Detect and Segment
 
 | Node | Type | What it does |
 |---|---|---|
-| Detect | `graft.detect@1.0/Detect` | Find objects with an ultralytics detector (box or segmentation model). |
-| SAM Segment | `graft.detect@1.0/SamSegment` | Refine detections with Segment Anything: every box (plus a point at its centre) becomes the prompt of one mask. |
+| Detect | `graft.detect@1.0/Detect` | Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the score threshold as detections and the union of their masks (filled boxes for a box detector). `labels` keeps only the listed classes (comma separated names). Pickle (.pt) detector files load directly, with no approval. |
+| Remove background | `graft.detect@1.0/RemoveBackground` | Cut the subject out of a picture with BiRefNet. `mask` mode gives a hard mask (probability above `threshold`); `matte` mode keeps the soft alpha, with hair-level detail from the matting and high-resolution files. The Mask is the alpha channel: feed it to Save Image's alpha input for a transparent PNG. With `refine_foreground` the Image output has the colours of the old background taken out of the edges (straight, not premultiplied); otherwise it is the input picture. Use `resolution` 1024 for the general and matting files and 2048 for the high-resolution file. |
+| SAM 3 segment | `graft.detect@1.0/Sam3Segment` | Segment Anything 3: find every instance that matches a text prompt, exemplar boxes, or both, with one mask each. Points keep or drop instances (a positive point keeps the instances it lands on, a negative point drops them); with points alone the detector looks for objects and the points choose. `exemplar` takes detections (from Detect or an earlier SAM 3 run) as positive boxes. Scores are the box score times the model's presence score. |
+| SAM 3 track video | `graft.detect@1.0/Sam3TrackVideo` | Follow objects through a clip. The objects are found on `prompt_frame` from a text prompt, exemplar boxes, points or given masks; the clip is then walked forward to the last frame and backward to the first, matching each object to the detection that overlaps its previous mask most. An object with no match on a frame has an empty mask there. Detections per frame carry the object number as their class. Tracking is by detection, so it needs SAM 3 to see the object on every frame. |
+| SAM segment | `graft.detect@1.0/SamSegment` | Refine detections with Segment Anything: every box (plus a point at its centre) becomes the prompt of one mask. Without a SAM file the detections pass through unchanged. `mask_threshold` is the logit above which a pixel belongs to the mask. |
 
 ## Control
+
+### Pose
+
+| Node | Type | What it does |
+|---|---|---|
+| Pose Editor | `graft.control@1.0/PoseEditor` | Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through, and after a run the editor opens on them. |
+| Render Pose | `graft.control@1.0/RenderPose` | Draw OpenPose keypoints as a control map for OpenPose ControlNets: coloured body limbs, hands and face points on black. A batch of keypoints gives a batch of maps. |
 
 ### Preprocessors
 
 | Node | Type | What it does |
 |---|---|---|
-| Canny Edges | `graft.control@1.0/Canny` | Canny edge map for ControlNets: white edges on black, same size as the input. |
-| Depth Map | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. |
-| Line Art | `graft.control@1.0/Lineart` | Line art map for ControlNets from a line-art generator (realistic or coarse weights). |
-| OpenPose (DWPose) | `graft.control@1.0/OpenPose` | Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). |
-| Soft Edges (HED) | `graft.control@1.0/SoftEdge` | HED soft edge map for ControlNets, white edges on black. |
-| Tile Resample | `graft.control@1.0/TileResample` | The control image of a tile ControlNet: the image scaled down by `downscale` and back up, then blurred by `blur` (sigma in pixels at the working resolution). |
+| Canny edges | `graft.control@1.0/Canny` | Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU. |
+| Depth map | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors). |
+| Depth map (Depth Anything 3) | `graft.control@1.0/DepthMapDA3` | Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth. |
+| Line art | `graft.control@1.0/Lineart` | Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Pickle and safetensors weights both load, with no approval. |
+| Line art (anime) | `graft.control@1.0/LineartAnime` | Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval. |
+| Line segments (M-LSD) | `graft.control@1.0/MLSD` | Straight line segment map for the MLSD ControlNet (rooms, buildings, furniture): white lines on black, from the M-LSD large network. Raise score_thr or dist_thr to keep fewer, longer lines. |
+| Normal map | `graft.control@1.0/NormalMap` | Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours. Strength scales the relief; OpenGL has green up, DirectX green down. Runs on the CPU. |
+| OpenPose (DWPose) | `graft.control@1.0/OpenPose` | Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). Also returns the keypoints as OpenPose JSON. Runs on onnxruntime: the CPU unless its CUDA provider is installed. |
+| Preprocessor | `graft.control@1.0/Preprocessor` | Every control preprocessor behind one mode switch: canny, depth, lineart, lineart_anime, openpose, softedge, tile, normal, scribble, mlsd, seg. Each mode runs with its node's defaults; weights go in model (openpose also pose_model). Use the single nodes for their other settings. |
+| Scribble | `graft.control@1.0/Scribble` | Scribble map for ControlNets: white strokes on black. hed and pidinet use soft-edge weights (HED or PiDiNet) and the reference non-maximum suppression; xdog needs no weights. Thin keeps one-pixel lines. |
+| Segmentation (ADE20K) | `graft.control@1.0/Segmentation` | Semantic segmentation map for segmentation ControlNets: each pixel drawn in the colour of its ADE20K class. Needs UperNet ConvNeXt weights in Hugging Face layout (config.json next to the weights). |
+| Soft edges (HED) | `graft.control@1.0/SoftEdge` | HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Pickle and safetensors weights both load, with no approval. |
+| Tile resample | `graft.control@1.0/TileResample` | The control image of a tile ControlNet: the image scaled down by `downscale` and back up, then blurred by `blur` (sigma in pixels at the working resolution). With the defaults the map is the image itself. Runs on the CPU. |
 
 ## Video
 
+### Effects
+
 | Node | Type | What it does |
 |---|---|---|
-| Load Video | `graft.media@1.0/LoadVideo` | Decode a video file (ffmpeg) into a batch of frames. |
-| Save Video | `graft.media@1.0/SaveVideo` | Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4, webm, animated gif, animated webp, apng, or ProRes in a mov (4444 with an alpha mask); loop count, ping-pong and delivery presets. |
-| Remux Video | `graft.media@1.0/RemuxVideo` | Copy a video file into mp4, mov, mkv or webm without re-encoding the picture; optional cut, drop or replace the sound. |
+| GLSL shader (video) | `graft.utils@1.0/GLSLShaderVideo` | Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node. |
+
+### General
+
+| Node | Type | What it does |
+|---|---|---|
+| Change video speed | `graft.media@1.0/ChangeVideoSpeed` | Play a video faster (above 1) or slower (below 1) at the same frame rate: frames are dropped or repeated, or blended with smooth_slow for slow motion. Audio is resampled with the picture (its pitch follows) or dropped. |
+| Concat videos | `graft.media@1.0/ConcatVideos` | Join clips one after another at the first clip's size and frame rate (other clips are resampled to that rate and fitted to the size: contain letterboxes, cover crops, stretch distorts). crossfade_frames dissolves each join over that many frames (the clips overlap, so the result is shorter by that much per join); the audio cross-fades with it and a clip without audio counts as silence. |
+| Crop and pad video | `graft.media@1.0/CropPadVideo` | Cut pixels off the sides of every frame (crop), then add a border of a colour (pad). Both are in pixels per side. |
+| Export timeline | `graft.media@1.0/ExportTimeline` | Write the clips, in order, as an editing timeline for an editor: OpenTimelineIO (.otio, JSON) and/or a CMX 3600 EDL (.edl). One video track; a clip loaded from a file points at that file by name (put the files next to the timeline), other clips are listed without media. transition_frames adds a dissolve at each cut (centred on the cut in OTIO, starting at it in the EDL). Timecode is non-drop, at the first clip's frame rate (29.97 counts as 30); the EDL starts at 01:00:00:00. |
+| Frame guide | `graft.core@1.0/FrameGuide` | Add a guide to a list for a video model: a picture (or several consecutive frames) at a frame of the clip. Keyframe: the clip passes through it there (frame 0 = first frame, -1 = last frame). Reference: an identity or style picture, not a frame of the clip. Control: a control frame (pose, depth) at that frame. |
+| Interpolate frames | `graft.media@1.0/InterpolateFrames` | Add in-between frames to a video with RIFE (4.25, 4.26, heavy and lite files) or FILM; the network is read from the file. The multiplier (2 = one new frame between each pair) or a target frame rate sets the new rate, which Save video writes. A cut between two shots (a large change between neighbours, see scene_change_threshold) repeats the nearer frame instead of blending. Audio passes through unchanged. |
+| Join video chunks | `graft.media@1.0/JoinVideoChunks` | Concatenate every chunk of a job, in order and without re-encoding, into <prefix>_NNNNN in the output folder, with the source video's sound for the same time range (or the audio file given, or none). Wire the Map's file list into chunks so it runs after them. A chunk that is not finished (it failed, or the run was stopped) is named in the error; run the graph again and only the missing chunks are made. |
+| Load video | `graft.media@1.1/LoadVideo` | Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory budget is refused with a message naming every_nth, frame_count and resize. The video output is the same range as a Video value that stays in the file (Split video into chunks processes a long clip with it); with load_frames off only the first frame is decoded into frames, so a clip of any length loads. |
+| Load video clip | `graft.media@1.1/LoadVideoClip` | Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video. Mode lazy (the default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save and Preview video clip stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the range here (it must fit the memory budget). |
+| Overlay video | `graft.media@1.0/OverlayVideo` | Lay a video or an image over a base video at a pixel position (from the top-left), optionally scaled, with an opacity, a blend mode and an optional mask (1 = opaque). start_frame sets the base frame it appears on; a still overlay stays on to the end, a video overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image. |
+| Read video timecode | `graft.media@1.0/ReadVideoTimecode` | Read the start timecode and the reel name stored in a video file (QuickTime timecode track or timecode / reel_name tags). Both are empty when the file has none; start_frame is the timecode as a frame count at the file's frame rate. |
+| Remux video | `graft.media@1.0/RemuxVideo` | Copy a video file into another container (mp4, mov, mkv, webm) without re-encoding the picture: no quality loss and fast. The source sound is copied, dropped, or replaced by an audio file (encoded to AAC, Opus for webm). A start or duration cuts at the keyframe before it. A codec the container cannot hold is refused; use Save video to re-encode. |
+| Resample frame rate | `graft.core@1.0/ResampleFps` | Change a clip's frame rate by dropping or repeating frames (no interpolation; Interpolate frames makes new ones). The duration stays the same; the audio is kept and fitted to the new frame count. |
+| Reverse video | `graft.media@1.0/ReverseVideo` | Play a video backwards; the audio is reversed with it. |
+| Save video | `graft.media@1.0/SaveVideo` | Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when the build has them), webm (VP9), animated gif, animated webp, apng, or ProRes in a mov (alpha plane with 4444 and an alpha mask). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. fps only sets the rate written (no resampling). Audio is muxed for mp4, webm and prores and left out, with a note, for gif, webp and apng. ping_pong appends the frames reversed (2n-2 frames); loop sets the play count of gif, webp and apng. A preset picks a ready-made delivery format. |
+| Save video chunk | `graft.media@1.0/SaveVideoChunk` | Write one processed chunk of Split video into chunks into its job folder (inside the Map): the overlap frames are dropped (scaled when the processing changed the frame count), the segment is encoded without sound and marked finished once it is complete, so a later run skips it. All chunks of a job must use one format and codec, because Join video chunks copies them without re-encoding. |
+| Save video clip | `graft.media@1.0/SaveVideoClip` | Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one, as Save video does. fps 0 writes the clip's own rate. A video still in its file (Load video clip in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory (ping_pong needs every frame in memory). |
+| Set video timecode | `graft.media@1.0/SetVideoTimecode` | Write a start timecode and a reel name into a copy of a video file without re-encoding (the streams are copied). mp4 and mov get a QuickTime timecode track that editors and EDL tools read (a reel name needs QuickTime, so an mp4 with a reel name is written as .mov); other containers get the tags. An empty field keeps what the file already has. Output: <prefix>_NNNNN.<same extension>. |
+| Split scenes | `graft.media@1.0/SplitScenes` | Cut a video into its shots. A cut is a jump between neighbouring frames (mean difference of 64x64 thumbnails, 0..1) above the threshold; scenes shorter than min_scene_frames are not split off. Gives the scenes as a list (feed it to Concat videos or Export timeline), the first frame of each scene and the count. Audio is cut with the picture. |
+| Split video into chunks | `graft.media@1.0/SplitVideoChunks` | Cut a video into chunks of chunk_frames frames for a Map: each chunk is a Video of its own whose frames are read from the file only when the chunk is processed, so a clip of any length goes through the graph with the memory of one chunk. Overlap leads each chunk in with that many frames of the one before (context for temporal models; Save video chunk drops them). The job folder <outputs>/<job>-chunks keeps the plan and the finished chunks; with resume on, the chunks already saved are left out of the lists, so a stopped run carries on where it ended. Change the processing and the finished chunks stay as they were: turn resume off once (or use another job name) to redo them. |
+| Timecode | `graft.media@1.0/Timecode` | Convert between a frame count and an SMPTE timecode at a frame rate. mode frame_to_timecode writes the timecode of `frame` (offset adds a start timecode, for example 01:00:00:00); timecode_to_frame reads `timecode` back into a frame count. Drop-frame (hh:mm:ss;ff) is for 29.97 and 59.94 fps and is chosen with drop_frame, or by a ';' in the text when reading. |
+| Trim video | `graft.media@1.0/TrimVideo` | Keep a part of a video: from start to end, in frames or in seconds (end 0 = to the end of the clip). Audio is cut to the same span. |
+| Video frames | `graft.core@1.0/VideoFrames` | The frames of a Video value as an image batch, with its frame rate, frame count and audio. A clip without audio gives silence of the clip's length (has audio is then off). |
+| Video from frames | `graft.core@1.0/VideoFromFrames` | Make a Video value from an image batch (one frame per image) at the given frame rate, with optional audio. The audio is cut or padded with silence to the clip's length by sample count (its own sample rate is kept). |
+| Video length | `graft.core@1.0/VideoLength` | Frame count for a duration (or a frame count) rounded to a video family's frames rule (Wan 4n+1, LTX 8n+1, H3 17n+5), with the latent frames it makes and its length in seconds. |
+
+### LTX
+
+| Node | Type | What it does |
+|---|---|---|
+| LTX DFR pass | `graft.ltx@1.0/LTXDFRSample` | One DFR pass of LTX-2.5 distilled (the keyframe canvas): the clip is padded to whole segments of 3 or 4 latent frames and the model generates one extra single-frame keyframe at every segment border along with the video (mode slots), or re-denoises a canvas with the keyframes of the previous pass pinned at keyframe_strength (mode pinned, the spatial epilogue). Without keyframes it starts the canvas (stage 1, usually at half size); with the keyframes of a pass it continues it (stage 2 after LTX DFR upscale, seeded from the latent). frame_tiles > 0 tiles the network call (height and width in two, time in frame_tiles cut on the keyframe seams) and blends the predictions every step. freeze_audio keeps the audio as it is while the video still listens to it. Frame guides in the prompt (LTX frame guides at this size) are honoured; reference is an IC-LoRA reference video (the stage-1 latent at a fraction of this size). The output keeps the padded canvas: LTX DFR trim before decoding. |
+| LTX DFR temporal refine | `graft.ltx@1.0/LTXDFRTemporalRefine` | One temporal round of DFR: the temporal latent upscaler doubles the canvas in time (and the frame rate), then the canvas is denoised in tiles cut on the keyframe seams (2, 4, ... tiles in rounds 1, 2, ...): each tile holds its seam keyframes at 0.95, generates a new keyframe in the middle of every segment and listens to its window of the stage-1 audio, which stays as it is; ancestral Euler with eta 0.5 on 0.975, 0.909375, 0.725, 0.421875. The tiles are stitched on the seams and the keyframes merged. Run it once per doubling. |
+| LTX DFR trim | `graft.ltx@1.0/LTXDFRTrim` | Cut a DFR canvas back to the requested length (the canvas is padded to whole keyframe segments, and doubles with every temporal round): the video to the frames asked for, the audio to the same duration. Then Split audio-video latent and decode. |
+| LTX DFR upscale | `graft.ltx@1.0/LTXDFRUpscale` | Double a DFR canvas in space with the spatial latent upscaler, keyframes included: upscale passes every keyframe through the upscaler on its own (before stage 2); rebuild decodes each keyframe to a picture, enlarges it 2x (Lanczos) and encodes it again (before the spatial epilogue, whose keyframes are finished frames pinned clean). The audio is kept. |
+| LTX latent upscale | `graft.ltx@1.1/LTXLatentUpscale` | Double an LTX-2.5 video latent with a latent upscaler: the spatial upscaler doubles height and width (run the second sampling stage at 2x), the temporal one doubles the frames. The latent is denormalised with the VAE's statistics, upscaled and normalised again, so give the VAE the latent came from. A joint audio-video latent keeps its audio part. |
+
+### Parallax
+
+| Node | Type | What it does |
+|---|---|---|
+| Parallax | `graft.utils@1.0/Parallax` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch. |
+| Parallax (video) | `graft.utils@1.0/ParallaxVideo` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video. |
+
+### Reframe
+
+| Node | Type | What it does |
+|---|---|---|
+| Reframe | `graft.utils@1.0/Reframe` | Crop a batch of frames to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The crop windows come out as JSON. |
+| Reframe (video) | `graft.utils@1.0/ReframeVideo` | Crop a Video to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The frame rate and audio are kept. The crop windows come out as JSON. |
+
+### Text and Titles
+
+| Node | Type | What it does |
+|---|---|---|
+| Add lower third | `graft.media@1.0/AddLowerThird` | Burn a name plate into a video: a name line over a smaller role line on a translucent panel with an accent bar, sliding in from the left over slide seconds and out again at the end of its time. Shown from start for duration seconds (0 = to the end). |
+| Add title | `graft.media@1.0/AddTitle` | Burn a title into a video from start to end (seconds; end 0 = to the end) with fade in and out. The text is drawn at the anchor with the chosen font, colour, outline, shadow and optional box. Size and margin are percentages of the frame height, so a style works at any resolution. Audio and frame rate are kept. |
+| Burn subtitles | `graft.media@1.0/BurnSubtitles` | Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVTT text or a JSON list of {start, end, text} cues (seconds); offset shifts every cue (seconds, negative = earlier). Cues are drawn at the anchor with the chosen font, outline and box; size and margin are percentages of the frame height. Audio is kept. |
+| List fonts | `graft.media@1.0/ListFonts` | The font names the text nodes accept: the bundled Inter faces and every font file in fonts_folder. |
+| Text image | `graft.media@1.0/TextImage` | Draw text onto a canvas of the given size: a transparent one (the mask is the text's alpha) or on a background colour. Connect the image and mask to Overlay video to place a title yourself. |
 
 ## Audio
 
+### Edit
+
 | Node | Type | What it does |
 |---|---|---|
-| Load Audio | `graft.media@1.0/LoadAudio` | Read an audio file, optionally trimmed to a time range. |
-| Save Audio | `graft.media@1.0/SaveAudio` | Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100). |
+| Concat audio | `graft.media@1.0/Concat` | Play the clips one after another, optionally overlapping each junction with a crossfade (the total is shorter by the overlaps). Clips are brought to the first one's sample rate. |
+| Crossfade audio | `graft.media@1.0/Crossfade` | A, then B, with the end of A fading into the start of B over the given seconds (clamped to the shorter clip). |
+| Fade audio | `graft.media@1.0/Fade` | Fade the start in and the end out (seconds; clamped to the clip length). |
+| Fit audio length | `graft.media@1.0/FitLength` | Make the clip exactly this long: cut what is over and pad silence where it is short. The align choice says which side is cut or padded. |
+| Gain | `graft.media@1.0/Gain` | Change the level by a number of decibels. |
+| Join channels | `graft.media@1.0/JoinChannels` | Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence). |
+| Measure loudness | `graft.media@1.0/MeasureLoudness` | Integrated loudness (LUFS), sample peak and true peak (dB) of audio. Needs at least 0.4 s. |
+| Mix audio | `graft.media@1.0/Mix` | Play A and B together: B starts at its offset and each has its own gain in dB. The result is as long as the later end; with prevent clip, a sum above full scale is scaled down. |
+| Mix audio list | `graft.media@1.0/MixList` | Play a list of clips together. Every clip gets the same gain; clip n starts n times the stagger after the first. |
+| Normalize audio | `graft.media@1.0/Normalize` | Scale to a peak level (dBFS) or an integrated loudness (LUFS, ITU-R BS.1770-4). In LUFS mode the gain is lowered when the true peak would pass the ceiling. Silence is passed on unchanged. |
+| Pad audio | `graft.media@1.0/Pad` | Add silence before and after. |
+| Place audio at | `graft.media@1.0/PlaceAt` | Put the clip on a silent track at the offset (seconds). Length 0 makes the track just long enough; a set length cuts whatever falls past it. |
+| Resample audio | `graft.media@1.0/Resample` | Change the sample rate (polyphase Kaiser filter); the length in seconds stays the same. |
+| Split channels | `graft.media@1.0/SplitChannels` | The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice). |
+| To mono | `graft.media@1.0/ToMono` | Average all channels into one. |
+| To stereo | `graft.media@1.0/ToStereo` | Copy a mono clip to left and right; a clip with more than two channels keeps its first two. |
+| Trim audio | `graft.media@1.0/Trim` | Keep the part between start and end (seconds); end 0 = to the end. |
+
+### General
+
+| Node | Type | What it does |
+|---|---|---|
+| Audio from file | `graft.media@1.0/AudioFromFile` | Read an audio file (or the sound of a video) as lossless audio: an optional time range, a target sample rate and a mono or stereo layout. |
+| Audio info | `graft.media@1.0/AudioInfo` | Sample rate, channels, length and the peak level of audio. |
+| Encode audio | `graft.media@1.0/EncodeAudio` | Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to Save audio, Preview audio or a video mux. |
+| Load audio | `graft.media@1.0/LoadAudio` | Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder. |
+| Load audio clip | `graft.media@1.0/LoadAudioClip` | Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the file's sample rate, or at the rate given. The time range is applied while decoding. |
+| Save audio | `graft.media@1.1/SaveAudio` | Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100). |
+| Save audio clip | `graft.media@1.0/SaveAudioClip` | Encode an Audio value to `<prefix>_NNNNN.<ext>` in the output folder (FLAC and WAV lossless, MP3 and Opus by quality). |
+
+### Latent
+
+| Node | Type | What it does |
+|---|---|---|
+| Audio latent mask | `graft.media@1.0/AudioLatentMask` | Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate. |
+| Empty audio latent | `graft.media@1.0/EmptyAudioLatent` | A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family. |
+| Latent frames to seconds | `graft.media@1.0/LatentFramesToSeconds` | The seconds of audio that a number of latent frames of a model family cover. |
+| Seconds to latent frames | `graft.media@1.0/SecondsToLatentFrames` | How many latent frames a model family uses for this many seconds of audio (a family's latent rate is fixed by its autoencoder). |
+| VAE decode audio | `graft.media@1.0/VAEDecodeAudio` | Decode an audio latent into audio with an audio VAE (the family's decoder and vocoder, picked by the VAE). |
+| VAE encode audio | `graft.media@1.0/VAEEncodeAudio` | Encode audio into a latent with an audio VAE. The audio is resampled to the VAE's sample rate and, where the VAE needs it, made mono or stereo. |
 
 ## Text and Prompts
 
@@ -281,25 +664,61 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| String Concat | `graft.std@1.0/StringConcat` | Joins the parts with a separator. |
-| String Template | `graft.std@1.0/StringTemplate` | Fills {0}, {1}… (or the names listed in `names`) of a template with the values; {{ and }} write braces. |
+| String concat | `graft.std@1.0/StringConcat` | Joins the parts with a separator. |
+| String template | `graft.std@1.0/StringTemplate` | Fills {0}, {1}… (or the names listed in `names`) of a template with the values; {{ and }} write braces. |
+
+### LLM
+
+| Node | Type | What it does |
+|---|---|---|
+| Caption (Florence-2) | `graft.core@1.0/Caption` | Caption, detect objects or read text with Microsoft's Florence-2 (MIT). Pick the model.safetensors of a Florence-2 release; its config.json and tokenizer files must sit beside it. Tasks without input: caption, detailed and more detailed captions, object detection, dense region caption, region proposal, OCR, OCR with regions. Tasks with a text input: phrase grounding (a caption), open-vocabulary detection (what to find). Region tasks take a box as x1,y1,x2,y2 pixels. Boxes come out as text lines and as JSON (pixels). |
+| Describe image | `graft.core@1.0/Describe` | Write a description of every picture with a VL model (Qwen3-VL, Qwen2.5-VL, Qwen3.5 file with its vision tower), one run per picture. The default preset captions in one paragraph; the prompt can say what to look at. Use Save Text to write the descriptions next to the saved images. |
+| FLUX 3 prompt upsampler | `graft.flux2@1.0/Flux3PromptUpsample` | Expand a short request into the detailed caption FLUX 3 is trained on, with the FLUX 3 upsampler model (one greedy run). With reference pictures it writes the edit instruction from them (the same pictures, in the same order, as the edit's references); with a layout it writes the layout caption, every box cited as <id> and the box table appended, the given boxes kept exactly. Wire the result into Text encode (FLUX 3). |
+| LLM generate | `graft.core@1.0/LLMGenerate` | Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. Tokens appear in the progress as they are made. Pictures need a VL model file. |
+| Tag image (WD tagger) | `graft.core@1.0/TagImage` | Booru-style tags of a picture with the WD EVA02 large tagger v3 (Apache-2.0). Pick its model.safetensors; selected_tags.csv must sit beside it. Tags above the general threshold, and character tags above the character threshold, come out most likely first as a comma-separated line (a training caption), with the rating. |
 
 ### Load
 
 | Node | Type | What it does |
 |---|---|---|
-| Load Text | `graft.media@1.0/LoadText` | Read a text file (txt, md, json, csv) and/or pasted text. |
+| Load text | `graft.media@1.0/LoadText` | Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines (starting with the comment prefix) and, when skip_empty is on, blank lines. |
+
+### Save
+
+| Node | Type | What it does |
+|---|---|---|
+| Save text | `graft.core@1.0/SaveText` | Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file; append adds the text as a new line. |
 
 ### Select and Random
 
 | Node | Type | What it does |
 |---|---|---|
-| Dynamic String | `graft.utils@1.0/DynamicString` | Pick one line of a multi-line list. |
-| Random Choice | `graft.std@1.0/RandomChoice` | Picks entries from a bank given as text and/or as a file (one entry per line; entries separated by --- may span lines). |
-| Random Line from File | `graft.utils@1.0/RandomLineFromFile` | Pick one non-blank line of a text file. |
-| Round Robin | `graft.utils@1.0/RoundRobin` | Walk through a list, giving every item the same number of runs before moving to the next. |
-| Tag Selector | `graft.utils@1.0/TagSelector` | Look a key up in a table of sections. |
+| Dynamic string | `graft.utils@1.0/DynamicString` | Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) or increment (a different line on each run of the graph). Blank lines are ignored. |
+| Random choice | `graft.std@1.0/RandomChoice` | Picks entries from a bank given as text and/or as a file (one entry per line; entries separated by --- may span lines). |
+| Random line from file | `graft.utils@1.0/RandomLineFromFile` | Pick one non-blank line of a text file. The same seed always gives the same line of the same file (Python's random.Random(seed).choice over the stripped, non-empty lines). |
+| Round robin | `graft.utils@1.0/RoundRobin` | Walk through a list, giving every item the same number of runs before moving to the next. Graft runs are cached and deterministic, so the position is not kept in a hidden counter: it is the seed's value. Set the seed to increment mode starting at 0 and the item advances with every run of the graph (run n gives item (n // images_per_item) mod item count, and wraps around after the last item); fixed mode pins one position. batch_count_needed is items x images_per_item, the number of runs for one full pass. |
+| Style preset | `graft.utils@1.0/StylePreset` | Wrap a prompt in a named style (a template with a negative prompt). The styles are the JSON files in the pack's data/styles folder. Your own negative prompt, if given, is placed before the style's. |
+| Tag selector | `graft.utils@1.0/TagSelector` | Look a key up in a table of sections. Presets are written as `[Key]` followed by its text (the lines of a section are joined with commas), or as `Key: text` lines when there are no sections. Matching ignores case and surrounding spaces; a key that is not found gives the default value. |
 | Wildcard | `graft.std@1.0/Wildcard` | Expands {a\|b\|c} alternatives and __bank__ references with a seeded random stream. |
+
+### Transform
+
+| Node | Type | What it does |
+|---|---|---|
+| Case | `graft.std@1.0/Case` | Changes the case: lower, upper, title (each word) or sentence (each sentence). |
+| Join | `graft.std@1.0/Join` | Joins a list of strings with a separator. |
+| Regex extract | `graft.std@1.0/RegexExtract` | Pulls `group` (0 = the whole match) out of the first match (`first`) and out of every match (`matches`). |
+| Regex match | `graft.std@1.0/RegexMatch` | Tests the text against a regular expression. `groups` holds the whole first match, then its capture groups (empty for a group that did not take part); it is empty when nothing matches. |
+| Split | `graft.std@1.0/Split` | Splits the text at every separator into a list of strings. |
+| String replace | `graft.std@1.0/StringReplace` | Replaces `pattern` in the text. Literal by default; with `regex` on, the pattern is a regular expression and the replacement may use $1 or ${name} for captures ($$ writes a dollar sign). `count` limits the replacements (0 = all). |
+| Trim | `graft.std@1.0/Trim` | Removes whitespace (or the characters listed in `chars`) from both ends, the start or the end. |
+
+### Character
+
+| Node | Type | What it does |
+|---|---|---|
+| Character | `graft.utils@1.0/Character` | Read a character card: pick its character.json (a card is a folder with that file and its reference images). Gives the name, description, trigger words, the reference images (a list, and the first one on its own) and the card's LoRA file name with its strength. `prompt` is your own prompt (optional) with the trigger words and the description put in front, ready for a text encoder. Make cards with Save Character or by hand. |
+| Save character | `graft.utils@1.0/SaveCharacter` | Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the resulting character.json in a Character node. |
 
 ## Preview and Compare
 
@@ -307,20 +726,34 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Preview Audio | `graft.media@1.0/PreviewAudio` | Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it. |
-| Preview Image | `graft.core@1.0/PreviewImage` | Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph). |
-| Preview Latent | `graft.media@1.0/PreviewLatent` | A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted preview maps), enlarged 8x with bilinear filtering. |
-| Preview Mask | `graft.media@1.0/PreviewMask` | Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top (the colour's alpha scales the tint). |
-| Preview Text | `graft.std@1.0/PreviewText` | Shows the text inline and in Outputs (a session-temp text file). |
-| Preview Value | `graft.std@1.0/PreviewAny` | Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes. |
-| Preview Video | `graft.media@1.0/PreviewVideo` | Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder. |
+| Preview audio | `graft.media@1.0/PreviewAudio` | Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it. |
+| Preview audio clip | `graft.media@1.0/PreviewAudioClip` | Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder. |
+| Preview image | `graft.core@1.0/PreviewImage` | Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph). |
+| Preview latent | `graft.media@1.0/PreviewLatent` | A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted preview maps), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only. |
+| Preview mask | `graft.media@1.0/PreviewMask` | Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top (the colour's alpha scales the tint). Masks of a different size than the image are resized to it; a batch of one repeats. |
+| Preview text | `graft.std@1.0/PreviewText` | Shows the text inline and in Outputs (a session-temp text file). |
+| Preview value | `graft.std@1.0/PreviewAny` | Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes. |
+| Preview video | `graft.media@1.0/PreviewVideo` | Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder. |
+| Preview video clip | `graft.media@1.0/PreviewVideoClip` | Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it. |
 
 ### Compare
 
 | Node | Type | What it does |
 |---|---|---|
-| Compare Images | `graft.media@1.0/CompareImages` | Show image batch A against image batch B in a compare viewer (wipe, side by side, difference or onion skin). |
-| Compare Videos | `graft.media@1.0/CompareVideos` | Encode two frame batches as preview videos (as Preview video does) and show them in a compare viewer (wipe or side by side), played in sync by time. |
+| Compare audio | `graft.media@1.0/CompareAudio` | Put two audio clips in the viewer for A/B listening. With match loudness on, B is scaled to A's integrated loudness so the comparison is not decided by volume. Both are shown at the shorter one's channel layout. |
+| Compare images | `graft.media@1.0/CompareImages` | Show image batch A against image batch B in a compare viewer (wipe, side by side, difference or onion skin). The batches are paired by index and the shorter one repeats its last image. B is not resized: the viewer aligns both at the top left and reports a size difference. |
+| Compare videos | `graft.media@1.0/CompareVideos` | Encode two frame batches as preview videos (as Preview video does) and show them in a compare viewer (wipe or side by side), played in sync by time. fps_b of 0 uses fps for B; each side may carry its own audio. |
+
+## Sweep
+
+### 
+
+| Node | Type | What it does |
+|---|---|---|
+| XY sweep: CFG and steps | `graft.utils@1.0/XYCfg` | One image per CFG scale (x) and step count (y) in a labelled grid. Sweep values are numbers separated by commas. |
+| XY sweep: LoRA strength | `graft.utils@1.0/XYLora` | One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-family checkpoints. Sweep values are numbers separated by commas. |
+| XY sweep: seed | `graft.utils@1.0/XYSeed` | One image per seed (x) and CFG scale (y) in a labelled grid. Sweep values are numbers separated by commas. |
+| XY sweep: steps | `graft.utils@1.0/XYSteps` | One image per step count (x) and CFG scale (y) in a labelled grid. Sweep values are numbers separated by commas. |
 
 ## Utilities
 
@@ -328,38 +761,56 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
+| Get | `graft.std@1.0/Get` | Reads the value the Set of the same name holds, with its type. Resolved by the compiler into a direct link: nothing runs. |
 | If | `graft.flow@1.0/If` | Evaluates only the chosen body (`then` or `else`) and what only it reads. |
 | Loop | `graft.flow@1.0/Loop` | Runs the body `count` times in sequence; state_* outputs feed the next iteration, collect_* outputs are gathered into lists. |
 | Map | `graft.flow@1.0/Map` | Runs the body once per element of the `over` inputs (lists zip; a one-element list broadcasts). |
+| Pick | `graft.std@1.0/Pick` | Stops the run at a batch so you can choose. The candidates show on the node; with nothing picked, Pick and the nodes after it do not run. Pick one or more (their numbers, 1 = the first) and run again: everything before Pick comes from the cache and the picked images go on as a batch. |
 | Retry | `graft.flow@1.0/Retry` | Runs the body with seed + attempt until it accepts; effect nodes run only for the accepted attempt. |
+| Set | `graft.std@1.0/Set` | Gives the value on its input a name; every Get of that name in this graph (not across subgraph boundaries) reads it, as if wired. Resolved by the compiler into direct links: nothing runs. |
 
 ### Lists
 
 | Node | Type | What it does |
 |---|---|---|
-| List Index | `graft.std@1.0/ListIndex` | The item at index; a negative index counts from the end. |
-| List Length | `graft.std@1.0/ListLength` | The number of items. |
-| Make List | `graft.std@1.0/MakeList` | Collects the items into a list. |
+| List index | `graft.std@1.0/ListIndex` | The item at index; a negative index counts from the end. |
+| List length | `graft.std@1.0/ListLength` | The number of items. |
+| Make list | `graft.std@1.0/MakeList` | Collects the items into a list. |
 
 ### Logic
 
 | Node | Type | What it does |
 |---|---|---|
+| And | `graft.std@1.0/And` | True when every value is true. |
 | Compare | `graft.std@1.0/Compare` | Compares two Int, Float or String values (strings by Unicode code points). |
+| Not | `graft.std@1.0/Not` | Flips a Bool. |
+| Or | `graft.std@1.0/Or` | True when at least one value is true. |
 | Switch | `graft.std@1.0/Switch` | Passes on values.<index>; only that input is evaluated. |
+| Xor | `graft.std@1.0/Xor` | True when exactly one of a and b is true. |
 
 ### Math
 
 | Node | Type | What it does |
 |---|---|---|
-| Math | `graft.std@1.0/Math` | Arithmetic on a and b (abs, floor, ceil and round read only a). |
+| Clamp | `graft.std@1.0/Clamp` | Limits value to the range min to max (min above max is an error). |
+| Math | `graft.std@1.0/Math` | Arithmetic and trigonometry on a and b. abs, floor, ceil, round, sign, sin, cos, tan (radians), sqrt, log (natural), log2 and log10 read only a; atan2 is atan2(a, b). `int` is the result truncated toward zero; mod takes the sign of b. |
 
 ### Memory
 
 | Node | Type | What it does |
 |---|---|---|
-| Free VRAM | `graft.std@1.0/FreeVRAM` | Passes its value on after freeing VRAM: models not in use (and not kept loaded) leave the GPU, then the GPU cache is emptied. |
-| Unload Model | `graft.std@1.0/UnloadModel` | Unloads exactly the models wired in (VRAM and RAM) once every other node that uses them has finished, then passes the trigger on. |
+| Free VRAM | `graft.std@1.0/FreeVRAM` | Passes its value on after freeing VRAM: models not in use (and not kept loaded) leave the GPU, then the GPU cache is emptied. Wire it between stages (decode the FLUX image, Free VRAM, then the SDXL stage). Freed and remaining VRAM go to the log and the node's run info. |
+| Unload Model | `graft.std@1.0/UnloadModel` | Unloads exactly the models wired in (VRAM and RAM) once every other node that uses them has finished, then passes the trigger on. Models kept loaded are unloaded too: this is an explicit request. |
+
+### Path
+
+| Node | Type | What it does |
+|---|---|---|
+| Path extension | `graft.std@1.0/PathExtension` | The last extension without the dot (empty when there is none). |
+| Path join | `graft.std@1.0/PathJoin` | Joins path parts with /; \ is read as /, and an absolute part (/x or C:/x) starts over. Paths are plain text, so graphs give the same result on every system. |
+| Path name | `graft.std@1.0/PathName` | The file name with its extension. |
+| Path parent | `graft.std@1.0/PathParent` | The folder part of a path (empty when there is none). |
+| Path stem | `graft.std@1.0/PathStem` | The file name without its last extension. |
 
 ### Primitives
 

@@ -4,7 +4,7 @@
   "id": "4f9a553c-3fdf-45ee-a0eb-c92d1d89fa8a",
   "meta": {
     "title": "FLUX.1-dev fp8 with a step cache",
-    "description": "FLUX.1-dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler: on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
+    "description": "FLUX.1-dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler (no skips in the first 20 % and the last 10 % of the steps): on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
     "tags": [
       "flux",
       "dev",
@@ -188,10 +188,10 @@
           "value": 0.12
         },
         "start_percent": {
-          "value": 0
+          "value": 0.2
         },
         "end_percent": {
-          "value": 1
+          "value": 0.9
         },
         "max_consecutive_skips": {
           "value": 3
@@ -255,7 +255,7 @@
         "n_unet": {
           "pos": [
             350,
-            350
+            400
           ]
         },
         "n_te": {
@@ -266,8 +266,8 @@
         },
         "n_ae": {
           "pos": [
-            800,
-            650
+            1050,
+            775
           ]
         },
         "n_pos": {
@@ -280,30 +280,30 @@
         "n_latent": {
           "pos": [
             350,
-            550
+            600
           ]
         },
         "n_samp": {
           "pos": [
-            800,
+            1050,
             225
           ]
         },
         "n_dec": {
           "pos": [
-            1200,
+            1450,
             450
           ]
         },
         "n_save": {
           "pos": [
-            1550,
+            1800,
             400
           ]
         },
         "n_cache": {
           "pos": [
-            600,
+            750,
             350
           ]
         }

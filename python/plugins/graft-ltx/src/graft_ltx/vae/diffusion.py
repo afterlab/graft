@@ -3,7 +3,8 @@ build a context volume from the latents, then one denoising step (`x0` output, a
 patchified pixels. Original single-file key layout (fused `attn.qkv`, `type_emb`, `shared_adaln`).
 
 Ported from diffusers (Apache-2.0) `ltx2_diffusion_decoder.py`; see SOURCE.md. Neighbourhood attention runs as a dense
-masked attention for small grids and as compiled flex attention on CUDA for large ones.
+masked attention through `graft_core.components.attention` for small grids and as compiled flex attention on CUDA for large
+ones (the block-sparse exception recorded in attention.py).
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ import graft as g
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+from graft_core.components.attention import attention
 
 from graft_ltx.vae.tiling import blend, tile_intervals
 
@@ -80,7 +83,7 @@ def neighborhood_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, ke
     if n <= DENSE_MAX_TOKENS or not q.is_cuda:
         if n > DENSE_MAX_TOKENS * 4:
             raise g.Unsupported("the diffusion decoder needs a CUDA device for grids this large; use the convolutional decoder or tile")
-        out = F.scaled_dot_product_attention(q, k, v, attn_mask=dense_mask(t, h, w, kernel, q.device), scale=1.0)
+        out = attention(q, k, v, mask=dense_mask(t, h, w, kernel, q.device), scale=1.0)
     else:
         out = flex_attend(q.contiguous(), k.contiguous(), v.contiguous(), (t, h, w), kernel)
     return out.transpose(1, 2).reshape(b, t, h, w, heads * hd)

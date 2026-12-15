@@ -1,8 +1,8 @@
 //! Colours: roles, surface ladder, state recipes, socket palette.
 
 use crate::Rgba;
-use std::sync::atomic::{AtomicBool, Ordering};
 use graft_types::Type;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ColorRole {

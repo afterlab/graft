@@ -12,7 +12,7 @@
 
 mod pack;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -33,25 +33,52 @@ impl Global for NodeHelp {}
 /// A help page is a short text file; anything larger is refused rather than read.
 const MAX_PAGE_BYTES: u64 = 256 << 10;
 
-/// The help page a plugin ships for a node type: `<plugin folder>/docs/nodes/<id>.md`.
+// `NODE_PAGES`: the pages of the Rust packs (`crates/graft-std/docs/nodes/*.md`), embedded by build.rs.
+include!(concat!(env!("OUT_DIR"), "/node_pages.rs"));
+
+/// The built-in Rust packs: no plugin folder, their pages are embedded.
+const RUST_PACKS: &[&str] = &["graft.std", "graft.flow"];
+
+/// Where a node's help page is.
+pub(crate) enum Page {
+    /// `<plugin folder>/docs/nodes/<id>.md`.
+    File(PathBuf),
+    /// A built-in Rust pack's page.
+    Embedded(&'static str),
+}
+
+/// The help page a plugin ships for a node type: `<plugin folder>/docs/nodes/<id>.md`, or the embedded page of a
+/// built-in Rust pack's node.
 pub(crate) fn node_page(
     catalog: &crate::editor::Catalog,
     ty: &graft_types::NodeTypeRef,
-) -> Option<PathBuf> {
+) -> Option<Page> {
     let graft_types::NodeTypeRef::Plugin { plugin, name, .. } = ty else {
         return None;
     };
     if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return None;
     }
-    let root = catalog.registry().plugin(plugin)?.root.clone()?;
-    let path = root.join("docs").join("nodes").join(format!("{name}.md"));
-    path.is_file().then_some(path)
+    let info = catalog.registry().plugin(plugin)?;
+    match info.root.clone() {
+        Some(root) => {
+            let path = root.join("docs").join("nodes").join(format!("{name}.md"));
+            path.is_file().then_some(Page::File(path))
+        }
+        None if RUST_PACKS.contains(&plugin.to_string().as_str()) => NODE_PAGES
+            .iter()
+            .find(|(id, _)| id == name)
+            .map(|(_, text)| Page::Embedded(text)),
+        None => None,
+    }
 }
 
-/// Opens the page at `path` in the help dialog.
-pub(crate) fn show_page(title: &str, path: &Path, cx: &mut App) -> Result<(), String> {
-    let text = crate::editor::read_bounded(path, MAX_PAGE_BYTES, "a help page")?;
+/// Opens `page` in the help dialog.
+pub(crate) fn show_page(title: &str, page: &Page, cx: &mut App) -> Result<(), String> {
+    let text = match page {
+        Page::File(path) => crate::editor::read_bounded(path, MAX_PAGE_BYTES, "a help page")?,
+        Page::Embedded(text) => (*text).to_owned(),
+    };
     cx.default_global::<NodeHelp>().page = Some((title.to_owned(), text));
     cx.refresh_windows();
     Ok(())
@@ -64,7 +91,10 @@ pub(crate) fn publish_subgraph(
 ) -> Result<String, String> {
     let root = layout_store::resolve_data_dir(None).join("plugins");
     let done = pack::publish(doc, id, &root)?;
-    Ok(format!("Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.", done.title))
+    Ok(format!(
+        "Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.",
+        done.title
+    ))
 }
 
 /// Each step: a title and one or two sentences.

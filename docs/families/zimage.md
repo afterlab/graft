@@ -40,7 +40,8 @@ Base, anything else (most community fine-tunes) is Turbo; set the input to overr
   tiny weights; attention goes through the shared call site and the block loops through `patches.run_blocks` (hook points
   `zimage.noise_refiner.block.<i>.post`, `zimage.context_refiner.block.<i>.post`, `zimage.pre_layers`, `zimage.layers.block.<i>.post`).
 - Image to image is Load image, Scale image (one megapixel, multiple of 16), VAE encode and a Sampler at denoise below 1; hires fix is
-  Upscale latent and a second Sampler. Templates: Z-Image Turbo text to image, Z-Image Base text to image, image to image, hires fix.
+  Upscale latent and a second Sampler. Templates: Z-Image Turbo text to image, Z-Image Base text to image, image to image, hires fix,
+  tiled upscale.
   Examples: `examples/zimage-turbo.graft`, `examples/zimage-turbo-lora.graft`.
 
 ## Limits

@@ -1,0 +1,365 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c9f",
+  "meta": {
+    "title": "MiniMax H3 continue the T2VA clip",
+    "description": "Continuation of the h3-t2va clip (input/h3-t2va.mp4: its 640x384, 124-frame output) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 8 steps at CFG 1, joined after it without the repeated frame.",
+    "tags": [
+      "h3",
+      "video",
+      "audio",
+      "continuation",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "title": "MiniMax H3 model (T2VA / FL2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "inputs": {
+        "width": {
+          "value": 640
+        },
+        "height": {
+          "value": 384
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Clip to continue",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-t2va.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_prev:video"
+        }
+      }
+    },
+    "n_list": {
+      "type": "graft.core@1.0/BatchToList",
+      "inputs": {
+        "batch": {
+          "from": "n_frames:images"
+        }
+      }
+    },
+    "n_lastf": {
+      "type": "graft.std@1.0/ListIndex",
+      "title": "Last frame",
+      "inputs": {
+        "list": {
+          "from": "n_list:items"
+        },
+        "index": {
+          "value": -1
+        }
+      }
+    },
+    "n_g1": {
+      "type": "graft.core@1.0/FrameGuide",
+      "inputs": {
+        "image": {
+          "from": "n_lastf:item"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3Keyframes",
+      "title": "Prompt (what happens next)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "guides": {
+          "from": "n_g1:guides"
+        },
+        "text": {
+          "value": "The red fox from Picture 1 keeps trotting through the snow and stops to sniff the air; the camera keeps tracking beside it. Crunching footsteps, wind in the branches."
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (8 steps, one pass)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_new": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_trim": {
+      "type": "graft.media@1.0/TrimVideo",
+      "title": "Drop the repeated first frame",
+      "inputs": {
+        "video": {
+          "from": "n_new:video"
+        },
+        "unit": {
+          "value": "frames"
+        },
+        "start": {
+          "value": 1
+        },
+        "end": {
+          "value": 0
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.media@1.0/ConcatVideos",
+      "inputs": {
+        "video_a": {
+          "from": "n_prev:video"
+        },
+        "video_b": {
+          "from": "n_trim:video"
+        },
+        "crossfade_frames": {
+          "value": 0
+        },
+        "fit": {
+          "value": "contain"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save the joined clip",
+      "inputs": {
+        "video": {
+          "from": "n_join:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3-continued"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}

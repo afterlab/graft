@@ -5,12 +5,144 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-15
+
+The Video release: video model families with sound, long-video tools, an editing and delivery toolkit around them, and
+a first set of project and batch features.
+
+### Added
+
+- **Video models.** Wan 2.1 and Wan 2.2 (text, image and first/last frame to video, the 14B models streamed from
+  disk, the 4-step LoRA pairs); Wan 2.2 Fun Control and Fun Control-Camera, SCAIL-2 (with long-clip segments),
+  VACE reference and control, S2V (speech to video), Animate and Animate-2, MAGREF and HuMo; InfiniteTalk and
+  MultiTalk talking video; LTX-2.5 (the audio-video transformer with its VAEs, latent upscalers, frame guides and
+  DFR passes); HunyuanVideo 1.5 (text and image to video, and the 720p and 1080p super-resolution stage); and MiniMax
+  H3 with sound (text, first/last frame, reference-to-video, continuation and Regenerate-2K) with H3-Image.
+  Each comes with templates, example workflows and a family page in `docs/families`.
+- **Control for new families.** Fun ControlNet Union patches for FLUX.2 dev and MiniMax H3.
+- **Video to video.** Partial-denoise video to video for Wan, HunyuanVideo and LTX ([video-to-video.md](docs/video-to-video.md)).
+- **Joint audio-video sampling,** and typed Audio and Video load, save and preview nodes with audio editing, loudness,
+  audio tags and audio latent helpers.
+- **Long video.** Lazy video clips and chunked processing with resume, a Wan 2.2 VAE with chunked, tiled causal
+  runs, context windows and segments, image sequences and timecode nodes, and taehv tiny video previews.
+- **Delivery and editing.** Save Video as mp4, webm, gif, animated webp, apng or ProRes (alpha, loop, ping-pong,
+  encode presets), Remux Video, RIFE and FILM frame interpolation, video edit nodes with OpenTimelineIO and EDL
+  export, titles, lower thirds and subtitle burn-in, auto-reframe to 9:16, 4:5 and 1:1 that follows a subject, 2.5D
+  parallax camera moves from a depth map, and a GLSL shader node for images and video.
+- **Interface.** A frame guides overlay in the viewer; histogram, waveform, vectorscope and pixel readout scopes; run a
+  recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
+  Character and Save Character nodes; project folders, where a workflow saved in a project writes to its own
+  outputs folder.
+- **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
+
+### Fixed
+
+- S2V and Animate LoRA skips and regional crops.
+- The interpolation network runs in the compute dtype on the GPU.
+
+## [0.1.0-alpha.4] - 2026-12-15
+
+The Image models, control and speed release: more image model families, ComfyUI workflow import, the control and
+identity tools around them, faster sampling, and a round of interface work.
+
+### Added
+
+- **Image models.** Qwen-Image (20B and 2512) with Edit 2509 and 2511 and Layered (RGBA layers, with Save layers as
+  PSD and Load PSD); Anima; MOSS-Image (with its speed and edit LoRAs); FLUX.2 klein 4B and 9B and FLUX.2 dev;
+  FLUX 3 Image Klein with layout boxes and the prompt upsampler; Krea 2 reference editing. Each comes with
+  templates, example workflows and a family page in `docs/families`.
+- **Control and identity.** Fun ControlNet Union patches (Z-Image, Qwen-Image) and the Anima LLLite depth patch; SD 1.5
+  ControlNet, T2I-Adapter and IP-Adapter, SDXL Union ProMax control types; Depth Anything 3, normal, scribble, M-LSD,
+  segmentation and anime line-art preprocessors; a 2D pose editor with Render Pose; InstantID, PuLID and Face
+  Similarity; FLUX.1 Redux; SAM 3 (text prompts, exemplar boxes, tracking in video) and BiRefNet background removal.
+- **Regional prompting and detail.** Regional conditioning with masks and areas, a Detail Pass node with face
+  detailer templates, Detail Daemon, Color Match, Curves, stylise filters and Filter Masks.
+- **Prompts and text.** Prompt scheduling and alternation ([cabin:castle:0.4], [a|b]), a Variation seed node and
+  LoRA strength per step; prompt autocomplete for embeddings, wildcards and LoRAs; GGUF text encoders, LLMs and
+  vision files; Gemma, Mistral-3, umT5, T5Gemma and byT5 text encoders; LLM generate, Describe image, Caption
+  (Florence-2), Tag image (WD tagger), Save text and prompt presets.
+- **Speed.** Selectable attention backends, regional torch.compile, step cache (First Block Cache, TeaCache), native
+  int8 and scaled-fp8 compute, a two-tier text-encoder output cache, bislerp latent resize, sigma tools, and DyPE,
+  Deep Shrink and HyperTile for beyond-native resolutions.
+- **ComfyUI workflows.** Dropping or opening a ComfyUI workflow or API file converts it into a Graft graph, with a
+  note at the top listing what was not carried over. See docs/comfyui-to-graft.md.
+- **Interface.** Box, point and crop editors for image inputs; a queue with run next, reorder, remove, recall and kept
+  history; sticky notes; named wires (Set and Get cards); node help pages from plugins; publish a subgraph to a
+  user pack; rebindable keyboard shortcuts with conflict display and keymap import and export; a first-run tour;
+  UI scale, high-contrast colours and a screen-reader tree for the app chrome.
+- **Standard nodes.** String, regex, path, logic and math nodes.
+
+### Changed
+
+- ComfyUI files and images now open as a converted graph instead of only their prompt and sampler settings.
+
+### Fixed
+
+- Fun ControlNet Union projections work under sequential offload.
+- LLM generation steps run on the device of the layers.
+- PuLID reads the EVA02-CLIP hidden states before blocks 4, 8, 12, 16 and 20.
+
+## [0.1.0-alpha.3] - 2026-12-15
+
+The Images release: four new image model families, a new engine core underneath them, and a large round of
+interface work around models, outputs and workflows.
+
+### Added
+
+- **Image models.** Z-Image (Turbo and Base), Qwen-Image 2.1 (and Turbo, with edit and multi-reference input,
+  RGBA output and step LoRAs), Krea 2 (Turbo and Raw), Stable Diffusion 1.5 (with textual-inversion embeddings
+  for the CLIP-L and CLIP-G text encoders), and FLUX.1 Krea dev and Kontext dev (reference editing). Each comes
+  with a text to image, image to image, hires fix and tiled upscale template, an example and a family page in
+  `docs/families`. Their LoRA files (the Krea 2 and Qwen-Image 2.1 Turbo LoRAs among them) are recognised by family.
+- **Engine core.** Quantised weights (FP8, INT8, NVFP4, MXFP8 and every GGUF type) decode and run for all
+  families, with quantisation badges in the model lists. Large models stream from disk with partial residency
+  instead of failing to fit, and large text encoders stream instead of running on the CPU. A decoder-LLM text
+  runtime (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5) with picture and video inputs, a Load Text Encoder node, and
+  CLIP and SigLIP image encoders. A Wan 2.1 / Qwen-Image VAE family with RGBA variants.
+- **Sampling.** N-dimensional flow sampling with shift modes, reference inputs and sampler hooks; guidance
+  methods (NAG, APG and others), CFG modes, a two-expert hand-off, new samplers (heun, lcm, res_multistep,
+  er_sde), the kl_optimal scheduler and a Model Sampling override. TAESD, TAESDXL, TAEF1 and TAEF2 work as
+  preview decoders.
+- **LoRA.** More LoRA formats (OFT, BOFT, GLoRA and DiT-family vocabularies), streamed and baked patching,
+  model patch files, a LoRA Stack and a Prompt LoRAs node, and a LoRA picker with a repeat-rows control.
+- **Models.** A Model Files sidebar (duplicates, disk use, trash, extra folders), a Model Info sidebar with
+  notes, trigger words and per-model defaults, model sidecar files with Civitai lookup by hash, starter models
+  and install by Hugging Face repository, Civitai version or link, a Network and privacy page, and a list of
+  missing models on opening a workflow that records where each one came from and offers to download it.
+- **Interface.** Run to Here and Run This Output; gallery and library sidebars (recent outputs with filters,
+  open, reveal, drag to canvas and delete; template browser and workflow list); a Frames sidebar with bypass
+  and mute modes for the nodes a frame holds; dropping or pasting an image makes a Load Image node; import of
+  A1111, Forge and Civitai settings, and of the prompt and sampler settings of ComfyUI files and images (the
+  ComfyUI graph itself is explained, not converted); prompt editing aids (Ctrl+Up/Down weight,
+  syntax hint, CLIP token count); node favourites and recents, run notifications, keep awake, run on change,
+  system info and an error report; GPU status from NVML; alpha shown over a checkerboard.
+- **Image nodes.** Alpha end to end (Save and Preview alpha input, Join Image Alpha, Premultiply, Unpremultiply,
+  mask from alpha in Load Image), 16-bit PNG and TIFF, DPI and ICC profiles, TIFF and AVIF, Save Image tokens,
+  A1111 parameters, an AI label and content credentials, Scale Image modes with letterbox, Load Images from
+  Folder, info nodes, image concat and grid, and labelled XY grids with sweep recipes.
+- **Presets.** Resolution presets by model family and style presets as data files.
+- **Setup.** The PyTorch build is chosen by GPU architecture, a warning appears when the driver falls back to
+  system memory, and Graft offers to install ffmpeg. `graft env plan` and `graft env sync` say why the CPU build of
+  PyTorch was chosen.
+
 ### Changed
 
 - New Graft logo and app icon: the Current symbol in the Volt palette, in the title bar, About, start and setup
   screens, the program and installer icons, the AppImage (now with Graft's own desktop entry and every icon size
   from 16 to 512 pixels), a Setup.exe splash, and the README banner. The brand files and their usage rules are in
   `assets/brand`.
+- Node cards are redrawn: 8 px corners, a header with a collapse chevron and an info icon, full-width controls
+  under their captions, and larger sockets. Cards with several controls are taller, so tightly packed graphs may
+  overlap until nodes are moved.
+
+### Fixed
+
+- FLUX.2 klein transformers were labelled as FLUX.1 Depth.
+- Template tags read as family names ("Qwen-Image 2.1", "SD 1.5", "Z-Image"), and imported settings no longer
+  stack cards on top of each other.
+- Latent Info now reads the latent layout of the model family.
+- The node header's phase tag covers the whole category.
+
 
 ## [0.1.0-alpha.2] - 2026-12-14
 
@@ -105,6 +237,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
+[0.1.0-alpha.3]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/afterlab/graft/releases/tag/v0.1.0-alpha.1

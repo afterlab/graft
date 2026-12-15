@@ -1,0 +1,116 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000108",
+  "meta": {
+    "title": "2.5D parallax camera move from a depth map",
+    "description": "Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; edges are stretched, not painted in. The image path is a placeholder: pick a file on the Load image node. Needs a Depth Anything 3 model.safetensors.",
+    "tags": [
+      "video",
+      "parallax",
+      "depth",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1",
+      "graft.media": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_depth": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "mapping": {
+          "value": "inverse"
+        },
+        "normalise": {
+          "value": "percentile"
+        },
+        "near_white": {
+          "value": true
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_px": {
+      "type": "graft.utils@1.0/ParallaxVideo",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "depth": {
+          "from": "n_depth:map"
+        },
+        "move": {
+          "value": "dolly in"
+        },
+        "amount": {
+          "value": 0.25
+        },
+        "frames": {
+          "value": 72
+        },
+        "fps": {
+          "value": 24
+        },
+        "easing": {
+          "value": "smooth"
+        },
+        "loop": {
+          "value": "none"
+        },
+        "zoom": {
+          "value": 1.05
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_px:video"
+        },
+        "filename_prefix": {
+          "value": "parallax-dolly"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        },
+        "pixel_format": {
+          "value": "yuv420p"
+        }
+      }
+    }
+  }
+}

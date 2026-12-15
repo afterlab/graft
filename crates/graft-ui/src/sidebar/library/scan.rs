@@ -82,10 +82,10 @@ pub fn load(ui_dir: Option<&Path>) -> (Vec<Flow>, Vec<graft_core::project::Proje
         for r in crate::start::RecentStore::in_dir(dir).load() {
             if let Some(flow) = read(&r.path, Source::Recent) {
                 let root = r.path.parent().and_then(graft_core::project::root_of);
-                if let Some(p) = root.and_then(|r| graft_core::project::read(&r)) {
-                    if !projects.iter().any(|q| q.path == p.path) {
-                        projects.push(p);
-                    }
+                if let Some(p) = root.and_then(|r| graft_core::project::read(&r))
+                    && !projects.iter().any(|q| q.path == p.path)
+                {
+                    projects.push(p);
                 }
                 out.push(flow);
             }

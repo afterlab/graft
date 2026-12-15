@@ -40,7 +40,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.flux2@1.0/LoadFlux2KleinTextEncoder",
       "title": "Text encoder",
       "inputs": {
         "file": {
@@ -49,9 +49,6 @@
             "kind": "text_encoder",
             "arch": "qwen3_4b"
           }
-        },
-        "family": {
-          "value": "flux2"
         },
         "storage": {
           "value": "auto"
@@ -460,19 +457,19 @@
         "n_img2": {
           "pos": [
             0,
-            1000
+            1150
           ]
         },
         "n_s1": {
           "pos": [
             350,
-            750
+            800
           ]
         },
         "n_s2": {
           "pos": [
             350,
-            1000
+            1750
           ]
         },
         "n_e1": {
@@ -496,13 +493,13 @@
         "n_neg": {
           "pos": [
             350,
-            250
+            300
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            500
+            550
           ]
         },
         "n_r1": {
