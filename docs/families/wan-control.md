@@ -1,4 +1,4 @@
-# Wan Fun Control, Fun Control-Camera and SCAIL-2
+# Wan Fun Control, Fun Control-Camera, SCAIL-2 and VACE
 
 Controlled Wan video on the Wan family's network (see [wan.md](wan.md)), each with its own loader and conditioning node.
 Text (umT5-XXL, **Text encode (Wan)**), **Load VAE**, **Sampler**, **VAE decode video** and **Load LoRA** are the shared
@@ -54,10 +54,33 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
 - Limits: the default driving mask is the drawn pose (DWPose colours), not SCAIL-2's own 3D pose renders; a
   pose render made elsewhere can be wired as `pose_video`.
 
+## Wan VACE (ali-vilab/VACE and VideoX-Fun, Apache-2.0)
+
+Reference pictures and a control video on Wan 2.1 VACE 1.3B / 14B and the Wan 2.2 VACE Fun A14B experts. A VACE file is
+a Wan T2V network plus the VACE branch (`vace_patch_embedding` and 15 `vace_blocks` on 1.3B, 8 on 14B / A14B), whose
+hints are added to every second (1.3B) or fifth (14B, A14B) network block.
+
+- **Load Wan VACE model** (`LoadWanVace`): fp16 / bf16, scaled fp8 and GGUF stay as stored. A file whose name says
+  high_noise / low_noise (or Wan 2.2) is a Wan 2.2 VACE Fun A14B expert: wire the high-noise one to the Sampler's
+  `model` and the low-noise one to `model_2` (hand-off at model time 0.875); `expert` overrides the name. Each expert
+  runs its own VACE branch.
+- **Wan VACE** (`WanVace`), on both prompts, with the Wan 2.1 VAE: `reference_image` (pictures whose subject, character
+  or style the clip takes; each picture of the batch is one reference, up to 4, fitted on white as the reference
+  pipeline does, or cropped), `control_video` (pose, depth, lines, gray scale, a layout ... one picture per frame;
+  fewer than the clip: the rest is gray, no control), `strength` (the context scale). The latent has one frame per
+  reference before the clip; **Wan VACE trim references** (`WanVaceTrimLatent`) drops them after sampling, before
+  **VAE decode video**. Chain Wan VACE to stack contexts (same number of references).
+- Defaults: Wan 2.1 VACE UniPC at shift 16, guidance 5, 50 steps (Wan2.1 generate.py); Wan 2.2 VACE Fun A14B Euler at
+  shift 12, guidance 5, 50 steps (VideoX-Fun); 16 fps; sides multiples of 16.
+- Not exposed: VACE's masked modes (inpainting, outpainting, first-frame extension); there is no mask input. LoRAs on
+  VACE files (Load LoRA's Wan index does not read them yet).
+
 ## Templates and examples
 
-Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`).
+Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`),
+Wan VACE reference and control (`wan-vace`).
 Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`,
-`examples/wan21-scail2-long.graft` (61 frames in two segments).
+`examples/wan21-scail2-long.graft` (61 frames in two segments), `examples/wan21-vace-1.3b.graft` (a still as reference and
+its depth video as control), `examples/wan22-fun-vace-a14b.graft` (a character picture moving as a pose video shows).
 
-No watermark is applied by either upstream pipeline, so Graft adds none.
+No watermark is applied by any of these upstream pipelines, so Graft adds none.
