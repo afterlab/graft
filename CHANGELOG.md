@@ -13,7 +13,7 @@ identity tools around them, faster sampling, and a round of interface work.
 ### Added
 
 - **Image models.** Qwen-Image (20B and 2512) with Edit 2509 and 2511 and Layered (RGBA layers, with Save layers as
-  PSD and Load PSD); Anima; MOSS-Image (with its speed and edit LoRAs); FLUX.2 klein 4B and 9B and FLUX.2 dev;
+  PSD and Load PSD); Anima; MOSS-Image (with its edit LoRA); FLUX.2 klein 4B and 9B and FLUX.2 dev;
   FLUX 3 Image Klein with layout boxes and the prompt upsampler; Krea 2 reference editing. Each comes with
   templates, example workflows and a family page in `docs/families`.
 - **Control and identity.** Fun ControlNet Union patches (Z-Image, Qwen-Image) and the Anima LLLite depth patch; SD 1.5
@@ -24,7 +24,7 @@ identity tools around them, faster sampling, and a round of interface work.
   detailer templates, Detail Daemon, Color Match, Curves, stylise filters and Filter Masks.
 - **Prompts and text.** Prompt scheduling and alternation ([cabin:castle:0.4], [a|b]), a Variation seed node and
   LoRA strength per step; prompt autocomplete for embeddings, wildcards and LoRAs; GGUF text encoders, LLMs and
-  vision files; Gemma, Mistral-3, umT5, T5Gemma and byT5 text encoders; LLM generate, Describe image, Caption
+  vision files; Mistral-3, umT5 and T5Gemma text encoders; LLM generate, Describe image, Caption
   (Florence-2), Tag image (WD tagger), Save text and prompt presets.
 - **Speed.** Selectable attention backends, regional torch.compile, step cache (First Block Cache, TeaCache), native
   int8 and scaled-fp8 compute, a two-tier text-encoder output cache, bislerp latent resize, sigma tools, and DyPE,
