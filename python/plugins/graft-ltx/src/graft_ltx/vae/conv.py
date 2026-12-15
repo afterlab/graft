@@ -278,9 +278,8 @@ def decode_chunked(decoder: Decoder, z: torch.Tensor, frames: int, check: Callab
     chunks = z.split(frames, dim=2)
     pieces = stage(decoder.conv_in, ((x, i == len(chunks) - 1) for i, x in enumerate(chunks)), frames)
     for block in decoder.up_blocks:
-        for layer in block.res_blocks if isinstance(block, ResStack) else (block,):
-            scale *= layer.stride[0] if isinstance(layer, Upsample) else 1
-            pieces = stage(layer, pieces, frames * scale)
+        scale *= block.stride[0] if isinstance(block, Upsample) else 1
+        pieces = stage(block, pieces, frames * scale)
     out = []
     for x, _ in stage(decoder.to_pixels, pieces, frames * scale):
         out.append(x)

@@ -586,7 +586,11 @@ def _find_blocks(torch: Any, module: Any) -> list[Any]:
             chosen.append((name, m))
     if chosen:
         order = {name: i for i, (name, _m) in enumerate(module.named_modules())}
-        return [blk for _name, m in sorted(chosen, key=lambda c: order[c[0]]) for blk in m]
+
+        def called(stack: Any) -> list[Any]:  # a list inside a list has no forward of its own: its children are the blocks
+            return [b for m in stack for b in (called(m) if isinstance(m, nn.ModuleList) else [m])]
+
+        return [blk for _name, m in sorted(chosen, key=lambda c: order[c[0]]) for blk in called(m)]
     kids = [c for c in module.children() if tensor_refs(c)]
     return kids if len(kids) >= 2 else [module]
 

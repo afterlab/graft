@@ -132,7 +132,7 @@ def workspace(shape: tuple[int, ...], module: LtxVideoVAE | None = None) -> int:
     t, h, w = (shape[2] if len(shape) == 5 else 1), shape[-2] * 32, shape[-1] * 32
     frames = (t - 1) * 8 + 1
     if module is not None and module.kind == "diffusion":
-        f, side = DIFFUSION_TILES[0]
+        f, side = DIFFUSION_TILES[2]
         work = DIFFUSION_FIXED + min(frames * h * w, f * side * side) * DIFFUSION_BYTES / 0.9
     else:
         work = min(frames, 48) * h * w * POSITION_BYTES / VRAM_SHARE

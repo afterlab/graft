@@ -244,6 +244,9 @@
         },
         "downscale": {
           "value": 1
+        },
+        "model": {
+          "from": "n_lora:model"
         }
       }
     },

@@ -151,10 +151,10 @@
     },
     {
       "id": "LTXApplyGuides",
-      "version": "1.0",
+      "version": "1.1",
       "title": "LTX frame guides",
       "category": "conditioning/video",
-      "description": "Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (the LoRA's own factor when it records one). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take.",
+      "description": "Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (wire the model with its IC-LoRA to take the factor the LoRA records). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take.",
       "inputs": [
         {
           "name": "positive",
@@ -202,13 +202,20 @@
         {
           "name": "downscale",
           "ty": "Int",
-          "description": "Reference / control guides at 1/downscale of the clip's size (IC-LoRA reference_downscale_factor).",
+          "description": "Reference / control guides at 1/downscale of the clip's size (the IC-LoRA's reference_downscale_factor). The wired model's IC-LoRA wins when it records one.",
           "advanced": true,
           "constraints": {
             "min": 1,
             "max": 8
           },
           "default": 1
+        },
+        {
+          "name": "model",
+          "ty": "Model<ltx2>",
+          "description": "The model with its IC-LoRA: sets the size of control guides.",
+          "optional": true,
+          "constraints": {}
         }
       ],
       "outputs": [
@@ -1611,6 +1618,6 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
-  "manifest_hash": "6867e871007e91ae2b0902ac11706b986f9adfcc8452ddbe30fb8bc2254f8d74",
-  "code_hash": "cfa62b6ff1623a392625a760b2008105d55d6034befac52cc6d8f7ab49106dbe"
+  "manifest_hash": "779cf198a3b1a3d6b56354db90fcde7c0d6b3f5ef74f3ad3f0c2d160851f10ba",
+  "code_hash": "0057910e40fb51f9109d077bd9411a158ac0e53250b973e611ab5523f6622b10"
 }

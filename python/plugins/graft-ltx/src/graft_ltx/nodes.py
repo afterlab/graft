@@ -298,6 +298,8 @@ def _mapper(resolved, layout, frames, *, ctx, vae, width, height, crf, downscale
         for m in resolved:
             kind = "frame" if m.role == "keyframe" else "reference"
             scale = 1 if kind == "frame" else max(1, int(downscale))
+            if width % (32 * scale) or height % (32 * scale):
+                raise g.UserError(f"control videos at 1/{scale} need a clip size that is a multiple of {32 * scale}, got {width}x{height}")
             pix = m.pixels[: _valid_frames(m.pixels.shape[0])]
             x = _fit(pix, width // scale, height // scale)
             if x.shape[0] == 1 and crf > 0 and kind == "frame":
@@ -313,14 +315,14 @@ register_guide_mapper(ARCH, _mapper)
 
 @g.node(
     id="LTXApplyGuides",
-    version="1.0",
+    version="1.1",
     title="LTX frame guides",
     category="conditioning/video",
     keywords=["LTXVImgToVideo", "LTXVAddGuide", "image to video", "first frame", "last frame", "keyframes", "ic-lora", "control video"],
     description="Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames "
                 "(image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its "
                 "strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale "
-                "of its size (the LoRA's own factor when it records one). Single pictures are re-compressed at H.264 CRF 18 first, "
+                "of its size (wire the model with its IC-LoRA to take the factor the LoRA records). Single pictures are re-compressed at H.264 CRF 18 first, "
                 "as the model was trained (0 skips it). Wire the latent the sampler will take.",
     inputs=[
         In("positive", "Conditioning<ltx2>"),
@@ -330,22 +332,28 @@ register_guide_mapper(ARCH, _mapper)
         In("guides", f"Opaque<{GUIDES_KIND}>", label="Frame guides"),
         In("crf", "Int", default=18, min=0, max=51, advanced=True, description="H.264 CRF for picture guides (18 for LTX-2.5; 0 skips)."),
         In("downscale", "Int", default=1, min=1, max=8, advanced=True,
-           description="Reference / control guides at 1/downscale of the clip's size (IC-LoRA reference_downscale_factor)."),
+           description="Reference / control guides at 1/downscale of the clip's size (the IC-LoRA's reference_downscale_factor). "
+                       "The wired model's IC-LoRA wins when it records one."),
+        In("model", "Model<ltx2>", optional=True, description="The model with its IC-LoRA: sets the size of control guides."),
     ],
     outputs=[Out("positive", "Conditioning<ltx2>"), Out("negative", "Conditioning<ltx2>")],
     device="gpu",
     models=["vae"],
 )
 def ltx_apply_guides(ctx: g.Context, *, positive: g.ConditioningValue, vae: g.ModelHandle, latent: g.LatentValue, guides: FrameGuides,
-                     negative: g.ConditioningValue | None = None, crf: int = 18, downscale: int = 1) -> dict:
+                     negative: g.ConditioningValue | None = None, crf: int = 18, downscale: int = 1,
+                     model: g.ModelHandle | None = None) -> dict:
+    from graft_ltx.lora import reference_scale
+
     video = (latent.parts or {}).get("video", latent.samples)
     if video.ndim != 5:
         raise g.UserError(f"LTX frame guides need a video latent [B, 128, F, h, w], got {tuple(video.shape)}")
     f, h, w = video.shape[2:]
     frames = (f - 1) * 8 + 1
-    mapped = map_guides(ARCH, guides, frames, ctx=ctx, vae=vae, width=w * 32, height=h * 32, crf=int(crf), downscale=int(downscale))
-    ctx.log.info("LTX guides: %s", ", ".join(f"{m['kind']} at frame {m['frame']} ({m['pixels']} frames, strength {m['strength']:g})"
-                                              for m in mapped) or "none")
+    scale = (reference_scale(model.descriptor) if model is not None else None) or int(downscale)
+    mapped = map_guides(ARCH, guides, frames, ctx=ctx, vae=vae, width=w * 32, height=h * 32, crf=int(crf), downscale=scale)
+    ctx.log.info("LTX guides: %s", ", ".join(f"{m['kind']} at frame {m['frame']} ({m['pixels']} frames, strength {m['strength']:g}"
+                                              + (f", 1/{m['scale']} size)" if m["scale"] > 1 else ")") for m in mapped) or "none")
 
     def add(cond: g.ConditioningValue | None) -> g.ConditioningValue | None:
         if cond is None:
