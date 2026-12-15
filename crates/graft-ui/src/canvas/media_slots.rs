@@ -363,6 +363,8 @@ impl CanvasView {
         }
         drop(graph);
         if !ops.is_empty() {
+            // The two number rows show the new seconds at the next frame, even a focused one.
+            self.widgets.resync([(ix, start as u16), (ix, end as u16)]);
             self.log(format_args!("region {ix} = {a:.3}..{b:.3}"));
             self.transact(Transaction { ops, label: Some("Set region".into()), coalesce: None }, cx);
         }
