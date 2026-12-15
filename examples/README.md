@@ -55,9 +55,9 @@ running an example fills each one with an installed file of that kind (pick anot
 | `qwen-image-21-edit` | Qwen-Image 2.1 Turbo edit with three condition images: two generated transparent product pictures and the example picture, 8 saved sigmas |
 | `qwen-image-21-turbo-lora` | the Qwen-Image 2.1 base model with a Turbo (step-distillation) LoRA on the Turbo schedule |
 | `h3-image` | MiniMax H3-Image (step-distilled) at 2048x2048: Qwen3-VL-32B text encoder, its own 6-step grid with one output head per step, no guidance |
-| `h3-t2va` | MiniMax H3 text to video with sound, small and short: 448x256, 90 frames at 24 fps with stereo 32 kHz audio, 8 steps at CFG 1 (video shift 12, sound shift 3), one MP4 |
+| `h3-t2va` | MiniMax H3 text to video with sound, small and short: 448x256, 90 frames at 24 fps with stereo 32 kHz audio, 20 steps at CFG 1 (video shift 12, sound shift 3), one MP4 |
 | `h3-fl2va` | MiniMax H3 first and last frame to video with sound, 4 steps: two crops of `input/source.png` as keyframes (Frame guide at 0 and -1), a 4-step FL2V turbo LoRA, 448x256, 90 frames, 4 steps |
-| `h3-ref2va` | MiniMax H3 reference to video with sound (Ref2VA file): `input/source.png` as Picture 1 and 3 s of `input/speech.wav` as Audio 1, 640x384, 124 frames, 8 steps |
+| `h3-ref2va` | MiniMax H3 reference to video with sound (Ref2VA file): `input/source.png` as Picture 1 and 3 s of `input/speech.wav` as Audio 1, 640x384, 124 frames, 20 steps |
 | `h3-ref2va-turbo` | The same with the 4-step Ref2V turbo LoRA at 4 steps |
 | `h3-continue` | Continue the `h3-text-to-video` clip (`input/h3-t2va.mp4`) by FL2VA from its last frame, joined after it |
 | `h3-image-edit` | MiniMax H3-Image edit a picture: `input/source.png` as Picture 1 (a vision block in the prompt and a reference latent at its own size), 6 steps |
@@ -87,7 +87,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `qwen-image-fun-controlnet` | Qwen-Image 2512 (Q4_K_M GGUF) following a canny map through the 2512 Fun ControlNet Union patch on both prompts, true CFG 4 |
 | `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 GGUF, memory mode auto) following a Depth Anything 3 depth map through the FLUX.2 dev Fun ControlNet Union patch, 1024x1024, 20 steps, guidance 4 |
-| `h3-fun-controlnet` | MiniMax H3 following a depth video (a parallax dolly-in of `input/source.png`, depth per frame) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 8 steps (needs graft.control, graft.utils, graft.media) |
+| `h3-fun-controlnet` | MiniMax H3 following a depth video (a parallax dolly-in of `input/source.png`, depth per frame) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 20 steps (needs graft.control, graft.utils, graft.media) |
 | `anima-lllite` | Anima following a Depth Anything 3 depth map through an Anima ControlNet-LLLite depth patch, CFG 4.5 |
 | `flux-dev-attention-backends` | FLUX.1 dev with a chosen attention backend: FLUX.1 dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler |
 | `flux-dev-compile-blocks` | FLUX.1 dev with compiled blocks: FLUX.1 dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time |

@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c80",
   "meta": {
     "title": "MiniMax H3 reference to video with sound, fixed seed",
-    "description": "MiniMax H3 Ref2VA (its own transformer file): input/source.png as Picture 1 and 3 s of input/speech.wav as Audio 1 (MiniMax H3 reference nodes, in that order), 640x384, 124 frames at 24 fps with stereo 32 kHz sound, 8 steps at CFG 1. The picture is read by the Qwen3-VL encoder (a vision block after \"<Picture 1>: \") and encoded by the video VAE at a 2048 short edge; the speech is encoded by the audio VAE; both anchor the whole run.",
+    "description": "MiniMax H3 Ref2VA (its own transformer file): input/source.png as Picture 1 and 3 s of input/speech.wav as Audio 1 (MiniMax H3 reference nodes, in that order), 640x384, 124 frames at 24 fps with stereo 32 kHz sound, 20 steps at CFG 1. The picture is read by the Qwen3-VL encoder (a vision block after \"<Picture 1>: \") and encoded by the video VAE at a 2048 short edge; the speech is encoded by the audio VAE; both anchor the whole run.",
     "tags": [
       "h3",
       "video",
@@ -196,7 +196,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -214,7 +214,7 @@
           }
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1

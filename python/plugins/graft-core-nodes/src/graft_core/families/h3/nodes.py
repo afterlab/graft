@@ -58,7 +58,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "(its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 "
                 "and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, "
                 "CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler "
-                "simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs "
+                "simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs "
                 "were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and "
                 "the H3 audio VAE) and Empty MiniMax H3 latent. " + _LONG,
     type_params={"A": g.arch(from_model_file="file")},

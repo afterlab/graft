@@ -80,9 +80,10 @@ the same projection with the time embedder.
 - Sampling: one sampler run over the joint latent (two parts). Two flow schedules with the same step count: video on a
   sigma shift of 12, sound on 3, each `linspace(1, 0, steps + 1)` through the shift (scheduler `simple`; diffusers'
   `num_inference_steps` is Graft's steps + 1). Guidance-distilled: one forward per step, CFG 1, no negative prompt.
-  Euler is the release's update; `lcm` gives the re-noising update some few-step LoRAs were trained with. Default 8
-  steps (the release does not fix one; community examples use 8), 4 or 8 with a turbo LoRA. The text rows take the
-  video's timestep; keyframe rows are held at `max(t, 0.999)`.
+  Euler is the release's update; `lcm` gives the re-noising update some few-step LoRAs were trained with. Templates use
+  20 steps (ComfyUI's default too; diffusers defaults to 50): 24 and 49 steps look alike in a 640x384 clip, 8 is a
+  draft with softer backgrounds and quieter ambience, and a turbo LoRA takes 4 or 8. The sound is as loud as the scene:
+  a quiet landscape is near -50 LUFS, speech near -22. The text rows take the video's timestep; keyframe rows are held at `max(t, 0.999)`.
 - Latent: `EmptyMiniMaxH3Latent` (24 fps; frames rounded up to `17n+5`, `5n+2` latent frames; 40 audio latents per
   second, `[B, 64, L]`). The release generates 5 to 15 s at a short edge of 768 and at most 768 x 1344; shorter clips
   (down to 22 frames) and other sizes run (unconfirmed quality; the node warns). 768p x 15 s is about 108k rows in one

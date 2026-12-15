@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c86",
   "meta": {
     "title": "MiniMax H3 continue a clip, from the whole clip",
-    "description": "Continuation by Ref2VA: the clip (cut to the new clip length, with its sound) is Video 1 of a MiniMax H3 Ref2VA request, so motion, camera, look and voices carry over into a new clip, which is joined after the old one. Ref2VA transformer file, 8 steps at CFG 1. The FL2VA continuation (h3-continue-clip) keeps the exact last frame instead.",
+    "description": "Continuation by Ref2VA: the clip (cut to the new clip length, with its sound) is Video 1 of a MiniMax H3 Ref2VA request, so motion, camera, look and voices carry over into a new clip, which is joined after the old one. Ref2VA transformer file, 20 steps at CFG 1. The FL2VA continuation (h3-continue-clip) keeps the exact last frame instead.",
     "tags": [
       "h3",
       "video",
@@ -181,7 +181,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -196,7 +196,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
