@@ -63,7 +63,7 @@ def _inspect(path: Path) -> Any:
 def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     if base is None:
         return {}
-    from graft_core.families.wan.lora_keys import VOCAB
+    from graft_core.families.wan.lora_keys import _IMAGE_NAMES, IMAGE_BRANCH, MODULATION, VOCAB
     from graft_core.families.wan.s2v.loaders import inspect
     from graft_core.families.wan.s2v.network import WanS2VModel
     from graft_core.loading.meta import empty_module
@@ -72,7 +72,15 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
     cfg = inspect(base)[1]
     shapes = t._cached(("shapes", ARCH, cfg), lambda: t.weight_shapes(empty_module(lambda: WanS2VModel(cfg))))
-    return {"model": t._cached(t._model_key(ARCH, base), lambda: vocab_index("transformer", shapes, VOCAB, live="reference"))}
+
+    def build() -> Any:  # as the Wan index: modulation offsets skipped; S2V has no CLIP image branch
+        n = cfg.base.num_layers
+        index = vocab_index("transformer", shapes, VOCAB, live="reference")
+        index.mark_absent([f"blocks.{i}.modulation" for i in range(n)] + ["head.modulation"], MODULATION)
+        index.mark_absent([f"blocks.{i}.{x}" for i in range(n) for x in _IMAGE_NAMES], IMAGE_BRANCH)
+        return index
+
+    return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
 SPEC = FamilySpec(
