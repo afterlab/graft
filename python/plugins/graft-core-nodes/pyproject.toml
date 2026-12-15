@@ -56,6 +56,7 @@ opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
     { kind = "graft.core.frame_guides", title = "Frame guides" },
+    { kind = "graft.core.h3_references", title = "MiniMax H3 references" },
     { kind = "graft.core.llm", title = "Language model" },
 ]
 

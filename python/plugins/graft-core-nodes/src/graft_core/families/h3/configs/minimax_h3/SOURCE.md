@@ -35,4 +35,10 @@ before_encoder,encoders,before_denoise,denoise,decoders}.py` and `diffusers/sche
 schedules, shift 12 and 3); the audio key names follow `convert_minimax_h3_transformer_checkpoint_to_diffusers` in
 `diffusers/loaders/single_file_utils.py`.
 
+Ref2VA (`families/h3/ref2va.py`, the Ref2VA branch of `families/h3/adapter.py`, `encode_references` in
+`families/h3/text.py`) follows `diffusers/modular_pipelines/minimax_h3/{references,before_encoder,encoders,before_denoise,
+denoise}.py` (`MiniMaxH3Ref2VASetupStep`, `MiniMaxH3Ref2VATextEncoderStep`, `MiniMaxH3Ref2VAReferenceEncoderStep`,
+`MiniMaxH3Ref2VAPrepareLayoutStep`, `MiniMaxH3SetTimestepsStep`); the reference rows are packed by modality instead of
+by request (same positions, tags and timesteps).
+
 No watermark: the diffusers MiniMax H3 and H3-Image pipelines apply none, so Graft adds none.

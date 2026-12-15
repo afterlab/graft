@@ -15,10 +15,17 @@ Every row carries the index of its timestep among the call's distinct ones: vide
 sigma_video, audio rows t_audio = 1 - sigma_audio (the two parts have their own schedules: video shift 12, audio 3),
 keyframe rows max(t_video, 0.999). The network predicts the data-ward velocity (x0 = x + sigma v); Graft's flow
 convention is x0 = x - sigma v, so both parts' predictions are returned negated.
+
+Ref2VA (references described `ref image` / `ref video` / `ref audio` / `ref video sound`, `ref2va.py`) packs
+`[text | reference video rows | reference audio rows | target audio | generated video rows]` instead, with the
+positions and row timesteps of `ref2va.positions` / `ref2va.row_timesteps`; visual references are noised to t = 0.999 with
+a fixed seeded noise (as keyframes), reference sound rows ride clean. The audio prediction returned is the generated
+rows'. Ref2VA runs on its own checkpoint (the `ref2va` file); a file named for FL2VA logs a warning once.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -30,8 +37,10 @@ from graft_core.families.h3 import config as C
 from graft_core.families.minimax_dit.network import AUDIO_TAG, IMAGE_TAG, TEXT_TAG
 from graft_core.sampling.models import compute_dtype
 
+LOG = logging.getLogger(__name__)
 TAGS_KEY = "token_tags"  # an entry's per-token modality tags (LongTensor [L]); absent: every token is text
 ANCHORS = ("first", "last")
+REF2VA_DESCS = ("ref image", "ref video", "ref audio", "ref video sound")  # ref2va.REF_DESCS (kept here: no import cycle)
 VIDEO, AUDIO = "video", "audio"
 
 
@@ -146,6 +155,37 @@ class H3Adapter:
         self.dtype = compute_dtype("flow", module, descriptor)
         module.compute_dtype = self.dtype
         self._keys: dict[tuple, torch.Tensor] = {}
+        self.variant = str(descriptor.get("variant") or "")
+        self._warned = False
+
+    def _noised(self, src: torch.Tensor, i: int) -> torch.Tensor:
+        """A visual condition latent ([1, 24, h, w] or [1, 24, T, h, w]) as 5-D, noised to t = 0.999 with the fixed noise of
+        position `i` (cached per source tensor)."""
+        key = (id(src), i, tuple(src.shape))
+        noised = self._keys.get(key)
+        if noised is None:
+            lat = src[:1].float().cpu()
+            lat = lat.unsqueeze(2) if lat.ndim == 4 else lat
+            t = torch.tensor(C.KEYFRAME_T, dtype=torch.float32)
+            noised = t * lat + (1.0 - t) * keyframe_noise(lat, i)
+            self._keys[key] = noised
+        return noised
+
+    def _ref2va(self, refs: list[references.Reference]) -> tuple[torch.Tensor | None, torch.Tensor | None, list[Any]]:
+        """(reference video rows [1, Nv, 96], reference sound rows [1, Na, 32], layout blocks) in packed order."""
+        from graft_core.families.h3 import ref2va as R
+
+        if self.variant and self.variant != "ref2va" and not self._warned:
+            LOG.warning("MiniMax H3 Ref2VA references on a %s checkpoint: Ref2VA has its own transformer file (the ref2va one)", self.variant)
+            self._warned = True
+        blocks = R.blocks_of([r.desc for r in refs], [r.latent for r in refs])
+        vis, snd = [], []
+        for i, (ref, block) in enumerate(zip(refs, blocks)):
+            if block.kind in ("image", "video"):
+                vis.append(patchify(self._noised(ref.latent, i)))
+            else:
+                snd.append(audio_rows(ref.latent[:1].float().cpu()))
+        return (torch.cat(vis, dim=1) if vis else None), (torch.cat(snd, dim=1) if snd else None), blocks
 
     def _keyframes(self, refs: list[references.Reference], h: int, w: int) -> tuple[torch.Tensor | None, tuple[str, ...]]:
         if not refs:
@@ -156,13 +196,7 @@ class H3Adapter:
             lat = lat.unsqueeze(2) if lat.ndim == 4 else lat
             if lat.ndim != 5 or lat.shape[1] != C.LATENT_CHANNELS or lat.shape[2] != 1 or tuple(lat.shape[-2:]) != (h, w):
                 raise ValueError(f"a MiniMax H3 keyframe is one latent frame [1, 24, 1, {h}, {w}] at the clip's size, got {tuple(lat.shape)}")
-            key = (id(ref.latent), i, tuple(lat.shape))
-            noised = self._keys.get(key)
-            if noised is None:
-                t = torch.tensor(C.KEYFRAME_T, dtype=torch.float32)
-                noised = t * lat[:1].cpu() + (1.0 - t) * keyframe_noise(lat[:1], i)
-                self._keys[key] = noised
-            rows.append(patchify(noised))
+            rows.append(patchify(self._noised(ref.latent, i)))
             anchors.append(anchor_of(ref))
         if len(set(anchors)) != len(anchors):
             raise ValueError(f"MiniMax H3 takes at most one first and one last keyframe, got {anchors}")
@@ -186,19 +220,30 @@ class H3Adapter:
             text_tags = torch.full((length,), TEXT_TAG, dtype=torch.long) if tags is None else torch.as_tensor(tags, dtype=torch.long).reshape(-1)
             if text_tags.numel() != length:
                 raise ValueError(f"the conditioning has {length} tokens but {text_tags.numel()} modality tags")
-            cond, anchors = self._keyframes(references.of(entry), h, w)
+            refs = references.of(entry)
             target = patchify(video[i * b:(i + 1) * b].float())
-            rows = target if cond is None else torch.cat([cond.expand(b, -1, -1).to(target), target], dim=1)
-            n_cond = 0 if cond is None else cond.shape[1]
             sound = audio_rows(audio[i * b:(i + 1) * b].float())
-            uniq, index = row_timesteps(length, n_cond, sound.shape[1], target.shape[1], t_video, t_audio)
+            n_target_audio = sound.shape[1]
+            if any(r.desc in REF2VA_DESCS for r in refs):
+                from graft_core.families.h3 import ref2va as R
+
+                cond, ref_sound, blocks = self._ref2va(refs)
+                pos, n_cond, n_ref_audio = R.positions(length, blocks, frames, h, w, n_audio)
+                if ref_sound is not None:
+                    sound = torch.cat([ref_sound.expand(b, -1, -1).to(sound), sound], dim=1)
+                uniq, index = R.row_timesteps(length, n_cond, n_ref_audio, n_target_audio, target.shape[1], t_video, t_audio)
+            else:
+                cond, anchors = self._keyframes(refs, h, w)
+                n_cond = 0 if cond is None else cond.shape[1]
+                uniq, index = row_timesteps(length, n_cond, sound.shape[1], target.shape[1], t_video, t_audio)
+                pos = positions(length, frames, h, w, n_audio, anchors)
+            rows = target if cond is None else torch.cat([cond.expand(b, -1, -1).to(target), target], dim=1)
             tags_all = torch.cat([text_tags, torch.full((n_cond,), IMAGE_TAG, dtype=torch.long),
                                   torch.full((sound.shape[1],), AUDIO_TAG, dtype=torch.long),
                                   torch.full((target.shape[1],), IMAGE_TAG, dtype=torch.long)])
-            pos = positions(length, frames, h, w, n_audio, anchors)
             pctx = patches.PatchContext(t=t, entries=[entry], extras={"latent_shape": (b, c, frames, h, w), "audio_shape": tuple(audio.shape)})
             v, a = self.module(rows.to(dev), text, uniq.to(dev), index.to(dev), tags_all.to(dev), pos.to(dev), out_rows=target.shape[1],
                                patch_ctx=pctx, audio=sound.to(dev), condition_rows=n_cond)
             outs_v.append(-unpatchify(v.float(), frames, h, w))
-            outs_a.append(-audio_latent(a.float()))
+            outs_a.append(-audio_latent(a[:, -n_target_audio:].float()))
         return {VIDEO: torch.cat(outs_v), AUDIO: torch.cat(outs_a)}
