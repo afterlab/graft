@@ -3,6 +3,8 @@
 //! turns ready frames into `RenderImage`s and releases the previous one with `drop_image`.
 
 use std::{
+    cell::Cell,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -18,12 +20,18 @@ use super::{
     frames::{self, Shown},
     model::{PlayerLayout, PlayerState, PresentStats, VideoSource},
 };
-use crate::media::audio::{self, Pcm};
 #[cfg(feature = "dev")]
 use crate::media::audio::DeliveryStats;
+use crate::media::audio::{self, Pcm};
 use crate::media::{MediaError, PlaybackClock, VideoInfo, clock::SharedTime, probe};
 
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
+
+/// Drawing over the picture (the Outputs viewer's guides and scopes): given the frame on screen, the
+/// picture's bounds from the last paint and the pointer, the elements to lay over the picture.
+pub type PictureOverlay = Rc<
+    dyn Fn(&Arc<RenderImage>, Bounds<Pixels>, Option<Point<Pixels>>, &mut App) -> Vec<AnyElement>,
+>;
 
 pub(super) enum Event {
     Probed(u64, Result<VideoInfo, MediaError>),
@@ -60,6 +68,10 @@ pub struct VideoPlayer {
     pub(super) scrub_resume: Option<bool>,
     pub(super) layout: PlayerLayout,
     pub(super) scrub_bounds: crate::media::widgets::ScrubBounds,
+    pub(super) overlay: Option<PictureOverlay>,
+    /// The picture's bounds from the last paint and the pointer over it, for the overlay.
+    pub(super) picture_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub(super) hover: Option<Point<Pixels>>,
     device_width: u32,
     events: async_channel::Sender<Event>,
     _listen: Task<()>,
@@ -103,6 +115,9 @@ impl VideoPlayer {
             scrub_resume: None,
             layout,
             scrub_bounds: Default::default(),
+            overlay: None,
+            picture_bounds: Rc::new(Cell::new(Bounds::default())),
+            hover: None,
             device_width: (layout.width * layout.zoom).round().max(1.0) as u32,
             events,
             _listen: listen,
@@ -130,6 +145,20 @@ impl VideoPlayer {
         cx.notify();
     }
 
+    /// Draw `overlay` over the picture (None removes it); the same overlay again changes nothing.
+    pub fn set_overlay(&mut self, overlay: Option<PictureOverlay>, cx: &mut Context<Self>) {
+        let same = match (&self.overlay, &overlay) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.overlay = overlay;
+            self.hover = None;
+            cx.notify();
+        }
+    }
+
     pub fn set_layout(&mut self, layout: PlayerLayout, cx: &mut Context<Self>) {
         if self.layout != layout {
             self.layout = layout;
@@ -139,7 +168,11 @@ impl VideoPlayer {
 
     /// The width and the hand-set whole height (`PlayerLayout::fill`) the player lays out at.
     pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
-        let layout = PlayerLayout { width, fill, ..self.layout };
+        let layout = PlayerLayout {
+            width,
+            fill,
+            ..self.layout
+        };
         self.set_layout(layout, cx);
     }
 
@@ -215,7 +248,8 @@ impl VideoPlayer {
 
     pub(super) fn picture_height(&self, width: f32) -> f32 {
         if let Some(total) = self.layout.fill {
-            return (total - super::view::transport_height()).max(graft_tokens::size(graft_tokens::Size::NodeControl));
+            return (total - super::view::transport_height())
+                .max(graft_tokens::size(graft_tokens::Size::NodeControl));
         }
         let aspect = self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32);
         (width / aspect).min(self.layout.max_height)
