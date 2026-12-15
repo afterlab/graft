@@ -267,6 +267,9 @@ impl RunBoard {
                         break;
                     };
                     self.jobs.remove(old);
+                    let jobs = &self.jobs;
+                    self.batch_done
+                        .retain(|id, _| jobs.iter().any(|j| j.batch.is_some_and(|b| b.id == *id)));
                 }
                 0
             }
@@ -346,5 +349,39 @@ impl RunBoard {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn a_long_session_keeps_the_last_jobs_only() {
+        let mut board = RunBoard::default();
+        for n in 0..300 {
+            let job = JobId(format!("j{n}"));
+            let batch = Some(graft_engine::JobBatch {
+                first: JobId(format!("first{}", n / 2)),
+                index: n % 2 + 1,
+                total: 2,
+            });
+            board.apply(&RunEvent::JobQueued {
+                job: job.clone(),
+                batch,
+            });
+            board.apply(&RunEvent::JobFinished {
+                job,
+                status: JobStatus::Succeeded,
+                outputs: Vec::new(),
+                error: None,
+            });
+        }
+        assert_eq!(board.jobs.len(), KEEP_JOBS);
+        assert!(board.batch_done.len() <= KEEP_JOBS / 2 + 1);
+        let last = engine_batch_id(&JobId("first149".into()));
+        assert_eq!(board.batch_done(last), 2);
+        assert!(board.titles.is_empty() && board.tags.is_empty());
     }
 }

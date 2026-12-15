@@ -611,3 +611,7 @@ impl Runtime {
         let _ = graft_types::fs_util::remove_dir_all(&self.config.temp_dir);
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod tests;
