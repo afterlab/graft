@@ -59,11 +59,12 @@ every AdaLN projection is `[out, 8]` instead of `[out, 2688]` (`families/minimax
 takes the place of `silu(temb)`, so a block's parameters are `W @ row + bias`. The full (unpruned) layout runs through
 the same projection with the time embedder.
 
-## Transformer (H3: text and first/last frame to video with sound)
+## Transformer (H3: text, first/last frame and references to video with sound)
 
 | File (placeholder name) | Arch | What it is |
 |---|---|---|
 | `h3-fl2va-pruned-Q4_K.gguf` (11.4 GB) | `h3` | the H3 T2VA / FL2VA DiT (one checkpoint for both), pruned timestep modulation, GGUF Q4_K |
+| `h3-ref2va-pruned-Q4_K.gguf` (11.4 GB) | `h3` | the H3 Ref2VA DiT (its own checkpoint, the same shapes), pruned, GGUF Q4_K |
 | `h3-fl2va-int8.safetensors` (34 GB) | `h3` | the same, full timestep modulation, int8 block linears (loads with the same node; header checked only) |
 
 - Network: the shared MiniMax DiT plus its audio path: `audio_patch_proj` (32 latent channels -> a row) and
@@ -94,9 +95,43 @@ the same projection with the time embedder.
   keyframe (diffusers draws it from the request's generator: same distribution, not bit for bit).
 - LoRA: the release's module names as for H3-Image (ai-toolkit / ComfyUI, bare, musubi, DiffSynth, diffusers names),
   audio projections included; the registry labels MiniMax DiT LoRAs `lora/h3` (H3-Image LoRAs have the same names).
-- Template `h3-text-to-video`; examples `h3-t2va`, `h3-fl2va`.
-- Limits: Ref2VA (separate checkpoint), continuation and the Regenerate-2K workflow are not in this build; in-between
-  keyframes, reference and control guides are refused (the release anchors the first and last frame only).
+- Ref2VA (reference to video with sound; the Ref2VA file, told apart from the T2VA / FL2VA one by its name only, since the
+  shapes are the same: `LoadMiniMaxH3` logs which one it loaded and the sampler warns once when references meet the
+  other file): `MiniMaxH3Reference` nodes build an ordered list (up to 9 pictures, 3 videos with their sound, 3 audio
+  clips, 12 in all; audio never alone) for `TextEncodeMiniMaxH3References` with the latent and both VAEs. The order is
+  the meaning: labels `<Picture i>`, `<Video k>`, `<Audio j>` are numbered per kind in list order (a video's sound is
+  labelled `<Audio j>` just before its `<Video k>`) and the references sit on the rotary clock in that order. A picture
+  is resized (LANCZOS) to a short edge of 2048, whatever the canvas; a video goes to 24 fps by dropping and repeating
+  frames, is cut to the clip's length and put on the H3 canvas of its own aspect (at least 22 frames; 2 to 15 s
+  documented); sound is cut to the clip's length, made stereo and resampled to 32 kHz (Graft's windowed-sinc
+  resampler with torchaudio's default kernel; diffusers calls torchaudio). The encoder reads each label, a picture's
+  vision block and a video's `"<t seconds>"` blocks at 2 frames per second, then the prompt. The video VAE encodes
+  pictures and videos (sampled posterior, fp16, a video cut down to `17n+5` frames), the audio VAE the sound (posterior
+  mean). Packed sequence: `[text | reference video rows | reference sound rows | audio | generated video]` (diffusers
+  orders the reference blocks by request; with full self-attention only positions, tags and timesteps matter, and they
+  are the release's): a picture takes one rotary unit, an audio clip its latent count, a video and its sound the larger
+  of the two spans; visual reference rows are held at `max(t, 0.999)` with a fixed seeded noise, reference sound rows
+  stay clean (t = 1). References never set the canvas or the length: the latent does.
+- Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video clip,
+  Video frames, Batch to list, List index -1, Frame guide at 0, then Concat videos without the repeated frame), or the
+  clip as a Ref2VA video reference with its sound (`h3-continue-clip-ref2va`).
+- Turbo and distillation LoRAs (the FL2V / Ref2V turbo files, Kijai and lightx2v conversions): ai-toolkit
+  `lora_A`/`lora_B`, ComfyUI `lora_down`/`lora_up` with `alpha`, norm offsets (`.diff`), bias offsets
+  (`.diff_b`) and diffusers names (split q / k / v onto the fused rows, `[value; gate]` onto `fc1`); the registry
+  detects the diffusers-named ones by their 5376-wide input (`lora/h3`).
+- Regenerate-2K (template `h3-regenerate-2k`): the open 768p-to-1440p route: the 768p clip's video latent upscaled to
+  2560 x 1440 (`LatentUpscale` to size between `SplitAVLatent` and `JoinAVLatent`), then 3 steps with the open
+  Regenerate-2K refiner LoRA at denoise 0.5 while the sound is kept (`AVPartSampling` audio denoise 0). The refine
+  strength is a starting point (not taken from a card); the official Regenerate-2K pipeline is unreleased.
+- Templates `h3-text-to-video`, `h3-first-last-frame`, `h3-reference-to-video`, `h3-identity-by-editing` (an H3-Image
+  edit of a portrait as Picture 1 of a Ref2VA clip), `h3-continue-clip`, `h3-continue-clip-ref2va`, `h3-regenerate-2k`;
+  examples `h3-t2va`, `h3-fl2va`, `h3-ref2va`, `h3-ref2va-turbo`, `h3-continue`.
+- Derivatives: fine-tunes in the release's layout (for example a `quantized/s3_w4a8` export) load with `LoadMiniMaxH3`
+  like the base files, and LoRA releases (for example a ComfyUI-converted FL2VA adapter) with `LoadLoRA`; their own
+  schedules (a fixed step grid) are set on the Sampler by hand.
+- Limits: in-between keyframes, reference and control guides are refused by FL2VA (the release anchors the first and
+  last frame only; references are Ref2VA's); Ref2VA reference noise is fixed-seeded per reference (diffusers draws it
+  from the request's generator: same distribution, not bit for bit).
 
 ## Transformer (H3-Image)
 

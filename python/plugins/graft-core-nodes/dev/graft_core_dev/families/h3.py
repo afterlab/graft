@@ -9,14 +9,20 @@ run in the tiny differential check against diffusers, dev/graft_core_dev/familie
 
 Transformer: a tiny pruned-layout file in the release's names (float32 patch projections, heads and table; audio_patch_proj
 and final_layer.audio_out), its GGUF Q8_0 copy (the published files are GGUF), a tiny 50-layer Qwen3-VL export (the H3-Image
-harness's) and an ai-toolkit LoRA that also targets the audio projection. Chains: T2VA on Empty MiniMax H3 latent (22
+harness's) an ai-toolkit LoRA that also targets the audio projection, a Kijai-layout LoRA (lora_down / lora_up / alpha, norm .diff and
+bias .diff_b offsets, the turbo distillation files' layout) and a lightx2v / diffusers-named LoRA (split q / k / v, [value;
+gate] fc1). Chains: T2VA on Empty MiniMax H3 latent (22
 frames, 4 steps, one pass) -> Split audio-video latent -> VAE decode of the video; LoRA 0 / 1; the GGUF file; FL2VA with a
-first and a last keyframe (Frame guide nodes) and with the first only.
+first and a last keyframe (Frame guide nodes) and with the first only; both other LoRA layouts at strength 1; Ref2VA with a
+picture, a 30 fps video with its (silent) sound and an audio clip, and with the picture alone.
 
 Offline checks beyond check_family (CPU, no weights): `oracle()` compares the network with diffusers'
 MiniMaxH3Transformer3DModel on the same tiny weights (full layout) in the T2VA and FL2VA layouts of diffusers'
 build_packed_sequence (positions, tags, row timesteps), the adapter with -diffusers velocity, and the two sigma schedules
-with MiniMaxH3Scheduler (shift 12 / 3, linspace(1, 0, steps + 1)).
+with MiniMaxH3Scheduler (shift 12 / 3, linspace(1, 0, steps + 1)); `oracle_ref2va()` (run by `oracle()`) the Ref2VA layout
+(positions, tags, row timesteps against build_ref2va_packed_sequence / build_row_timesteps in Graft's row order), the network
+and the adapter on a picture + audio + video-with-sound + picture request, the presentation (vendored Qwen3-VL tokenizer)
+and the picture / video normalisation against MiniMaxH3Ref2VASetupStep.
 
     python -c "from graft_core_dev.families import h3; raise SystemExit(h3.oracle())"
 """
@@ -46,18 +52,23 @@ AUDIO = {"encoder_dim": 4, "latent_dim": 256, "latent_channels": 32, "decoder_di
 _AV = {"split.video": (1, 24, 7, 4, 4), "split.audio": (1, 64, 37), "decode.image": (FRAMES, SIZE, SIZE, 3)}
 SHAPES = {"image": {"enc.latent": (1, 24, 4, 4), "dec.image": (1, SIZE, SIZE, 3)},
           "video": {"enc.latent": (1, 24, 1, 4, 4)}, "video_blocks": {"enc.latent": (1, 24, 1, 4, 4)},
-          **{name: _AV for name in ("t2va", "lora0", "lora1", "gguf", "fl2va", "fl2va_first")}}
+          **{name: _AV for name in ("t2va", "lora0", "lora1", "gguf", "fl2va", "fl2va_first", "lora_kijai", "lora_lightx2v", "ref2va",
+                                    "ref2va_image")}}
 EQUAL = [("video", "enc.latent", "video_blocks", "enc.latent"), ("t2va", "split.video", "lora0", "split.video"),
          ("t2va", "split.audio", "lora0", "split.audio")]
 DIFFERENT = [("t2va", "split.video", "lora1", "split.video"), ("t2va", "split.audio", "lora1", "split.audio"),
              ("t2va", "split.video", "gguf", "split.video"), ("t2va", "split.video", "fl2va", "split.video"),
-             ("fl2va", "split.video", "fl2va_first", "split.video")]
+             ("fl2va", "split.video", "fl2va_first", "split.video"), ("t2va", "split.video", "lora_kijai", "split.video"),
+             ("t2va", "split.audio", "lora_kijai", "split.audio"), ("t2va", "split.video", "lora_lightx2v", "split.video"),
+             ("t2va", "split.audio", "lora_lightx2v", "split.audio"), ("t2va", "split.video", "ref2va_image", "split.video"),
+             ("ref2va_image", "split.video", "ref2va", "split.video"), ("ref2va_image", "split.audio", "ref2va", "split.audio")]
 # The transformer: widths of 256, 128-wide heads, a 96-wide video row and a 32-wide audio row, one output head.
 TINY = dict(layers=2, hidden=256, heads=2, head_dim=128, mlp_hidden=256, refiner_layers=2, patch_dim=96, text_dim=64, out_heads=1,
             rope_freq_dim=16, audio_dim=32)
 # The scan with the plugin's rules (GRAFT_SCAN_BIN) claims every file by its family rule.
 SPARSE = {"video": {"kind": "vae", "arch": "h3"}, "image": {"kind": "vae", "arch": "h3_image"}, "audio": {"kind": "vae", "arch": "h3"},
-          "model": {"kind": "diffusion_model", "arch": "h3"}, "gguf": {"kind": "diffusion_model", "arch": "h3"}}
+          "model": {"kind": "diffusion_model", "arch": "h3"}, "gguf": {"kind": "diffusion_model", "arch": "h3"},
+          "lora_kijai": {"kind": "lora", "arch": "h3"}}
 
 
 def jitter(module, seed: int):
@@ -132,6 +143,9 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(INPUT["picture"])
     INPUT["picture2"] = root.parent / "input" / "picture2.png"
     Image.fromarray(gen.integers(0, 255, (48, 80, 3)).astype(np.uint8)).save(INPUT["picture2"])
+    INPUT["clip"] = root.parent / "input" / "clip.png"  # 30 frames (an animated PNG), played at 30 fps as a reference video
+    clip = [Image.fromarray(np.clip(np.roll(pic, 2 * i, axis=1)[:48], 0, 255).astype(np.uint8)) for i in range(30)]
+    clip[0].save(INPUT["clip"], save_all=True, append_images=clip[1:], duration=33, loop=0)
     files.update(write_transformer(root, seed))
     return files
 
@@ -189,6 +203,26 @@ def write_transformer(root: Path, seed: int) -> dict[str, Path]:
         aitk[f"diffusion_model.{module}.lora_A.weight"] = torch.randn(4, in_dim, generator=gen) * 0.1
         aitk[f"diffusion_model.{module}.lora_B.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.1
     files["lora"] = writers.write_safetensors(root / "tiny_h3_lora_aitk.safetensors", aitk, dtype=torch.bfloat16)
+    # Kijai / ComfyUI distillation layout (the pdmd / DMAD / taomate turbo LoRAs): lora_down / lora_up + alpha under
+    # diffusion_model., full-weight offsets (.diff) of norms and bias offsets (.diff_b)
+    kijai = {}
+    for module, (out_dim, in_dim) in targets.items():
+        kijai[f"diffusion_model.{module}.lora_down.weight"] = torch.randn(4, in_dim, generator=gen) * 0.1
+        kijai[f"diffusion_model.{module}.lora_up.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.1
+        kijai[f"diffusion_model.{module}.alpha"] = torch.tensor(2.0)
+    for name, size in (("blocks.0.norm1", 256), ("blocks.1.attn.q_norm", 128), ("final_layer.norm", 256)):
+        kijai[f"diffusion_model.{name}.diff"] = torch.randn(size, generator=gen) * 0.05
+    for name, size in (("video_patch_proj", 256), ("final_layer.video_out", 96)):
+        kijai[f"diffusion_model.{name}.diff_b"] = torch.randn(size, generator=gen) * 0.05
+    files["lora_kijai"] = writers.write_safetensors(root / "tiny_h3_lora_kijai.safetensors", kijai, dtype=torch.bfloat16)
+    # lightx2v / diffusers layout: diffusers module names, split q / k / v onto the fused qkv rows, [value; gate] fc1
+    lx = {}
+    for name, (out_dim, in_dim) in {"transformer_blocks.0.attn.to_q": (256, 256), "transformer_blocks.0.attn.to_k": (256, 256),
+                                    "transformer_blocks.0.attn.to_v": (256, 256), "transformer_blocks.1.ff.net.0.proj": (512, 256),
+                                    "audio_proj_in": (256, 32), "proj_out": (96, 256)}.items():
+        lx[f"{name}.lora_A.weight"] = torch.randn(4, in_dim, generator=gen) * 0.1
+        lx[f"{name}.lora_B.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.04  # small: bf16 kernel-order noise stays in tolerance
+    files["lora_lightx2v"] = writers.write_safetensors(root / "tiny_h3_lora_lightx2v.safetensors", lx, dtype=torch.bfloat16)
     return files
 
 
@@ -233,9 +267,30 @@ def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "decode", "node": "VAEDecode", "inputs": {"vae": {"$from": "vae.vae"}, "latent": {"$from": "split.video"}, "tiled": False,
                                                                 "tile_size": 512, "overlap": 64}}]
 
-    def lora(strength: float) -> dict:
-        return {"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": f("lora", "lora"), "strength_model": strength,
+    def lora(strength: float, role: str = "lora") -> dict:
+        return {"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": f(role, "lora"), "strength_model": strength,
                                                              "strength_clip": 0.0}}
+
+    def refs(full: bool) -> list[dict]:
+        steps = [{"id": "avae", "node": "LoadVAE", "inputs": {"vae": f("audio", "vae"), "dtype": "fp32"}},
+                 {"id": "pic", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture"])}}},
+                 {"id": "r1", "node": "MiniMaxH3Reference", "inputs": {"image": {"$from": "pic.image"}, "video_sound": True}}]
+        last = "r1"
+        if full:
+            steps += [{"id": "frames", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["clip"])}}},
+                      {"id": "silent", "node": "VideoFromFrames", "inputs": {"images": {"$from": "frames.image"}, "fps": 30.0}},
+                      {"id": "vf", "node": "VideoFrames", "inputs": {"video": {"$from": "silent.video"}}},
+                      {"id": "clip", "node": "VideoFromFrames", "inputs": {"images": {"$from": "frames.image"}, "fps": 30.0, "audio": {"$from": "vf.audio"}}},
+                      {"id": "r2", "node": "MiniMaxH3Reference", "inputs": {"references": {"$from": "r1.references"}, "video": {"$from": "clip.video"},
+                                                                            "video_sound": True}},
+                      {"id": "r3", "node": "MiniMaxH3Reference", "inputs": {"references": {"$from": "r2.references"}, "audio": {"$from": "vf.audio"},
+                                                                            "video_sound": True}}]
+            last = "r3"
+        steps.append({"id": "cond", "node": "TextEncodeMiniMaxH3References",
+                      "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"}, "audio_vae": {"$from": "avae.vae"},
+                                 "latent": {"$from": "latent.latent"}, "references": {"$from": f"{last}.references"},
+                                 "text": "Picture 1 walks through the room of Video 1, speaking with the voice of Audio 1"}})
+        return steps
 
     def keyframes(both: bool) -> list[dict]:
         steps = [{"id": "pic", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture"])}}},
@@ -256,6 +311,10 @@ def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "gguf": [*load("gguf"), t2va, *rest()],
         "fl2va": [*load(), *keyframes(True), *rest()],
         "fl2va_first": [*load(), *keyframes(False), *rest()],
+        "lora_kijai": [*load(), t2va, lora(1.0, "lora_kijai"), *rest("lora.model")],
+        "lora_lightx2v": [*load(), t2va, lora(1.0, "lora_lightx2v"), *rest("lora.model")],
+        "ref2va": [*load(), *refs(True), *rest()],
+        "ref2va_image": [*load(), *refs(False), *rest()],
     }
 
 
@@ -449,6 +508,165 @@ def oracle(seed: int = 0) -> int:
     if not err < 1e-5:
         problems.append(f"euler step differs by {err:.3g}")
     _ = SimpleNamespace
+    ref_lines, ref_problems = oracle_ref2va(seed)
+    lines += ref_lines
+    problems += ref_problems
     print("\n".join(lines + [f"PROBLEM {p}" for p in problems]))
     print("h3 oracle:", "OK" if not problems else f"{len(problems)} problems")
     return 1 if problems else 0
+
+
+def oracle_ref2va(seed: int = 0) -> tuple[list[str], list[str]]:
+    """Ref2VA against diffusers (module docstring)."""
+    from types import SimpleNamespace
+
+    import graft as g
+    import numpy as np
+    import torch
+    from diffusers import MiniMaxH3Transformer3DModel
+    from diffusers.modular_pipelines.minimax_h3.before_denoise import (MiniMaxH3Ref2VAPrepareLayoutStep, MiniMaxH3SetTimestepsStep,
+                                                                       patchify_video_latents)
+    from diffusers.modular_pipelines.minimax_h3.before_encoder import MiniMaxH3Ref2VASetupStep
+    from diffusers.modular_pipelines.minimax_h3.encoders import MiniMaxH3Ref2VATextEncoderStep
+    from PIL import Image
+
+    from graft_core.conditioning import references
+    from graft_core.families.h3 import adapter as A
+    from graft_core.families.h3 import ref2va as R
+    from graft_core.families.minimax_dit.network import MiniMaxDiT
+    from graft_core.sampling.state import PartState
+    from graft_core.text.vision.processing import processor
+
+    lines, problems = [], []
+    t = TINY
+    weights = tiny_weights(seed, pruned=False)
+    ref = MiniMaxH3Transformer3DModel(num_attention_heads=t["heads"], attention_head_dim=t["head_dim"], hidden_size=t["hidden"], num_layers=t["layers"],
+                                      num_refiner_layers=t["refiner_layers"], ffn_dim=t["mlp_hidden"], in_channels=24, audio_in_channels=32,
+                                      text_dim=t["text_dim"], time_embed_hidden_dim=64, time_embed_dim=32, rope_freq_dim=t["rope_freq_dim"]).eval()
+    ref.load_state_dict({k: v.float() for k, v in diffusers_names(weights).items()}, strict=True)
+    ours = MiniMaxDiT(tiny_config(pruned=False)).eval()
+    ours.load_state_dict({k: v.float() for k, v in weights.items()}, strict=True)
+    ours.compute_dtype = torch.float32
+    gen = torch.Generator().manual_seed(seed + 5)
+    length, frames, h, w, n_audio = 11, 7, 6, 8, 12
+    text = torch.randn(1, length, t["text_dim"], generator=gen)
+    video = torch.randn(1, 24, frames, h, w, generator=gen)
+    audio = torch.randn(1, 64, n_audio, generator=gen)
+    text_tags = torch.tensor([1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1])
+    # picture (4x6), audio clip (5 latents), video (7 frames, 4x8) with its sound (9 latents), picture (6x4); then a
+    # video whose sound is longer than its frames' span (2 frames, 30 latents)
+    cases = {
+        "mixed": [("image", (1, 4, 6), 0), ("audio", None, 5), ("video", (7, 4, 8), 9), ("image", (1, 6, 4), 0)],
+        "long_sound": [("video", (2, 4, 4), 30), ("image", (1, 4, 4), 0)],
+        "video_silent": [("video", (3, 6, 8), 0)],
+    }
+    for case, spec in cases.items():
+        refs_ns, cond_lat, audio_lat, descs, lats = [], [], [], [], []
+        for kind, geom, n in spec:
+            refs_ns.append(SimpleNamespace(kind=kind, has_audio=n > 0))
+            if n:
+                snd = torch.randn(1, 64, n, generator=gen)
+                audio_lat.append(A.audio_rows(snd)[0])
+                descs.append(R.REF_AUDIO if kind == "audio" else R.REF_SOUND)
+                lats.append(snd)
+            if geom is not None:
+                lat = torch.randn(1, 24, *geom, generator=gen)
+                cond_lat.append(lat)
+                descs.append(R.REF_IMAGE if kind == "image" else R.REF_VIDEO)
+                lats.append(lat)
+        pos_ref, tag_ref, v_idx, a_idx, t_idx, n_rv, n_ra = MiniMaxH3Ref2VAPrepareLayoutStep.build_ref2va_packed_sequence(
+            text_tags, refs_ns, cond_lat, audio_lat, frames, h, w, n_audio, (1, 2, 2), 2, 2, 0)
+        perm = torch.cat([t_idx, v_idx[:n_rv], a_idx[:n_ra], a_idx[n_ra:], v_idx[n_rv:]])
+        blocks = R.blocks_of(descs, lats)
+        pos, n_cond, n_snd = R.positions(length, blocks, frames, h, w, n_audio)
+        same = torch.equal(pos, pos_ref[perm]) and (n_cond, n_snd) == (n_rv, n_ra)
+        lines.append(f"ref2va {case}: positions == diffusers build_ref2va_packed_sequence in Graft's row order (float64, bit-identical): {same}")
+        if not same:
+            problems.append(f"ref2va {case}: positions differ (max {float((pos - pos_ref[perm]).abs().max()) if pos.shape == pos_ref.shape else 'shape'})")
+        n_target = frames * h * w // 4
+        tags_ours = torch.cat([text_tags, torch.zeros(n_cond, dtype=torch.long), torch.full((n_snd + 2 * n_audio,), 2),
+                               torch.zeros(n_target, dtype=torch.long)])
+        if not torch.equal(tags_ours, tag_ref[perm]):
+            problems.append(f"ref2va {case}: modality tags differ from diffusers")
+        rows_ref = torch.cat([patchify_video_latents(c, (1, 2, 2)) for c in cond_lat] + [patchify_video_latents(video, (1, 2, 2))])
+        snd_ref = torch.cat(audio_lat + [A.audio_rows(audio)[0]]) if audio_lat else A.audio_rows(audio)[0]
+        for tv, ta in ((0.3, 0.6), (0.9995, 0.2)):
+            uniq_ref, index_ref = MiniMaxH3SetTimestepsStep.build_row_timesteps(v_idx, a_idx, n_rv, n_ra, length, tv, ta, max(tv, 0.999), 1.0)
+            uniq, index = R.row_timesteps(length, n_cond, n_snd, 2 * n_audio, n_target, tv, ta)
+            if not (torch.equal(uniq, uniq_ref) and torch.equal(index, index_ref[perm])):
+                problems.append(f"ref2va {case} t {tv}/{ta}: row timesteps differ from diffusers")
+            with torch.inference_mode():
+                want_v, want_a = ref(rows_ref[None], snd_ref[None], text, uniq_ref, index_ref, tag_ref, pos_ref, v_idx, a_idx, t_idx, return_dict=False)
+                got_v, got_a = ours(rows_ref[None], text, uniq, index, tags_ours, pos, out_rows=n_target, audio=snd_ref[None], condition_rows=n_cond)
+            ev = float((got_v - want_v[:, n_rv:]).abs().max() / want_v.abs().max())
+            ea = float((got_a[:, n_ra:] - want_a[:, n_ra:]).abs().max() / want_a.abs().max())
+            lines.append(f"ref2va {case} t video {tv} audio {ta}: network == diffusers (fp32, other row order): video rel err {ev:.2g}, audio {ea:.2g}")
+            if not (ev < 1e-5 and ea < 1e-5):
+                problems.append(f"ref2va {case} t {tv}/{ta}: video rel err {ev:.3g}, audio {ea:.3g}")
+        # the adapter: references from the conditioning, visual ones noised to 0.999 with the fixed noise of their position
+        cv = g.ConditioningValue(arch="h3", entries=[g.CondEntry(cross_attn=text, extras={A.TAGS_KEY: text_tags})])
+        for desc, lat in zip(descs, lats):
+            cv = references.add(cv, lat, desc=desc)
+        adapter = A.H3Adapter(ours, torch.device("cpu"), {"compute_dtype": "fp32", "variant": "ref2va"})
+        sv, sa = 0.55, 0.35
+        noised = []
+        for i, (desc, lat) in enumerate(zip(descs, lats)):
+            if desc in (R.REF_IMAGE, R.REF_VIDEO):
+                noised.append(0.999 * lat + (1.0 - torch.tensor(0.999)) * A.keyframe_noise(lat, i))
+        rows_n = torch.cat([patchify_video_latents(c, (1, 2, 2)) for c in noised] + [patchify_video_latents(video, (1, 2, 2))])
+        uniq_ref, index_ref = MiniMaxH3SetTimestepsStep.build_row_timesteps(v_idx, a_idx, n_rv, n_ra, length, 1 - sv, 1 - sa, max(1 - sv, 0.999), 1.0)
+        with torch.inference_mode():
+            got = adapter(PartState({"video": video, "audio": audio}), PartState({"video": torch.tensor(sv), "audio": torch.tensor(sa)}), cv.entries)
+            want_v, want_a = ref(rows_n[None], snd_ref[None], text, uniq_ref, index_ref, tag_ref, pos_ref, v_idx, a_idx, t_idx, return_dict=False)
+        want_v = -A.unpatchify(want_v[:, n_rv:], frames, h, w)
+        want_a = -A.audio_latent(want_a[:, n_ra:])
+        ev = float((got["video"] - want_v).abs().max() / want_v.abs().max())
+        ea = float((got["audio"] - want_a).abs().max() / want_a.abs().max())
+        lines.append(f"ref2va {case}: adapter == -diffusers velocity at sigma video {sv} / audio {sa}: rel err video {ev:.2g}, audio {ea:.2g}")
+        if not (ev < 1e-5 and ea < 1e-5 and got["audio"].shape == audio.shape):
+            problems.append(f"ref2va {case}: adapter rel err video {ev:.3g}, audio {ea:.3g}, audio shape {tuple(got['audio'].shape)}")
+    # the presentation with the vendored Qwen3-VL tokenizer
+    tok = processor("qwen3_vl").tokenizer
+    refs_ns = [SimpleNamespace(kind="image", has_audio=False), SimpleNamespace(kind="video", has_audio=True),
+               SimpleNamespace(kind="audio", has_audio=True), SimpleNamespace(kind="image", has_audio=False),
+               SimpleNamespace(kind="video", has_audio=False)]
+    args = ([5, 3], [4, 2], [[0.2, 1.2, 2.2], [0.2]])
+    want = MiniMaxH3Ref2VATextEncoderStep._build_presentation(tok, "Picture 1 talks in Video 1's room.", refs_ns, *args)
+    got = R.presentation(tok, "Picture 1 talks in Video 1's room.", refs_ns, *args)
+    same = list(want[0]) == list(got[0]) and list(want[1]) == list(got[1])
+    lines.append(f"ref2va presentation == diffusers _build_presentation ({len(got[0])} tokens, labels per kind, timestamps): {same}")
+    if not same:
+        problems.append("ref2va presentation differs from diffusers")
+    # normalisation: a picture and a 30 fps video against MiniMaxH3Ref2VASetupStep
+    rng = np.random.default_rng(seed)
+    pic = rng.integers(0, 255, (300, 500, 3)).astype(np.uint8)
+    setup = MiniMaxH3Ref2VASetupStep()
+    from diffusers.image_processor import VaeImageProcessor
+
+    proc = VaeImageProcessor(vae_scale_factor=16)
+    wd, ht = 500, 300
+    scale = 2048 / min(wd, ht)
+    want_pic = proc.resize(Image.fromarray(pic), height=max(32, round(ht * scale / 32) * 32), width=max(32, round(wd * scale / 32) * 32))
+    got_pic = R.normalize_image(torch.from_numpy(pic.astype(np.float32) / 255.0))
+    same = got_pic.size == want_pic.size and np.array_equal(np.asarray(got_pic), np.asarray(want_pic))
+    lines.append(f"ref2va picture normalisation == diffusers (500x300 -> {got_pic.size[0]}x{got_pic.size[1]}, pixels equal): {same}")
+    if not same:
+        problems.append("ref2va picture normalisation differs from diffusers")
+    vid = rng.integers(0, 255, (45, 90, 160, 3)).astype(np.uint8)
+    for fps, n in ((30.0, 39), (12.5, 73), (24.0, 22)):
+        want_v = setup._normalize_video_condition(vid, fps, n, 32, 768, 768 * 1344, 24.0)
+        got_v = R.normalize_video(vid, fps, n)
+        same = want_v.shape == got_v.shape and np.array_equal(want_v, got_v)
+        lines.append(f"ref2va video normalisation at {fps:g} fps cut to {n} == diffusers ({tuple(got_v.shape)}): {same}")
+        if not same:
+            problems.append(f"ref2va video normalisation at {fps:g} fps differs from diffusers")
+    for fps in (24.0, 30.0):
+        frames_ = [np.full((4, 4, 3), i, np.uint8) for i in range(53)]
+        from graft_core.text.vision.resize import h3_video_frames
+
+        want_f, want_s = MiniMaxH3Ref2VATextEncoderStep._sample_video_condition_frames(np.stack(frames_), fps, 2.0, 2)
+        got_f, got_s = h3_video_frames(frames_, fps, 2.0, 2)
+        if not ([int(f[0, 0, 0]) for f in want_f] == [int(f[0, 0, 0]) for f in got_f] and list(want_s) == list(got_s)):
+            problems.append(f"ref2va 2 fps sampling at {fps:g} fps differs from diffusers")
+    lines.append("ref2va 2 fps reference sampling and block timestamps == diffusers at 24 and 30 fps: " + str(not any("sampling" in p for p in problems)))
+    return lines, problems

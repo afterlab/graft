@@ -16,7 +16,8 @@ before the DiT loads; the encode node's output is disk-cached, so the encoder on
 FL2VA keyframes (`encode_keyframes`, diffusers MiniMaxH3FL2VATextEncoderStep): per keyframe i (from 1) the tokens of
 "<Picture i>: " (tagged text), then a vision block `<|vision_start|>` + one `<|image_pad|>` per merged patch +
 `<|vision_end|>` (tagged video, 0), then the prompt (text); the keyframes (at the canvas size) through Qwen3-VL's vision
-tower at its processor's default sizing. Ref2VA's references come with HX5.
+tower at its processor's default sizing. Ref2VA (`encode_references`, diffusers MiniMaxH3Ref2VATextEncoderStep): per
+reference its label (`<Picture i>`, `<Audio j>`, `<Video k>`) and vision blocks, then the prompt (`ref2va.presentation`).
 """
 
 from __future__ import annotations
@@ -104,6 +105,32 @@ def encode_keyframes(ctx: g.Context, clip: g.ModelHandle, text: str, pictures: l
     slot = clip.descriptor.get("slot", "text")
     with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
         out = api.encode_ids(getattr(entry.module, slot), ids, TapSpec(layers=(LAYER,), prenorm_last=True), vision=vision)
+    emb = out.embeds
+    if emb.ndim == 3:
+        emb = emb[0]
+    return emb.to(torch.bfloat16).cpu(), torch.tensor(tags, dtype=torch.long)
+
+
+def encode_references(ctx: g.Context, clip: g.ModelHandle, text: str, refs: list[Any]) -> tuple[torch.Tensor, torch.Tensor]:
+    """[L, 5120] states (bf16, CPU) and [L] modality tags of the Ref2VA presentation of normalised references
+    (`ref2va.normalize`)."""
+    from graft_core.families.h3 import ref2va
+    from graft_core.loading.memory import encoder_device
+    from graft_core.loras.engine import use_model
+    from graft_core.text import api
+    from graft_core.text.vision.processing import processor
+
+    if clip.descriptor.get("arch") not in (None, "h3"):
+        raise g.UserError(f"this text encoder was loaded for {clip.descriptor.get('arch')}, not h3")
+    found = [t for t in RELEASE_ONLY_TOKENS if t in text]
+    if found:
+        ctx.log.warning("the prompt contains %s, which MiniMax's own tokenizer reads as special tokens; here it is read as plain text",
+                        ", ".join(found))
+    vision, image_tokens, block_tokens, stamps = ref2va.vision_features(VISION_FAMILY, refs)
+    ids, tags = ref2va.presentation(processor(VISION_FAMILY).tokenizer, text, refs, image_tokens, block_tokens, stamps, TEXT_TAG, VIDEO_TAG)
+    slot = clip.descriptor.get("slot", "text")
+    with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
+        out = api.encode_ids(getattr(entry.module, slot), ids, TapSpec(layers=(LAYER,), prenorm_last=True), vision=vision or None)
     emb = out.embeds
     if emb.ndim == 3:
         emb = emb[0]

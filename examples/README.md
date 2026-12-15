@@ -57,6 +57,9 @@ running an example fills each one with an installed file of that kind (pick anot
 | `h3-image` | MiniMax H3-Image (step-distilled) at 2048x2048: Qwen3-VL-32B text encoder, its own 6-step grid with one output head per step, no guidance |
 | `h3-t2va` | MiniMax H3 text to video with sound: 448x256, 90 frames at 24 fps with stereo 32 kHz audio, 8 steps at CFG 1 (video shift 12, sound shift 3), one MP4 |
 | `h3-fl2va` | MiniMax H3 first/last frame to video with sound: two crops of `input/source.png` as keyframes (Frame guide at 0 and -1), a 4-step FL2V turbo LoRA, 448x256, 90 frames, 4 steps |
+| `h3-ref2va` | MiniMax H3 reference to video with sound (Ref2VA file): `input/source.png` as Picture 1 and 3 s of `input/speech.wav` as Audio 1, 640x384, 124 frames, 8 steps |
+| `h3-ref2va-turbo` | The same with the 4-step Ref2V turbo LoRA at 4 steps |
+| `h3-continue` | Continue the `h3-text-to-video` clip (`input/h3-t2va.mp4`) by FL2VA from its last frame, joined after it |
 | `h3-image-edit` | MiniMax H3-Image edit: `input/source.png` as Picture 1 (a vision block in the prompt and a reference latent at its own size), 6 steps |
 | `qwen-image-21-vae-alpha` | VAE encode / decode with alpha through the RGBA Qwen-Image 2.1 VAE, alpha shown over a grey copy |
 | `wan22-vae-round-trip` | Encode a picture with the Wan 2.2 VAE and decode it whole and in tiles; the run log gives each plan and time |
@@ -72,6 +75,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: a depth video made from `input/source.png` (Depth Anything 3 + parallax) drives a 33-frame 832x480 clip, the still as reference (needs graft.control, graft.utils, graft.media) |
 | `wan21-scail2-animate` | SCAIL-2: the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480 (needs graft.control, graft.detect, graft.media) |
 | `wan21-scail2-long` | SCAIL-2 long clip: 61 frames of `input/driving.mp4` in two 33-frame segments, the second continuing from the first's last 5 frames, trimmed and joined (needs graft.control, graft.detect, graft.media) |
+| `wan21-vace-1.3b` | Wan 2.1 VACE 1.3B: `input/source.png` as the reference picture and its depth video (Depth Anything 3 + parallax) as control, 33 frames at 832x480, 20 UniPC steps, CFG 5 (needs graft.control, graft.utils, graft.media) |
+| `wan22-fun-vace-a14b` | Wan 2.2 VACE Fun A14B (two experts): the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480, 20 Euler steps, CFG 5 (needs graft.control, graft.media) |
 | `wan21-magref-references` | Wan MAGREF: `input/source.png` as the subject on the reference canvas, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
 | `wan-humo-17b` | HuMo 17B: a reference picture and a speech clip (`input/speech.wav`, bring your own) to a 97-frame 832x480 clip at 25 fps with the speech muxed in (needs graft.media) |
 | `wan-humo-1.7b` | HuMo 1.7B: the same graph on the 1.3B-sized model with its scales (text 7, audio 7.5, image 4) (needs graft.media) |
@@ -81,6 +86,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 | `qwen-image-fun-controlnet` | Qwen-Image 2512 (Q4_K_M GGUF) following a canny map through the 2512 Fun ControlNet Union patch on both prompts, true CFG 4 |
 | `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
+| `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 GGUF, memory mode auto) following a Depth Anything 3 depth map through the FLUX.2 dev Fun ControlNet Union patch, 1024x1024, 20 steps, guidance 4 |
+| `h3-fun-controlnet` | MiniMax H3 following a depth video (a parallax dolly-in of `input/source.png`, depth per frame) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 8 steps (needs graft.control, graft.utils, graft.media) |
 | `anima-lllite` | Anima following a Depth Anything 3 depth map through an Anima ControlNet-LLLite depth patch, CFG 4.5 |
 | `flux-dev-attention-backends` | FLUX.1-dev fp8 with a chosen attention backend: FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler |
 | `flux-dev-compile-blocks` | FLUX.1-dev fp8 with regional torch.compile: FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time |

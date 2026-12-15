@@ -1,0 +1,340 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "2eaf4db1-b41c-4ffa-bdc2-1279f1c8218a",
+  "meta": {
+    "title": "Wan 2.1 VACE 1.3B reference and depth control",
+    "description": "Wan 2.1 VACE 1.3B: input/source.png is the reference picture and becomes a 33-frame dolly-in depth video (Depth Anything 3 + Parallax) that drives the motion; 832x480, 20 UniPC steps at CFG 5 (shift 16), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.",
+    "tags": [
+      "wan",
+      "video",
+      "vace",
+      "control",
+      "reference",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1",
+      "graft.media": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWanVace",
+      "title": "Wan VACE model (Wan 2.1 VACE 1.3B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*vace*1.3B*",
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        },
+        "expert": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cartoon fox standing in the snow, the camera slowly moves towards it, snowflakes drift in the air, soft winter light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Still (SDXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_depth0": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "title": "Depth of the still",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "near_white": {
+          "value": true
+        }
+      }
+    },
+    "n_px": {
+      "type": "graft.utils@1.0/ParallaxVideo",
+      "title": "Clip from the still",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "depth": {
+          "from": "n_depth0:map"
+        },
+        "move": {
+          "value": "dolly in"
+        },
+        "amount": {
+          "value": 0.25
+        },
+        "frames": {
+          "value": 33
+        },
+        "fps": {
+          "value": 16
+        },
+        "easing": {
+          "value": "smooth"
+        },
+        "loop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_px:video"
+        }
+      }
+    },
+    "n_depth": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "title": "Depth video",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 512
+        },
+        "near_white": {
+          "value": true
+        }
+      }
+    },
+    "n_vace": {
+      "type": "graft.core@1.0/WanVace",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "control_video": {
+          "from": "n_depth:map"
+        },
+        "reference_image": {
+          "from": "n_img:image"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 33
+        },
+        "batch": {
+          "value": 1
+        },
+        "strength": {
+          "value": 1.0
+        },
+        "reference_fit": {
+          "value": "pad"
+        }
+      }
+    },
+    "n_depthvid": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_depth:map"
+        },
+        "fps": {
+          "value": 16
+        }
+      }
+    },
+    "n_savedepth": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_depthvid:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-vace-1.3b-depth"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_vace:positive"
+        },
+        "negative": {
+          "from": "n_vace:negative"
+        },
+        "latent": {
+          "from": "n_vace:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_trim": {
+      "type": "graft.core@1.0/WanVaceTrimLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "positive": {
+          "from": "n_vace:positive"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_trim:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-vace-1.3b"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

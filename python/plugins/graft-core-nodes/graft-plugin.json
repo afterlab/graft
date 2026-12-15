@@ -275,6 +275,10 @@
       "title": "Frame guides"
     },
     {
+      "kind": "graft.core.h3_references",
+      "title": "MiniMax H3 references"
+    },
+    {
       "kind": "graft.core.llm",
       "title": "Language model"
     }
@@ -548,7 +552,7 @@
       "version": "1.0",
       "title": "Apply control patch",
       "category": "conditioning/controlnet",
-      "description": "Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image and Qwen-Image 2.1 (the map is encoded with the model's VAE), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales.",
+      "description": "Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image, Qwen-Image 2.1 and FLUX.2 dev (the map is encoded with the model's VAE), Fun ControlNet Union for MiniMax H3 with a control video (the frames of the image batch, encoded with the H3 video VAE; text to video only), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales.",
       "inputs": [
         {
           "name": "positive",
@@ -577,13 +581,13 @@
         {
           "name": "image",
           "ty": "Image",
-          "description": "The control map in frame space.",
+          "description": "The control map in frame space. For MiniMax H3 the batch is the control video, one frame per picture (fitted to the clip's length: the last frame repeats, extra frames are dropped).",
           "constraints": {}
         },
         {
           "name": "strength",
           "ty": "Float",
-          "description": "Scale of the control (the releases suggest 0.65 to 1.0).",
+          "description": "Scale of the control (the releases suggest 0.65 to 1.0; FLUX.2 dev 0.65 to 0.8).",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -686,11 +690,14 @@
       "comfy": null,
       "keywords": [
         "control patch",
+        "control video",
         "controlnet",
         "controlnet union",
         "ControlNet-LLLite",
+        "FLUX.2 Fun ControlNet",
         "Fun ControlNet Union",
         "LLLite",
+        "MiniMax H3 Fun ControlNet",
         "ModelPatchLoader",
         "QwenImageDiffsynthControlnet",
         "ZImageFunControlnet"
@@ -7158,7 +7165,7 @@
       "version": "1.0",
       "title": "Load MiniMax H3 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a MiniMax H3 transformer (video with sound, the T2VA / FL2VA checkpoint) from a single file: bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
       "inputs": [
         {
           "name": "file",
@@ -9304,6 +9311,146 @@
       }
     },
     {
+      "id": "LoadWanVace",
+      "version": "1.0",
+      "title": "Load Wan VACE model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "expert",
+          "ty": "String",
+          "description": "auto: a Wan 2.2 A14B expert when the file name says high_noise / low_noise (or Wan 2.2), else Wan 2.1.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "wan2.1",
+              "wan2.2_high_noise",
+              "wan2.2_low_noise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the network's plain linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:load_wan_vace",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control video",
+        "reference to video",
+        "UNETLoader",
+        "vace",
+        "vace fun",
+        "wan vace",
+        "wan2.1 vace",
+        "wan2.2 vace fun",
+        "WanVaceToVideo"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadZImageModel",
       "version": "1.0",
       "title": "Load Z-Image model",
@@ -10056,6 +10203,96 @@
       ],
       "category_labels": {
         "latent": "Latent"
+      }
+    },
+    {
+      "id": "MiniMaxH3Reference",
+      "version": "1.0",
+      "title": "MiniMax H3 reference (Ref2VA)",
+      "category": "conditioning/video",
+      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
+      "inputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "description": "References to add to (none: a new list).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "A picture reference (encoded at a 2048 short edge, whatever the canvas).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "description": "A video reference (resampled to 24 fps, put on the H3 canvas of its own aspect).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "description": "An audio reference (resampled to 32 kHz stereo).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_sound",
+          "ty": "Bool",
+          "description": "Condition on a video reference's sound too.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:minimax_h3_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "h3",
+        "identity",
+        "minimax",
+        "motion reference",
+        "omni reference",
+        "ref2va",
+        "reference to video",
+        "subject reference",
+        "voice reference"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
       }
     },
     {
@@ -14041,6 +14278,106 @@
         "keyframe",
         "minimax",
         "start frame"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeMiniMaxH3References",
+      "version": "1.0",
+      "title": "Text encode with references (MiniMax H3 Ref2VA)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<h3>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3>",
+          "label": "Video VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio_vae",
+          "ty": "Vae<h3>",
+          "label": "Audio VAE",
+          "description": "Used when a reference carries sound.",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<h3>",
+          "description": "The latent to sample (Empty MiniMax H3 latent): canvas and frame count.",
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<h3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:text_encode_minimax_h3_references",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae",
+          "audio_vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "h3",
+        "identity",
+        "minimax",
+        "omni reference",
+        "ref2va",
+        "reference to video",
+        "subject to video",
+        "voice clone video"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -18419,6 +18756,245 @@
         "conditioning": "Conditioning",
         "video": "Video"
       }
+    },
+    {
+      "id": "WanVace",
+      "version": "1.0",
+      "title": "Wan VACE",
+      "category": "conditioning/video",
+      "description": "The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_video: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "control_video",
+          "ty": "Image",
+          "description": "Control frames, scaled to cover the size and centre-cropped; fewer than length: the rest is gray (no control).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_image",
+          "ty": "Image",
+          "description": "Reference pictures (a batch: one reference each).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "description": "Scale of the VACE hints (the reference's context scale).",
+          "constraints": {
+            "min": 0.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "reference_fit",
+          "ty": "String",
+          "description": "pad: the whole picture on white, as the reference does; crop: cover the size and centre-crop.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "pad",
+              "crop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "pad"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:wan_vace",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control video",
+        "depth video",
+        "pose video",
+        "reference to video",
+        "subject reference",
+        "vace",
+        "video to video",
+        "wan vace",
+        "WanVaceToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanVaceTrimLatent",
+      "version": "1.0",
+      "title": "Wan VACE trim references",
+      "category": "latent/video",
+      "description": "Drop the reference pictures' latent frames that Wan VACE puts before the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan VACE node (no references: unchanged).",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:wan_vace_trim_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "drop reference frames",
+        "trim latent",
+        "TrimVideoLatent",
+        "vace",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "video": "Video"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -19089,6 +19665,44 @@
         }
       ],
       "description": "MiniMax DiT LoRA (musubi)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn.to_q.lora_A.weight",
+          "shape": [
+            null,
+            5376
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (diffusers names, lora_A)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn.to_q.lora_down.weight",
+          "shape": [
+            null,
+            5376
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (diffusers names, lora_down)"
     },
     {
       "kind": "vae",
@@ -20425,6 +21039,53 @@
         }
       ],
       "description": "Qwen-Image 2.1 Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_img_in.weight",
+          "shape": [
+            6144,
+            null
+          ]
+        },
+        {
+          "name": "control_transformer_blocks.0.attn.add_q_proj.weight",
+          "shape": [
+            6144,
+            6144
+          ]
+        }
+      ],
+      "description": "FLUX.2 dev Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "h3",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_proj_in.weight",
+          "shape": [
+            5376,
+            null
+          ]
+        },
+        {
+          "name": "control_blocks.0.adaln_proj.linear.weight"
+        }
+      ],
+      "description": "MiniMax H3 Fun ControlNet Union"
     },
     {
       "kind": "model_patch",
@@ -21782,6 +22443,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "8646e31d5ee2c6a3d37c4b19d0c15f7b4dbe540094788a720c7374c58e93d127",
-  "code_hash": "7814192596933830c405c01e5a578137407c418ac12fa74d5da862e1311f79c5"
+  "manifest_hash": "aefc08b0b74c4556d5bbeb6ed81a48ca3a40465e7bdca8aaebb8213e8593c526",
+  "code_hash": "7bcfb603de1a8892165dc9c268fb41aa5919eb23a8533f23cb9594dcba9f7a3d"
 }
