@@ -3,8 +3,8 @@
 //! document.
 
 use gpui_kit::{
-    Entity, ExternalPaths, FileDropEvent, Focusable as _, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
-    size,
+    Entity, ExternalPaths, FileDropEvent, Focusable as _, Modifiers, MouseButton, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use graft_core::EngineEvent;
 use graft_engine::{JobId, JobStatus, RunEvent};
@@ -21,8 +21,10 @@ use crate::canvas::{CanvasView, CloseTabs, TabActivity, WorkflowInfo};
 /// A workflow with one text node.
 fn doc(title: &str) -> GraphDoc {
     let text = json!({"type": "graft.std@1.0/String", "inputs": {"value": {"value": "a"}}});
-    serde_json::from_value(json!({"format": "graft.graph", "version": 1, "id": title, "meta": {"title": title},
-        "nodes": {"n_text": text}, "layout": {"root": {"nodes": {"n_text": {"pos": [0, 0]}}}}}))
+    serde_json::from_value(
+        json!({"format": "graft.graph", "version": 1, "id": title, "meta": {"title": title},
+        "nodes": {"n_text": text}, "layout": {"root": {"nodes": {"n_text": {"pos": [0, 0]}}}}}),
+    )
     .expect("a document")
 }
 
@@ -86,7 +88,11 @@ impl<'a> Tabs<'a> {
             );
             if t.active { format!("[{text}]") } else { text }
         };
-        self.all().into_iter().map(tab).collect::<Vec<_>>().join(" ")
+        self.all()
+            .into_iter()
+            .map(tab)
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     fn uid(&mut self, title: &str) -> u64 {
@@ -144,7 +150,11 @@ impl<'a> Tabs<'a> {
 fn file(dir: &Dir, name: &str) -> PathBuf {
     let path = dir.0.join(format!("{name}.graft"));
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
-    let stem = path.file_stem().expect("a name").to_string_lossy().into_owned();
+    let stem = path
+        .file_stem()
+        .expect("a name")
+        .to_string_lossy()
+        .into_owned();
     std::fs::write(&path, doc(&stem).to_json_pretty()).expect("written");
     graft_types::docfile::canonical(path)
 }
@@ -155,7 +165,11 @@ fn one_preview_until_it_is_used(cx: &mut TestAppContext) {
     let mut t = Tabs::new(&dir, cx);
     let [a, b, c, d] = ["a", "b", "c", "d"].map(|n| file(&dir, n));
     t.preview(&a);
-    assert_eq!(t.row(), "[~a]", "it takes the place of the untouched blank workflow");
+    assert_eq!(
+        t.row(),
+        "[~a]",
+        "it takes the place of the untouched blank workflow"
+    );
     t.preview(&b);
     assert_eq!(t.row(), "[~b]", "the next one replaces it");
     let before = std::fs::read(&b).expect("a file");
@@ -168,8 +182,16 @@ fn one_preview_until_it_is_used(cx: &mut TestAppContext) {
     t.preview(&d);
     assert_eq!(t.row(), "b* c [~d]");
     t.preview(&b);
-    assert_eq!(t.row(), "[b*] c ~d", "an open file comes on screen in its own tab");
-    assert_eq!(std::fs::read(&b).expect("a file"), before, "nothing was written");
+    assert_eq!(
+        t.row(),
+        "[b*] c ~d",
+        "an open file comes on screen in its own tab"
+    );
+    assert_eq!(
+        std::fs::read(&b).expect("a file"),
+        before,
+        "nothing was written"
+    );
 }
 
 #[gpui_kit::test]
@@ -193,7 +215,11 @@ fn text_typed_in_a_preview_is_kept_even_before_it_is_read(cx: &mut TestAppContex
     assert_eq!(t.row(), "a* [~b]");
     t.go("a");
     let doc = t.canvas.read_with(t.cx, |c, _| c.active_graph());
-    assert!(doc.to_json_pretty().contains("typed"), "{}", doc.to_json_pretty());
+    assert!(
+        doc.to_json_pretty().contains("typed"),
+        "{}",
+        doc.to_json_pretty()
+    );
 }
 
 #[gpui_kit::test]
@@ -251,7 +277,11 @@ fn running_a_preview_keeps_it_and_its_tab_shows_the_run(cx: &mut TestAppContext)
         outputs: Vec::new(),
         error: None,
     });
-    assert_eq!(activity(&mut t), TabActivity::Failed, "until it is looked at");
+    assert_eq!(
+        activity(&mut t),
+        TabActivity::Failed,
+        "until it is looked at"
+    );
     t.go("a");
     assert_eq!(activity(&mut t), TabActivity::Idle);
 }
@@ -271,7 +301,9 @@ fn several_close_after_one_question_and_pinned_ones_stay(cx: &mut TestAppContext
 
     t.close(CloseTabs::Others, "c");
     assert!(t.asks());
-    let titles = t.shell.read_with(t.cx, |s, _| s.unsaved.as_ref().unwrap().titles().to_vec());
+    let titles = t
+        .shell
+        .read_with(t.cx, |s, _| s.unsaved.as_ref().unwrap().titles().to_vec());
     assert_eq!(titles, ["b", "d"], "one question for both");
     assert_eq!(t.row(), "^e a b* c [d*]", "nothing closed yet");
     t.keys("escape");
@@ -305,7 +337,9 @@ fn quitting_asks_about_text_that_was_just_typed(cx: &mut TestAppContext) {
         assert!(v.focus_a_field(window, cx));
         v.type_for_test("typed", window, cx);
     });
-    let closes = t.shell.update_in(t.cx, |s, w, cx| s.window_should_close(w, cx));
+    let closes = t
+        .shell
+        .update_in(t.cx, |s, w, cx| s.window_should_close(w, cx));
     assert!(!closes);
     assert!(t.asks());
 }
@@ -411,7 +445,11 @@ fn the_tabs_of_the_last_session_come_back_untouched(cx: &mut TestAppContext) {
     let mut names = Vec::new();
     {
         let mut t = Tabs::new(&dir, cx);
-        assert_eq!(t.act(|s, _, cx| s.restore_tabs(cx)), 0, "a first start has none");
+        assert_eq!(
+            t.act(|s, _, cx| s.restore_tabs(cx)),
+            0,
+            "a first start has none"
+        );
         let paths = t.files(&dir, &["a", "b", "c", "x/a", "gone"]);
         names.extend(paths);
         let pin = t.uid("c");
@@ -425,19 +463,33 @@ fn the_tabs_of_the_last_session_come_back_untouched(cx: &mut TestAppContext) {
     }
     std::fs::remove_file(&names[4]).expect("the test's own file");
     names.remove(4);
-    let before: Vec<Vec<u8>> = names.iter().map(|p| std::fs::read(p).expect("a file")).collect();
+    let before: Vec<Vec<u8>> = names
+        .iter()
+        .map(|p| std::fs::read(p).expect("a file"))
+        .collect();
 
     let mut t = Tabs::new(&dir, cx);
     assert_eq!(t.act(|s, _, cx| s.restore_tabs(cx)), 5);
-    assert_eq!(t.row(), "^c a [b] a ~d", "the loose one had no file, one file is gone");
+    assert_eq!(
+        t.row(),
+        "^c a [b] a ~d",
+        "the loose one had no file, one file is gone"
+    );
     let folders: Vec<Option<String>> = t.all().into_iter().map(|w| w.folder).collect();
-    assert_eq!(folders[3].as_deref(), Some("x"), "two of one name show their folder");
+    assert_eq!(
+        folders[3].as_deref(),
+        Some("x"),
+        "two of one name show their folder"
+    );
     assert!(folders[1].is_some() && folders[0].is_none());
     // Closing goes on by last use.
     t.keys("ctrl-w");
     assert_eq!(t.row(), "^c a a [~d]");
     t.go("c");
-    let after: Vec<Vec<u8>> = names.iter().map(|p| std::fs::read(p).expect("a file")).collect();
+    let after: Vec<Vec<u8>> = names
+        .iter()
+        .map(|p| std::fs::read(p).expect("a file"))
+        .collect();
     assert_eq!(before, after, "no file was written");
     assert!(t.all().iter().all(|w| !w.dirty), "and none is unsaved");
 }
@@ -486,7 +538,9 @@ fn a_duplicate_is_a_workflow_of_its_own_that_asks_before_it_goes(cx: &mut TestAp
     t.cx.dispatch_action(actions::DuplicateWorkflow);
     t.cx.run_until_parked();
     assert_eq!(t.row(), "a [a copy*] b");
-    let copy = t.canvas.read_with(t.cx, |c, _| (c.active_graph().id.clone(), c.current_file().0));
+    let copy = t.canvas.read_with(t.cx, |c, _| {
+        (c.active_graph().id.clone(), c.current_file().0)
+    });
     assert_ne!(copy.0, id);
     assert_eq!(copy.1, None, "nothing was written");
     t.keys("ctrl-w");
@@ -513,8 +567,7 @@ fn dragging_moves_pins_and_keeps_tabs(cx: &mut TestAppContext) {
         let from = place(t, title).center();
         t.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
         for at in [from + point(px(12.0), px(0.0)), to, to] {
-            t.cx
-                .simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+            t.cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
         }
         t.cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
         t.cx.run_until_parked();
@@ -522,7 +575,11 @@ fn dragging_moves_pins_and_keeps_tabs(cx: &mut TestAppContext) {
     let before_c = place(&mut t, "c").left() + px(4.0);
     let y = place(&mut t, "c").center().y;
     drag(&mut t, "d", point(before_c, y));
-    assert_eq!(t.row(), "^a b [d] c", "it lands where the line was, and is no preview any more");
+    assert_eq!(
+        t.row(),
+        "^a b [d] c",
+        "it lands where the line was, and is no preview any more"
+    );
     let first = place(&mut t, "a").left() + px(4.0);
     drag(&mut t, "c", point(first, y));
     assert_eq!(t.row(), "^c ^a b [d]", "among the pinned ones it is pinned");
@@ -561,7 +618,11 @@ fn the_row_works_from_the_keyboard(cx: &mut TestAppContext) {
     into_the_row(&mut t);
     t.keys("end menu escape");
     t.keys("enter");
-    assert_eq!(t.row(), "a b [c]", "Escape in the menu goes back to the row");
+    assert_eq!(
+        t.row(),
+        "a b [c]",
+        "Escape in the menu goes back to the row"
+    );
     into_the_row(&mut t);
     t.keys("home delete");
     assert_eq!(t.row(), "b [c]");
@@ -599,7 +660,9 @@ fn the_active_tab_is_always_in_view(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-many");
     let mut t = Tabs::new(&dir, cx);
     t.cx.simulate_resize(size(px(1000.0), px(700.0)));
-    let names: Vec<String> = (0..24).map(|i| format!("A workflow with a name {i}")).collect();
+    let names: Vec<String> = (0..24)
+        .map(|i| format!("A workflow with a name {i}"))
+        .collect();
     t.files(&dir, &names.iter().map(String::as_str).collect::<Vec<_>>());
     let in_view = |t: &mut Tabs, title: &str| {
         t.canvas.update(t.cx, |_, cx| cx.notify());

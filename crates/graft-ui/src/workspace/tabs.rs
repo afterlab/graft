@@ -167,7 +167,9 @@ impl Workspace {
             .rounded(theme::px_radius(tk::Radius::Small))
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(4, tk::State::Hover))))
-            .when(!rests, |b| b.invisible().group_hover(group.clone(), |s| s.visible()))
+            .when(!rests, |b| {
+                b.invisible().group_hover(group.clone(), |s| s.visible())
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.with_shell(cx, |shell, cx| match pinned {
@@ -323,13 +325,7 @@ impl Workspace {
     }
 
     /// A tab's right-click menu.
-    fn open_menu(
-        &self,
-        uid: u64,
-        at: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_menu(&self, uid: u64, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shell) = self.shell.as_ref().and_then(|(s, _)| s.upgrade()) else {
             return;
         };
@@ -410,7 +406,11 @@ impl Workspace {
             .on_mouse_down_out(
                 cx.listener(|this, _, window, cx| this.finish_rename(true, true, window, cx)),
             )
-            .child(Input::new(&rename.input).xsmall().aria_label("Workflow name"))
+            .child(
+                Input::new(&rename.input)
+                    .xsmall()
+                    .aria_label("Workflow name"),
+            )
     }
 
     // ----- dragging -----
@@ -454,6 +454,16 @@ impl Workspace {
         let mut offset = self.tabs.scroll.offset();
         let to = (offset.x + by).clamp(-self.tabs.scroll.max_offset().x, Pixels::ZERO);
         if to != offset.x {
+            // The places are those of the last frame: they move along, so the line stays between two tabs.
+            let moved = to - offset.x;
+            let fixed = self.fixed_pins(tabs);
+            let mut places = self.tabs.places.borrow_mut();
+            for tab in &tabs[fixed..] {
+                if let Some(place) = places.get_mut(&tab.uid) {
+                    place.origin.x += moved;
+                }
+            }
+            drop(places);
             offset.x = to;
             self.tabs.scroll.set_offset(offset);
             self.tabs.landing = Some(self.gap_at(x, tabs));
@@ -687,9 +697,11 @@ impl Workspace {
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<TabDrag>, _, cx| {
                 this.drag_over(e.event.position, e.bounds, cx)
             }))
-            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| {
-                this.drag_over(e.event.position, e.bounds, cx)
-            }))
+            .on_drag_move(
+                cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    this.drag_over(e.event.position, e.bounds, cx)
+                }),
+            )
             .on_drop(cx.listener(|this, d: &TabDrag, window, cx| {
                 let (uid, gap) = (d.uid, this.tabs.landing.take());
                 this.with_shell(cx, |shell, cx| {
@@ -711,7 +723,9 @@ impl Workspace {
             .bg(theme::color(tk::ColorRole::Surface))
             .child(under)
             .child(start)
-            .when(fixed > 0, |d| d.child(div().flex_none().h_full().flex().children(items)))
+            .when(fixed > 0, |d| {
+                d.child(div().flex_none().h_full().flex().children(items))
+            })
             .child(
                 div()
                     .id("wf-tabs-scroll")

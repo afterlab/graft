@@ -127,12 +127,7 @@ impl Shell {
         self.graph_do(cx, |c, cx| c.close_tabs(which, i, cx));
     }
 
-    pub(crate) fn go_workflow(
-        &mut self,
-        back: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn go_workflow(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.graph_do(cx, |c, cx| c.go(back, cx));
         self.show_canvas(window, cx);
     }
@@ -162,7 +157,9 @@ impl Shell {
 
     fn copy_tab_path(&mut self, uid: u64, cx: &mut Context<Self>) {
         match self.path_of(uid, cx) {
-            Some(path) => cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string())),
+            Some(path) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string()))
+            }
             None => self.tell("This workflow is in no file yet.", cx),
         }
     }
@@ -202,22 +199,30 @@ impl Shell {
             item("Close", &actions::CloseWorkflow, |s, uid, w, cx| {
                 s.close_workflows(CloseTabs::This, Some(uid), w, cx)
             }),
-            item("Close Others", &actions::CloseOtherWorkflows, |s, uid, w, cx| {
-                s.close_workflows(CloseTabs::Others, Some(uid), w, cx)
-            })
+            item(
+                "Close Others",
+                &actions::CloseOtherWorkflows,
+                |s, uid, w, cx| s.close_workflows(CloseTabs::Others, Some(uid), w, cx),
+            )
             .enabled(any(CloseTabs::Others)),
-            item("Close Left", &actions::CloseWorkflowsToTheLeft, |s, uid, w, cx| {
-                s.close_workflows(CloseTabs::Left, Some(uid), w, cx)
-            })
+            item(
+                "Close Left",
+                &actions::CloseWorkflowsToTheLeft,
+                |s, uid, w, cx| s.close_workflows(CloseTabs::Left, Some(uid), w, cx),
+            )
             .enabled(any(CloseTabs::Left)),
-            item("Close Right", &actions::CloseWorkflowsToTheRight, |s, uid, w, cx| {
-                s.close_workflows(CloseTabs::Right, Some(uid), w, cx)
-            })
+            item(
+                "Close Right",
+                &actions::CloseWorkflowsToTheRight,
+                |s, uid, w, cx| s.close_workflows(CloseTabs::Right, Some(uid), w, cx),
+            )
             .enabled(any(CloseTabs::Right)),
             Item::separator(),
-            item("Close Saved", &actions::CloseSavedWorkflows, |s, uid, w, cx| {
-                s.close_workflows(CloseTabs::Saved, Some(uid), w, cx)
-            })
+            item(
+                "Close Saved",
+                &actions::CloseSavedWorkflows,
+                |s, uid, w, cx| s.close_workflows(CloseTabs::Saved, Some(uid), w, cx),
+            )
             .enabled(any(CloseTabs::Saved)),
             item("Close All", &actions::CloseAllWorkflows, |s, uid, w, cx| {
                 s.close_workflows(CloseTabs::All, Some(uid), w, cx)
@@ -234,9 +239,11 @@ impl Shell {
                 s.copy_tab_path(uid, cx)
             })
             .enabled(filed),
-            item("Show in Folder", &actions::ShowWorkflowInFolder, |s, uid, _, cx| {
-                s.reveal_tab(uid, cx)
-            })
+            item(
+                "Show in Folder",
+                &actions::ShowWorkflowInFolder,
+                |s, uid, _, cx| s.reveal_tab(uid, cx),
+            )
             .enabled(filed),
             Item::separator(),
             item("Rename…", &actions::RenameWorkflow, |s, uid, w, cx| {
@@ -254,25 +261,35 @@ impl Shell {
         root.on_action(cx.listener(|this, _: &actions::CloseWorkflow, w, cx| {
             this.close_workflows(CloseTabs::This, None, w, cx)
         }))
-        .on_action(cx.listener(|this, _: &actions::CloseOtherWorkflows, w, cx| {
-            this.close_workflows(CloseTabs::Others, None, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::CloseWorkflowsToTheLeft, w, cx| {
-            this.close_workflows(CloseTabs::Left, None, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::CloseWorkflowsToTheRight, w, cx| {
-            this.close_workflows(CloseTabs::Right, None, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::CloseSavedWorkflows, w, cx| {
-            this.close_workflows(CloseTabs::Saved, None, w, cx)
-        }))
+        .on_action(
+            cx.listener(|this, _: &actions::CloseOtherWorkflows, w, cx| {
+                this.close_workflows(CloseTabs::Others, None, w, cx)
+            }),
+        )
+        .on_action(
+            cx.listener(|this, _: &actions::CloseWorkflowsToTheLeft, w, cx| {
+                this.close_workflows(CloseTabs::Left, None, w, cx)
+            }),
+        )
+        .on_action(
+            cx.listener(|this, _: &actions::CloseWorkflowsToTheRight, w, cx| {
+                this.close_workflows(CloseTabs::Right, None, w, cx)
+            }),
+        )
+        .on_action(
+            cx.listener(|this, _: &actions::CloseSavedWorkflows, w, cx| {
+                this.close_workflows(CloseTabs::Saved, None, w, cx)
+            }),
+        )
         .on_action(cx.listener(|this, _: &actions::CloseAllWorkflows, w, cx| {
             this.close_workflows(CloseTabs::All, None, w, cx)
         }))
-        .on_action(cx.listener(|this, _: &actions::ReopenClosedWorkflow, w, cx| {
-            this.show_canvas(w, cx);
-            this.graph_do(cx, |c, cx| c.reopen_closed(cx))
-        }))
+        .on_action(
+            cx.listener(|this, _: &actions::ReopenClosedWorkflow, w, cx| {
+                this.show_canvas(w, cx);
+                this.graph_do(cx, |c, cx| c.reopen_closed(cx))
+            }),
+        )
         .on_action(cx.listener(|this, _: &actions::NextWorkflow, w, cx| {
             this.show_canvas(w, cx);
             this.graph_do(cx, |c, cx| c.step_workflow(true, cx))
@@ -286,45 +303,53 @@ impl Shell {
             this.show_canvas(w, cx);
             this.graph_do(cx, |c, cx| c.go_to_tab(number, cx))
         }))
-        .on_action(cx.listener(|this, _: &actions::WorkflowBack, w, cx| {
-            this.go_workflow(true, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::WorkflowForward, w, cx| {
-            this.go_workflow(false, w, cx)
-        }))
+        .on_action(
+            cx.listener(|this, _: &actions::WorkflowBack, w, cx| this.go_workflow(true, w, cx)),
+        )
+        .on_action(
+            cx.listener(|this, _: &actions::WorkflowForward, w, cx| this.go_workflow(false, w, cx)),
+        )
         .on_action(cx.listener(move |this, _: &actions::PinWorkflow, w, cx| {
             this.pin_workflow(on_screen(this, cx), w, cx)
         }))
-        .on_action(cx.listener(move |this, _: &actions::RenameWorkflow, w, cx| {
-            this.rename_tab(on_screen(this, cx), w, cx)
-        }))
-        .on_action(cx.listener(move |this, _: &actions::DuplicateWorkflow, w, cx| {
-            this.duplicate_tab(on_screen(this, cx), w, cx)
-        }))
-        .on_action(cx.listener(move |this, _: &actions::CopyWorkflowPath, _, cx| {
-            this.copy_tab_path(on_screen(this, cx), cx)
-        }))
-        .on_action(cx.listener(move |this, _: &actions::ShowWorkflowInFolder, _, cx| {
-            this.reveal_tab(on_screen(this, cx), cx)
-        }))
+        .on_action(
+            cx.listener(move |this, _: &actions::RenameWorkflow, w, cx| {
+                this.rename_tab(on_screen(this, cx), w, cx)
+            }),
+        )
+        .on_action(
+            cx.listener(move |this, _: &actions::DuplicateWorkflow, w, cx| {
+                this.duplicate_tab(on_screen(this, cx), w, cx)
+            }),
+        )
+        .on_action(
+            cx.listener(move |this, _: &actions::CopyWorkflowPath, _, cx| {
+                this.copy_tab_path(on_screen(this, cx), cx)
+            }),
+        )
+        .on_action(
+            cx.listener(move |this, _: &actions::ShowWorkflowInFolder, _, cx| {
+                this.reveal_tab(on_screen(this, cx), cx)
+            }),
+        )
         .on_action(cx.listener(|this, a: &actions::PreviewWorkflow, w, cx| {
             let path = a.path.clone();
             this.preview(w, cx, |c, cx| c.preview_workflow_path(path, cx))
         }))
-        .on_action(cx.listener(|this, a: &actions::OpenTemplate, w, cx| {
-            this.open_template(a, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::SwitchWorkflow, w, cx| {
-            this.switch(true, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &actions::SwitchWorkflowBack, w, cx| {
-            this.switch(false, w, cx)
-        }))
-        .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, window, cx| {
-            if this.switcher.as_ref().is_some_and(|s| s.held) && !holds(&e.modifiers) {
-                this.choose(window, cx);
-            }
-        }))
+        .on_action(
+            cx.listener(|this, a: &actions::OpenTemplate, w, cx| this.open_template(a, w, cx)),
+        )
+        .on_action(cx.listener(|this, _: &actions::SwitchWorkflow, w, cx| this.switch(true, w, cx)))
+        .on_action(
+            cx.listener(|this, _: &actions::SwitchWorkflowBack, w, cx| this.switch(false, w, cx)),
+        )
+        .on_modifiers_changed(cx.listener(
+            |this, e: &ModifiersChangedEvent, window, cx| {
+                if this.switcher.as_ref().is_some_and(|s| s.held) && !holds(&e.modifiers) {
+                    this.choose(window, cx);
+                }
+            },
+        ))
     }
 
     // ----- the switcher -----
@@ -358,7 +383,11 @@ impl Shell {
 
     /// Goes to the workflow the switcher is at.
     fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(uid) = self.switcher.take().and_then(|s| s.tabs.get(s.at).map(|t| t.uid)) {
+        if let Some(uid) = self
+            .switcher
+            .take()
+            .and_then(|s| s.tabs.get(s.at).map(|t| t.uid))
+        {
             self.show_workflow(uid, window, cx);
         }
     }
@@ -376,14 +405,17 @@ impl Shell {
     pub(super) fn switcher_list(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let s = self.switcher.as_ref()?;
         let list = s.tabs.iter().enumerate().map(|(i, t)| {
-            let marks = div().w(theme::px_size(tk::Size::Icon)).flex_none().when(t.dirty, |d| {
-                d.child(
-                    div()
-                        .size(theme::scaled(tk::dock::DIRTY_DOT))
-                        .rounded(theme::px_radius(tk::Radius::Full))
-                        .bg(theme::color(tk::ColorRole::Foreground)),
-                )
-            });
+            let marks = div()
+                .w(theme::px_size(tk::Size::Icon))
+                .flex_none()
+                .when(t.dirty, |d| {
+                    d.child(
+                        div()
+                            .size(theme::scaled(tk::dock::DIRTY_DOT))
+                            .rounded(theme::px_radius(tk::Radius::Full))
+                            .bg(theme::color(tk::ColorRole::Foreground)),
+                    )
+                });
             let folder = t.path.as_deref().and_then(|p| p.parent()?.file_name());
             let folder = folder.map(|f| f.to_string_lossy().into_owned());
             rows::row(("switcher", i), i == s.at)

@@ -193,7 +193,9 @@ mod tests {
 
     #[test]
     fn every_kit_icon_the_window_can_show_is_drawn_in_graft_s_style() {
-        let bundle = gpui_kit::assets::Assets.list("icons/").expect("the kit's icons");
+        let bundle = gpui_kit::assets::Assets
+            .list("icons/")
+            .expect("the kit's icons");
         assert!(!bundle.is_empty());
         for path in &bundle {
             let name = path.trim_start_matches("icons/").trim_end_matches(".svg");
@@ -204,7 +206,10 @@ mod tests {
             );
         }
         for (path, _) in KIT_ICONS {
-            assert!(bundle.iter().any(|p| p.as_ref() == *path), "{path} is no icon of the kit");
+            assert!(
+                bundle.iter().any(|p| p.as_ref() == *path),
+                "{path} is no icon of the kit"
+            );
             let svg = AppAssets.load(path).expect("an asset").expect("an icon");
             assert!(is_phosphor(&svg), "{path}");
         }

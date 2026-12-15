@@ -231,7 +231,8 @@ fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(dir.layout()).expect("the saved layout"))
             .expect("json");
-    let sizes = ["left_dock", "right_dock", "bottom_dock"].map(|d| saved["wide"][d]["size"].clone());
+    let sizes =
+        ["left_dock", "right_dock", "bottom_dock"].map(|d| saved["wide"][d]["size"].clone());
     assert_eq!(sizes, [342.0, 411.0, 233.0].map(serde_json::Value::from));
 }
 

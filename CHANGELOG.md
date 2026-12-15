@@ -55,9 +55,20 @@ a first set of project and batch features.
   makes the input a list of named options, or text again. Options can be typed, pasted one per line, renamed, put in order
   and removed, and one is the default. Every node that runs the subgraph follows; what happens to values that were picked is
   listed before it happens.
+- **Workflow tabs.** A single click in the Workflows panel shows a workflow in one preview tab that the next click reuses,
+  until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
+  from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
+  left go back and forward through the workflows visited, and Ctrl+Tab lists them by last use. A tab shows when its
+  workflow runs or failed. The open tabs return at the next start ([Workflows](docs/workflows.md#workflow-tabs)).
 
 ### Changed
 
+- Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
+  one used before it comes on screen.
+- Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and
+  Ctrl+PageUp.
+- All icons come from one set: the arrows of dropdowns, the marks in fields and menus and the like match the others now.
+- Text that was just typed into a field is kept when another workflow comes on screen; a number typed without Enter was lost.
 - The parts of a new node count from 0, as `{0}` and a Switch's index always did. Workflows with parts from 1 open and run
   as before.
 - Disconnecting a part leaves it empty in its place; an empty part is ignored, or named in plain words where the node

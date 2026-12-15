@@ -45,7 +45,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 |---|---|
 | `search_nodes` | The Add Node palette's search. |
 | `describe_node` | The hover card of a node type in the palette, and of a placed node. |
-| `list_documents` | The workflow tabs (and the overflow list at the end of the tab row). |
+| `list_documents` | The workflow tabs (and the list of all tabs at the end of the row when they do not fit), Ctrl+Tab. |
 | `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
 | `edit_graph` | Editing on the canvas: add, connect, set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
@@ -56,8 +56,8 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
 | `cancel_job` | The Run widget's Stop, Run > Cancel Run (Ctrl+.), Esc on the canvas, Cancel in the Queue panel. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
-| `close_document` | The tab's close button, File > Close Workflow (Ctrl+W). |
-| `set_active_document` | Clicking a tab, Ctrl+Tab and Ctrl+Shift+Tab. |
+| `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
+| `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
 | `list_plugins` | Window > Plugins…. |
 | `reload_plugins` | Window > Reload Plugins. |
