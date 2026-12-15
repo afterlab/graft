@@ -260,7 +260,7 @@ impl NumberEdit {
     }
 
     /// The characters of the text (the field grows with them).
-    fn chars(&self, cx: &App) -> usize {
+    pub fn chars(&self, cx: &App) -> usize {
         self.input.read(cx).value().chars().count()
     }
 

@@ -39,7 +39,7 @@ fn the_opacity_is_kept_as_typed(cx: &mut TestAppContext) {
         assert!(!view.read_with(cx, |v, _| v.typing.is_open()), "{key} closes it");
         cx.update(|window, cx| window.blur(cx));
         cx.run_until_parked();
-        view.read_with(cx, |v, _| v.opacity())
+        view.read_with(cx, |v, _| v.opacity)
     };
     assert_eq!(type_and("", "enter", cx), 0.5, "nothing typed");
     assert_eq!(type_and("33,3", "enter", cx), 0.333);

@@ -91,9 +91,10 @@ impl CompareView {
 
     pub(super) fn opacity_row(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let value = self.percent();
-        // Room for "100" at least, so the bar keeps its length.
         let text = numeric::shown(value, PERCENT.step);
-        let width = numeric::text_width(text.chars().count().max(3));
+        // Room for "100" at least, so the bar keeps its length; a longer text takes its room from the bar.
+        let chars = self.typing.edit.as_ref().map_or(text.chars().count(), |e| e.chars(cx));
+        let width = numeric::text_width(chars.max(3));
         let place = div().id("opacity-number").relative().flex_none().w(theme::rem_of(width)).h_full().flex().items_center().justify_end();
         let place = match &self.typing.edit {
             Some(edit) => place.child(edit.element("Opacity".into(), width, tk::size(tk::Size::NodeMinWidth), cx)),
@@ -120,6 +121,7 @@ impl CompareView {
             .child(label("Opacity", tk::ColorRole::Muted).flex_none())
             .child(div().flex_1().child(self.bar("opacity", self.opacity, Drag::Onion, &self.bar_bounds, cx)))
             .child(label("B", tk::ColorRole::Foreground).flex_none())
-            .child(div().flex_none().flex().items_center().h_full().child(place).child(label("%", tk::ColorRole::Foreground)))
+            // The gap is the field's border and padding, so it never runs into the sign.
+            .child(div().flex_none().flex().items_center().h_full().gap(theme::rem_space(tk::Space::Xs)).child(place).child(label("%", tk::ColorRole::Foreground)))
     }
 }
