@@ -16,8 +16,8 @@ from graft_utils.reframe import track
 g.category_label("video/reframe", "Reframe")
 
 HELP_MASK = ("The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame "
-             "(Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; "
-             "without a mask the window stays centred.")
+             "(Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to "
+             "the next one; when nothing is found in the whole clip, or without a mask, it stays centred.")
 
 
 def shared_inputs() -> list[In]:
