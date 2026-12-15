@@ -1,0 +1,601 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b1-7c20-7d9b-a1e3-4f5a8b6c2d70",
+  "meta": {
+    "title": "Stable Audio 3: music, inpaint, variation, continuation, sound effect and medium",
+    "description": "A 10 s music clip with the small music model, then 4-8 s of it inpainted, a variation of it and a continuation to 16 s; one sound effect with the small sfx model; 30 s with the medium model. The batch proof graph of the Stable Audio 3 family.",
+    "tags": [
+      "stable_audio",
+      "music",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_dit": {
+      "type": "graft.music@1.0/LoadStableAudio3",
+      "title": "Stable Audio 3",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*small*music*",
+            "kind": "diffusion_model",
+            "arch": "stable_audio"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadStableAudio3VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*small*music*",
+            "kind": "vae",
+            "arch": "stable_audio"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadStableAudio3TextEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*t5gemma*",
+            "kind": "text_encoder"
+          }
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Music, 10 s",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "prompt": {
+          "value": "warm lo-fi piano with soft brushed drums, slow tempo, vinyl crackle"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "text2audio"
+        },
+        "duration": {
+          "value": 10
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        }
+      }
+    },
+    "n_inpaint": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Inpaint 4-8 s",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "prompt": {
+          "value": "bright arpeggiated synth lead over the same groove"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "inpaint"
+        },
+        "duration": {
+          "value": 0
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 4
+        },
+        "region_end": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 8
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        },
+        "audio": {
+          "from": "n_gen:audio"
+        }
+      }
+    },
+    "n_vary": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Audio to audio",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "prompt": {
+          "value": "warm lo-fi piano with soft brushed drums, slow tempo, vinyl crackle"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "audio2audio"
+        },
+        "duration": {
+          "value": 0
+        },
+        "init_noise_level": {
+          "value": 0.7
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 9
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        },
+        "audio": {
+          "from": "n_gen:audio"
+        }
+      }
+    },
+    "n_continue": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Continue to 16 s",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "prompt": {
+          "value": "warm lo-fi piano with soft brushed drums, slow tempo, vinyl crackle"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "continue"
+        },
+        "duration": {
+          "value": 16
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 10
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        },
+        "audio": {
+          "from": "n_gen:audio"
+        }
+      }
+    },
+    "n_sfx_dit": {
+      "type": "graft.music@1.0/LoadStableAudio3",
+      "title": "Stable Audio 3 sfx",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*small*sfx*",
+            "kind": "diffusion_model",
+            "arch": "stable_audio"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_sfx_vae": {
+      "type": "graft.music@1.0/LoadStableAudio3VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*small*sfx*",
+            "kind": "vae",
+            "arch": "stable_audio"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_sfx": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Sound effect, 3 s",
+      "inputs": {
+        "model": {
+          "from": "n_sfx_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_sfx_vae:vae"
+        },
+        "prompt": {
+          "value": "a heavy wooden door slamming shut in a large stone hall"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "text2audio"
+        },
+        "duration": {
+          "value": 3
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 11
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        }
+      }
+    },
+    "n_med_dit": {
+      "type": "graft.music@1.0/LoadStableAudio3",
+      "title": "Stable Audio 3 medium",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*medium*",
+            "kind": "diffusion_model",
+            "arch": "stable_audio"
+          }
+        },
+        "variant": {
+          "value": "distilled"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_med_vae": {
+      "type": "graft.music@1.0/LoadStableAudio3VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*medium*",
+            "kind": "vae",
+            "arch": "stable_audio"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_med": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Medium, 30 s",
+      "inputs": {
+        "model": {
+          "from": "n_med_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_med_vae:vae"
+        },
+        "prompt": {
+          "value": "cinematic ambient pad with slow strings and a distant choir, evolving"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "text2audio"
+        },
+        "duration": {
+          "value": 30
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 12
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        }
+      }
+    },
+    "n_save_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_gen:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-music"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_inpaint_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_inpaint:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_inpaint": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_inpaint_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-inpaint"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_vary_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_vary:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_vary": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_vary_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-vary"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_continue_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_continue:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_continue": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_continue_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-continue"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_sfx_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_sfx:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_sfx": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_sfx_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-sfx"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_med_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_med:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_med": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_med_enc:file"
+        },
+        "filename_prefix": {
+          "value": "sa3-medium"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  }
+}

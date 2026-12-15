@@ -23,6 +23,21 @@
   },
   "archs": [
     {
+      "id": "ace_flash",
+      "title": "ACE Music V1 Flash",
+      "latent": {
+        "channels": 128,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 25,
+        "sample_rate": 48000
+      }
+    },
+    {
+      "id": "ace_flash_lm",
+      "title": "ACE Music V1 Flash language model"
+    },
+    {
       "id": "ace_step",
       "title": "ACE-Step 1.5",
       "latent": {
@@ -45,6 +60,17 @@
         "downscale": 1,
         "kind": "audio",
         "audio_rate": 86.1328125,
+        "sample_rate": 44100
+      }
+    },
+    {
+      "id": "stable_audio",
+      "title": "Stable Audio 3",
+      "latent": {
+        "channels": 256,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 10.7666015625,
         "sample_rate": 44100
       }
     },
@@ -72,12 +98,593 @@
       "description": "YuE2 semantic codec tokens (25 per second) and their plan."
     },
     {
+      "kind": "graft.music.ace_flash_song",
+      "title": "ACE Flash song",
+      "description": "An ACE Music V1 Flash plan, DiT condition, ABC score and music tokens (25 per second)."
+    },
+    {
       "kind": "graft.music.minimax_music3_frames",
       "title": "MiniMax Music 3 frames",
       "description": "MiniMax Music 3 per-frame language-model hidden states (25 per second) and codes."
     }
   ],
   "nodes": [
+    {
+      "id": "AceFlashCheckScore",
+      "version": "1.0",
+      "title": "ACE Flash check score",
+      "category": "music/ace_flash",
+      "description": "Check an ABC score the way ACE Flash reads it: a K: header, complete bars (an unfinished last bar is cut), balanced chord quotes; outputs the score as the model will follow it and its key, metre and tempo.",
+      "inputs": [
+        {
+          "name": "score",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "abc_score": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "score",
+          "ty": "String"
+        },
+        {
+          "name": "ok",
+          "ty": "Bool"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:check_score",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "abc",
+        "score",
+        "validate"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
+    {
+      "id": "AceFlashGenerate",
+      "version": "1.0",
+      "title": "ACE Flash Generate",
+      "category": "music/ace_flash",
+      "description": "A whole song with ACE Music V1 Flash (up to 10 minutes of 48 kHz stereo). The language model writes a plan (tempo, key, metre, length), an optional ABC score, then 25 music tokens per second; the DiT and the decoder render 30.72 s windows as soon as their tokens exist and the preview plays them while the rest is written. A score on the score input is followed instead of writing one (an edited score, or a cover's).",
+      "inputs": [
+        {
+          "name": "lm",
+          "ty": "Model<ace_flash_lm>",
+          "label": "LM",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "label": "DiT",
+          "constraints": {}
+        },
+        {
+          "name": "decoder",
+          "ty": "Vae<A>",
+          "label": "Decoder",
+          "constraints": {}
+        },
+        {
+          "name": "caption",
+          "ty": "String",
+          "description": "The description of the song (genre, mood, voice, instruments).",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Section tags ([Verse], [Chorus]) on their own lines; empty or [Instrumental] for none.",
+          "widget": {
+            "lyrics": {
+              "max_chars": 4000,
+              "max_tokens": null
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "write_score",
+          "ty": "Bool",
+          "description": "Let the model write an ABC melody-and-chords score before the music.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "score",
+          "ty": "String",
+          "description": "An ABC score to follow (K: header and at least one complete bar); its key, metre and tempo fill the plan.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "abc_score": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "bpm",
+          "ty": "Int",
+          "description": "0 leaves the tempo to the model.",
+          "constraints": {
+            "min": 0,
+            "max": 300
+          },
+          "default": 0
+        },
+        {
+          "name": "keyscale",
+          "ty": "String",
+          "description": "e.g. \"A minor\"; empty leaves it to the model.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "time_signature",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "2",
+              "3",
+              "4",
+              "6"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds; 0 lets the model plan the length (30 s at least).",
+          "constraints": {
+            "min": 0.0,
+            "max": 600.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "max_duration",
+          "ty": "Float",
+          "description": "Ceiling of a planned length.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 600.0
+          },
+          "default": 600.0
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "The lyrics' language when the plan names none (for the DiT's language line).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "en",
+              "zh",
+              "ja",
+              "ko",
+              "es",
+              "pt",
+              "fr",
+              "de",
+              "ru",
+              "it",
+              "th",
+              "vi",
+              "id",
+              "sv",
+              "pl",
+              "ms",
+              "uk",
+              "ro",
+              "tl",
+              "hu",
+              "tr",
+              "da",
+              "cs",
+              "hi",
+              "nl",
+              "sr",
+              "af",
+              "bg",
+              "no",
+              "el"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "en"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Solver intervals per window (16 as upstream; midpoint runs two network passes per interval).",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 16
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "midpoint",
+              "euler",
+              "ab3"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "midpoint"
+        },
+        {
+          "name": "redo",
+          "ty": "String",
+          "description": "Frames of the previous window's overlap rendered again and blended at each seam.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "12",
+              "16",
+              "32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "16"
+        },
+        {
+          "name": "streaming",
+          "ty": "Bool",
+          "description": "Render 30.72 s windows while the tokens arrive and play them as they are ready; off renders the whole song in one DiT pass after the last token.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "music_temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "music_top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 100
+        },
+        {
+          "name": "music_top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0
+          },
+          "default": 0.95
+        },
+        {
+          "name": "music_penalty",
+          "ty": "Float",
+          "description": "Window repetition penalty over the last music_window tokens.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "default": 1.2
+        },
+        {
+          "name": "music_window",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 100
+          },
+          "default": 50
+        },
+        {
+          "name": "score_temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0
+          },
+          "default": 0.7
+        },
+        {
+          "name": "plan_temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "abc",
+          "ty": "String",
+          "label": "ABC"
+        },
+        {
+          "name": "plan",
+          "ty": "String"
+        },
+        {
+          "name": "song",
+          "ty": "Opaque<graft.music.ace_flash_song>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_flash"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:generate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "lm",
+          "model",
+          "decoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "abc",
+        "ace music",
+        "flash",
+        "lyrics",
+        "music generation",
+        "score",
+        "song",
+        "streaming",
+        "text to music"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
+    {
+      "id": "AceFlashRender",
+      "version": "1.0",
+      "title": "ACE Flash Render",
+      "category": "music/ace_flash",
+      "description": "Render a song's music tokens again with the DiT and the decoder (another seed, sampler or number of steps), without the language model.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "label": "DiT",
+          "constraints": {}
+        },
+        {
+          "name": "decoder",
+          "ty": "Vae<A>",
+          "label": "Decoder",
+          "constraints": {}
+        },
+        {
+          "name": "song",
+          "ty": "Opaque<graft.music.ace_flash_song>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Solver intervals per window (16 as upstream; midpoint runs two network passes per interval).",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 16
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "midpoint",
+              "euler",
+              "ab3"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "midpoint"
+        },
+        {
+          "name": "redo",
+          "ty": "String",
+          "description": "Frames of the previous window's overlap rendered again and blended at each seam.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "12",
+              "16",
+              "32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "16"
+        },
+        {
+          "name": "streaming",
+          "ty": "Bool",
+          "description": "Render 30.72 s windows while the tokens arrive and play them as they are ready; off renders the whole song in one DiT pass after the last token.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_flash"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:render_song",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "decoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace music",
+        "dit",
+        "flash",
+        "re-render",
+        "render"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
     {
       "id": "AceStepAudioToCodes",
       "version": "1.0",
@@ -1241,6 +1848,312 @@
       }
     },
     {
+      "id": "LoadAceFlash",
+      "version": "1.0",
+      "title": "Load ACE Flash DiT",
+      "category": "music/ace_flash",
+      "description": "Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "ace_flash"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_flash"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:load_dit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace music",
+        "dit",
+        "flash",
+        "music model"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
+    {
+      "id": "LoadAceFlashDecoder",
+      "version": "1.0",
+      "title": "Load ACE Flash audio decoder",
+      "category": "music/ace_flash",
+      "description": "Load the ACE Music V1 Flash audio decoder (decoder/weights.safetensors): latents to 48 kHz stereo through a predicted spectrum and an inverse STFT.",
+      "inputs": [
+        {
+          "name": "decoder",
+          "ty": "ModelFile<vae>",
+          "label": "Decoder",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "ace_flash"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "fp16 as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "fp16",
+              "fp32",
+              "bf16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "decoder",
+          "ty": "Vae<A>",
+          "label": "Decoder"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ace_flash"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:load_decoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace music",
+        "decoder",
+        "flash",
+        "vocoder"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
+    {
+      "id": "LoadAceFlashLM",
+      "version": "1.0",
+      "title": "Load ACE Flash language model",
+      "category": "music/ace_flash",
+      "description": "Load an ACE Music V1 Flash language-model folder: lm (bf16), lm-int8, lm-int4 (group 32), lm-fp8 or lm-mxfp8, with its tokenizer and loop weights. Loop depth: how many times the 8 core layers run per token (2 as upstream; the model was trained at 1, 2 and 3).",
+      "inputs": [
+        {
+          "name": "lm",
+          "ty": "ModelDir<llm>",
+          "label": "Language model",
+          "widget": {
+            "model": {
+              "kind": "llm",
+              "arch": "ace_flash_lm"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "loop_depth",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "1",
+              "2",
+              "3"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "2"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Compute dtype (bf16 as upstream on a GPU); quantised folders stay quantised and dequantise per layer.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lm",
+          "ty": "Model<ace_flash_lm>",
+          "label": "LM"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_flash.nodes:load_lm",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace music",
+        "flash",
+        "language model",
+        "looped",
+        "qwen3.5"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace_flash": "ACE Music Flash"
+      }
+    },
+    {
       "id": "LoadAceStep",
       "version": "1.0",
       "title": "Load ACE-Step 1.5",
@@ -1759,6 +2672,298 @@
       }
     },
     {
+      "id": "LoadStableAudio3",
+      "version": "1.0",
+      "title": "Load Stable Audio 3",
+      "category": "music/stable_audio3",
+      "description": "Load a Stable Audio 3 checkpoint (small music, small sfx or medium; the file also holds the SAME autoencoder, which Load Stable Audio 3 VAE reads). variant auto takes 'base' from the file name: distilled models sample in 8 ping-pong steps without guidance, base models in about 50 steps with guidance.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "stable_audio"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "distilled",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "model"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.stable_audio3.nodes:load_stable_audio3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "music model",
+        "sa3",
+        "sfx",
+        "stable audio",
+        "stable audio 3"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/stable_audio3": "Stable Audio 3"
+      }
+    },
+    {
+      "id": "LoadStableAudio3TextEncoder",
+      "version": "1.0",
+      "title": "Load Stable Audio 3 text encoder",
+      "category": "music/stable_audio3",
+      "description": "Load the T5Gemma b-b-ul2 encoder (one safetensors file with the tokenizer inside) that Stable Audio 3 reads prompts with.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<stable_audio>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.stable_audio3.nodes:load_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "stable audio text encoder",
+        "t5gemma"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/stable_audio3": "Stable Audio 3"
+      }
+    },
+    {
+      "id": "LoadStableAudio3VAE",
+      "version": "1.0",
+      "title": "Load Stable Audio 3 VAE",
+      "category": "music/stable_audio3",
+      "description": "Load the SAME autoencoder of Stable Audio 3 (44.1 kHz stereo, 256 channels, 4096x), from its own file or from the checkpoint that holds it (pretransform.model.*). The core Load VAE node loads the same files.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "label": "VAE",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "stable_audio"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bf16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<stable_audio>",
+          "label": "VAE"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.stable_audio3.nodes:load_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "same autoencoder",
+        "stable audio vae"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/stable_audio3": "Stable Audio 3"
+      }
+    },
+    {
       "id": "LoadYuE2",
       "version": "1.0",
       "title": "Load YuE2",
@@ -2226,6 +3431,252 @@
       ],
       "category_labels": {
         "music": "Music"
+      }
+    },
+    {
+      "id": "StableAudio3Generate",
+      "version": "1.0",
+      "title": "Stable Audio 3 Generate",
+      "category": "music/stable_audio3",
+      "description": "Generate audio with Stable Audio 3 from a prompt (T5Gemma). text2audio makes duration seconds from noise. audio2audio varies the source (init_noise_level: 1 = from scratch, small = close to the source). inpaint regenerates region_start..region_end of the source and keeps the rest; continue keeps the source and writes on to duration seconds. Distilled models: 8 steps, no guidance. Base models: about 50 steps with guidance (negative prompt optional).",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "negative_prompt",
+          "ty": "String",
+          "description": "Guided (base) models only; empty = unconditional.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "text2audio",
+              "audio2audio",
+              "inpaint",
+              "continue"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "text2audio"
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds (small models up to 120, medium up to 380). 0 = the source's length.",
+          "constraints": {
+            "min": 0.0,
+            "max": 384.0,
+            "step": 0.1
+          },
+          "default": 10.0
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "label": "Source audio",
+          "description": "audio2audio, inpaint and continue.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "init_noise_level",
+          "ty": "Float",
+          "description": "audio2audio: how far the source is noised.",
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "region_start",
+          "ty": "Float",
+          "description": "inpaint: start of the part to regenerate, seconds.",
+          "constraints": {
+            "min": 0.0,
+            "max": 384.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "region_end",
+          "ty": "Float",
+          "description": "inpaint: end of that part (0 = to the end).",
+          "constraints": {
+            "min": 0.0,
+            "max": 384.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "0 = 8 (distilled) or 50 (base).",
+          "constraints": {
+            "min": 0,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "0 = 1 (distilled, off) or 5 (base).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 15.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "logsnr_min",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -20.0,
+            "max": 0.0,
+            "step": 0.1
+          },
+          "default": -6.2
+        },
+        {
+          "name": "logsnr_max",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "stable_audio"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.stable_audio3.nodes:stable_audio3_generate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to audio",
+        "continue",
+        "extend",
+        "inpaint",
+        "music",
+        "sound effect",
+        "stable audio",
+        "text to audio"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/stable_audio3": "Stable Audio 3"
       }
     },
     {
@@ -2707,12 +4158,91 @@
   "subgraph_nodes": [],
   "category_labels": {
     "music": "Music",
+    "music/ace_flash": "ACE Music Flash",
     "music/ace_step": "ACE-Step",
     "music/minimax_music3": "MiniMax Music 3",
+    "music/stable_audio3": "Stable Audio 3",
     "music/tools": "Tools",
     "music/yue2": "YuE2"
   },
   "model_rules": [
+    {
+      "kind": "llm",
+      "arch": "ace_flash_lm",
+      "tensors": [
+        {
+          "name": "model.language_model.embed_tokens.weight",
+          "shape": [
+            280845,
+            null
+          ]
+        }
+      ],
+      "description": "ACE Music V1 Flash language-model folder (lm, lm-int8, lm-int4, lm-fp8 or lm-mxfp8)",
+      "folder": true,
+      "files": [
+        "tokenizer.json",
+        "loop/weights.safetensors"
+      ]
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "ace_flash",
+      "tensors": [
+        {
+          "name": "model.embeddings.ace_music_token_embed.weight",
+          "shape": [
+            32768,
+            null
+          ]
+        },
+        {
+          "name": "lyrics_encoder.embed_tokens.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "ACE Music V1 Flash DiT folder (flow transformer, caption and lyrics encoders, tokenizer)",
+      "folder": true,
+      "files": [
+        "config.json",
+        "tokenizer/tokenizer.json"
+      ]
+    },
+    {
+      "kind": "vae",
+      "arch": "ace_flash",
+      "tensors": [
+        {
+          "name": "bottleneck_block.conv1.weight",
+          "shape": [
+            null,
+            128
+          ]
+        },
+        {
+          "name": "output_conv.weight",
+          "shape": [
+            2,
+            7,
+            7,
+            null
+          ]
+        },
+        {
+          "name": "decoder_stream.0.transposed_conv.weight",
+          "shape": [
+            null,
+            4,
+            4,
+            null
+          ]
+        }
+      ],
+      "description": "ACE Music V1 Flash audio decoder (spectral, 48 kHz stereo)"
+    },
     {
       "kind": "diffusion_model",
       "arch": "ace_step",
@@ -2971,6 +4501,79 @@
       "description": "MiniMax Music 3 Flow-VAE decoder, diffusers names (44.1 kHz stereo)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "stable_audio",
+      "prefixes": [
+        "model.model.",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "transformer.rotary_pos_emb.inv_freq",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer.memory_tokens",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "transformer.layers.0.to_scale_shift_gate",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer.layers.0.to_local_embed.0.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Stable Audio 3 DiT (small music, small sfx, medium; distilled or base)"
+    },
+    {
+      "kind": "vae",
+      "arch": "stable_audio",
+      "capabilities": [
+        "encoder"
+      ],
+      "prefixes": [
+        "pretransform.model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "bottleneck.running_std",
+          "shape": [
+            1
+          ]
+        },
+        {
+          "name": "encoder.layers.0.transformers.0.self_attn.to_qkv.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "decoder.layers.3.transformers.0.self_attn.to_qkv.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Stable Audio 3 SAME autoencoder (small or large; its own file or inside a checkpoint)"
+    },
+    {
       "kind": "music_model",
       "arch": "yue2",
       "tensors": [
@@ -3072,6 +4675,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "82fc2a04913a84b95bf1b585d3467fd39d12e49c8319e9a3b4c3176a92d16db6",
-  "code_hash": "f814ac2f63ab4d1f8283001e6480c2d5634e86bc22cd94cb13d259cfcee7622d"
+  "manifest_hash": "d6d61b14c9a1e82e5a7f30562a658db4732cae7ad8c01d3c504ed6631ac83ae1",
+  "code_hash": "b9885403332418e37e67754fbf3cb88018afdc023d8f5ad0c76a3c27e98d395c"
 }
