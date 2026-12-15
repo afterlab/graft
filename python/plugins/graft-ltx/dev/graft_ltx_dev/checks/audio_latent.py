@@ -7,12 +7,49 @@ the family's "sound" chain (a WAV through the tiny audio VAE, joined, kept at de
 - what VAE encode audio returns is the reference's packed and normalised latent;
 - the transformer receives exactly those tokens on the first step;
 - VAE decode audio of `[B, 128, T]` is the decoder and vocoder run on the reference's unpacked latent;
-- the autoencoder's own `[B, 8, T, 16]` decodes to the same sound, and any other shape is refused by name.
+- the autoencoder's own `[B, 8, T, 16]` decodes to the same sound, and any other shape is refused by name;
+- the same chain in a worker process, with the packs the app loads together: the latent keeps its shape through the join
+  and the split, and the sound saved after sampling is the sound saved before it.
 """
 
 from __future__ import annotations
 
+import json
+
 import torch
+
+WAV = 2 / 32768  # two steps of a 16-bit file
+
+
+def _worker(family, ctx, want: tuple[int, ...], wave: torch.Tensor) -> list[str]:
+    """The sound chain in a worker process, saving the sound before the join and after the sampler; `wave` is the same sound
+    made in this process."""
+    import wave as wavefile
+
+    from graft_core_dev.tiny import chain
+
+    packs = ctx["plugin"].parent
+    save = [{"id": f"save{n}", "node": "SaveAudioClip", "inputs": {"audio": {"$from": f"snd{n}.audio"}, "filename_prefix": f"sound{n}", "format": "wav"}}
+            for n in (1, 2)]
+    status, out = chain.run_protocol(ctx["plugin"], [*family.chains(ctx["files"])["sound"], *save],
+                                     more=(packs / "graft-core-nodes", packs / "graft-media"))
+    if status:
+        return [f"the sound chain in a worker process: exit {status}, see {out / 'transcript.txt'}"]
+    problems = []
+    for step, port in (("aenc", "latent"), ("split", "audio")):
+        meta = json.loads((out / f"{step}.result.json").read_text(encoding="utf-8"))[port]["meta"]
+        got = (meta["batch"], meta["channels"], meta["length"])
+        if got != tuple(want):
+            problems.append(f"worker process: {step}.{port} is {got}, expected {tuple(want)}")
+    for n in (1, 2):
+        with wavefile.open(str(next((out / "files").rglob(f"sound{n}*.wav")))) as f:  # 16-bit
+            pcm = torch.frombuffer(bytearray(f.readframes(f.getnframes())), dtype=torch.int16).view(-1, f.getnchannels())
+        got = pcm.T.float() / 32768
+        if got.shape != wave.shape[1:]:
+            problems.append(f"worker process: sound {n} is {tuple(got.shape)}, expected {tuple(wave.shape[1:])}")
+        elif float((got - wave[0].clamp(-1, 1)).abs().max()) > WAV:
+            problems.append(f"worker process: sound {n} differs from the encoded sound by {float((got - wave[0]).abs().max()):.3g}")
+    return problems
 
 
 def run(family, ctx) -> list[str]:
@@ -58,6 +95,7 @@ def run(family, ctx) -> list[str]:
             pass
         else:
             problems.append("a [B, T, 128] latent was decoded without a word")
+    problems += _worker(family, ctx, tuple(latent.shape), ref_wave)
 
     seen: list[torch.Tensor] = []
     forward = LTX2VideoTransformer3DModel.forward
