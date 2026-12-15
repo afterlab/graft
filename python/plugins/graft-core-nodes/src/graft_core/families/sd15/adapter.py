@@ -10,6 +10,8 @@ from graft_core.sampling.models import _expand, compute_dtype
 
 
 class Sd15Adapter:
+    regional_attention = "cross"  # regional prompts couple at the cross-attention calls (sampling/ext/regional)
+
     def __init__(self, unet: torch.nn.Module, device: torch.device):
         self.unet, self.device = unet, device
         self.dtype = compute_dtype("discrete", unet, {})

@@ -17,7 +17,7 @@ Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pi
 - **greedy** (`Bool`, default false, advanced): Always take the most likely token (same text every run).
 - **stop** (`String`, default "", advanced): Stop strings, one per line; the text is cut at the first.
 - **thinking** (`Bool`, default false, advanced): Let models with a thinking mode think first (their template's default off here: only the answer is wanted).
-- **fast_decode** (`Bool`, default false, advanced): Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.
+- **fast_decode** (`Bool`, default false, advanced): Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.
 
 ## Outputs
 

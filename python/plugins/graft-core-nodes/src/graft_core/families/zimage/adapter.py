@@ -22,6 +22,9 @@ def _caption(entry: Any, i: int) -> torch.Tensor:
 
 
 class ZImageAdapter:
+    batch_tokens = "pad"  # captions of different lengths share a call: the network pads and masks them itself
+    regional_attention = "image_first"  # joint attention over [image (2x2 packed, padded), caption]
+
     def __init__(self, module: torch.nn.Module, device: torch.device, dtype: torch.dtype = torch.bfloat16):
         self.module, self.device, self.dtype = module, device, dtype
 

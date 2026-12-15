@@ -16,7 +16,7 @@ from graft_control.loaders.controlnet import compute_dtype, controlnet_descripto
 from graft_control.loaders.flux_controlnet import LOADER as FLUX_CONTROLNET_LOADER
 from graft_control.loaders.t2i_adapter import FAMILY as T2I_FAMILY
 from graft_control.loaders.t2i_adapter import LOADER as T2I_LOADER
-from graft_control.loaders.t2i_adapter import detect_t2i_adapter, load_t2i_adapter, refusal, t2i_adapter_descriptor
+from graft_control.loaders.t2i_adapter import detect_t2i_adapter, is_pickle, load_t2i_adapter, refusal, t2i_adapter_descriptor
 from graft_control.loaders.ipadapter import LAYERS_LOADER as IP_LAYERS_LOADER
 from graft_control.loaders.ipadapter import PROJ_LOADER as IP_PROJ_LOADER
 from graft_control.loaders.ipadapter import detect_ipadapter, ipadapter_descriptors, load_ip_layers, load_ip_projection
@@ -30,7 +30,10 @@ from graft_core.loading.state_dict import read_header
 
 
 def describe_controlnet(path: str | Path, *, sha256: str | None = None, dtype: str = "auto", name: str | None = None) -> dict[str, Any]:
-    """The descriptor of any ControlNet file this plugin loads (header only)."""
+    """The descriptor of any ControlNet file this plugin loads (header only; a pickle can only be a T2I-Adapter, read
+    weights-only)."""
+    if is_pickle(path):
+        return t2i_adapter_descriptor(path, sha256=sha256, dtype=dtype, name=name)
     header, _ = read_header(Path(path))
     if detect_controlnet(header) is not None:
         return controlnet_descriptor(path, sha256=sha256, dtype=dtype, name=name)

@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -31,7 +32,6 @@ from graft_core.text.api import NotReady
 
 log = logging.getLogger("graft.text")
 LOADER = "graft_core.llm"
-SMALL_M = 16  # rows (tokens) up to which a quantised linear runs as dequantise + bf16 matmul on the fast decode path
 # Subtypes whose release has a separate (untied) lm_head: a file of theirs without one is an encoder export.
 UNTIED = frozenset({"qwen3_8b", "qwen3_14b", "qwen3_32b", "qwen3vl_8b", "qwen3vl_32b", "qwen3vl_32b_h3", "qwen25vl_7b", "qwen35_9b"})
 # generation_config.json keys kept as sampling defaults (transformers names -> ours).
@@ -93,29 +93,33 @@ class LLM(nn.Module):
         self.source = None if source is None else str(source)
         object.__setattr__(self, "_encoder", None)  # the text encoder this LM was built from (VL towers attach to it)
         object.__setattr__(self, "_look", None)  # pictures of the running generation (see `looking`)
-        self.fast = False  # static KV cache + compiled decode step (see `set_fast`)
+        self.fast = False  # CUDA-graph decode step (see `set_fast`)
         self.cache_len = 0  # prompt + new tokens of the generation about to start (sizes a static cache)
+        self.static = True  # a static KV cache on the accelerator (False after the cache refused this config)
         object.__setattr__(self, "_compiled", None)
 
     def new_cache(self) -> Any:
+        """The KV cache of one generation: on the accelerator a static cache sized for it (fast or not, so both decode
+        with the same attention kernels and a fast run gives the same text), else, with pictures or a config the static
+        cache does not know, the dynamic one."""
         from transformers import DynamicCache
 
-        if self.fast and self.cache_len and self._look is None:
+        device = next((p.device for p in self.model.layers.parameters()), None)
+        if self.static and self.cache_len and self._look is None and device is not None and device.type == "cuda":
             try:
                 from transformers import StaticCache
 
                 return StaticCache(config=self.model.config, max_cache_len=self.cache_len)
             except Exception as err:  # a config the static cache does not know: the dynamic one works for everything
                 log.warning("static KV cache unavailable (%s): using the dynamic cache", err)
-                self.fast = False
+                self.static = False
         return DynamicCache(config=self.model.config)
 
     def set_fast(self, on: bool) -> "LLM":
-        """Fast decoding: a static KV cache, a CUDA-graph decode step (`torch.compile` reduce-overhead, accelerator only)
-        and plain-bf16 matmuls for the few-token steps of quantised linears (no padded int8 / fp8 kernels). Pictures
-        keep the dynamic cache."""
+        """Fast decoding: the one-token decode step replayed as a CUDA graph (accelerator, static cache). The graph
+        replays the same kernels as the eager step, so the text is the same; it saves the per-kernel launch cost, which
+        pays off on long outputs (capturing costs some seconds on the first token). Pictures run eagerly."""
         self.fast = bool(on)
-        small_batch_dequant(self.model, self.fast)
         return self
 
     def step(self, ids: torch.Tensor, cache: Any) -> torch.Tensor:
@@ -262,10 +266,12 @@ def load_llm(path: Any, *, device: Any = "auto", storage: Any = None, mmproj: An
 
 
 class _Compiled:
-    """`torch.compile(model, mode="reduce-overhead")` for the one-token decode step: a CUDA graph with its own memory
-    pool (replay needs stable input addresses, which the static cache and a fixed-size id tensor give). The first
-    failure (a driver, an allocator setting such as expandable segments that the capture refuses, an op the compiler
-    cannot trace) turns compilation off for this model and the step runs eagerly; generation never fails on it."""
+    """`torch.compile(model, backend="cudagraphs")` for the one-token decode step: the traced step's own kernels
+    replayed as a CUDA graph (replay needs stable input addresses, which the static cache and a fixed-size id tensor
+    give). No kernel is regenerated or fused (inductor's reduce-overhead mode fuses norms and casts differently, which
+    changed the greedy text), so the logits are those of the eager step. The first failure (a driver, an allocator
+    setting such as expandable segments that the capture refuses, an op the tracer cannot take) turns compilation off
+    for this model and the step runs eagerly; generation never fails on it."""
 
     def __init__(self, model: nn.Module):
         self.model = model
@@ -277,41 +283,12 @@ class _Compiled:
             return self.model(**kwargs)
         try:
             if self.fn is None:
-                self.fn = torch.compile(self.model, mode="reduce-overhead", fullgraph=False)
+                self.fn = torch.compile(self.model, backend="cudagraphs", fullgraph=False)
             return self.fn(**kwargs)
         except Exception as err:
             log.warning("compiled decode step failed (%s: %s): running the decode step eagerly", type(err).__name__, str(err)[:200])
             self.broken = True
             return self.model(**kwargs)
-
-
-def small_batch_dequant(model: nn.Module, on: bool = True, rows: int = SMALL_M) -> int:
-    """For quantised linears that would run on int8 / fp8 tensor cores: steps of at most `rows` rows dequantise the weight
-    and use a plain bf16 matmul (the native kernels pad small batches to their minimum tile; ComfyUI measured the same
-    on decode). `on` False restores the linears. Returns how many were switched. Idempotent."""
-    from graft_core.components.quant.linear import QuantLinear, dequant_weight
-
-    count = 0
-    for module in model.modules():
-        if not isinstance(module, QuantLinear):
-            continue
-        if not on:
-            module.__dict__.pop("forward", None)
-            continue
-        if "forward" in module.__dict__:
-            continue
-        original = module.forward
-
-        def forward(x: torch.Tensor, _m: QuantLinear = module, _orig: Callable[..., torch.Tensor] = original) -> torch.Tensor:
-            if x.numel() // max(x.shape[-1], 1) > rows or _m.qweight.convrot or x.device.type != "cuda":
-                return _orig(x)
-            dt = _m.compute_dtype
-            bias = None if _m.bias is None else _m.bias.to(device=x.device, dtype=dt)
-            return nn.functional.linear(x.to(dt), dequant_weight(_m.qweight, dt, x.device, False), bias)
-
-        module.forward = forward
-        count += 1
-    return count
 
 
 # ---- generation ----
@@ -478,11 +455,19 @@ def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[st
         if on_token is not None:
             on_token(delta)
 
+    count = [0]
+
     def report(n: int, total: int) -> None:
+        count[0] = n
         ctx.progress(n, max(total, 1), "generate", "".join(seen)[-200:] or None)
 
     with use_model(ctx, handle, device=encoder_device(ctx, handle.descriptor)) as entry:
         llm = entry.module
         llm.set_fast(fast)
+        start = time.perf_counter()
         with (llm.looking(look) if look is not None else contextlib.nullcontext()):
-            return generate(llm, ids, sampling, stop, stream, cancel=ctx.check_cancelled, progress=report)
+            text = generate(llm, ids, sampling, stop, stream, cancel=ctx.check_cancelled, progress=report)
+        took = time.perf_counter() - start
+        ctx.log.info("generated %d tokens in %.1f s (%.1f tokens/s%s)", count[0], took, count[0] / max(took, 1e-9),
+                     ", fast decode" if fast else "")
+        return text

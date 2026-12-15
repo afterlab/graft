@@ -19,6 +19,8 @@ file and loaded memory-mapped, as the real loaders do. Planning sizes are scaled
    auto), `encoder_device` no longer sends large encoders to the CPU.
 6. A GGUF file opens as views of its mapping (no anonymous copy of the weights).
 7. The pinned cap: 64 GiB without swap, with 16 GiB disk swap, with zram only, on Windows.
+8. On a CUDA card (skipped without one): a staged copy into memory that work still queued on the current stream
+   writes (a buffer freed a moment ago) lands after that work, so the copy holds the source bytes.
 Exits non-zero on the first failed item.
 """
 
@@ -327,6 +329,31 @@ def pinned_section() -> None:
           "64 GiB RAM: " + ", ".join(f"{k} {v / GIB:.1f} GiB" for k, v in rows.items()) + f"; this machine: {disk_swap_bytes() >> 20} MiB disk swap")
 
 
+def cuda_section() -> None:
+    from graft_worker.models.offload import FileMap, _Source, staged_copy
+
+    print("8. staged copy after queued work (CUDA)")
+    if not torch.cuda.is_available():
+        print("  skip  no CUDA device")
+        return
+    dev = torch.device("cuda")
+    n = 8 << 20
+    src = torch.arange(n // 4, dtype=torch.int32).view(torch.uint8)  # bytes a fill never makes
+    files = FileMap()
+    ok = []
+    for _ in range(3):  # the first call also sets the staging ring up
+        torch.cuda.synchronize()
+        old = torch.empty(n, dtype=torch.uint8, device=dev)
+        torch.cuda._sleep(200_000_000)  # keeps the current stream busy (a few tenths of a second)
+        old.fill_(255)  # queued behind the sleep, on memory freed right after
+        del old
+        out = torch.empty(n, dtype=torch.uint8, device=dev)  # the caching allocator hands the same block out again
+        staged_copy(torch, files, [(_Source(src, files), out)])
+        torch.cuda.synchronize()
+        ok.append(torch.equal(out.cpu(), src))
+    check(all(ok), f"the copy lands after the current stream's queued writes to its memory ({sum(ok)} of 3)")
+
+
 def main() -> int:
     torch.manual_seed(0)
     with tempfile.TemporaryDirectory(prefix="graft-stream-") as d:
@@ -344,6 +371,7 @@ def main() -> int:
         manager_section(path, ref, x)
         gguf_section(tmp)
         pinned_section()
+        cuda_section()
     print(f"stream check: {'OK' if not FAILED else f'{len(FAILED)} FAILED'}")
     return 1 if FAILED else 0
 

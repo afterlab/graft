@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 11;
+pub(crate) const DETECT_VERSION: u32 = 12;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -88,9 +88,15 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
         FileFormat::Pickle => {
             let rule = "pickle: kind from the folder (the file is never parsed)";
             let d = Detected::new(kind.as_str(), rule);
-            match kind.as_str() {
-                "detector" | "sam" | "upscale" | "annotator" | "face_restore" => d,
-                _ => d.unsupported("pickle file outside the detector, SAM, upscale, annotator and face restore folders (never parsed)"),
+            match (kind.as_str(), hint.subtype.as_deref()) {
+                ("detector" | "sam" | "upscale" | "annotator" | "face_restore", _) => d,
+                // SD 1.x full T2I-Adapters (the releases are pickles only), read weights-only by the control plugin
+                ("controlnet", Some("t2i_adapter")) => Detected::new(
+                    "controlnet",
+                    "pickle in a t2i_adapter folder: SD 1.x T2I-Adapter (never parsed here; read weights-only)",
+                )
+                .arch("sd15"),
+                _ => d.unsupported("pickle file outside the detector, SAM, upscale, annotator, face restore and t2i_adapter folders (never parsed)"),
             }
         }
         FileFormat::Onnx => {
@@ -371,5 +377,47 @@ impl EncoderKeys {
             (true, true, _) => "encoder.* and quant_conv.*: can encode",
             (true, false, false) => "encoder.* and no quant convs: can encode",
         }
+    }
+}
+
+#[cfg(test)]
+mod pickle_tests {
+    use super::*;
+    use crate::models::RootLayout;
+    use crate::models::hint::folder_hint;
+    use std::path::Path;
+
+    #[test]
+    fn t2i_adapter_pickles_are_sd15_controlnets() {
+        // at the root, and one level down (a family folder of its own)
+        for path in [
+            "t2i_adapter/adapter_canny.bin",
+            "sd15/t2i_adapter/adapter_sketch.bin",
+        ] {
+            let hint = folder_hint(RootLayout::Comfy, Path::new(path));
+            let d = detect(FileFormat::Pickle, None, &hint);
+            assert_eq!(d.kind.as_str(), "controlnet", "{path}");
+            assert_eq!(d.subtype.as_deref(), Some("t2i_adapter"), "{path}");
+            assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some("sd15"), "{path}");
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        let flat = folder_hint(
+            RootLayout::Flat,
+            Path::new("sd15/t2i_adapter/adapter_sketch.bin"),
+        );
+        assert!(
+            detect(FileFormat::Pickle, None, &flat)
+                .unsupported
+                .is_some()
+        );
+        let other = folder_hint(
+            RootLayout::Comfy,
+            Path::new("controlnet/control_sd15_canny.pth"),
+        );
+        assert!(
+            detect(FileFormat::Pickle, None, &other)
+                .unsupported
+                .is_some()
+        );
     }
 }
