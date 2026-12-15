@@ -1624,7 +1624,7 @@
       "version": "1.0",
       "title": "Conditioning set area",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -1745,7 +1745,7 @@
       "version": "1.0",
       "title": "Conditioning set area (percent)",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -1866,7 +1866,7 @@
       "version": "1.0",
       "title": "Conditioning set mask",
       "category": "conditioning",
-      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's bounding box only (more detail for small regions); default lets it see the whole picture.",
+      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the mask's bounding box only on other models (more detail for small regions); default lets it see the whole picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -2497,7 +2497,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -4860,7 +4860,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -15393,6 +15393,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "de7144b226b6c52dfce1bd3865be499cf95e1170d1f50b7c96260f23ff81de0e",
-  "code_hash": "cdeb8af4cfd6baf57bb07cdc21d102383268adf3fefb2af4d442a4f036c799d1"
+  "manifest_hash": "9fcdb5081f91608d39866793af95ca37f20b6f383e39d152ace5e8a797f52a51",
+  "code_hash": "d68408cd4a7b61bf9f1867c01f2c71323d682e14c08eab620c7322fdad90c2b0"
 }
