@@ -23,7 +23,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > General > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -46,9 +46,14 @@ never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
 downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
-subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > General
+subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
+
+A text encoder node (Load text encoder) lists only the files its family takes (Qwen3-VL-8B for Qwen-Image 2.1, and
+so on). When a template's encoder is not installed, the node says which one it needs and offers it for download
+(`graft models download graft.core qwen3vl-8b-int8` on the command line); a CLIP or T5 file loaded there fails with
+what the file is and which encoder the family needs.
 
 The app keeps the index current while it runs, and every command brings it up to date when it starts.
 `graft models scan` also prints what it found:
