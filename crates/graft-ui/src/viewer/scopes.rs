@@ -206,9 +206,9 @@ pub fn analyse(source: &RgbaImage) -> Analysis {
         .max(1) as f32;
     let mut histogram = RgbaImage::from_pixel(256, HIST_ROWS, Rgba(BACKDROP));
     for x in 0..256usize {
-        for c in 0..3 {
+        for (c, bin) in bins.iter().enumerate().take(3) {
             let height =
-                ((bins[c][x] as f32 / peak).min(1.0).sqrt() * HIST_ROWS as f32).round() as u32;
+                ((bin[x] as f32 / peak).min(1.0).sqrt() * HIST_ROWS as f32).round() as u32;
             for row in 0..height {
                 let p = histogram.get_pixel_mut(x as u32, HIST_ROWS - 1 - row);
                 p.0[c] = 230;
@@ -431,10 +431,10 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
         });
         root = root.child(panel.children(parts));
     }
-    if s.readout {
-        if let Some(r) = readout(ctx) {
-            root = root.child(r);
-        }
+    if s.readout
+        && let Some(r) = readout(ctx)
+    {
+        root = root.child(r);
     }
     Some(root.into_any_element())
 }
