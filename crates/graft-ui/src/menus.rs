@@ -224,6 +224,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 sep(),
                 item("Free VRAM", FreeVram),
                 item("Unload All Models", UnloadAllModels),
+                item("Clear Results", ClearResults),
             ],
         ),
         menu(

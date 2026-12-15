@@ -92,7 +92,7 @@ fn prepare<'a>(
                 }
                 Item::List(out)
             }
-            Val::Worker { env, desc } => match &desc.repr {
+            Val::Worker { env, desc, .. } => match &desc.repr {
                 ValueRepr::Resident {
                     id,
                     worker,

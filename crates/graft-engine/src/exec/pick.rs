@@ -59,7 +59,7 @@ async fn host_images(inst: &Instance, v: &Value, path: &str) -> Result<Arc<HostV
     let job = &inst.job;
     match &v.v {
         Val::Host(h) => Ok(h.clone()),
-        Val::Worker { env, desc } => match &desc.repr {
+        Val::Worker { env, desc, .. } => match &desc.repr {
             ValueRepr::Resident { id, worker, .. } => {
                 let h = job
                     .rt

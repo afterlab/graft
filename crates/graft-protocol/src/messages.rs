@@ -176,6 +176,9 @@ pub struct WorkerSettings {
     pub vram_budget_bytes: Option<u64>,
     #[serde(default)]
     pub ram_budget_bytes: Option<u64>,
+    /// Available system memory below which idle models leave RAM before another one comes in.
+    #[serde(default)]
+    pub ram_keep_free_bytes: Option<u64>,
     /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
     pub memory_mode: String,
     /// `sdpa` (default).
@@ -320,6 +323,29 @@ pub struct TaskStats {
     pub peak_vram_bytes: Option<u64>,
     #[serde(default)]
     pub memory_mode: Option<String>,
+    /// What the resident values this task made hold, and the inputs whose size it changed (a clip that
+    /// read its frames). The host bounds its result cache by these numbers.
+    #[serde(default)]
+    pub sizes: Vec<ValueSize>,
+}
+
+/// The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to
+/// are not part of it (`ModelState` lists those).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ValueSize {
+    pub id: ValueId,
+    pub parts: Vec<MemPart>,
+}
+
+/// One tensor storage or buffer. Values that share it name the same `storage`, so it counts once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct MemPart {
+    /// A number the worker gives the storage for as long as a resident value uses it.
+    pub storage: u64,
+    pub bytes: u64,
+    /// On the accelerator instead of in RAM.
+    #[serde(default)]
+    pub vram: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

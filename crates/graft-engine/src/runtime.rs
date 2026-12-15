@@ -3,10 +3,12 @@
 //! that forward worker states and worker logs as `RunEvent`s.
 
 use crate::{
-    cache::{DiskCache, MemoryCache},
+    cache::{DiskCache, MemoryCache, Usage},
     exec::{JobState, Outs},
+    hold::Gone,
     jobs::*,
     ledger::{EffectsLedger, LedgerEntry},
+    limits::ResultLimits,
     sched::{LogFn, RunOrder, Scheduler},
 };
 use graft_compile::{CacheKey, JsonSeedState, Plan};
@@ -14,18 +16,27 @@ use graft_graph::Transaction;
 use graft_protocol::{CancelReason, TaskId};
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_std::RustNode;
-use graft_types::{PluginManifest, PluginName};
+use graft_types::{PluginManifest, PluginName, fs_util::size_label};
 use graft_workers::fanout::Fanout;
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
+
+/// Ended jobs whose run manifest (with its whole graph) stays in memory: as many as the queue's history
+/// shows.
+const KEEP_MANIFESTS: usize = 200;
+/// Ended jobs whose snapshot can still be asked for.
+const KEEP_JOBS: usize = 1000;
+/// How often the memory left to the system is looked at while results are cached.
+const WATCH_EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
@@ -36,8 +47,8 @@ pub struct RuntimeConfig {
     /// Disk cache bound (default 20 GiB).
     pub disk_cache_bytes: u64,
     pub wildcard_dirs: Vec<PathBuf>,
-    /// Memory cache bound in node entries (default 2048).
-    pub memory_cache_entries: usize,
+    /// Bounds of the in-memory result cache (default: shares of this machine's RAM).
+    pub results: ResultLimits,
     /// The effects ledger (JSON lines).
     pub ledger_path: PathBuf,
     pub run_order: RunOrder,
@@ -54,7 +65,7 @@ impl RuntimeConfig {
             cache_dir: data_dir.join("cache"),
             disk_cache_bytes: 20 << 30,
             wildcard_dirs: Vec::new(),
-            memory_cache_entries: 2048,
+            results: ResultLimits::for_ram(crate::limits::machine_ram()),
             ledger_path: data_dir.join("effects-ledger.jsonl"),
             run_order: RunOrder::Scored,
         }
@@ -115,7 +126,11 @@ pub(crate) struct Inner {
     pub events: Fanout<RunEvent>,
     /// The memory picture after every change (`Runtime::subscribe_memory`).
     pub mem_tx: broadcast::Sender<crate::memory::MemoryState>,
-    pub memory: MemoryCache,
+    pub memory: Arc<MemoryCache>,
+    /// Where values nothing holds any more are sent to be released.
+    pub gone: mpsc::UnboundedSender<Gone>,
+    /// When results were last dropped because the system ran low on memory.
+    relieved: Mutex<Option<Instant>>,
     pub disk: DiskCache,
     pub ledger: EffectsLedger,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
@@ -124,6 +139,8 @@ pub(crate) struct Inner {
     /// One job with worker nodes runs at a time.
     pub gpu_jobs: Arc<Semaphore>,
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
+    /// Jobs that ended, oldest first (see `retire`).
+    ended: Mutex<VecDeque<JobId>>,
     pub queue: Mutex<Vec<Queued>>,
     pub queue_wake: Notify,
     pub seeds: Mutex<Option<Arc<JsonSeedState>>>,
@@ -183,6 +200,35 @@ impl Inner {
         if let Some(s) = crate::lock(&self.scheds).get(env) {
             s.set_handle(None);
         }
+        // Its results went with it; model handles are rebuilt from their descriptors.
+        let running = self.pool.live(env);
+        let now = running.as_ref().map(WorkerHandle::worker_id);
+        self.memory.forget(|outs| {
+            let mut res = Vec::new();
+            outs.values().for_each(|v| v.residents(&mut res));
+            res.iter().any(|(e, worker, _, rebuildable)| {
+                !rebuildable && e == env && Some(worker.as_str()) != now
+            })
+        });
+    }
+
+    /// A job ended. Its snapshot stays for `jobs` and `snapshot` until a thousand more have ended, its
+    /// manifest until two hundred have.
+    pub(crate) fn retire(&self, state: &JobState) {
+        crate::lock(&state.started).clear();
+        let mut ended = crate::lock(&self.ended);
+        ended.push_back(state.id.clone());
+        let mut jobs = crate::lock(&self.jobs);
+        if let Some(old) = ended.len().checked_sub(KEEP_MANIFESTS + 1)
+            && let Some(job) = jobs.get(&ended[old])
+        {
+            *crate::lock(&job.manifest) = None;
+        }
+        while ended.len() > KEEP_JOBS {
+            if let Some(id) = ended.pop_front() {
+                jobs.remove(&id);
+            }
+        }
     }
 
     pub(crate) fn next_task(&self) -> TaskId {
@@ -208,26 +254,59 @@ impl Inner {
         })
     }
 
-    /// Stores outputs in the memory cache and releases what it evicts from the worker.
+    /// Stores outputs in the memory cache; what that pushes out is released in its worker.
     pub fn remember(&self, key: &CacheKey, outs: Arc<Outs>) {
-        let evicted = self.memory.put(key, outs);
-        let mut release: HashMap<EnvId, Vec<u64>> = HashMap::new();
-        for o in evicted {
-            let mut res = Vec::new();
-            o.values().for_each(|v| v.residents(&mut res));
-            for (env, worker, id, _) in res {
-                if self
-                    .live_handle(&env)
-                    .is_some_and(|h| h.worker_id() == worker)
-                {
-                    release.entry(env).or_default().push(id);
-                }
-            }
+        self.memory.put(key, outs);
+        self.relieve();
+    }
+
+    /// Drops the oldest results while the system has less memory available than it should keep, before it
+    /// has to swap. Looks again only after the workers had time to give the memory back.
+    pub(crate) fn relieve(&self) -> Usage {
+        let mut last = crate::lock(&self.relieved);
+        if last.is_some_and(|at| at.elapsed() < WATCH_EVERY) || self.memory.usage().ram == 0 {
+            return Usage::default();
         }
-        for (env, ids) in release {
-            if let Some(h) = self.live_handle(&env) {
-                tokio::spawn(async move { h.release(ids).await });
-            }
+        let Some((used, total)) = graft_workers::host::ram() else {
+            return Usage::default();
+        };
+        let free = total.saturating_sub(used);
+        let wanted = self.config.results.keep_free.saturating_sub(free);
+        if wanted == 0 {
+            return Usage::default();
+        }
+        let gone = self.memory.relieve(wanted);
+        if gone.entries > 0 {
+            *last = Some(Instant::now());
+            self.log(
+                "info",
+                "cache",
+                format!(
+                    "the system has {} of memory left: dropped the {} oldest cached result(s) ({})",
+                    size_label(free),
+                    gone.entries,
+                    size_label(gone.ram)
+                ),
+            );
+        }
+        gone
+    }
+
+    /// The cached results changed: tells who shows the memory picture.
+    pub(crate) fn results_changed(&self) {
+        let _ = self.mem_tx.send(self.memory_state());
+    }
+}
+
+/// Watches the memory other programs leave, also while no job runs.
+async fn watch_memory(inner: std::sync::Weak<Inner>) {
+    let mut tick = tokio::time::interval(WATCH_EVERY);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        let Some(inner) = inner.upgrade() else { break };
+        if inner.relieve().entries > 0 {
+            inner.results_changed();
         }
     }
 }
@@ -271,8 +350,11 @@ impl Runtime {
             let _ = std::fs::create_dir_all(dir);
         }
         let session_lock = crate::session::claim(&config.temp_dir);
+        let (gone, released) = mpsc::unbounded_channel();
         let inner = Arc::new(Inner {
-            memory: MemoryCache::new(config.memory_cache_entries),
+            memory: Arc::new(MemoryCache::new(config.results)),
+            gone,
+            relieved: Mutex::default(),
             disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
             saved: crate::exec::saved::SavedOutputs::open(
@@ -287,6 +369,7 @@ impl Runtime {
             gpu: Arc::new(Semaphore::new(1)),
             gpu_jobs: Arc::new(Semaphore::new(1)),
             jobs: Mutex::default(),
+            ended: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
             seeds: Mutex::default(),
@@ -308,6 +391,8 @@ impl Runtime {
         rt.forward_worker_events();
         crate::memory::forward(&rt.inner);
         tokio::spawn(crate::queue::dispatch(rt.inner.clone()));
+        tokio::spawn(crate::hold::release(Arc::downgrade(&rt.inner), released));
+        tokio::spawn(watch_memory(Arc::downgrade(&rt.inner)));
         rt
     }
 
@@ -477,7 +562,7 @@ impl Runtime {
 
     /// (entries, bytes) of the disk cache and the number of memory-cache entries.
     pub fn cache_usage(&self) -> ((usize, u64), usize) {
-        (self.inner.disk.usage(), self.inner.memory.len())
+        (self.inner.disk.usage(), self.inner.memory.usage().entries)
     }
 
     /// VRAM and RAM used / total and every resident model, from the live workers' last reports.
@@ -501,9 +586,17 @@ impl Runtime {
         report
     }
 
-    /// Unload every model not in use from every live worker (kept-loaded ones too).
-    pub async fn unload_all(&self) -> Result<(), String> {
-        self.inner.unload_all().await
+    /// Unload every model not in use from every live worker (kept-loaded ones too); says what went and what
+    /// still takes memory.
+    pub async fn unload_all(&self) -> Result<crate::memory::UnloadReport, String> {
+        let report = self.inner.unload_all().await;
+        self.inner.results_changed();
+        report
+    }
+
+    /// Drop every cached result no running job needs; the next run computes those steps again.
+    pub async fn clear_results(&self) -> crate::memory::ClearReport {
+        self.inner.clear_results().await
     }
 
     /// Unload one resident model (`ResidentModel.env` and `.key`); `false` when its worker is not running.
@@ -518,3 +611,7 @@ impl Runtime {
         let _ = graft_types::fs_util::remove_dir_all(&self.config.temp_dir);
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod tests;

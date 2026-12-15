@@ -21,6 +21,8 @@ use crate::runs::RunBoard;
 
 /// Log lines kept for the log console.
 const LOG_CAPACITY: usize = 2000;
+/// Source tags whose readable name is remembered; more than the log can show.
+const MAX_SOURCE_NAMES: usize = 2 * LOG_CAPACITY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -346,6 +348,10 @@ impl EngineBridge {
         }
         let source: String = source.into();
         if !self.source_names.contains_key(&source) {
+            // Every element of every mapped list is a source of its own.
+            if self.source_names.len() >= MAX_SOURCE_NAMES {
+                self.source_names.clear();
+            }
             let name = crate::logs::source_name(self.engine.as_deref(), &source);
             self.source_names.insert(source.clone(), name);
         }

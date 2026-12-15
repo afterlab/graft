@@ -4,19 +4,18 @@
 //! side-effect nodes and whatever reads them, so an effect runs only once the rest of its element (or
 //! the accepted retry attempt) exists.
 
-use super::{
-    Fail, JobCtx, Outs,
-    job::{Resident, residents},
-    node,
+use super::{Fail, JobCtx, Outs, node};
+use crate::{
+    cache::Pins,
+    value::{Value, coerce},
 };
-use crate::value::{Value, coerce};
 use futures::future::{BoxFuture, FutureExt, Shared};
 use graft_compile::{
     Body, CacheKey, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind, element_key,
 };
 use graft_types::{Coercion, PortName};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
 };
 
@@ -119,6 +118,17 @@ impl RegionData {
     }
 }
 
+/// What an instance holds while it runs.
+#[derive(Default)]
+struct Slots {
+    nodes: HashMap<usize, NodeFut>,
+    /// Keeps the cached results of its nodes.
+    pins: Option<Pins>,
+    /// Node tasks that have not ended.
+    running: usize,
+    ended: bool,
+}
+
 /// One evaluation of a body: the root, a map element, a loop iteration, a branch or a retry attempt.
 pub(crate) struct Instance {
     pub job: Arc<JobCtx>,
@@ -130,18 +140,26 @@ pub(crate) struct Instance {
     /// Body node paths start with `from`; shown with `to` (`n_map/` → `n_map[2]/`).
     from: String,
     to: String,
-    slots: Mutex<HashMap<usize, NodeFut>>,
-    /// Resident values this region instance's nodes made that no cache keeps (see `finish`).
-    unkept: Mutex<Vec<Resident>>,
+    slots: Mutex<Slots>,
     /// A `Map` element after the first: the end of the previous element. Its output nodes wait for it
     /// once their inputs are ready, so files they number (Save image's `_00001`, ...) follow the list
     /// order while the rest of the elements still runs concurrently.
     after: Mutex<Option<Turn>>,
 }
 
+/// A node task of an instance; counted out when it ends, also by a panic.
+struct Running(Arc<Instance>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        crate::lock(&self.0.slots).running -= 1;
+        self.0.forget();
+    }
+}
+
 impl Instance {
     pub fn root(job: Arc<JobCtx>, body: Arc<BodyData>) -> Arc<Self> {
-        Arc::new(Self {
+        Self {
             job,
             body,
             params: BTreeMap::new(),
@@ -149,9 +167,23 @@ impl Instance {
             from: String::new(),
             to: String::new(),
             slots: Mutex::default(),
-            unkept: Mutex::default(),
             after: Mutex::default(),
-        })
+        }
+        .pinned()
+    }
+
+    /// The instance, its nodes' cached results kept for as long as it runs.
+    fn pinned(self) -> Arc<Self> {
+        let keys: Vec<CacheKey> = self
+            .body
+            .nodes
+            .iter()
+            .filter_map(|n| self.key_of(n))
+            .collect();
+        if !keys.is_empty() {
+            crate::lock(&self.slots).pins = Some(self.job.rt.memory.pin(keys));
+        }
+        Arc::new(self)
     }
 
     /// An instance of a region body. `raw` is the region node's plan path, `shown` its display path,
@@ -166,7 +198,7 @@ impl Instance {
         shown: &str,
         tag: &str,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Self {
             job: self.job.clone(),
             body,
             params,
@@ -174,9 +206,9 @@ impl Instance {
             from: format!("{raw}/"),
             to: format!("{shown}{tag}/"),
             slots: Mutex::default(),
-            unkept: Mutex::default(),
             after: Mutex::default(),
-        })
+        }
+        .pinned()
     }
 
     /// Orders this instance's output nodes after `turn` (the previous `Map` element's end).
@@ -197,40 +229,25 @@ impl Instance {
         self.region.as_ref().map(|(_, index)| *index)
     }
 
-    /// Remembers the resident values of outputs no cache keeps: the root's are released when the job
-    /// ends, a region instance's when it ends (`finish`).
-    pub(crate) fn unkept(&self, outs: &Outs) {
-        let res = residents(outs.values());
-        match self.region {
-            None => crate::lock(&self.job.unkept).extend(res),
-            Some(_) => crate::lock(&self.unkept).extend(res),
-        }
+    /// The end of the instance (the job, a map element, a loop iteration, a branch, a retry attempt): forgets
+    /// what its nodes made once the last of them has ended, so a value that no cache keeps and that did not
+    /// leave through the outputs is released now, not when a long job ends.
+    pub fn finish(&self) {
+        crate::lock(&self.slots).ended = true;
+        self.forget();
     }
 
-    /// The end of a region instance (a map element, a loop iteration, a branch, a retry attempt; every
-    /// node it evaluated has finished): releases the values its nodes made that no cache keeps, except
-    /// those that leave through `outputs` or came in through its parameters, which the job releases when
-    /// it ends. Without outputs (the instance failed or was cancelled) everything goes to the job.
-    pub async fn finish(&self, outputs: Option<&BTreeMap<PortName, Value>>) {
-        let mine = std::mem::take(&mut *crate::lock(&self.unkept));
-        let Some(outputs) = outputs else {
-            crate::lock(&self.job.unkept).extend(mine);
-            return;
+    fn forget(&self) {
+        let (nodes, pins) = {
+            let mut s = crate::lock(&self.slots);
+            // A node still running (its reader gave up on another input) may yet ask for the others.
+            if !s.ended || s.running > 0 {
+                return;
+            }
+            (std::mem::take(&mut s.nodes), s.pins.take())
         };
-        let passed: HashSet<(String, u64)> =
-            residents(outputs.values().chain(self.params.values()))
-                .into_iter()
-                .map(|(_, w, id)| (w, id))
-                .collect();
-        let (out, done): (Vec<Resident>, Vec<Resident>) = mine
-            .into_iter()
-            .partition(|(_, w, id)| passed.contains(&(w.clone(), *id)));
-        crate::lock(&self.job.unkept).extend(out);
-        if !done.is_empty() {
-            self.job
-                .release(done, &format!("{} ended", self.to.trim_end_matches('/')))
-                .await;
-        }
+        drop(nodes);
+        drop(pins); // the cache comes back within its limits here
     }
 
     /// The path a body node is shown with (node states, events, timings).
@@ -252,11 +269,16 @@ impl Instance {
 
     pub fn node(self: &Arc<Self>, i: usize) -> NodeFut {
         let mut slots = crate::lock(&self.slots);
-        if let Some(f) = slots.get(&i) {
+        if let Some(f) = slots.nodes.get(&i) {
             return f.clone();
         }
-        let me = self.clone();
-        let task = tokio::spawn(node::run(me, i));
+        slots.running += 1;
+        let running = Running(self.clone());
+        let task = tokio::spawn(async move {
+            let result = node::run(running.0.clone(), i).await;
+            drop(running);
+            result
+        });
         let fut = async move {
             task.await.unwrap_or_else(|e| {
                 Err(Fail::Error {
@@ -269,7 +291,7 @@ impl Instance {
         }
         .boxed()
         .shared();
-        slots.insert(i, fut.clone());
+        slots.nodes.insert(i, fut.clone());
         fut
     }
 

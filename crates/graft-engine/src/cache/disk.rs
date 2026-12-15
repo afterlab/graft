@@ -255,6 +255,7 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
             Val::Worker {
                 env: EnvId(env),
                 desc: Arc::new(desc),
+                hold: None,
             }
         }
         Stored::Bundle {

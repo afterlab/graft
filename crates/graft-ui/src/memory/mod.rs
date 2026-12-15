@@ -1,6 +1,6 @@
 //! Memory control in the app: VRAM and RAM in the status bar (live from the engine's `model_state`), the
-//! resident-model card that opens over them (tier, size, pin state and an unload button per model), and the
-//! Run menu's Free VRAM and Unload All Models. The engine's scheduler still swaps models by itself; these are
+//! resident-model card that opens over them (tier, size, pin state and an unload button per model, and the
+//! results kept for the next run), and the Run menu's Free VRAM, Unload All Models and Clear Results. The engine's scheduler still swaps models by itself; these are
 //! the user's overrides.
 
 mod actions;

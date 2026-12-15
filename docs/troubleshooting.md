@@ -84,6 +84,11 @@ affected. To restore the values:
 fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF
 or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
 
+**Graft uses a lot of system memory.** Click the RAM reading in the status bar: the card shows what the models and the
+cached results hold. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config
+file ([Models](models.md#memory)). Releases before 0.1.0-alpha.5 did not limit the cached results by size; there, lower
+`memory_entries` under `[cache]`.
+
 **Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Media programs (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).
 

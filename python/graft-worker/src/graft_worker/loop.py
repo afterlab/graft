@@ -11,10 +11,11 @@ import os
 import queue
 import sys
 import threading
+import time
 from typing import Any, BinaryIO
 
 from graft_worker import _protocol as p
-from graft_worker import errors, logs, system
+from graft_worker import errors, logs, ram, system
 from graft_worker.executor import Executor
 from graft_worker.io import MAX_FRAME, FrameReader, FrameTooLarge, FrameWriter
 from graft_worker.models import ModelManager
@@ -24,6 +25,8 @@ from graft_worker.values import ValueStore
 
 _EOF = object()
 EOF_GRACE_SECONDS = 2.0
+COLLECT_SECONDS = 10.0  # least time between two garbage collections after releases (one takes tens of milliseconds)
+_COLLECT = object()
 
 
 def _note(text: str) -> None:
@@ -45,6 +48,7 @@ class Worker:
         self._executor: Executor | None = None
         self._models: ModelManager | None = None
         self._transfers: Transfers | None = None
+        self._collected = 0.0
 
     # -- writing --
 
@@ -71,6 +75,9 @@ class Worker:
                 msg = self._queue.get()
                 if msg is _EOF:
                     break
+                if msg is _COLLECT:
+                    self._collect()
+                    continue
                 self._handle(msg)
                 if self._shutdown.is_set():
                     break
@@ -104,6 +111,12 @@ class Worker:
                 self.send(p.WorkerPong(nonce=msg.nonce, busy=self._current))
             elif isinstance(msg, p.HostCancel):
                 self._cancel(msg.task)
+            elif isinstance(msg, p.HostRelease):
+                # The host lets a value go only when no task it sent still reads it, so the memory need not wait for the
+                # node that is running: the next one may need it.
+                if self._store.release(msg.values):
+                    ram.give_back()
+                    self._queue.put(_COLLECT)
             elif isinstance(msg, p.HostShutdown):
                 self._shutdown.set()
                 self._cancel_all()
@@ -147,14 +160,18 @@ class Worker:
 
     # -- executor thread --
 
+    def _collect(self) -> None:
+        """Released values that referred to themselves go with a garbage collection, between two tasks."""
+        if time.monotonic() - self._collected >= COLLECT_SECONDS:
+            gc.collect()
+            ram.give_back()
+            self._collected = time.monotonic()
+
     def _handle(self, msg: p.HostMsg) -> None:
         if isinstance(msg, p.Init):
             self._init(msg)
         elif isinstance(msg, p.Execute):
             self._execute(msg)
-        elif isinstance(msg, p.HostRelease):
-            self._store.release(msg.values)
-            gc.collect()
         elif isinstance(msg, p.HostModelCmd):
             self._model_cmd(msg)
         elif isinstance(msg, p.HostQuery):
@@ -207,7 +224,7 @@ class Worker:
                                     worker_id=msg.worker_id, temp_dir=msg.dirs.temp)
         self._store.worker_id = msg.worker_id
         self._models = ModelManager(self._torch, msg.settings.device_index, vram_budget_bytes=msg.settings.vram_budget_bytes,
-                                    ram_budget_bytes=msg.settings.ram_budget_bytes)
+                                    ram_budget_bytes=msg.settings.ram_budget_bytes, ram_keep_free_bytes=msg.settings.ram_keep_free_bytes)
         self._models.on_change = self._report_models
         self._executor = Executor(worker_id=msg.worker_id, send=self.send, plugins=plugins, store=self._store,
                                   models=self._models, settings=msg.settings, dirs=msg.dirs, torch=self._torch)
@@ -228,6 +245,7 @@ class Worker:
             self._current = None
             with self._events_lock:
                 self._events.pop(msg.task, None)
+        ram.after_task()
         self._report_models()
 
     def _report_models(self, reply_to: int | None = None) -> None:

@@ -8,6 +8,7 @@ use crate::{
     memory::describe,
     value::{Val, Value},
 };
+use futures::FutureExt;
 use graft_compile::{PlanInput, PlanNode};
 use graft_protocol::{FreeMode, ValueRepr};
 use graft_types::fs_util::size_label;
@@ -227,11 +228,16 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
     if models.is_empty() {
         return;
     }
-    let (inst, path) = (inst.clone(), inst.display(&n.path.0));
+    let path = inst.display(&n.path.0);
+    // Started here, while the instance still has its results: it forgets them when it ends.
+    let users: Vec<_> = users(&inst.body, i)
+        .into_iter()
+        .map(|j| inst.node(j).map(|_| ()))
+        .collect();
+    let job = inst.job.clone();
     tokio::spawn(async move {
-        let users = users(&inst.body, i);
-        let _ = futures::future::join_all(users.iter().map(|&j| inst.node(j))).await;
-        let job = inst.job.clone();
+        let count = users.len();
+        futures::future::join_all(users).await;
         // All at once, so the commands reach the worker before tasks queued meanwhile.
         let results = futures::future::join_all(models.iter().map(|(env, key, _)| {
             let job = &job;
@@ -244,7 +250,7 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
         .await;
         for ((_, _, label), result) in models.iter().zip(results) {
             match result {
-                Ok(true) => job.log("info", &path, format!("residency unload_after_use: unloaded {label} after the {} node(s) that used it", users.len())),
+                Ok(true) => job.log("info", &path, format!("residency unload_after_use: unloaded {label} after the {count} node(s) that used it")),
                 Ok(false) => {}
                 Err(e) => job.log("warning", &path, format!("residency unload_after_use: could not unload {label}: {e}")),
             }
@@ -256,7 +262,7 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
 /// (environment, key, label) of every model handle in a value.
 fn handles(v: &Value, out: &mut Vec<(String, String, String)>) {
     match &v.v {
-        Val::Worker { env, desc } => {
+        Val::Worker { env, desc, .. } => {
             if let ValueRepr::Resident {
                 descriptor: Some(d),
                 ..
