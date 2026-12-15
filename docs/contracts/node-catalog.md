@@ -328,7 +328,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   inner edges; per-token model time, or a network that refuses a crop, runs uncropped. CFG mixes after the composite,
   so each region gets CFG against the unchanged negative side. A sampler region (tile, detection crop) cuts masks and
   areas given in the frame. Each regional entry is one more row per step (batched with equal shapes as any entry). An
-  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry.
+  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry. Attention coupling: an
+  adapter that names its token layout (`regional_attention`: SD 1.x and SDXL cross-attention, FLUX.1 text-first and
+  Z-Image image-first joint attention) runs every row of a side in one call, and at each attention call over the image
+  tokens the rows get the blend of their outputs under the same normalised weights (regional rows take the scene's
+  pooled vector), so the regions share one picture; areas and mask bounds are then weights, not crops. A zero-strength
+  regional row is left out of the calls.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 

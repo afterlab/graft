@@ -47,8 +47,10 @@ def _strength(strength: float) -> float:
     keywords=["ConditioningSetMask", "regional prompt", "regional conditioning", "mask prompt", "two characters", "attention couple"],
     description="Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), "
                 "with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine "
-                "conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's "
-                "bounding box only (more detail for small regions); default lets it see the whole picture.",
+                "conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions "
+                "share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the "
+                "mask's bounding box only on other models (more detail for small regions); default lets it see the whole "
+                "picture.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),
@@ -91,9 +93,10 @@ def _set_area(conditioning: g.ConditioningValue, area: tuple[float, float, float
     title="Conditioning set area",
     category="conditioning",
     keywords=["ConditioningSetArea", "regional prompt", "area prompt", "area conditioning", "box prompt"],
-    description="Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that "
-                "part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an "
-                "unmasked prompt (Combine conditioning) for the rest of the picture.",
+    description="Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, "
+                "FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model "
+                "runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) "
+                "for the rest of the picture.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),
@@ -122,8 +125,9 @@ def conditioning_set_area(ctx: g.Context, *, conditioning: g.ConditioningValue, 
     category="conditioning",
     keywords=["ConditioningSetAreaPercent", "regional prompt", "area prompt", "left half", "right half"],
     description="Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it "
-                "fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with "
-                "a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+                "fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this "
+                "prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it "
+                "with an unmasked prompt (Combine conditioning) for the rest of the picture.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),

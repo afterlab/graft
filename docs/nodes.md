@@ -166,8 +166,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. |
-| Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. |
+| Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. |
+| Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. |
 | Conditioning set mask | `graft.core@1.0/ConditioningSetMask` | Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. |
 
 ### Combine and Concat
