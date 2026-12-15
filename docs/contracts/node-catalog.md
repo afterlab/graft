@@ -310,7 +310,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   (relative output change per relative input change, as EasyCache measures it; TeaCache's published polynomials are
   fitted to a first block's modulated input, which this site does not see, and an explicit `rescale` polynomial in the
   hook parameters restores that fixed map) accumulates over skipped calls; under the threshold the call is skipped and
-  the last output reused: as its noise estimate, turned back into the model's prediction at the new sigma, in the
+  the last output reused: as its denoised estimate, turned back into the model's prediction at the new sigma, in the
   variance-exploding space (eps and v models), as the output itself for flow models. auto
   takes fbcache when the first call ran blocks through `run_blocks`, else teacache. State is per conditioning entry
   (batch slice), extra-argument set and repeat at one sigma, so CFG sides and guider passes are separate streams; a

@@ -20,10 +20,12 @@ Two methods, both sampler hooks (one `StepCache` node adds the hook `step_cache`
   the threshold (so the threshold is the tolerated relative change of the reused output). A `rescale` polynomial in the
   hook's parameters restores TeaCache's fixed map (input plus model-time change, rescaled).
   What is reused depends on the prediction: in the variance-exploding space (SD 1.5, SDXL) the output is carried as its
-  noise estimate, eps = (x - x0) / sigma, and turned back into the model's own prediction at the new sigma (an eps model
-  gets the same eps; a v model gets the v of the same x0 and noise, not the stale v, whose mix of noise and image belongs
-  to the old sigma); flow models (velocity, constant along a straight path) and networks without a sampling object reuse
-  the output itself.
+  denoised estimate x0 and turned back into the model's own prediction for the new input at the new sigma (an eps model
+  gets the noise that input implies around that x0; a v model gets the v of the same x0, not the stale v, whose mix of
+  noise and image belongs to the old sigma). x0 moves least late in sampling: on a 30-step SDXL run it gave 27.9 dB
+  against the uncached picture at 6 skipped calls where reusing the noise estimate gave 25.8. The rate is measured on
+  what is kept, so x0's larger relative change also sets the threshold scale (about 0.1 to 0.2 on a UNet). Flow models
+  (velocity, constant along a straight path) and networks without a sampling object reuse the output itself.
 - **auto**: fbcache when the network runs its blocks through `run_blocks` (seen on the first call), else teacache.
 
 Rules (both methods):
@@ -154,7 +156,7 @@ class Slot:
     skips: int = 0
     base: list[torch.Tensor] | None = None  # teacache: the input of the last computed call
     rate: float | None = None  # teacache: output change per input change, measured between the last two computed calls
-    eps: bool = False  # teacache: `residual` holds noise estimates (turned back into the model's prediction when reused)
+    eps: bool = False  # teacache: `residual` holds denoised estimates x0 (turned back into the model's prediction when reused)
 
 
 @dataclass
@@ -353,7 +355,7 @@ class StepCache:
         return float(t.float().mean()) if torch.is_tensor(t) else float(t)
 
     def _ve(self) -> Any:
-        """The sampling object when outputs are carried as noise estimates (variance-exploding space), else None."""
+        """The sampling object when outputs are carried as denoised estimates (variance-exploding space), else None."""
         ms = getattr(self.info, "ms", None)
         if ms is None or not all(callable(getattr(ms, a, None)) for a in ("c_in", "to_x0", "from_x0")):
             return None
@@ -364,8 +366,8 @@ class StepCache:
         return (sigma if torch.is_tensor(sigma) else torch.tensor(float(sigma))).to(device=like.device, dtype=torch.float32)
 
     def _kept(self, outs: list[torch.Tensor], ins: list[torch.Tensor], sigma: Any) -> tuple[list[torch.Tensor], bool]:
-        """What a skipped call reuses, and whether it is the noise estimate (variance-exploding models) rather than the
-        output itself."""
+        """What a skipped call reuses, and whether it is the denoised estimate x0 (variance-exploding models) rather than
+        the output itself."""
         ms = self._ve()
         if ms is None or float(sigma) <= 0.0:
             return list(outs), False
@@ -373,7 +375,7 @@ class StepCache:
         for o, xi in zip(outs, ins):
             s = self._sig(sigma, o)
             x = xi.float() / ms.c_in(s)
-            kept.append((x - ms.to_x0(o.float(), x, s)) / s)
+            kept.append(ms.to_x0(o.float(), x, s))
         return kept, True
 
     def _reuse(self, slot: Slot, ins: list[torch.Tensor], sigma: Any) -> list[torch.Tensor]:
@@ -385,7 +387,7 @@ class StepCache:
         for k, xi, dt in zip(kept, ins, dtypes):
             s = self._sig(sigma, k)
             x = xi.float() / ms.c_in(s)
-            out.append(ms.from_x0(x - s * k, x, s).to(dt))
+            out.append(ms.from_x0(k, x, s).to(dt))
         return out
 
     def _estimate(self, slot: Slot, slices: list[torch.Tensor], tv: float) -> float | None:
