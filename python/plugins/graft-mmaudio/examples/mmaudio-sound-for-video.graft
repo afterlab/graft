@@ -69,7 +69,7 @@
           "value": "sdxl"
         },
         "preset": {
-          "value": "768x768"
+          "value": "custom"
         },
         "width": {
           "value": 768

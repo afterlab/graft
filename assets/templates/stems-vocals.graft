@@ -22,11 +22,6 @@
       "type": "graft.media@1.0/AudioFromFile",
       "title": "Song",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/song.flac"
-          }
-        },
         "duration": {
           "value": 30
         }

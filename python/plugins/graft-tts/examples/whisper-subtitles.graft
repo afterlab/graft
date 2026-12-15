@@ -56,7 +56,7 @@
           "value": {
             "name": "*",
             "kind": "stt",
-            "arch": "whisper"
+            "arch": "whisper_stt"
           }
         },
         "audio": {
@@ -85,7 +85,7 @@
       }
     },
     "n_save": {
-      "type": "graft.media@1.0/SaveAudio",
+      "type": "graft.media@1.0/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_speak:audio"

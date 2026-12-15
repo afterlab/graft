@@ -48,7 +48,7 @@
       }
     },
     "n_save": {
-      "type": "graft.media@1.0/SaveAudio",
+      "type": "graft.media@1.0/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_speak:audio"
@@ -62,7 +62,7 @@
       }
     },
     "n_prev": {
-      "type": "graft.media@1.0/PreviewAudio",
+      "type": "graft.media@1.0/PreviewAudioClip",
       "inputs": {
         "audio": {
           "from": "n_speak:audio"
