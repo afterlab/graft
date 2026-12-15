@@ -25,6 +25,7 @@ fn plugin_rules() -> Vec<PluginModelRule> {
         "graft-flux2",
         "graft-hunyuan-video",
         "graft-ltx",
+        "graft-media",
     ] {
         let file = repo().join(format!("python/plugins/{plugin}/graft-plugin.json"));
         let text = std::fs::read_to_string(file).expect("a manifest");
@@ -777,7 +778,7 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ),
     ] {
         let name = format!("z/restore/frame_interpolation/{name}.safetensors");
-        let file = scanned(rules, &name, &keys.map(|k| (k, vec![1, 1, 3, 3])));
+        let file = scanned(rules, &name, &keys.map(|k| (k, &[1, 1, 3, 3][..])));
         assert_eq!(file.detected.kind.as_str(), "frame_interp", "{name}");
         all.push(file);
     }
@@ -1021,9 +1022,13 @@ fn two_lora_slots_differ_and_two_vae_slots_agree() {
 #[test]
 fn a_pattern_set_for_one_run_takes_an_installed_file() {
     let models = [
+        given("vae ltx2 diffusion_decoder a/vae/ltx-2.5-video-vae.safetensors"),
         given("vae ltx2 - z/vae/ltx-2.5-video-vae-conv.safetensors"),
-        given("vae ltx2 - z/vae/ltx-2.5-video-vae.safetensors"),
-    ];
+    ]
+    .map(|mut m| {
+        m.detected.capabilities = vec!["encoder".into()];
+        m
+    });
     let vae = |name: &str| serde_json::json!({ "name": name, "kind": "vae", "arch": "ltx2" });
     let graph: GraphDoc = serde_json::from_value(serde_json::json!({
         "format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d01",
@@ -1038,6 +1043,10 @@ fn a_pattern_set_for_one_run_takes_an_installed_file() {
     fill_open_values(&graph, &mut set, &models);
     assert_eq!(set[0].1["name"], "z/vae/ltx-2.5-video-vae-conv.safetensors");
     assert_eq!(set[1].1, "fp32");
+    // the convolutional decoder before the diffusion one, whatever their names
+    let mut any = vec![(at("vae"), vae("*video*vae*"))];
+    fill_open_values(&graph, &mut any, &models);
+    assert_eq!(any[0].1["name"], "z/vae/ltx-2.5-video-vae-conv.safetensors");
     // nothing fits: the pattern stays, and the run names it
     let mut none = vec![(at("vae"), vae("*missing*"))];
     fill_open_values(&graph, &mut none, &models);

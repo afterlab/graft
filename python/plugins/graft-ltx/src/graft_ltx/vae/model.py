@@ -30,8 +30,12 @@ STATS = ("per_channel_statistics.mean-of-means", "per_channel_statistics.std-of-
 POSITION_BYTES = 150
 VRAM_SHARE = 0.5
 CPU_POSITIONS = 24_000_000
-DIFFUSION_TILE = (80, 768, 768)  # frames, height, width in pixels
-DIFFUSION_STRIDE = (56, 704, 704)
+# The diffusion decoder keeps about 310 bytes per pixel and frame, and what its attention gathers. A clip that does not fit runs in
+# overlapping tiles of (frames, side in pixels), the first of these that does.
+DIFFUSION_BYTES = 310
+DIFFUSION_FIXED = 1_200_000_000
+DIFFUSION_TILES = ((80, 768), (80, 640), (64, 640), (64, 512), (48, 512), (48, 384), (40, 256))
+DIFFUSION_OVERLAP = 24  # frames
 
 
 class LtxVideoVAE(nn.Module):
@@ -103,8 +107,36 @@ def _check_sizes(frames: int, h: int, w: int) -> None:
 
 def _frames_at_once(h: int, w: int) -> int:
     """Pixel frames of h x w pixels worked on at once: a multiple of 8, the frames of one latent frame."""
-    positions = torch.cuda.mem_get_info()[0] * VRAM_SHARE / POSITION_BYTES if torch.cuda.is_available() else CPU_POSITIONS
+    positions = _free_bytes() * VRAM_SHARE / POSITION_BYTES if torch.cuda.is_available() else CPU_POSITIONS
     return max(int(positions // max(h * w, 1)) // 8 * 8, 8)
+
+
+def _diffusion_tile(frames: int, h: int, w: int, side: int | None, free: float) -> tuple[int, int] | None:
+    """The tile (frames, side in pixels) for a clip with `free` bytes to work in; None: the whole clip at once. `side` is the
+    largest side asked for."""
+    room = max(free - DIFFUSION_FIXED, 0) * 0.9 / DIFFUSION_BYTES
+    if frames * h * w <= room and (side is None or max(h, w) <= side):
+        return None
+    tiles = [(f, min(s, side or s)) for f, s in DIFFUSION_TILES]
+    return next((t for t in tiles if min(frames, t[0]) * min(h, t[1]) * min(w, t[1]) <= room), tiles[-1])
+
+
+def _free_bytes() -> float:
+    if not torch.cuda.is_available():
+        return CPU_POSITIONS * DIFFUSION_BYTES
+    return torch.cuda.mem_get_info()[0] + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
+
+
+def workspace(shape: tuple[int, ...], module: LtxVideoVAE | None = None) -> int:
+    """Bytes a decode of a latent needs beside the weights: the frames themselves, and a chunk of 48 frames or a tile in work."""
+    t, h, w = (shape[2] if len(shape) == 5 else 1), shape[-2] * 32, shape[-1] * 32
+    frames = (t - 1) * 8 + 1
+    if module is not None and module.kind == "diffusion":
+        f, side = DIFFUSION_TILES[0]
+        work = DIFFUSION_FIXED + min(frames * h * w, f * side * side) * DIFFUSION_BYTES / 0.9
+    else:
+        work = min(frames, 48) * h * w * POSITION_BYTES / VRAM_SHARE
+    return int(shape[0] * (work + frames * h * w * 3 * 6))
 
 
 def _stats(module: LtxVideoVAE, like: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -142,19 +174,18 @@ def decode(module: LtxVideoVAE, samples: torch.Tensor, *, tile: int | None = Non
     z = (z * std + mean).to(p.dtype)
     ov = overlap if overlap and overlap > 0 else 64
     if module.kind == "diffusion":
-        tile_f, tile_h, tile_w = DIFFUSION_TILE
-        if tile:
-            tile_h = tile_w = int(tile)
-        stride = (DIFFUSION_STRIDE[0], max(tile_h - ov, 32), max(tile_w - ov, 32))
-        small = z.shape[2] * 8 <= tile_f and z.shape[3] * 32 <= tile_h and z.shape[4] * 32 <= tile_w
-        if small:
+        fits = _diffusion_tile((z.shape[2] - 1) * 8 + 1, z.shape[3] * 32, z.shape[4] * 32, int(tile) if tile else None, _free_bytes())
+        if fits is None:
             out = module.decoder(z, seed=module.seed, check=check)
         else:
-            out = module.decoder.tiled(z, tile=(tile_f, tile_h, tile_w), stride=stride, seed=module.seed, check=check)
+            f, side = fits
+            log.info("decoding in overlapping tiles of %d frames and %d px", f, side)
+            stride = max(side - ov, 32)
+            out = module.decoder.tiled(z, tile=(f, side, side), stride=(f - DIFFUSION_OVERLAP, stride, stride), seed=module.seed, check=check)
     else:
         fn = lambda t: conv.decode_chunked(module.decoder, t, _frames_at_once(t.shape[3] * 32, t.shape[4] * 32) // 8, check)  # noqa: E731
         out = tiling.spatial(fn, z, tile=tile, overlap=ov, encode=False, check=check) if tile else fn(z)
-    return ((out.float() + 1.0) * 0.5).clamp_(0.0, 1.0)
+    return out.float().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
 
 
-register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=lambda arch: VIDEO)
+register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=lambda arch: VIDEO, workspace=workspace)

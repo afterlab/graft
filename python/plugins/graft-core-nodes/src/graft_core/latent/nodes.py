@@ -227,7 +227,8 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     shape = tuple(int(n) for n in latent.samples.shape)
     down = _spatial(vae.arch)
     vae_impl = vae_for(vae.descriptor)
-    workspace = decode_workspace(shape, down, entry.module)
+    own = vae_impl.workspace  # a VAE that says what it needs also keeps to it (it works in chunks or tiles of its own)
+    workspace = own(shape, entry.module) if own is not None else decode_workspace(shape, down, entry.module)
     fits = getattr(ctx.models, "fits", None)
     if not tiled and vae_impl.tile is None and fits is not None and not fits(workspace, entry):
         # A whole-image decode needs more activation memory than the card has beside the VAE: decode in tiles
@@ -235,11 +236,9 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
         tiled = True
         ctx.log.info("decoding %dx%d whole needs about %.1f GB of activations beside the VAE, more than fits: decoding in %d px tiles",
                      shape[-1] * down, shape[-2] * down, workspace / 1e9, tile_size)
-    if tiled or vae_impl.tile is not None:
+    if own is None and (tiled or vae_impl.tile is not None):
         side = max(1, min(tile_size if tiled else vae_impl.tile, vae_impl.tile or tile_size) // down)
         workspace = decode_workspace((1, shape[1], min(side, shape[-2]), min(side, shape[-1])), down, entry.module)
-    if vae_impl.workspace is not None:
-        workspace = vae_impl.workspace(shape)
     with ctx.models.use(entry, workspace=workspace):
         nchw = vae_impl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
                                check=ctx.check_cancelled)

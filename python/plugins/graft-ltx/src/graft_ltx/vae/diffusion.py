@@ -26,7 +26,7 @@ from graft_ltx.vae.tiling import blend, tile_intervals
 DENSE_MAX_TOKENS = 4096
 BLOCK = (4, 8, 8)  # positions attended together, per axis
 BLOCK_BYTES = 768 << 20  # keys, values and masks gathered at a time
-MLP_TOKENS = 1 << 18  # positions per slice of a feed-forward layer, which is four times as wide as its input
+SLICE_TOKENS = 1 << 18  # positions per slice of the layers that work on each position alone (wide, or in float32)
 
 
 def window_starts(n: int, k: int, device: torch.device) -> tuple[torch.Tensor, int]:
@@ -96,8 +96,9 @@ def neighborhood_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, ke
     return out.transpose(1, 2).reshape(b, t, h, w, heads * hd)
 
 
-def rope(x: torch.Tensor, base: float = 10000.0) -> torch.Tensor:
-    """Absolute 3-D rotary embedding on `[B, T, H, W, heads, head_dim]`, head_dim split (t, h, w)."""
+def rope(x: torch.Tensor, base: float = 10000.0, first: int = 0) -> torch.Tensor:
+    """Absolute 3-D rotary embedding on `[B, T, H, W, heads, head_dim]`, head_dim split (t, h, w); `first` is the position of
+    the first frame of `x`."""
     hd = x.shape[-1]
     dim_t = (hd // 4) // 2 * 2
     dim_hw = (hd - dim_t) // 2
@@ -111,7 +112,7 @@ def rope(x: torch.Tensor, base: float = 10000.0) -> torch.Tensor:
         at += dim
         n = x.shape[1 + axis]
         inv = (1.0 / base ** (torch.arange(0, dim, 2, dtype=torch.float64, device=x.device) / dim)).float()
-        ang = torch.arange(n, dtype=torch.float32, device=x.device)[:, None] * inv[None, :]
+        ang = (torch.arange(n, dtype=torch.float32, device=x.device) + (first if axis == 0 else 0))[:, None] * inv[None, :]
         shape = [1, 1, 1, 1, 1, inv.shape[0]]
         shape[1 + axis] = n
         ang = ang.reshape(shape)
@@ -120,6 +121,11 @@ def rope(x: torch.Tensor, base: float = 10000.0) -> torch.Tensor:
         rot = torch.stack([even * ang.cos() - odd * ang.sin(), even * ang.sin() + odd * ang.cos()], dim=-1)
         out.append(rot.reshape(part.shape).to(x.dtype))
     return torch.cat(out, dim=-1)
+
+
+def _frames(x: torch.Tensor) -> int:
+    """Frames per slice of `[B, T, H, W, C]`."""
+    return max(SLICE_TOKENS // (x.shape[2] * x.shape[3]), 1)
 
 
 class Attention(nn.Module):
@@ -133,10 +139,14 @@ class Attention(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, t, h, w, _ = x.shape
-        shape = (b, t, h, w, self.heads, self.head_dim)
-        q, k, v = (a.view(shape) for a in self.qkv(x).chunk(3, dim=-1))
-        q = rope(self.q_norm(q) * self.head_dim ** -0.5)
-        k = rope(self.k_norm(k))
+        q, k, v = (x.new_empty(b, t, h, w, self.heads, self.head_dim) for _ in range(3))
+        frames = _frames(x)
+        for at in range(0, t, frames):
+            part = slice(at, at + frames)
+            pq, pk, pv = (a.unflatten(-1, (self.heads, self.head_dim)) for a in self.qkv(x[:, part]).chunk(3, dim=-1))
+            q[:, part] = rope(self.q_norm(pq) * self.head_dim ** -0.5, first=at)
+            k[:, part] = rope(self.k_norm(pk), first=at)
+            v[:, part] = pv
         return self.proj(neighborhood_attention(q, k, v, self.kernel))
 
 
@@ -148,8 +158,7 @@ class SwiGLU(nn.Module):
         self.w_down = nn.Linear(hidden, dim, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        frames = max(MLP_TOKENS // (x.shape[2] * x.shape[3]), 1)
-        return torch.cat([self.w_down(F.silu(self.w_gate(p)) * self.w_up(p)) for p in x.split(frames, dim=1)], dim=1)
+        return torch.cat([self.w_down(F.silu(self.w_gate(p)) * self.w_up(p)) for p in x.split(_frames(x), dim=1)], dim=1)
 
 
 def hidden_dim(dim: int, ratio: float = 4.0) -> int:

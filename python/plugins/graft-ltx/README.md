@@ -66,7 +66,8 @@ LTX-2.x Community License and are never bundled.
 ## Defaults and limits
 
 - The convolutional video decoder and the encoder work through a clip in chunks of frames sized by the free VRAM, with the result of
-  one pass over the whole clip (no overlaps, no blends); spatial tiles follow the tile size of the VAE nodes. The diffusion decoder tiles its last stage at 768 px / 80 frames with 704 px / 56 frame strides.
+  one pass over the whole clip (no overlaps, no blends); spatial tiles follow the tile size of the VAE nodes. The diffusion decoder takes the whole clip when the free VRAM allows, else tiles its last stage (at most 768 px
+  and 80 frames, smaller when less is free) and blends the overlaps.
 - The diffusion decoder's neighbourhood attention runs in blocks of positions, so its memory grows with the clip and not with its square
   (768x512, 49 frames: about 8 GB). It runs on a CPU too, slowly.
 - An audio round trip returns `(4T - 3) * 480` samples for `T` latent frames (the causal decoder drops 3 mel frames).

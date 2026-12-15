@@ -1407,6 +1407,7 @@
     {
       "kind": "vae",
       "arch": "ltx2",
+      "subtype": "diffusion_decoder",
       "capabilities": [
         "encoder"
       ],
@@ -1611,5 +1612,5 @@
     }
   ],
   "manifest_hash": "6867e871007e91ae2b0902ac11706b986f9adfcc8452ddbe30fb8bc2254f8d74",
-  "code_hash": "ffdec155e917851276feb2b629220b893857d6337da472e43cf093b0595f8869"
+  "code_hash": "cfa62b6ff1623a392625a760b2008105d55d6034befac52cc6d8f7ab49106dbe"
 }

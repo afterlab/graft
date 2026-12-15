@@ -39,7 +39,7 @@ class VaeEntry:
     decode: Callable[..., Any]
     layout: Callable[[str], Any] | None = None
     tile: int | None = None
-    workspace: Callable[[tuple[int, ...]], int] | None = None
+    workspace: Callable[..., int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
 
 
 _lock = threading.RLock()

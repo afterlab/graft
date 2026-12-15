@@ -38,7 +38,7 @@ g.model_rule("vae", arch=ARCH, capabilities=["encoder"], description="LTX-2.5 vi
              tensors=[{"name": "encoder.conv_in.conv.weight", "shape": [-1, 48, 3, 3, 3]},
                       {"name": "decoder.conv_in.conv.weight", "shape": [-1, 128, 3, 3, 3]},
                       {"name": "per_channel_statistics.mean-of-means", "shape": [128]}])
-g.model_rule("vae", arch=ARCH, capabilities=["encoder"], description="LTX-2.5 video VAE (diffusion decoder)",
+g.model_rule("vae", arch=ARCH, subtype="diffusion_decoder", capabilities=["encoder"], description="LTX-2.5 video VAE (diffusion decoder)",
              tensors=[{"name": "encoder.conv_in.conv.weight", "shape": [-1, 48, 3, 3, 3]},
                       {"name": "decoder.det_stages.0.0.attn.qkv.weight", "shape": [-1, -1]},
                       {"name": "decoder.diff_blocks.0.attn.qkv.weight", "shape": [-1, -1]}])
