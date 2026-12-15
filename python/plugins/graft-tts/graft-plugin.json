@@ -30,8 +30,8 @@
       "title": "spaCy English"
     },
     {
-      "id": "whisper",
-      "title": "Whisper"
+      "id": "whisper_stt",
+      "title": "Whisper (speech to text)"
     },
     {
       "id": "chatterbox",
@@ -1208,7 +1208,7 @@
     },
     {
       "kind": "stt",
-      "arch": "whisper",
+      "arch": "whisper_stt",
       "description": "Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)",
       "folder": true,
       "files": [
@@ -1611,7 +1611,7 @@
         }
       ],
       "description": "OpenAI Whisper large-v3 turbo in the transformers layout: transcription with segment or word timestamps.",
-      "arch": "whisper",
+      "arch": "whisper_stt",
       "folder": true,
       "required": true,
       "license": {
@@ -2119,5 +2119,5 @@
     }
   ],
   "manifest_hash": "2ad8bf830727a4a4ef0de3e00460399d5c7096c7067a3568c376ec4e1a444430",
-  "code_hash": "1ed04758dc0d2dc5097d7de6d3e386f8b74883ae89e706de02b64f103dba8bd1"
+  "code_hash": "3ada08a55d940a65975518f3bbc5539a895400a33471293b4c1f474c9b75f99a"
 }
