@@ -639,3 +639,30 @@ fn a_transformer_is_not_a_lora() {
     let d = scanned(&rules, "r/loras/anima.safetensors", keys).detected;
     assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some("anima"));
 }
+
+/// A crop "from center" takes x and y as the middle of the box: left at 0 it cuts the picture's corner.
+#[test]
+fn the_examples_crop_inside_the_picture() {
+    for (name, graph) in graphs() {
+        for (id, node) in &graph.nodes {
+            let value = |port: &str| match node.inputs.get(&PortName::new(port)) {
+                Some(Input::Const { value }) => Some(value.clone()),
+                _ => None,
+            };
+            if !node.ty.to_string().ends_with("/ImageCrop")
+                || value("from_center") != Some(true.into())
+            {
+                continue;
+            }
+            for (at, side) in [("x", "width"), ("y", "height")] {
+                let (Some(at), Some(side)) = (value(at), value(side)) else {
+                    continue;
+                };
+                assert!(
+                    at.as_i64() >= side.as_i64().map(|s| s / 2),
+                    "{name}: {id} cuts past the edge"
+                );
+            }
+        }
+    }
+}
