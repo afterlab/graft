@@ -121,7 +121,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. |
 | Model attention | `graft.core@1.0/ModelAttention` | Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. |
 | Sampler (Advanced) | `graft.core@1.3/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
-| Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the accumulated input change stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. |
+| Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. |
 | Variation seed | `graft.core@1.0/VariationSeed` | Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. |
 
 ### Guidance
@@ -279,7 +279,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): a list of images and a list of their alphas (1 = opaque). |
+| Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): a list of images and a list of their alphas (1 = opaque). |
 | VAE Decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. |
 | VAE decode with alpha | `graft.core@1.0/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
 | VAE Encode | `graft.core@1.0/VAEEncode` | Encode an image into a latent (the distribution mean, so it is deterministic). |

@@ -306,16 +306,20 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   installed; a network's own named runner still wins): block 0 of the call's first stack runs, its residual is compared
   with the last computed call's by relative L1, and under the threshold every stack of the call adds its cached residual
   instead of running its blocks (head and tail always run; skipped blocks' `.post` points do not run). teacache wraps the
-  `model_call`: the relative L1 change of the input plus the relative change of the model time, rescaled (identity:
-  TeaCache's published polynomials are fitted to a first block's modulated input, which this site does not see),
-  accumulates over skipped calls; under the threshold the call is skipped and the last output residual reused. auto
+  `model_call`: each call's relative L1 input change times the rate measured between the last two computed calls
+  (relative output change per relative input change, as EasyCache measures it; TeaCache's published polynomials are
+  fitted to a first block's modulated input, which this site does not see, and an explicit `rescale` polynomial in the
+  hook parameters restores that fixed map) accumulates over skipped calls; under the threshold the call is skipped and
+  the last output reused: as its noise estimate, turned back into the model's prediction at the new sigma, in the
+  variance-exploding space (eps and v models), as the output itself for flow models. auto
   takes fbcache when the first call ran blocks through `run_blocks`, else teacache. State is per conditioning entry
   (batch slice), extra-argument set and repeat at one sigma, so CFG sides and guider passes are separate streams; a
   stored state serves only the step after its last use, and a new input shape, dtype or device, a changed or skipped
   entry or a new network (expert hand-off) computes. First call and last step always compute; no random numbers are
   drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
   the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
-  for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
+  for the run. The log line "step cache (...): skipped N of M network calls" ends each run (teacache adds the range of its
+  per-call output-change estimates).
 - **Regional conditioning** (`graft_core/sampling/ext/regional/`, rules in `composite.py`'s docstring): the SDK's
   `CondEntry.mask` (pixel space), `area` (`x, y, w, h` in latent cells, or fractions with `area_unit = "fraction"`),
   `mask_strength` and `set_cond_area` live in the entry's extras (`regional`, `regional_mask`), so copies, uploads and
