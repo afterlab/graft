@@ -62,6 +62,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan22-vae-round-trip` | Encode a picture with the Wan 2.2 VAE and decode it whole and in tiles; the run log gives each plan and time |
 | `wan21-video-vae-tiling` | Encode 49 frames with the Wan 2.1 VAE, decode with the default plan and one latent frame per chunk in tiles (needs graft.media) |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B text to video: 33 frames at 832x480, 20 UniPC steps, CFG 6 (shift 8), saved as mp4 (needs graft.media) |
+| `wan22-s2v-14b` | Wan 2.2 S2V 14B: `input/source.png` speaks `input/speech.wav` (bring a short speech clip), 48 frames at 832x480, 20 UniPC steps, CFG 4.5 (needs graft.media) |
+| `wan22-animate-14b` | Wan 2.2 Animate 14B: `input/source.png` performs the motion of `input/driving.mp4` (bring a clip with one person), pose and face from ONNX YOLOv10m + ViTPose-H, one 77-frame segment at 832x480, 20 steps, CFG 1 (needs graft.media) |
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B: `input/source.png` as the first frame of a 41-frame 1280x704 clip, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-i2v-14b-streamed` | Wan 2.1 I2V 14B with a 10 GB VRAM budget (the rest streams): `input/source.png` as the first frame of 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-flf2v-14b` | Wan 2.1 FLF2V 14B: from `input/source.png` to its centre crop in 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |

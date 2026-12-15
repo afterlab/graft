@@ -232,6 +232,21 @@
       }
     },
     {
+      "id": "wan21.animate",
+      "title": "Wan 2.2 Animate 14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.animate2",
+      "title": "Wan 2.2 Animate-2 14B",
+      "parent": "wan21"
+    },
+    {
+      "id": "wan21.s2v",
+      "title": "Wan 2.2 S2V 14B",
+      "parent": "wan21"
+    },
+    {
       "id": "whisper",
       "title": "Whisper"
     },
@@ -3526,7 +3541,10 @@
               "sdxl",
               "flux1",
               "wan21",
-              "wan22"
+              "wan22",
+              "wan21.animate",
+              "wan21.animate2",
+              "wan21.s2v"
             ]
           },
           "widget": {
@@ -8232,6 +8250,9 @@
               "qwen_image",
               "qwen_image21",
               "wan21",
+              "wan21.animate",
+              "wan21.animate2",
+              "wan21.s2v",
               "wan22",
               "zimage"
             ]
@@ -8501,6 +8522,267 @@
       }
     },
     {
+      "id": "LoadWanAnimate",
+      "version": "1.0",
+      "title": "Load Wan Animate model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Wan 2.2 Animate 14B DiT from a single file (bf16, fp16, scaled fp8, int8 and the other quantised formats and GGUF stay as stored). Its defaults: shift 5, 20 steps, CFG 1 (above 1 only for expression control), 30 fps. The relight LoRA (replacement lighting) loads with Load LoRA.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate",
+        "character animation",
+        "character replacement",
+        "mocap",
+        "motion transfer",
+        "UNETLoader",
+        "wan",
+        "wan 2.2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanAnimate2",
+      "version": "1.0",
+      "title": "Load Wan Animate-2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). Animate-2 copies the motion of a driving clip in context (no pose or face videos). Its defaults: shift 5, 40 steps, CFG 3, 81-frame segments at 24 fps. Its reference keys and values are large (about 27 GB in bf16 for 81 frames at 832x480): kv_cache cpu keeps them in RAM.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "kv_cache",
+          "ty": "String",
+          "description": "Where the reference pass's keys and values are kept.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "gpu"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate 2",
+        "animate-2",
+        "character animation",
+        "motion transfer",
+        "UNETLoader",
+        "wan",
+        "wan 2.2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadWanFun",
       "version": "1.0",
       "title": "Load Wan Fun model",
@@ -8756,6 +9038,130 @@
         "talking",
         "UNETLoader",
         "wan"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanS2V",
+      "version": "1.0",
+      "title": "Load Wan S2V model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.s2v.nodes:load_wan_s2v",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "lip sync",
+        "s2v",
+        "sound to video",
+        "speech to video",
+        "talking head",
+        "UNETLoader",
+        "wan",
+        "wan 2.2"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -16057,6 +16463,807 @@
       }
     },
     {
+      "id": "VideoToVideoLatent",
+      "version": "1.0",
+      "title": "Video to video latent",
+      "category": "latent/vae",
+      "description": "Prepare a clip for video to video and encode it with a video VAE: set its frame rate, take a range of frames, fit it to a size (centre crop or stretch), cut it to the family's frames rule, then encode. Feed the latent to the Sampler at a denoise below 1 (about 0.5 to 0.7): the clip's motion and layout stay, the prompt changes the look. A joint audio-video family (LTX) gets a zero audio part to generate; set the video part's denoise with Audio-video part sampling and leave the Sampler's at 1. Outputs the prepared clip too.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "0 = the clip's width.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "0 = the clip's height.",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "fit",
+          "ty": "String",
+          "description": "How a clip of another shape fills the size.",
+          "constraints": {
+            "choices": [
+              "crop",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "crop"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "0 = the clip's rate; else frames are dropped or repeated to this rate (the duration stays).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0,
+            "step": 0.001
+          },
+          "default": 0.0
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "description": "First frame taken (after the frame rate change).",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "max_frames",
+          "ty": "Int",
+          "description": "0 = to the end; cut down to the frames rule either way.",
+          "constraints": {
+            "min": 0,
+            "max": 100000
+          },
+          "default": 0
+        },
+        {
+          "name": "tiled",
+          "ty": "Bool",
+          "description": "Encode in overlapping spatial tiles.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "Tile side in pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 128,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 512
+        },
+        {
+          "name": "temporal_chunk",
+          "ty": "Int",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.video.v2v.nodes:video_to_video_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "restyle video",
+        "v2v",
+        "vid2vid",
+        "video denoise",
+        "video img2img",
+        "video to video"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "WanAnimate2ToVideo",
+      "version": "1.0",
+      "title": "Wan animate-2 to video",
+      "category": "conditioning/video",
+      "description": "Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "reference",
+          "ty": "Conditioning<A>",
+          "description": "The reference prompt of the driving clip (diffusers' default: 人物动作的参考视频).",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h).",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ref_image",
+          "ty": "Image",
+          "label": "Reference image",
+          "constraints": {}
+        },
+        {
+          "name": "driving_video",
+          "ty": "Video",
+          "description": "The driving clip, at the model's 24 fps (Video resample).",
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "description": "The video so far (Wan animate decode of the previous segment).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "segment",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 9999
+          },
+          "default": 0
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Frames a segment takes from the previous one.",
+          "constraints": {
+            "min": 0,
+            "max": 40
+          },
+          "default": 1
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per segment (4n+1).",
+          "constraints": {
+            "min": 5,
+            "max": 401,
+            "step": 4
+          },
+          "default": 81
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "segments",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:wan_animate2_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate 2",
+        "animate-2",
+        "character animation",
+        "motion transfer",
+        "wan"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanAnimateDecode",
+      "version": "1.0",
+      "title": "Wan animate decode",
+      "category": "latent/vae",
+      "description": "Decode a Wan Animate or Animate-2 segment: the reference latent frame is dropped, a continuing segment drops its overlap frames, and the result is appended to the video so far. max_frames (0 = all) cuts the video to the driving clip's length; optional audio is fitted to it.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "description": "The positive output of the segment's Wan animate to video node.",
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "max_frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 100000
+          },
+          "default": 0
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:wan_animate_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate",
+        "decode",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "WanAnimatePreprocess",
+      "version": "1.0",
+      "title": "Wan animate preprocess",
+      "category": "conditioning/video",
+      "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "description": "The driving clip (one person).",
+          "constraints": {}
+        },
+        {
+          "name": "detector",
+          "ty": "ModelFile<annotator>",
+          "description": "yolov10m.onnx of the release's process_checkpoint.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "pose_model",
+          "ty": "ModelFile<annotator>",
+          "description": "ViTPose-H whole-body (end2end.onnx, its tensor files beside it).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "sam",
+          "ty": "ModelFile<sam>",
+          "label": "SAM2",
+          "description": "Replacement mode: a SAM2 checkpoint (the release uses sam2_hiera_large.pt).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "sam",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate the clip is resampled to (0 keeps it); the model runs at 30.",
+          "constraints": {
+            "min": 0.0,
+            "max": 240.0
+          },
+          "default": 30.0
+        },
+        {
+          "name": "mask_grow",
+          "ty": "Int",
+          "description": "Replacement mode: 7 x 7 dilations of the mask.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 20
+          },
+          "default": 3
+        },
+        {
+          "name": "mask_grid",
+          "ty": "Int",
+          "description": "Replacement mode: the mask's box is split into this many columns and rows; each touched cell is filled.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 1
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pose_video",
+          "ty": "Video"
+        },
+        {
+          "name": "face_video",
+          "ty": "Video"
+        },
+        {
+          "name": "background_video",
+          "ty": "Video"
+        },
+        {
+          "name": "mask_video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:wan_animate_preprocess",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "detector",
+          "pose_model",
+          "sam"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate",
+        "character replacement",
+        "face",
+        "mocap",
+        "motion capture",
+        "pose",
+        "sam2",
+        "vitpose",
+        "wan",
+        "yolo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanAnimateToVideo",
+      "version": "1.0",
+      "title": "Wan animate to video",
+      "category": "conditioning/video",
+      "description": "Wan 2.2 Animate conditioning for one segment of length frames at 30 fps: the reference character (letterboxed to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip). Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h).",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ref_image",
+          "ty": "Image",
+          "label": "Reference image",
+          "constraints": {}
+        },
+        {
+          "name": "pose_video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "face_video",
+          "ty": "Video",
+          "description": "512 x 512 face crops, one per pose frame.",
+          "constraints": {}
+        },
+        {
+          "name": "background_video",
+          "ty": "Video",
+          "description": "Replace mode: the driving clip with the person removed.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_video",
+          "ty": "Video",
+          "description": "Replace mode: the person mask (white) per frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "description": "The video so far (Wan animate decode of the previous segment).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "segment",
+          "ty": "Int",
+          "description": "Which segment: it starts at frame segment x (length - overlap).",
+          "constraints": {
+            "min": 0,
+            "max": 9999
+          },
+          "default": 0
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Frames a segment takes from the previous one (the release uses 1 or 5).",
+          "constraints": {
+            "min": 1,
+            "max": 5
+          },
+          "default": 1
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per segment (4n+1; the release uses 77).",
+          "constraints": {
+            "min": 5,
+            "max": 401,
+            "step": 4
+          },
+          "default": 77
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "segments",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:wan_animate_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate",
+        "character animation",
+        "character replacement",
+        "motion transfer",
+        "pose",
+        "wan",
+        "WanAnimateToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
       "id": "WanFunCamera",
       "version": "1.0",
       "title": "Wan Fun camera",
@@ -16955,6 +18162,261 @@
         "subject consistency",
         "subject to video",
         "wan"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanS2VDecode",
+      "version": "1.0",
+      "title": "Wan S2V decode",
+      "category": "latent/vae",
+      "description": "Decode a Wan S2V clip the way the release does: behind its motion frames (or, for the first clip, its reference latent, then the first 3 frames dropped), and append it to the previous video. Optional audio is fitted to the whole video.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "description": "The positive output of the clip's Wan sound to video node.",
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.s2v.nodes:wan_s2v_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode",
+        "s2v",
+        "speech to video",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "WanSoundToVideo",
+      "version": "1.0",
+      "title": "Wan sound to video",
+      "category": "conditioning/video",
+      "description": "Speech-to-video conditioning for Wan 2.2 S2V, one clip of length frames at 16 fps: the reference picture (the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. clips tells how many clips the speech fills.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio_encoder",
+          "ty": "ModelFile<audio_encoder>",
+          "description": "wav2vec2-large English (wav2vec2_large_english or the release's wav2vec2-large-xlsr-53-english).",
+          "widget": {
+            "model": {
+              "kind": "audio_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "ref_image",
+          "ty": "Image",
+          "label": "Reference image",
+          "constraints": {}
+        },
+        {
+          "name": "pose_video",
+          "ty": "Video",
+          "description": "Pose frames (for example DWPose) at 16 fps; the clip's window is used.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "description": "The video so far (Wan S2V decode of the previous clip): continue from its last 73 frames.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Int",
+          "description": "Which clip of the speech: frames clip x length .. (clip + 1) x length.",
+          "constraints": {
+            "min": 0,
+            "max": 999
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per clip (4n; the release uses 80).",
+          "constraints": {
+            "min": 4,
+            "max": 400,
+            "step": 4
+          },
+          "default": 80
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "clips",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.s2v.nodes:wan_sound_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to video",
+        "lip sync",
+        "s2v",
+        "speech to video",
+        "talking head",
+        "wan",
+        "WanSoundImageToVideo",
+        "WanSoundImageToVideoExtend",
+        "wav2vec2"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -18497,6 +19959,169 @@
         }
       ],
       "description": "Z-Image LoRA (kohya, fused qkv)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.animate",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "pose_patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "motion_encoder.dec.direction.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "face_adapter.fuser_blocks.0.linear2.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Animate DiT (character animation)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.animate2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.block.self_attn.q.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.block.cross_attn.k_img.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Animate-2 DiT (in-context motion transfer)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.s2v",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "casual_audio_encoder.weights",
+          "shape": [
+            1,
+            null,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "audio_injector.injector.0.q.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "frame_packer.proj.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "Wan 2.2 S2V DiT (speech to video)"
+    },
+    {
+      "kind": "audio_encoder",
+      "subtype": "wav2vec2",
+      "prefixes": [
+        "",
+        "wav2vec2."
+      ],
+      "tensors": [
+        {
+          "name": "feature_extractor.conv_layers.0.conv.weight",
+          "shape": [
+            null,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "encoder.layers.0.attention.q_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "feature_projection.projection.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "wav2vec2 speech encoder"
     },
     {
       "kind": "diffusion_model",
@@ -20207,6 +21832,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "e483493ec5f3b0fbb66eca34a1f4a665b15bf06264dd92fc8ae1a2ed7dc5b753",
-  "code_hash": "aec78591e78aa90749bebad090925801af15d0a4769fc5e25772689da40cb96f"
+  "manifest_hash": "c8335f0e3122d85a0485ca508018481535c9c01c8d94784bb735bcdbefd5530b",
+  "code_hash": "640b1c98d0867b16f129225e4116aa06a76f1bb49f50b2665577dc64977adbae"
 }
