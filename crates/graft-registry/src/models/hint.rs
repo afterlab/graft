@@ -37,6 +37,19 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
     if relative.components().count() < 2 {
         return FolderHint::default();
     }
+    // A T2I-Adapter folder at any depth (`t2i_adapter/`, `sd15/t2i_adapter/`): the releases are pickles, so the folder is
+    // the only hint there is.
+    let parent = relative
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|f| f.to_str());
+    if matches!(parent, Some("t2i_adapter" | "t2i_adapters")) {
+        return FolderHint {
+            kind: Some("controlnet".into()),
+            subtype: Some("t2i_adapter".into()),
+            name: None,
+        };
+    }
     let (kind, subtype) = match first {
         "checkpoints" => ("checkpoint", None),
         "diffusion_models" | "unet" => ("diffusion_model", None),
@@ -47,6 +60,8 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
         "sams" => ("sam", None),
         "luts" => ("lut", None),
         "controlnet" => ("controlnet", None),
+        // T2I-Adapter releases ship pickles only; the control plugin reads them weights-only.
+        "t2i_adapter" | "t2i_adapters" => ("controlnet", Some("t2i_adapter")),
         "ipadapter" => ("ipadapter", None),
         "clip_vision" => ("clip_vision", None),
         // Folders of the model families and tools in the release plan; the kind is an open-set string.
