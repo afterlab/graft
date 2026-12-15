@@ -116,6 +116,8 @@ def preview_problems() -> list[str]:
                 del os.environ["GRAFT_MODEL_DIRS"]
             else:
                 os.environ["GRAFT_MODEL_DIRS"] = before
+    if not torch.equal(_preview(x0, "video"), x0["video"][:, :, :1]):
+        return ["the preview is not the first latent frame"]
     if (w, h) != (6 * 16, 4 * 16) or len(rgb) != 3 * w * h:
         return [f"the preview of a 6x4 video latent is {w}x{h}: the tiny video decoder was not used"]
     return []
