@@ -36,7 +36,7 @@ impl Biquad {
 /// their analogue parameters (the published 48 kHz coefficients are this at 48 kHz).
 fn k_weighting(rate: f64) -> [Biquad; 2] {
     let (f0, gain_db, q) = (
-        1681.974_450_955_533,
+        1_681.974_450_955_533,
         3.999_843_853_973_347,
         0.707_175_236_955_419_6,
     );

@@ -259,7 +259,7 @@ pub mod score {
             .collect::<String>();
         let s = s.trim();
         if let Some((beat, bpm)) = s.split_once('=') {
-            let bpm: f64 = bpm.trim().split_whitespace().next()?.parse().ok()?;
+            let bpm: f64 = bpm.split_whitespace().next()?.parse().ok()?;
             let beat = beat
                 .split_whitespace()
                 .filter_map(fraction)
@@ -1267,21 +1267,20 @@ pub mod score {
         if let (Some(most), Some(least)) = (
             score.voices.iter().max_by_key(|v| v.bars.len()),
             score.voices.iter().min_by_key(|v| v.bars.len()),
-        ) {
-            if most.bars.len() != least.bars.len() {
-                let src = least.bars.last().map_or(0..0, |b| b.src.clone());
-                issues.push(Issue {
-                    error: true,
-                    message: format!(
-                        "{} has {} bars, {} has {}",
-                        most.name,
-                        most.bars.len(),
-                        least.name,
-                        least.bars.len()
-                    ),
-                    src,
-                });
-            }
+        ) && most.bars.len() != least.bars.len()
+        {
+            let src = least.bars.last().map_or(0..0, |b| b.src.clone());
+            issues.push(Issue {
+                error: true,
+                message: format!(
+                    "{} has {} bars, {} has {}",
+                    most.name,
+                    most.bars.len(),
+                    least.name,
+                    least.bars.len()
+                ),
+                src,
+            });
         }
         score.issues.extend(issues);
         score.issues.sort_by_key(|i| (i.src.start, !i.error));
@@ -1748,6 +1747,9 @@ pub mod score {
 
     /// Lay a score out as a lead sheet `width` design px wide: systems of aligned bars, one staff per
     /// voice, chord symbols above each staff, section labels above the system.
+    /// A tie waiting for its second note: where it starts, whether it points up, and the note it joins.
+    type PendingTie = ((f32, f32), bool, u32);
+
     pub fn layout(score: &Score, width: f32) -> Sheet {
         let width = width.max(20.0 * S);
         let mut sheet = Sheet {
@@ -1797,7 +1799,7 @@ pub mod score {
             })
         };
         let mut top = 0.6 * S;
-        let mut pending_ties: Vec<Option<((f32, f32), bool, u32)>> = vec![None; score.voices.len()];
+        let mut pending_ties: Vec<Option<PendingTie>> = vec![None; score.voices.len()];
         for (si, sys) in systems.iter().enumerate() {
             let first = si == 0;
             let key = score.voices[0]
@@ -1948,22 +1950,21 @@ pub mod score {
                         cx
                     };
                     let bar = v.bars.get(jb);
-                    if vi == 0 || bar.is_some_and(|b| b.section.is_some()) {
-                        if let Some(sec) = score
+                    if (vi == 0 || bar.is_some_and(|b| b.section.is_some()))
+                        && let Some(sec) = score
                             .voices
                             .iter()
                             .find_map(|vv| vv.bars.get(jb).and_then(|b| b.section.clone()))
                             .filter(|_| vi == 0)
-                        {
-                            sheet.ops.push(Op::Text {
-                                at: (bx + 0.2 * S, section_y),
-                                text: sec,
-                                size: 1.6 * S,
-                                ink: Ink::Section,
-                                bold: true,
-                                ev: None,
-                            });
-                        }
+                    {
+                        sheet.ops.push(Op::Text {
+                            at: (bx + 0.2 * S, section_y),
+                            text: sec,
+                            size: 1.6 * S,
+                            ink: Ink::Section,
+                            bold: true,
+                            ev: None,
+                        });
                     }
                     // The bar line at its end.
                     let end_x = bx + bw;
@@ -2821,7 +2822,7 @@ impl AbcView {
                     highs.push((c, bad));
                 }
             }
-            if let Some(c) = selected.as_ref().and_then(|s| clip(s)) {
+            if let Some(c) = selected.as_ref().and_then(clip) {
                 highs.retain(|(h, _)| h.end <= c.start || h.start >= c.end);
                 highs.push((c, mark));
             }
