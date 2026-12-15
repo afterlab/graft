@@ -439,6 +439,10 @@ class Scene:
         deep = blur(mask[None].float(), 3 * e)[0]  # well inside it is the object, well outside it is not
         alpha = torch.where(band, guess.clamp(0, 1).maximum((deep - 0.75) * 4).minimum(deep * 4), flat)
         pure = torch.where(alpha > 0.3, behind + (image - behind) / alpha.clamp(min=0.3), own).clamp(0.0, 1.0)
+        # past the outline the colour right beside it goes on: that from deep inside can be another one, and shows as a thin line
+        solid = torch.where(band, alpha > 0.6, mask)
+        own = smooth_fill(torch.where(band, pure, image), solid) if bool(solid.any()) else own
+        pure = torch.where(alpha > 0.3, pure, own)
         return torch.where(band, pure, torch.where(mask | grow(joint, 3 * clear), image, own)), alpha
 
     def _rays(self, pose, x: torch.Tensor, y: torch.Tensor):
