@@ -16,7 +16,6 @@ fn the_opacity_is_kept_as_typed(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|window, cx| {
         let compare = cx.new(|cx| {
             let mut v = CompareView::new(PlayerLayout::node_body(), cx);
-            // No pictures: they would be read on a thread of their own, which a test window does not allow.
             v.set_images(Vec::new(), Vec::new(), CompareMode::Onion, cx);
             v
         });
