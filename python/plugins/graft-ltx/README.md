@@ -65,9 +65,10 @@ LTX-2.x Community License and are never bundled.
 
 ## Defaults and limits
 
-- Video decode and encode tile in time by free VRAM (about a fifth per tile, 16 frames of overlap, linear blend); spatial tiles follow
-  the tile size of the VAE nodes. The diffusion decoder tiles its last stage at 768 px / 80 frames with 704 px / 56 frame strides.
-- The diffusion decoder's neighbourhood attention uses compiled flex attention on CUDA for large grids; on CPU it only runs small grids.
+- The convolutional video decoder and the encoder work through a clip in chunks of frames sized by the free VRAM, with the result of
+  one pass over the whole clip (no overlaps, no blends); spatial tiles follow the tile size of the VAE nodes. The diffusion decoder tiles its last stage at 768 px / 80 frames with 704 px / 56 frame strides.
+- The diffusion decoder's neighbourhood attention runs in blocks of positions, so its memory grows with the clip and not with its square
+  (768x512, 49 frames: about 8 GB). It runs on a CPU too, slowly.
 - An audio round trip returns `(4T - 3) * 480` samples for `T` latent frames (the causal decoder drops 3 mel frames).
 - The bandwidth-extension and mel front end follow the file's own configuration block.
 - Prompts longer than 1024 tokens are cut (the log says so). Text conditioning from another encoder is refused.

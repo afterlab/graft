@@ -47,8 +47,8 @@ canvas). Templates: LTX-2.5 text to video with sound, LTX-2.5 video to video.
 - The transformer fits as GGUF Q4 (about 14 GB) or fp8; bf16 (about 44 GB) runs only with the memory modes streaming it.
 - The bf16 text encoder (26 GB) does not fit beside the transformer: Load LTX-2.5 text encoder streams it block by block
   from the memory-mapped file (`device` stream), or stores it as fp8 on the card (about 13 GB) and unloads it after the prompt.
-- The diffusion decoder needs more VRAM than the convolutional one and tiles its last stage (768 px / 80 frames); on CPU it
-  only runs small grids. Video decode and encode tile in time by free VRAM.
+- The diffusion decoder needs more VRAM than the convolutional one and tiles its last stage (768 px / 80 frames). The
+  convolutional one and the encoder work in chunks of frames sized by the free VRAM, with the same result as in one pass.
 - Peak VRAM and speed per workflow are read from the release's GPU batch runs, not from this page.
 - Not in the pack: the long multi-prompt mode and LTX-2.0 text conditioning.
 

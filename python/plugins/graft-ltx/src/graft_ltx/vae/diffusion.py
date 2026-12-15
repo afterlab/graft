@@ -2,9 +2,10 @@
 build a context volume from the latents, then one denoising step (`x0` output, as shipped) turns noise plus that context into
 patchified pixels. Original single-file key layout (fused `attn.qkv`, `type_emb`, `shared_adaln`).
 
-Ported from diffusers (Apache-2.0) `ltx2_diffusion_decoder.py`; see SOURCE.md. Neighbourhood attention runs as a dense
-masked attention through `graft_core.components.attention` for small grids and as compiled flex attention on CUDA for large
-ones (the block-sparse exception recorded in attention.py).
+Ported from diffusers (Apache-2.0) `ltx2_diffusion_decoder.py`; see SOURCE.md. Neighbourhood attention runs through
+`graft_core.components.attention`: as one dense masked attention for small grids, and for larger ones block by block, each block
+of positions against the neighbourhood that holds all of their windows (the reference's mask over the whole grid would take
+41 GB for 33 x 64 x 96 positions).
 """
 
 from __future__ import annotations
@@ -22,8 +23,10 @@ from graft_core.components.attention import attention
 
 from graft_ltx.vae.tiling import blend, tile_intervals
 
-DENSE_MAX_TOKENS = 12288
-_flex_cache: dict[Any, Any] = {}
+DENSE_MAX_TOKENS = 4096
+BLOCK = (4, 8, 8)  # positions attended together, per axis
+BLOCK_BYTES = 768 << 20  # keys, values and masks gathered at a time
+MLP_TOKENS = 1 << 18  # positions per slice of a feed-forward layer, which is four times as wide as its input
 
 
 def window_starts(n: int, k: int, device: torch.device) -> tuple[torch.Tensor, int]:
@@ -44,48 +47,52 @@ def dense_mask(t: int, h: int, w: int, kernel: tuple[int, int, int], device: tor
     return m.reshape(t * h * w, t * h * w)
 
 
-def flex_attend(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, grid: tuple[int, int, int], kernel: tuple[int, int, int]):
-    from torch.nn.attention.flex_attention import create_block_mask, flex_attention
+def _axis_blocks(n: int, kern: int, size: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """One axis cut into blocks: the positions of each block `[blocks, size]` (the last one repeats the final position), the
+    positions its windows reach `[blocks, reach]`, and which of those each position may see `[blocks, size, reach]`."""
+    start, k = window_starts(n, kern, device)
+    size = min(size, n)
+    reach = min(size + k - 1, n)
+    first = torch.arange(0, n, size, device=device)
+    at = (first[:, None] + torch.arange(size, device=device)).clamp(max=n - 1)
+    near = (first - k // 2).clamp(0, n - reach)[:, None] + torch.arange(reach, device=device)
+    low = start[at][:, :, None]
+    return at, near, (near[:, None, :] >= low) & (near[:, None, :] < low + k)
 
-    t, h, w = grid
-    kt, kh, kw = (min(a, b) for a, b in zip(kernel, grid))
-    hw = h * w
 
-    def mask_mod(b, hd, qi, ki):
-        qt, qr = qi // hw, qi % hw
-        qh, qw = qr // w, qr % w
-        kt_, kr = ki // hw, ki % hw
-        kh_, kw_ = kr // w, kr % w
-        st = torch.clamp(qt - kt // 2, 0, t - kt)
-        sh = torch.clamp(qh - kh // 2, 0, h - kh)
-        sw = torch.clamp(qw - kw // 2, 0, w - kw)
-        return ((kt_ >= st) & (kt_ < st + kt) & (kh_ >= sh) & (kh_ < sh + kh) & (kw_ >= sw) & (kw_ < sw + kw))
+def windowed_attend(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, kernel: tuple[int, int, int]) -> torch.Tensor:
+    """The same result as attention under `dense_mask`, in blocks of `BLOCK` positions: q, k, v `[B, T, H, W, heads, head_dim]`
+    to `[B, T, H, W, heads * head_dim]`."""
+    b, *grid, heads, hd = q.shape
+    (qt, kt, mt), (qh, kh, mh), (qw, kw, mw) = (_axis_blocks(n, kern, size, q.device) for n, kern, size in zip(grid, kernel, BLOCK))
+    ids = torch.cartesian_prod(*(torch.arange(len(a), device=q.device) for a in (qt, qh, qw)))
+    out = q.new_empty(b, *grid, heads * hd)
+    queries, keys = qt.shape[1] * qh.shape[1] * qw.shape[1], kt.shape[1] * kh.shape[1] * kw.shape[1]
+    step = max(int(BLOCK_BYTES // (keys * (2 * b * heads * hd * q.element_size() + queries))), 1)
 
-    n = t * hw
-    key = (grid, kernel, str(q.device))
-    mask = _flex_cache.get(key)
-    if mask is None:
-        mask = create_block_mask(mask_mod, B=None, H=None, Q_LEN=n, KV_LEN=n, device=q.device)
-        _flex_cache.clear()
-        _flex_cache[key] = mask
-    fn = _flex_cache.get("fn")
-    if fn is None:
-        fn = torch.compile(flex_attention) if q.is_cuda else flex_attention
-        _flex_cache["fn"] = fn
-    return fn(q, k, v, block_mask=mask, scale=1.0)
+    def pick(x: torch.Tensor, at: tuple[torch.Tensor, ...]) -> torch.Tensor:
+        return x[:, *at].reshape(b * at[0].shape[0], -1, heads, hd).transpose(1, 2)
+
+    for part in ids.split(step):
+        i, j, m = part.unbind(1)
+        here = (qt[i][:, :, None, None], qh[j][:, None, :, None], qw[m][:, None, None, :])
+        near = (kt[i][:, :, None, None], kh[j][:, None, :, None], kw[m][:, None, None, :])
+        mask = (mt[i][:, :, None, None, :, None, None] & mh[j][:, None, :, None, None, :, None]
+                & mw[m][:, None, None, :, None, None, :]).reshape(len(part), 1, queries, keys)
+        res = attention(pick(q, here), pick(k, near), pick(v, near), mask=mask.repeat(b, 1, 1, 1) if b > 1 else mask, scale=1.0)
+        shape = (b, len(part), qt.shape[1], qh.shape[1], qw.shape[1], heads * hd)
+        out[:, *here] = res.transpose(1, 2).reshape(shape)
+    return out
 
 
 def neighborhood_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, kernel: tuple[int, int, int]) -> torch.Tensor:
     """q, k, v `[B, T, H, W, heads, head_dim]` (q already scaled): attention within each position's window."""
     b, t, h, w, heads, hd = q.shape
     n = t * h * w
+    if n > DENSE_MAX_TOKENS:
+        return windowed_attend(q, k, v, kernel)
     q, k, v = (a.reshape(b, n, heads, hd).transpose(1, 2) for a in (q, k, v))
-    if n <= DENSE_MAX_TOKENS or not q.is_cuda:
-        if n > DENSE_MAX_TOKENS * 4:
-            raise g.Unsupported("the diffusion decoder needs a CUDA device for grids this large; use the convolutional decoder or tile")
-        out = attention(q, k, v, mask=dense_mask(t, h, w, kernel, q.device), scale=1.0)
-    else:
-        out = flex_attend(q.contiguous(), k.contiguous(), v.contiguous(), (t, h, w), kernel)
+    out = attention(q, k, v, mask=dense_mask(t, h, w, kernel, q.device), scale=1.0)
     return out.transpose(1, 2).reshape(b, t, h, w, heads * hd)
 
 
@@ -141,7 +148,8 @@ class SwiGLU(nn.Module):
         self.w_down = nn.Linear(hidden, dim, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
+        frames = max(MLP_TOKENS // (x.shape[2] * x.shape[3]), 1)
+        return torch.cat([self.w_down(F.silu(self.w_gate(p)) * self.w_up(p)) for p in x.split(frames, dim=1)], dim=1)
 
 
 def hidden_dim(dim: int, ratio: float = 4.0) -> int:

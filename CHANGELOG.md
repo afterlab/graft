@@ -65,7 +65,13 @@ a first set of project and batch features.
 - Wan LoRAs were listed as Anima LoRAs; LTX, HunyuanVideo and diffusers-style MiniMax H3 LoRAs were listed as FLUX.1 or
   unsupported.
 - S2V and Animate LoRA skips and regional crops.
-- The interpolation network runs in the compute dtype on the GPU.
+- The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
+  finds an installed one.
+- Files in a kind folder one level below a model folder (`restore/frame_interpolation/`, `comfy/upscale_models/`) get their
+  kind when the folder that holds one models folder per family is added as a whole.
+- `graft run --set` takes a name pattern for a model (`"*conv*"`) as a graph file does.
+- LTX-2.5 clips decoded or encoded in more than one part are no longer smeared for a second around the join, and the
+  diffusion video decoder runs at the sizes of the examples instead of asking for 38 GB.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.
