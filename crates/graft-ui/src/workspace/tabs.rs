@@ -37,7 +37,8 @@ struct TabGhost(String);
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
+        // It hangs below the pointer, so the line in the row stays in sight.
+        let label = div()
             .px(theme::px_space(tk::Space::M))
             .h(header_height())
             .max_w(theme::scaled(tk::dock::TAB_MAX_WIDTH))
@@ -48,7 +49,8 @@ impl Render for TabGhost {
             .bg(theme::color(tk::ColorRole::Canvas))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(div().truncate().child(self.0.clone()))
+            .child(div().truncate().child(self.0.clone()));
+        div().pt(header_height()).child(label)
     }
 }
 
@@ -125,6 +127,12 @@ fn about(t: &WorkflowInfo) -> String {
 /// A line of one pixel at an edge of its parent; it takes no room, so every title keeps one baseline.
 fn line() -> Div {
     div().absolute().bg(theme::color(tk::ColorRole::Divider))
+}
+
+/// A press of the pointer in the row leaves the keyboard where it is: Delete is about the selected nodes then,
+/// not about a tab. Only the Tab key brings the keyboard into the row.
+fn leave_focus(_: &MouseDownEvent, window: &mut Window, _: &mut App) {
+    window.prevent_default();
 }
 
 fn slot() -> Div {
@@ -239,7 +247,10 @@ impl Workspace {
             .chain(marks(t))
             .collect::<Vec<_>>()
             .join(", ");
-        let at_cursor = self.tabs.focus.is_focused(window) && self.tabs.cursor == Some(uid);
+        // The ring of the arrow keys; the pointer needs none.
+        let at_cursor = self.tabs.focus.is_focused(window)
+            && window.last_input_was_keyboard()
+            && self.tabs.cursor == Some(uid);
         let places = self.tabs.places.clone();
         let edge = theme::px_size(tk::Size::Hairline);
         div()
@@ -283,6 +294,7 @@ impl Workspace {
                 )
             })
             .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+            .on_mouse_down(MouseButton::Left, leave_focus)
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 let keep = e.click_count() >= 2;
                 this.with_shell(cx, |shell, cx| {
@@ -638,6 +650,7 @@ impl Workspace {
         };
         let ends = || {
             div()
+                .on_mouse_down(MouseButton::Left, leave_focus)
                 .flex_none()
                 .h_full()
                 .px(theme::px_space(tk::Space::Xs))
@@ -660,7 +673,8 @@ impl Workspace {
                 .aria_label("All workflow tabs")
                 .tooltip(|window, cx| popup::tooltip("All workflow tabs", window, cx))
                 .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
-                    this.open_list(e.position(), window, cx)
+                    let under = point(e.position().x, this.canvas_bounds.get().top());
+                    this.open_list(under, window, cx)
                 }))
         });
         // The row's own line runs under everything; the active tab stands over it.
@@ -703,6 +717,7 @@ impl Workspace {
             .child(
                 div()
                     .id("wf-tabs-scroll")
+                    .on_mouse_down(MouseButton::Left, leave_focus)
                     .flex_1()
                     .min_w_0()
                     .h_full()
@@ -715,7 +730,8 @@ impl Workspace {
                 ends()
                     .relative()
                     .when(overflows, |d| {
-                        d.child(line().top_0().bottom_0().left_0().w(edge))
+                        // Over the last tab's own line when the row is scrolled to its end.
+                        d.child(line().top_0().bottom_0().left(-edge).w(edge))
                     })
                     .child(plus)
                     .children(all),
@@ -767,11 +783,7 @@ impl Workspace {
             .into_iter()
             .map(|t| {
                 let (me, uid) = (me.clone(), t.uid);
-                let name = match &t.folder {
-                    Some(folder) => format!("{} ({folder})", t.title),
-                    None => t.title,
-                };
-                Item::new(name, move |window, cx| {
+                Item::new(t.full_name(), move |window, cx| {
                     me.update(cx, |this, cx| {
                         this.with_shell(cx, |shell, cx| shell.show_workflow(uid, window, cx))
                     })

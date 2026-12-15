@@ -37,6 +37,16 @@ pub struct WorkflowInfo {
     pub activity: TabActivity,
 }
 
+impl WorkflowInfo {
+    /// The title where nothing else tells two of one name apart: "Poster (client a)".
+    pub fn full_name(&self) -> String {
+        match &self.folder {
+            Some(folder) => format!("{} ({folder})", self.title),
+            None => self.title.clone(),
+        }
+    }
+}
+
 /// What a workflow's runs do, as its tab shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TabActivity {
@@ -396,7 +406,7 @@ impl CanvasView {
 
     /// The workflows with unsaved changes (number and title), in tab order.
     pub fn dirty_workflows(&self) -> Vec<(u64, String)> {
-        self.workflows().into_iter().filter(|w| w.dirty).map(|w| (w.uid, w.title)).collect()
+        self.workflows().into_iter().filter(|w| w.dirty).map(|w| (w.uid, w.full_name())).collect()
     }
 
     /// Preview images held by the workflows that are not on screen.

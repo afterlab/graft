@@ -3,7 +3,7 @@
 //! document.
 
 use gpui_kit::{
-    Entity, Focusable as _, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
+    Entity, ExternalPaths, FileDropEvent, Focusable as _, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
     size,
 };
 use graft_core::EngineEvent;
@@ -540,6 +540,26 @@ fn dragging_moves_pins_and_keeps_tabs(cx: &mut TestAppContext) {
     t.cx.simulate_mouse_up(a, MouseButton::Middle, Modifiers::default());
     t.cx.run_until_parked();
     assert_eq!(t.row(), "^c [b] d");
+}
+
+#[gpui_kit::test]
+fn a_file_dropped_on_the_row_opens_where_it_was_dropped(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-drop");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a", "b"]);
+    let c = file(&dir, "c");
+    let uid = t.uid("b");
+    let workspace = t.shell.read_with(t.cx, |s, _| s.panels.workspace().clone());
+    let b = workspace.read_with(t.cx, |w, _| w.tab_place(uid).expect("drawn"));
+    let position = point(b.left() + px(4.0), b.center().y);
+    t.cx.simulate_event(FileDropEvent::Entered {
+        position,
+        paths: ExternalPaths(vec![c].into()),
+    });
+    t.cx.simulate_event(FileDropEvent::Pending { position });
+    t.cx.simulate_event(FileDropEvent::Submit { position });
+    t.cx.run_until_parked();
+    assert_eq!(t.row(), "a [c] b");
 }
 
 #[gpui_kit::test]
