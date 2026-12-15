@@ -77,9 +77,15 @@ pub enum Size {
     Control,
     ControlRoomy,
     ListRow,
+    /// A row of a panel's list (sidebars, bottom panel).
+    PanelRow,
+    /// The status bar.
+    StatusBar,
+    /// A panel button of the status bar (its height; a little wider than tall).
+    StatusButton,
     PropertyRow,
     TitleBar,
-    /// The workflow tab row.
+    /// The workflow tab row and the header of every panel region.
     TabBar,
     IconSmall,
     Icon,
@@ -128,6 +134,10 @@ pub enum Size {
     /// A control point on a curve plot.
     NodeCurvePoint,
     ImageThumbnail,
+    /// The narrowest thumbnail of the Outputs grid; the columns share the width that is left.
+    OutputThumbMin,
+    /// The shortest view of the selected output above the grid.
+    OutputViewMin,
     SelectionEdge,
     Hairline,
     WireWidth,
@@ -168,8 +178,10 @@ pub enum Size {
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
     ViewerMetaMax,
-    /// The Models dialog.
+    /// The Models window: the list and the details pane beside it.
     ModelsDialogWidth,
+    /// The details pane of the Models window.
+    ModelsInfoWidth,
     /// Width of the model details sheet.
     ModelsDetailWidth,
     /// Height of the model details sheet.
@@ -208,6 +220,9 @@ pub fn size(s: Size) -> f32 {
         Control => 26.0,
         ControlRoomy => 32.0,
         ListRow => 32.0,
+        PanelRow => 26.0,
+        StatusBar => 28.0,
+        StatusButton => 22.0,
         PropertyRow => 28.0,
         TitleBar => 34.0,
         TabBar => 32.0,
@@ -250,6 +265,8 @@ pub fn size(s: Size) -> f32 {
         NodeCaption => 22.0,
         NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
+        OutputThumbMin => 84.0,
+        OutputViewMin => 180.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
         WireWidth => 1.0,
@@ -276,7 +293,8 @@ pub fn size(s: Size) -> f32 {
         StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
-        ModelsDialogWidth => 570.0,
+        ModelsDialogWidth => 940.0,
+        ModelsInfoWidth => 420.0,
         ModelsDetailWidth => 450.0,
         ModelsDetailHeight => 480.0,
         ModelsHashColumn => 57.6,
@@ -454,6 +472,13 @@ pub mod breakpoints {
         Narrow,
     }
 
+    /// The status bar leaves readings out as the window narrows (logical px at interface scale 1): below
+    /// these widths the GPU's power, its temperature, the meter bars, then RAM.
+    pub const STATUS_POWER: f32 = 1500.0;
+    pub const STATUS_TEMPERATURE: f32 = 1350.0;
+    pub const STATUS_BARS: f32 = 1240.0;
+    pub const STATUS_RAM: f32 = 1060.0;
+
     /// The breakpoint for a window width in logical px.
     pub fn classify(width: f32) -> Breakpoint {
         if width >= WIDE {
@@ -466,14 +491,25 @@ pub mod breakpoints {
     }
 }
 
-/// Default dock extents (logical px) before the user resizes them.
+/// The window's regions (logical px): the bottom panel and the sidebars before the user resizes them.
 pub mod dock {
-    /// The bottom dock's default height: this share of the window, within the two limits.
-    pub const BOTTOM_HEIGHT: f32 = 420.0;
+    /// The bottom panel's default height: this share of the window, within the two limits.
+    pub const BOTTOM_HEIGHT: f32 = 260.0;
     pub const BOTTOM_MIN_HEIGHT: f32 = 220.0;
     pub const BOTTOM_SHARE: f32 = 0.28;
-    /// The left and right sidebar docks' default width.
+    /// The left and right sidebars' default width.
     pub const SIDEBAR_WIDTH: f32 = 300.0;
+    /// The right sidebar (Outputs) takes this share of the window, from `SIDEBAR_WIDTH` up to this width.
+    pub const OUTPUTS_SHARE: f32 = 0.2;
+    pub const OUTPUTS_WIDTH_MAX: f32 = 460.0;
+    /// A sidebar is never narrower than this.
+    pub const SIDEBAR_MIN: f32 = 220.0;
+    /// The sidebars leave the workspace (workflow tabs and canvas) at least this much width.
+    pub const WORKSPACE_MIN: f32 = 360.0;
+    /// The width of the strip over a divider that takes the pointer.
+    pub const DIVIDER_HIT: f32 = 7.0;
+    /// A divider's width while the pointer is over it or drags it.
+    pub const DIVIDER_ACTIVE: f32 = 3.0;
     /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
     pub const TAB_MAX_WIDTH: f32 = 220.0;
     pub const DIRTY_DOT: f32 = 6.0;
