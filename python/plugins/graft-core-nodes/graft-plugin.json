@@ -21947,6 +21947,39 @@
     },
     {
       "kind": "audio_encoder",
+      "subtype": "wav2vec2",
+      "prefixes": [
+        "",
+        "wav2vec2."
+      ],
+      "tensors": [
+        {
+          "name": "feature_extractor.conv_layers.0.conv.weight",
+          "shape": [
+            null,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "encoder.layers.0.attention.q_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "feature_projection.projection.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "wav2vec2 speech encoder"
+    },
+    {
+      "kind": "audio_encoder",
       "arch": "whisper",
       "subtype": "whisper_large",
       "prefixes": [
@@ -23580,5 +23613,5 @@
     }
   ],
   "manifest_hash": "f8fd955861d878a8d9766a3ee57262854678984edfa9b13b0ceedf03ac75fdfc",
-  "code_hash": "820faf21e6af48fad86627396610d3034e5d1e5e4dc7680a09a72b917b9b905f"
+  "code_hash": "842c086fe498b0395fd23b58ff6488a59075c6e760f40883b2ca0d183ff5173a"
 }

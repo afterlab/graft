@@ -24,11 +24,12 @@ NEGATIVE_PROMPT = ("画面模糊，最差质量，画面模糊，细节模糊不
 g.arch_spec(ARCH, TITLE, parent="wan21")
 RULES = [R.S2V]
 # The large encoder (S2V's) and the base one (InfiniteTalk's) share a layout: the width tells them apart.
-AUDIO_RULES = [g.model_rule("audio_encoder", subtype=f"wav2vec2_{size}", prefixes=["", "wav2vec2."], description=f"wav2vec2 {size} speech encoder",
+AUDIO_RULES = [g.model_rule("audio_encoder", subtype=subtype, prefixes=["", "wav2vec2."], description=f"{what} speech encoder",
                             tensors=[{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [None, 1, None]},
                                      {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [None, None]},
                                      {"name": "feature_projection.projection.weight", "shape": [width, None]}])
-               for size, width in (("large", 1024), ("base", 768))]
+               for subtype, width, what in (("wav2vec2_large", 1024, "wav2vec2 large"), ("wav2vec2_base", 768, "wav2vec2 base"),
+                                            ("wav2vec2", None, "wav2vec2"))]
 
 
 def _sampling(arch: str) -> SamplingDefaults:
