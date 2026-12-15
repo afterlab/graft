@@ -302,26 +302,23 @@ jobs:
       # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
       # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
       # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
-      # plugin manifests against their code as checked out, and (Windows) folder junctions for linked plugins.
+      # plugin manifests against their code as checked out.
       - name: Downloader and file handling
         env:
           GRAFT_TEST_EXPECT_NO_GPU: "1"
         run: |
           cargo build --locked -p graft-workers --example fake_nvidia_smi
           cargo test --locked -p graft-types -p graft-registry -p graft-workers --lib
-          cargo test --locked -p graft-core --lib junction
 
-      # The result cache's limits (bytes, entries, the memory the system has left) and their settings, on both
-      # systems: each asks for its RAM in its own way.
-      - name: Memory limits
-        run: |
-          cargo test --locked -p graft-engine --lib
-          cargo test --locked -p graft-core --lib config
-
-      # Documents and their edits, the built-in nodes, and the app's windows: GPUI's test platform lays out and
-      # drives them in memory, so no display, GPU or font of the runner is used.
-      - name: Graph, built-in nodes and windows
-        run: cargo test --locked -p graft-graph -p graft-std -p graft-ui --tests
+      # One command, so the crates are built once for all of them:
+      # - core: folder junctions for linked plugins (Windows), project files, the config file.
+      # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
+      #   because each asks for its RAM in its own way.
+      # - graph and built-in nodes: documents and their edits, and what the nodes give.
+      # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
+      #   audio device or font of the runner is used.
+      - name: Engine, graph and windows
+        run: cargo test --locked -p graft-core -p graft-engine -p graft-graph -p graft-std -p graft-ui --tests
 
   publish:
     name: Publish
