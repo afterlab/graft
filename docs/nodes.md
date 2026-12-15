@@ -118,7 +118,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. |
+| Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. Pictures can differ slightly from uncompiled ones. |
 | Model attention | `graft.core@1.0/ModelAttention` | Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. |
 | Sampler (Advanced) | `graft.core@1.3/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
 | Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. |

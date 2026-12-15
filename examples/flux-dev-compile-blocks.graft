@@ -4,7 +4,7 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a70",
   "meta": {
     "title": "FLUX.1-dev fp8 with regional torch.compile",
-    "description": "FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time. Needs Triton on a CUDA machine; without it the run stays eager and the log says why.",
+    "description": "FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time. Needs Triton on a CUDA machine; without it the run stays eager and the log says why. The picture can differ slightly from the uncompiled one.",
     "tags": [
       "flux",
       "dev",
