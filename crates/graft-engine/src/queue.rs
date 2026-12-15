@@ -41,6 +41,7 @@ pub(crate) fn finish_unstarted(
 ) {
     crate::lock(&state.snap).error = error.clone();
     set_status(inner, state, status);
+    inner.retire(state);
     inner.events.send(RunEvent::JobFinished {
         job: state.id.clone(),
         status,
@@ -356,8 +357,6 @@ async fn run_job(
         outputs: Mutex::default(),
         started: Instant::now(),
         background: Mutex::default(),
-        unkept: Mutex::default(),
-        kept: Mutex::default(),
     });
     let Plan {
         nodes,
@@ -383,7 +382,11 @@ async fn run_job(
     for t in background {
         let _ = t.await;
     }
-    job.release_unkept().await;
+    // Before the next job starts: what this one made and no cache keeps goes, and the cache is back within
+    // its limits.
+    root.finish();
+    drop(root);
+    inner.results_changed();
     drop(permit);
     let records = outputs::finish(&job);
     let error = crate::lock(&state.snap).error.clone();
@@ -439,6 +442,7 @@ async fn run_job(
         s.eta_ms = None;
     }
     set_status(&inner, &state, status);
+    inner.retire(&state);
     let error = crate::lock(&state.snap).error.clone();
     inner.events.send(RunEvent::JobFinished {
         job: state.id.clone(),

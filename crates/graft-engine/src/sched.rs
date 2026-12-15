@@ -67,7 +67,7 @@ struct State {
 pub(crate) struct Scheduler {
     env: EnvId,
     order: RunOrder,
-    /// `WorkerSettings.ram_budget_bytes`: the cpu tier's cap (else the worker's free RAM bounds it).
+    /// `WorkerSettings.ram_budget_bytes`: the cpu tier's cap (the worker's free RAM bounds it too).
     cpu_budget: Option<u64>,
     gpu: Arc<Semaphore>,
     log: LogFn,
@@ -381,15 +381,14 @@ impl Scheduler {
             .filter(|e| e.tier == Tier::Cpu)
             .map(|e| e.bytes)
             .sum();
-        let free = match self.cpu_budget {
-            Some(budget) => budget.saturating_sub(used),
-            None => ms.ram.free,
+        let room = self.cpu_budget.map(|b| (b.saturating_sub(used), b));
+        let (free, cap) = match room {
+            Some((room, budget)) if room <= ms.ram.free => {
+                (room, format!("its {} budget", size_label(budget)))
+            }
+            _ => (ms.ram.free, "free RAM".to_owned()),
         };
         if need > free {
-            let cap = self.cpu_budget.map_or_else(
-                || "free RAM".to_owned(),
-                |b| format!("its {} budget", size_label(b)),
-            );
             return Err(format!(
                 "it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts",
                 size_label(need),

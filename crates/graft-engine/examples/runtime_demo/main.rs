@@ -74,6 +74,7 @@ async fn main() -> anyhow::Result<()> {
         ram_budget_mb: ram,
         quiet: false,
         disk_source: true,
+        results: None,
     };
     for s in scenarios {
         say(format!(

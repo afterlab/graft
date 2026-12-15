@@ -3,6 +3,7 @@
 //! imported into a worker only when one reads it. Every value carries an identity digest (a Merkle hash
 //! of the node type and its inputs) that names it in the effects ledger.
 
+use crate::hold::{Hold, Holder};
 use graft_compile::canonical_const;
 use graft_protocol::{ValueDesc, ValueRepr};
 use graft_types::*;
@@ -18,6 +19,9 @@ pub(crate) enum Val {
     Worker {
         env: EnvId,
         desc: Arc<ValueDesc>,
+        /// Keeps a resident value in its worker; none for files, inline values and descriptors read back
+        /// from the disk cache.
+        hold: Option<Arc<Hold>>,
     },
     /// Materialised on the host (a disk-cache hit).
     Host(Arc<HostValue>),
@@ -28,6 +32,12 @@ pub(crate) enum Val {
 pub(crate) struct Value {
     pub v: Val,
     pub id: Ident,
+}
+
+/// Memory a value keeps: a worker's resident value or a bundle on the host.
+pub(crate) enum Held<'a> {
+    Worker(&'a Arc<Hold>),
+    Host(&'a Arc<HostValue>),
 }
 
 pub(crate) fn digest(parts: &[&[u8]]) -> Ident {
@@ -84,7 +94,7 @@ impl Value {
     }
 
     /// A worker result: scalar inline values become constants, lists are split into items.
-    pub(crate) fn from_worker(env: &EnvId, desc: ValueDesc, id: Ident) -> Self {
+    pub(crate) fn from_worker(holder: &Holder, desc: ValueDesc, id: Ident) -> Self {
         match desc.repr {
             ValueRepr::Inline { ref value } if is_scalar(&desc.ty) => Self {
                 v: Val::Const(scalar(&desc.ty, value)),
@@ -94,20 +104,39 @@ impl Value {
                 let items = items
                     .into_iter()
                     .enumerate()
-                    .map(|(i, d)| Self::from_worker(env, d, sub_ident(&id, "item", i as u64)))
+                    .map(|(i, d)| Self::from_worker(holder, d, sub_ident(&id, "item", i as u64)))
                     .collect();
                 Self {
                     v: Val::List(items),
                     id,
                 }
             }
-            _ => Self {
-                v: Val::Worker {
-                    env: env.clone(),
-                    desc: Arc::new(desc),
-                },
-                id,
-            },
+            _ => {
+                let hold = match &desc.repr {
+                    ValueRepr::Resident { id, worker, .. } if **worker == *holder.worker => {
+                        Some(holder.hold(*id))
+                    }
+                    _ => None,
+                };
+                Self {
+                    v: Val::Worker {
+                        env: holder.env.clone(),
+                        desc: Arc::new(desc),
+                        hold,
+                    },
+                    id,
+                }
+            }
+        }
+    }
+
+    /// Visits what this value keeps in memory.
+    pub(crate) fn held(&self, f: &mut dyn FnMut(Held<'_>)) {
+        match &self.v {
+            Val::Worker { hold: Some(h), .. } => f(Held::Worker(h)),
+            Val::Host(h) => f(Held::Host(h)),
+            Val::List(items) => items.iter().for_each(|i| i.held(f)),
+            Val::Worker { .. } | Val::Const(_) => {}
         }
     }
 
@@ -161,7 +190,7 @@ impl Value {
 
     pub(crate) fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
         match &self.v {
-            Val::Worker { env, desc } => {
+            Val::Worker { env, desc, .. } => {
                 if let ValueRepr::Resident {
                     id,
                     worker,

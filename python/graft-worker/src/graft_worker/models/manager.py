@@ -11,7 +11,8 @@ when another model needs room. A descriptor's `budget_gb` caps what its entry ma
 model streams with partial residency inside it). Text encoders (descriptors with a `device`) go to `mmap` after
 use when `free_after_encode` asks for it, or by default when one over 8 GB is idle and a model over 12 GB comes in. Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
 evicted for headroom, skipped by `free_vram`, and leave the accelerator only when a call cannot fit otherwise;
-`unload_after_use` is the engine's (it sends `unload` after the last consumer). Public methods may be called
+`unload_after_use` is the engine's (it sends `unload` after the last consumer). `ram_keep_free_bytes` is the available system
+memory below which idle `cpu`-tier models go to `mmap` too, whatever the budget says. Public methods may be called
 from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
 """
 
@@ -29,7 +30,7 @@ from graft import loaders
 from graft.memory import residency_of
 
 from graft_worker import _protocol as p
-from graft_worker import system
+from graft_worker import ram, system
 from graft_worker.models import modes, offload
 from graft_worker.models.backend import Backend, TorchBackend
 from graft_worker.models.entry import Entry
@@ -62,11 +63,13 @@ def _is_oom(exc: BaseException) -> bool:
 
 class ModelManager:
     def __init__(self, torch: Any = None, device_index: int = 0, *, vram_budget_bytes: int | None = None,
-                 ram_budget_bytes: int | None = None, backend: Backend | None = None) -> None:
+                 ram_budget_bytes: int | None = None, ram_keep_free_bytes: int | None = None, backend: Backend | None = None) -> None:
         self._entries: dict[str, Entry] = {}
         self._torch = torch
         self.backend: Backend = backend or TorchBackend(torch, device_index, vram_budget_bytes)
         self.ram_budget = ram_budget_bytes
+        self.ram_keep_free = ram_keep_free_bytes
+        self._over_budget = False  # said once, until the models fit again
         self._lock = threading.RLock()
         self._key_locks: dict[str, threading.Lock] = {}
         self._dirty = False
@@ -184,15 +187,39 @@ class ModelManager:
         self.backend.release_host_cache()
 
     def _enforce_ram(self, extra: int = 0, keep: Entry | None = None) -> None:
-        if not self.ram_budget:
+        def victim() -> Entry | None:
+            return self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
+
+        while self.ram_budget and self._ram_used() + extra > self.ram_budget:
+            e = victim()
+            if e is None:
+                if not self._over_budget:
+                    log.warning("RAM budget of %d MB exceeded by %d MB: every cpu-tier model is pinned or cannot be reloaded",
+                                self.ram_budget // _MB, (self._ram_used() + extra - self.ram_budget) // _MB)
+                self._over_budget = True
+                break
+            self._move(e, "mmap", f"RAM budget of {self.ram_budget // _MB} MB exceeded")
+        else:
+            self._over_budget = False
+        self._enforce_available(victim)
+
+    def _enforce_available(self, victim: Callable[[], Entry | None]) -> None:
+        """The rest of the system needs room too: while less than `ram_keep_free` would stay available, idle models leave
+        RAM. Stops at the first one that gave nothing back: its weights are the file's own pages, which the system
+        already counts as available and takes without writing them anywhere."""
+        if not self.ram_keep_free:
             return
-        while self._ram_used() + extra > self.ram_budget:
-            victim = self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
-            if victim is None:
-                log.warning("RAM budget of %d MB exceeded by %d MB: every cpu-tier model is pinned or cannot be reloaded",
-                            self.ram_budget // _MB, (self._ram_used() + extra - self.ram_budget) // _MB)
+        free = self._available_ram()
+        while free < self.ram_keep_free and (e := victim()) is not None:
+            self._move(e, "mmap", f"only {_size(free)} of system memory available, {_size(self.ram_keep_free)} are kept free")
+            gc.collect()
+            ram.give_back()
+            before, free = free, self._available_ram()
+            if free < before + e.bytes // 4:
                 return
-            self._move(victim, "mmap", f"RAM budget of {self.ram_budget // _MB} MB exceeded")
+
+    def _available_ram(self) -> int:
+        return int(system.ram_info().free)
 
     def _make_room(self, need: int, for_label: str) -> None:
         cap = self.backend.capacity()
@@ -616,6 +643,7 @@ class ModelManager:
         gc.collect()
         self.backend.release_cache()
         self.backend.release_host_cache()
+        ram.give_back()
 
     def state(self) -> p.ModelState:
         with self._lock:

@@ -329,6 +329,8 @@ pub struct Options {
     pub quiet: bool,
     /// The diagnostic `TensorSource` is `cache: disk`.
     pub disk_source: bool,
+    /// The result cache's limits, when not this machine's defaults.
+    pub results: Option<ResultLimits>,
 }
 
 pub struct Demo {
@@ -364,6 +366,7 @@ impl Demo {
         );
         let mut cfg = RuntimeConfig::new(&demo_dir(), outputs_dir());
         cfg.run_order = opts.run_order;
+        cfg.results = opts.results.unwrap_or(cfg.results);
         let rt = Runtime::new(cfg, Arc::new(specs.registry.clone()), models, pool);
         rt.set_rust_nodes(demo_node);
         if opts.approve_downloads {

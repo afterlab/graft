@@ -3,9 +3,10 @@
 
 use super::{Fail, Instance, JobCtx, Outs, convert};
 use crate::{
+    hold::{Hold, Holder},
     jobs::*,
     sched::TaskInfo,
-    value::{Ident, Val, Value, sub_ident},
+    value::{Held, Ident, Val, Value, sub_ident},
 };
 use graft_compile::{CacheKey, PlanInput, PlanNode};
 use graft_graph::{EditOp, Scope, Transaction};
@@ -248,6 +249,21 @@ async fn execute(
     }
 }
 
+/// Inputs whose size the task changed (a clip that read its frames) or that were measured only now.
+fn note_sizes(rt: &crate::runtime::Inner, holder: &Holder, inputs: &BTreeMap<PortName, Value>) {
+    for v in inputs.values() {
+        v.held(&mut |h| {
+            if let Held::Worker(hold) = h
+                && hold.worker == holder.worker
+                && let Some(parts) = holder.sizes.get(&hold.id)
+            {
+                hold.set_parts(parts.clone());
+                rt.memory.resized(hold);
+            }
+        });
+    }
+}
+
 pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let rt = job.rt.clone();
@@ -280,6 +296,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         })?;
         job.note_worker(&call.env, &handle);
         let mut inputs = BTreeMap::new();
+        let mut imported: Vec<Arc<Hold>> = Vec::new();
         for (port, v) in &call.inputs {
             if job.state.cancel.is_set() {
                 return Err(Fail::Cancelled);
@@ -287,7 +304,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             let ty = convert::port_type(&n.spec, port);
             inputs.insert(
                 port.clone(),
-                convert::to_desc(&job, v, ty, &call.env, &handle, path).await?,
+                convert::to_desc(&job, &mut imported, v, ty, &call.env, &handle, path).await?,
             );
         }
         let task = rt.next_task();
@@ -323,14 +340,17 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         let fwd = forward(inst.clone(), path.to_owned(), rx);
         let outcome = execute(&job, &handle, req, tx).await;
         let _ = fwd.await;
+        drop(imported);
         drop(lease);
         match outcome {
-            Ok(TaskOutcome::Done { outputs, .. }) => {
+            Ok(TaskOutcome::Done { outputs, stats }) => {
+                let holder = Holder::new(&rt, &call.env, handle.worker_id(), stats.sizes);
+                note_sizes(&rt, &holder, &call.inputs);
                 return Ok(outputs
                     .into_iter()
                     .map(|(p, d)| {
                         let id = sub_ident(&call.ident, p.as_str(), 0);
-                        (p, Value::from_worker(&call.env, d, id))
+                        (p, Value::from_worker(&holder, d, id))
                     })
                     .collect());
             }
