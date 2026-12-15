@@ -40,9 +40,16 @@ identity tools around them, faster sampling, and a round of interface work.
 ### Changed
 
 - ComfyUI files and images now open as a converted graph instead of only their prompt and sampler settings.
+- The model slots that templates and examples fill by themselves take a file made for the model they feed, and the
+  family's standard release before its edit, turbo, small or tiny variants. When nothing fits, the message names the
+  file that is needed.
 
 ### Fixed
 
+- Anima, Krea 2 and Qwen-Image no longer take the Qwen-Image-Layered VAE when both are installed.
+- InstantID's adapter (`ip-adapter.bin` in an `identity` folder) is recognised, and the InstantID example finds it.
+- The two-picture edit examples (Qwen-Image-Edit, FLUX.2 klein, FLUX 3) crop the middle of the picture, not its
+  top-left corner.
 - Fun ControlNet Union projections work under sequential offload.
 - LLM generation steps run on the device of the layers.
 - PuLID reads the EVA02-CLIP hidden states before blocks 4, 8, 12, 16 and 20.
