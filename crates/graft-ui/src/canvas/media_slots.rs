@@ -27,6 +27,8 @@ struct Slot {
     shown: Option<(JobId, Vec<PathBuf>)>,
     /// The compare mode last handed to the host.
     mode: Option<CompareMode>,
+    /// The candidate of a Pick node last shown large.
+    picked: Option<usize>,
     /// The loader file and frame range last handed to the host.
     file: Option<Option<PathBuf>>,
     range: Option<FrameRange>,
@@ -140,7 +142,7 @@ enum Reply {
 impl CanvasView {
     fn new_slot(&self, id: SharedString, cx: &mut Context<Self>) -> Slot {
         let (host, events) = make_host(id.clone(), cx);
-        Slot { id, host, shown: None, mode: None, file: None, range: None, _events: events }
+        Slot { id, host, shown: None, mode: None, picked: None, file: None, range: None, _events: events }
     }
 
     /// Brings the slots in line with the view-model and the run log: creates and drops slots, feeds
@@ -303,13 +305,29 @@ fn renew(slot: &mut Slot, job: &JobId, paths: &[PathBuf], cx: &mut Context<Canva
 fn feed_output(slot: &mut Slot, node: &CanvasNode, files: Option<&super::runinfo::NodeFiles>, cx: &mut Context<CanvasView>) {
     let Some(files) = files else { return };
     let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
-    if slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths) {
-        return;
+    let fresh = !slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths);
+    if fresh {
+        renew(slot, &files.job, &paths, cx);
+        let sources = all(node, &files.records);
+        slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
+        slot.shown = Some((files.job.clone(), paths));
     }
-    renew(slot, &files.job, &paths, cx);
-    let sources = all(node, &files.records);
-    slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
-    slot.shown = Some((files.job.clone(), paths));
+    // A Pick card shows what is picked: after a run, and when the pick changes (the menu, typing, undo).
+    let picked = picked(node, &files.records);
+    if picked.is_some() && (fresh || picked != slot.picked) {
+        slot.host.update(cx, |h, cx| h.select(picked.unwrap_or_default(), cx));
+    }
+    slot.picked = picked;
+}
+
+/// The candidate a Pick node's card shows large (none: another node, nothing picked, or the pick comes from a wire).
+fn picked(node: &CanvasNode, records: &[OutputRecord]) -> Option<usize> {
+    let count = crate::pick::candidates(records) as usize;
+    let row = node.inputs.iter().find(|r| count > 0 && r.port.name.as_ref() == crate::pick::INPUT && !r.linked)?;
+    match &row.value {
+        Value::Text(t) => crate::pick::shown(t, count),
+        _ => None,
+    }
 }
 
 fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &str, b: &str, video: bool, mode: CompareMode, cx: &mut Context<CanvasView>) {

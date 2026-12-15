@@ -32,6 +32,17 @@ pub fn candidates(records: &[OutputRecord]) -> u32 {
     records.iter().filter(|r| r.port == CANDIDATES).count() as u32
 }
 
+/// The place (0 = the first) of the candidate a Pick node's card shows large: the first number of its `pick` value
+/// (`3`, `2, 5`, `1-3`) when there is such a candidate. `None`: nothing picked.
+pub fn shown(pick: &str, count: usize) -> Option<usize> {
+    let digits = pick
+        .trim_start()
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?;
+    let n: usize = digits.parse().ok()?;
+    (1..=count).contains(&n).then(|| n - 1)
+}
+
 /// The menu label of candidate `n` (1 = the first); 0 is "Clear Pick".
 pub fn label(n: u32) -> String {
     if n == 0 {
@@ -59,5 +70,21 @@ pub fn set(scope: Scope, node: &str, n: u32) -> Transaction {
             format!("Pick candidate {n}")
         }),
         coalesce: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::shown;
+
+    #[test]
+    fn the_first_picked_candidate_is_shown() {
+        assert_eq!(shown("2", 4), Some(1));
+        assert_eq!(shown(" 3, 1", 4), Some(2));
+        assert_eq!(shown("2-4", 4), Some(1));
+        assert_eq!(shown("", 4), None);
+        assert_eq!(shown("5", 4), None);
+        assert_eq!(shown("0", 4), None);
     }
 }

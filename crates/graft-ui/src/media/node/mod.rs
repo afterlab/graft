@@ -289,12 +289,15 @@ impl MediaHost {
 
     /// Pick another item of a list (a strip for stills, a row of numbers for clips and sounds).
     pub fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index >= self.sources.len() || index == self.selected {
+        if index >= self.sources.len() {
             return;
         }
+        let same = index == self.selected;
         self.selected = index;
         match &self.body {
+            // The strip of a still list has a selection of its own, which a press on it moves.
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
+            _ if same => return,
             Body::Video(_) | Body::Audio(_) => self.rebuild(cx),
             _ => {}
         }
