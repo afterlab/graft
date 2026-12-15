@@ -425,6 +425,9 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
                 div()
                     .size(theme::px_size(tk::Size::Icon))
                     .rounded(theme::px_radius(tk::Radius::Small))
+                    // A dark colour would be lost on the chip.
+                    .border_1()
+                    .border_color(theme::color(tk::ColorRole::Muted))
                     .bg(gpui_kit::rgb(
                         ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32,
                     )),
