@@ -1710,7 +1710,7 @@
       "version": "1.0",
       "title": "Parallax",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives an image batch.",
       "inputs": [
         {
           "name": "image",
@@ -1750,7 +1750,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). The larger the move, the more background is made up.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -1904,7 +1904,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -1965,7 +1965,7 @@
       "version": "1.0",
       "title": "Parallax (video)",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives a Video.",
       "inputs": [
         {
           "name": "image",
@@ -2005,7 +2005,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). The larger the move, the more background is made up.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -2159,7 +2159,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -2473,7 +2473,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -2637,7 +2637,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -4321,6 +4321,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "bd9c311f55a307ae0abf7b1afb9a503a6dcbe4e90158f3cb765e45e63837367c",
-  "code_hash": "2ff4fa36e0383be4b2938f215e801c0eb1b307a76502090dd4d49858874c4b24"
+  "manifest_hash": "4b3849025d1366aa99d9a5a7c177a13f2b667f82f5b970c8bfce1812ae8542c0",
+  "code_hash": "d47f8db6796b2aae12e64ccde7ae976ea4283415f006a70024ddc7e5ced17c57"
 }
