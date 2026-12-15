@@ -28,6 +28,10 @@ custom ops `graft::sage_attn` and `graft::flash_attn` (each with a fake implemen
 node for them and never imports the backend. The ops fall back to sdpa on a runtime error, as the eager call does.
 
 Encoders built from transformers classes take `attn_implementation=hf_impl()`.
+
+Allowed exception (SM17): the LTX-2.5 diffusion video decoder (`graft_ltx.vae.diffusion.flex_attend`) runs its 3-D neighbourhood
+attention on large CUDA grids through PyTorch `flex_attention` with a block mask, which no backend here takes; its dense path calls
+`attention()`.
 """
 
 from __future__ import annotations
