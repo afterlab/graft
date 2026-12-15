@@ -4,18 +4,16 @@
  "id": "fc7e564f-6cc2-474b-9340-88432541af43",
  "meta": {
   "title": "Wan 2.1 SCAIL-2 character animation",
-  "description": "SCAIL-2: the person of a picture moves as the person of a driving clip (DWPose pose video, the character's mask from Remove background); 81 frames at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 3. Replace puts the picture's person into the clip instead.",
+  "description": "SCAIL-2: the person of a picture moves as the person of a driving clip (the clip itself drives it, with masks of both people from Remove background); 81 frames at 896x512 (16 fps), 40 UniPC steps, CFG 5, shift 3. Replace puts the picture's person into the clip, in place of the one there.",
   "tags": [
    "wan",
    "video",
-   "animation",
-   "pose"
+   "animation"
   ]
  },
  "requires": {
   "plugins": {
    "graft.core": "^0.1",
-   "graft.control": "^0.1",
    "graft.detect": "^0.1",
    "graft.media": "^0.1",
    "graft.std": "^0.1"
@@ -70,7 +68,7 @@
     "bind": [
      "n_sc:width"
     ],
-    "default": 832,
+    "default": 896,
     "widget": {
      "slider": {
       "log": false
@@ -90,7 +88,7 @@
     "bind": [
      "n_sc:height"
     ],
-    "default": 480,
+    "default": 512,
     "widget": {
      "slider": {
       "log": false
@@ -261,39 +259,12 @@
     "label": "Remove background (BiRefNet)",
     "group": "Models",
     "bind": [
-     "n_bg:model"
+     "n_bg:model",
+     "n_person:model"
     ],
     "widget": {
      "model": {
       "kind": "matting"
-     }
-    }
-   },
-   {
-    "name": "pose_detector",
-    "type": "ModelFile<annotator>",
-    "label": "Person detector (DWPose)",
-    "group": "Models",
-    "bind": [
-     "n_pose:detector"
-    ],
-    "widget": {
-     "model": {
-      "kind": "annotator"
-     }
-    }
-   },
-   {
-    "name": "pose_model",
-    "type": "ModelFile<annotator>",
-    "label": "Pose model (DWPose)",
-    "group": "Models",
-    "bind": [
-     "n_pose:pose"
-    ],
-    "widget": {
-     "model": {
-      "kind": "annotator"
      }
     }
    }
@@ -449,36 +420,31 @@
     }
    }
   },
-  "n_pose": {
-   "type": "graft.control@1.0/OpenPose",
-   "title": "Pose video (DWPose)",
+  "n_person": {
+   "type": "graft.detect@1.0/RemoveBackground",
+   "title": "Person in the driving clip",
    "inputs": {
     "image": {
      "from": "n_frames:images"
     },
-    "detector": {
+    "model": {
      "value": {
-      "name": "*yolox*",
-      "kind": "annotator"
+      "name": "*birefnet*",
+      "kind": "matting",
+      "arch": "birefnet"
      }
     },
-    "pose": {
-     "value": {
-      "name": "*dw-ll*",
-      "kind": "annotator"
-     }
+    "mode": {
+     "value": "mask"
     },
-    "body": {
-     "value": true
+    "threshold": {
+     "value": 0.5
     },
-    "hands": {
-     "value": true
-    },
-    "face": {
-     "value": true
+    "refine_foreground": {
+     "value": false
     },
     "resolution": {
-     "value": 512
+     "value": 1024
     }
    }
   },
@@ -498,7 +464,7 @@
      "from": "n_ref:image"
     },
     "pose_video": {
-     "from": "n_pose:map"
+     "from": "n_frames:images"
     },
     "clip_vision": {
      "value": {
@@ -510,14 +476,17 @@
     "character_mask": {
      "from": "n_bg:mask"
     },
+    "driving_person": {
+     "from": "n_person:mask"
+    },
     "replace": {
      "value": false
     },
     "width": {
-     "value": 832
+     "value": 896
     },
     "height": {
-     "value": 480
+     "value": 512
     },
     "length": {
      "value": 81
