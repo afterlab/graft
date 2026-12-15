@@ -23,7 +23,7 @@ from graft_control.preprocess import common as c
 
 METHODS = ["sobel"]
 CONVENTIONS = ["controlnet", "opengl", "directx"]
-SMOOTH_SIGMA = 1.0  # at a 1024 short side; scaled with the frame
+SMOOTH_SIGMA = 6.0  # at a 1024 short side, scaled with the frame: below about 4 the fine grain of a depth network shows as hatching
 DEBAND_SIGMAS = (16.0, 8.0, 4.0, 2.0, 1.0)  # at a 1024 short side: wide steps first
 
 
@@ -82,7 +82,8 @@ def normal_frames(frames: np.ndarray, strength: float, convention: str, resoluti
            description="What the colours mean. controlnet: red = left, green = up, as the normal-map ControlNets were trained "
                        "(normalbae). opengl: red = right, green = up. directx: red = right, green = down."),
         In("smooth", "Float", default=SMOOTH_SIGMA, min=0.0, max=32.0, step=0.1, advanced=True,
-           description="Blur sigma in pixels at a 1024 short side, applied to the depth first (evens out fine noise)."),
+           description="Blur sigma in pixels at a 1024 short side, applied to the depth first. Depth networks leave a fine grain "
+                       "that a ControlNet reads as hatching; lower it for more relief detail."),
         c.resolution_input(),
     ],
     outputs=[Out("map", "Image")],

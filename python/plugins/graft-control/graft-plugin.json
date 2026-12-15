@@ -2247,14 +2247,14 @@
         {
           "name": "smooth",
           "ty": "Float",
-          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (evens out fine noise).",
+          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first. Depth networks leave a fine grain that a ControlNet reads as hatching; lower it for more relief detail.",
           "advanced": true,
           "constraints": {
             "min": 0.0,
             "max": 32.0,
             "step": 0.1
           },
-          "default": 1.0
+          "default": 6.0
         },
         {
           "name": "resolution",
@@ -3503,6 +3503,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "4088ccd0e650da73adae656802a851e4b3d9aeedc7ba78011bf47aa1ba7d860a",
-  "code_hash": "45745e582618a5c599807d39b1a6c4e8a2cf3576978daeb52bf35515c927d3e2"
+  "manifest_hash": "28d983292dd6172103294068b110c05f52b032091bd129aee2f0325f1573c1a4",
+  "code_hash": "62b8e4f37bbe5a37065f279a1d32a6d793141668581dcb1a70d822004958d946"
 }
