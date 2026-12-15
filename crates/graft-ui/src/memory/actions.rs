@@ -166,7 +166,7 @@ impl Shell {
                                 gib(report.freed_bytes),
                                 moved.join(", ")
                             ),
-                            tk::ColorRole::Ok,
+                            tk::ColorRole::Foreground,
                             cx,
                         );
                     }
@@ -194,7 +194,7 @@ impl Shell {
                         let ink = if report.unloaded.is_empty() {
                             tk::ColorRole::Muted
                         } else {
-                            tk::ColorRole::Ok
+                            tk::ColorRole::Foreground
                         };
                         this.memory_said(unloaded_text(&report), ink, cx);
                     }
@@ -224,7 +224,7 @@ impl Shell {
                         let ink = if report.entries == 0 {
                             tk::ColorRole::Muted
                         } else {
-                            tk::ColorRole::Ok
+                            tk::ColorRole::Foreground
                         };
                         this.memory_said(cleared_text(&report), ink, cx);
                     }
@@ -259,7 +259,9 @@ impl Shell {
             move |this, result, cx| {
                 this.memory.unloading.remove(&ids);
                 match result {
-                    Ok(()) => this.memory_said(format!("Unloaded {label}"), tk::ColorRole::Ok, cx),
+                    Ok(()) => {
+                        this.memory_said(format!("Unloaded {label}"), tk::ColorRole::Foreground, cx)
+                    }
                     Err(e) => this.memory_said(
                         format!("Could not unload {label}: {e}"),
                         tk::ColorRole::Error,

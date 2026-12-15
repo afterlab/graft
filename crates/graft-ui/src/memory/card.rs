@@ -1,7 +1,7 @@
 //! The resident-model card: what every worker holds, one row per model with its tier, size and pin state,
 //! an Unload button on each, then what the results kept for the next run hold, with Clear results, and Free
-//! VRAM / Unload All Models underneath. It sits above the status bar,
-//! under the VRAM and RAM readings, and follows them (hover to look, click to keep it open).
+//! VRAM / Unload All Models underneath. It sits above the status bar, under the VRAM and RAM readings, and
+//! follows them (hover to look, click to keep it open).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -172,7 +172,7 @@ impl Shell {
                         div()
                             .type_role(tk::TypeRole::UiSmall)
                             .text_color(theme::color(tk::ColorRole::Muted))
-                            .child(r.entries.to_string()),
+                            .child(format!("{}, at most {}", r.entries, size_text(r.ram_limit))),
                     ),
             )
             .child(tier_chip(Tier::Cpu))
@@ -186,13 +186,6 @@ impl Shell {
                     .type_role(tk::TypeRole::Value)
                     .text_color(theme::color(tk::ColorRole::Foreground))
                     .child(size_text(r.ram_bytes)),
-            )
-            .child(
-                div()
-                    .whitespace_nowrap()
-                    .type_role(tk::TypeRole::UiSmall)
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(format!("of at most {}", size_text(r.ram_limit))),
             )
             .child(div().flex_1().min_w_0().flex().justify_end().children(card))
             .child(
