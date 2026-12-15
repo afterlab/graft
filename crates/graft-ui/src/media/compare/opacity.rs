@@ -92,6 +92,8 @@ impl CompareView {
     pub(super) fn opacity_row(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let value = self.percent();
         let text = numeric::shown(value, PERCENT.step);
+        // The bar shows the number while it is typed, as a slider on a card does.
+        let at = self.typing.edit.as_ref().and_then(|e| e.draft(cx)).map_or(self.opacity, |p| (p / 100.0) as f32);
         // Room for "100" at least, so the bar keeps its length; a longer text takes its room from the bar.
         let chars = self.typing.edit.as_ref().map_or(text.chars().count(), |e| e.chars(cx));
         let width = numeric::text_width(chars.max(3));
@@ -119,7 +121,7 @@ impl CompareView {
             .items_center()
             .gap(theme::rem_space(tk::Space::S))
             .child(label("Opacity", tk::ColorRole::Muted).flex_none())
-            .child(div().flex_1().child(self.bar("opacity", self.opacity, Drag::Onion, &self.bar_bounds, cx)))
+            .child(div().flex_1().child(self.bar("opacity", at, Drag::Onion, &self.bar_bounds, cx)))
             .child(label("B", tk::ColorRole::Foreground).flex_none())
             // The gap is the field's border and padding, so it never runs into the sign.
             .child(div().flex_none().flex().items_center().h_full().gap(theme::rem_space(tk::Space::Xs)).child(place).child(label("%", tk::ColorRole::Foreground)))
