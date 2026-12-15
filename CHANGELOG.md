@@ -100,6 +100,12 @@ a first set of project and batch features.
 - Wan LoRAs were listed as Anima LoRAs; LTX, HunyuanVideo and diffusers-style MiniMax H3 LoRAs were listed as FLUX.1 or
   unsupported.
 - S2V and Animate LoRA skips and regional crops.
+- The Wan examples start from pictures the models can move: a photo-like fox, a person and a speaker, with a short dance as
+  the driving clip, and prompts that say what the subject does. The flat drawn fox lost an ear and grew a limb.
+- SCAIL-2 takes the driving clip itself with the person on each of its frames (Remove background), which keeps the character's
+  face in fast movement; Replace uses the right masks and asks for the person to replace. The examples and the template
+  run this way and no longer need the DWPose files.
+- The Wan 2.2 Fun Control template no longer burns bright colours.
 - The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
   finds an installed one.
 - Files in a kind folder one level below a model folder (`restore/frame_interpolation/`, `comfy/upscale_models/`) get their

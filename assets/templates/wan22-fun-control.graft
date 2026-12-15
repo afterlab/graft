@@ -4,7 +4,7 @@
  "id": "b8440b73-1f3e-49e5-ae62-e153aebcd51d",
  "meta": {
   "title": "Wan 2.2 Fun Control video to video",
-  "description": "Wan 2.2 Fun Control 5B: a clip's control map (depth by default, or canny, lines, pose ...) drives the motion of a new 81-frame clip at 1280x704 (24 fps) from the prompt, 40 Euler steps, CFG 6. Add a reference or start picture on Wan Fun control to set the look.",
+  "description": "Wan 2.2 Fun Control 5B: a clip's control map (depth by default, or canny, lines, pose ...) drives the motion of a new 81-frame clip at 1280x704 (24 fps) from the prompt, 40 Euler steps, CFG 4. Add a reference or start picture on Wan Fun control to set the look.",
   "tags": [
    "wan",
    "video",
@@ -148,7 +148,7 @@
     "bind": [
      "n_sample:cfg"
     ],
-    "default": 6,
+    "default": 4,
     "widget": {
      "slider": {
       "log": false
@@ -451,7 +451,7 @@
      "value": 40
     },
     "cfg": {
-     "value": 6
+     "value": 4
     },
     "sampler": {
      "value": "euler"

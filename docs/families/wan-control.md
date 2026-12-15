@@ -24,7 +24,8 @@ nodes.
   anticlockwise, static), or two at once, reached at the end of the clip at speed 1, as a trajectory (JSON rows of fx fy
   cx cy 0 0 and a 3 x 4 world-to-camera matrix, the layout VideoX-Fun's camera nodes pass; hand-written trajectories
   work too). The network turns it into Plücker rays one latent frame at a time.
-- Defaults (VideoX-Fun's Wan 2.2 Fun examples): Euler at shift 5, guidance 6, 40-50 steps; 24 fps (5B), 16 fps (A14B);
+- Defaults (VideoX-Fun's Wan 2.2 Fun examples): Euler at shift 5, guidance 6, 40-50 steps; the template uses guidance 4,
+  because 6 burns bright colours when the prompt alone sets the look; 24 fps (5B), 16 fps (A14B);
   sides multiples of 32 (5B) or 16 (A14B).
 - Not supported: Fun InP files (first / last frame: use Wan image to video, FLF2V), LoRAs on Fun files (Load LoRA's Wan
   index does not read them yet).
