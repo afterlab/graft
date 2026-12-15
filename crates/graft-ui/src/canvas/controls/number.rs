@@ -119,7 +119,7 @@ pub(super) fn place(spot: Spot, look: Look, actions: &RowActions, window: &Windo
     // Enter on a number that kept the keyboard's place opens it again.
     let base = base.on_action(move |_: &crate::actions::OpenSocket, window, cx| act(RowAct::EditNumber(spot), window, cx));
     let here = stop.is_focused(window);
-    let ring = here.then(|| numeric::outline());
+    let ring = here.then(|| numeric::outline(look.align));
     // The keyboard's stop has no size, so a press never takes it: a press may be the start of a drag.
     base.children(ring).child(div().absolute().size_0().track_focus(&stop)).child(look.text)
 }
@@ -150,7 +150,7 @@ pub(super) fn slider_value(row: &RowCtx, window: &Window, cx: &mut App) -> AnyEl
         .id(id("number", row.key))
         .group(lit.clone())
         .cursor_text()
-        .child(numeric::outline().invisible().group_hover(lit, |s| s.visible()))
+        .child(numeric::outline(TextAlign::Right).invisible().group_hover(lit, |s| s.visible()))
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             // The focus goes to the field the click opens.

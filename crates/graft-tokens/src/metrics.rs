@@ -284,7 +284,7 @@ pub fn size(s: Size) -> f32 {
         MediaSlotEmpty => 44.0,
         CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
-        NodeSliderValue => 40.0,
+        NodeSliderValue => 42.0,
         ZoomPercent => 48.0,
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,

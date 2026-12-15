@@ -100,8 +100,8 @@ impl CompareView {
             None => place
                 .group("opacity-number")
                 .cursor_text()
-                .child(numeric::outline().invisible().group_hover("opacity-number", |s| s.visible()))
-                .children(self.typing.stop.is_focused(window).then(numeric::outline))
+                .child(numeric::outline(TextAlign::Right).invisible().group_hover("opacity-number", |s| s.visible()))
+                .children(self.typing.stop.is_focused(window).then(|| numeric::outline(TextAlign::Right)))
                 .child(div().absolute().size_0().track_focus(&self.typing.stop))
                 .child(label(text, tk::ColorRole::Foreground))
                 .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Click to type a number (0 to 100)").build(window, cx))

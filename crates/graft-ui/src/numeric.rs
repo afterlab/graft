@@ -151,6 +151,7 @@ pub(crate) struct NumberEdit {
     input: Entity<InputState>,
     range: Range,
     start: f64,
+    align: TextAlign,
     edited: Rc<Cell<bool>>,
     asked: Asked,
     _events: Subscription,
@@ -164,11 +165,7 @@ impl NumberEdit {
     /// Opens the field over `value` with the whole text selected.
     pub fn open(value: f64, range: Range, align: TextAlign, asked: Asked, window: &mut Window, cx: &mut App) -> Self {
         let text = exact(value, range.step);
-        let input = cx.new(|cx| {
-            let mut s = InputState::new(window, cx).default_value(text);
-            s.set_text_align(align, cx);
-            s
-        });
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
         let edited = Rc::new(Cell::new(false));
         let typed = edited.clone();
         let events = window.subscribe(&input, cx, move |_, e: &InputEvent, window, _| {
@@ -203,7 +200,7 @@ impl NumberEdit {
             cx.stop_propagation();
         });
         focus_all(&input, window, cx);
-        Self { input, range, start: value, edited, asked, _events: events, _keys: keys }
+        Self { input, range, start: value, align, edited, asked, _events: events, _keys: keys }
     }
 
     /// The keyboard is still in the field; its owner closes it (`Ask::Leave`) once it is not. Another window in
@@ -274,14 +271,15 @@ impl NumberEdit {
         let (pad, line) = (tk::space(Space::Xxs), tk::size(Size::Hairline));
         // A hairline and a padding at each end, and room for the cursor.
         let around = 2.0 * (pad + line) + 2.0 * line;
-        let width = (text_width(self.chars(cx)) + around).clamp((least + around).min(most), most);
+        let out = overhang(self.align);
+        let width = (text_width(self.chars(cx)) + around).clamp((least + 2.0 * out).min(most), most);
         let asked = self.asked.clone();
         let past = self.edited.get().then(|| parse(&self.input.read(cx).value()).and_then(|v| self.range.past(v))).flatten();
         div()
             .absolute()
             .top_0()
             // The text stays where the resting number had it.
-            .right(theme::rem_of(-(pad + line)))
+            .right(theme::rem_of(-out))
             .w(theme::rem_of(width))
             .h(rem_size(Size::NodeControl))
             .flex()
@@ -306,6 +304,7 @@ impl NumberEdit {
                     .h(rem_size(Size::NodeControl))
                     .px(rem_space(Space::Xxs))
                     .py(Pixels::ZERO)
+                    .text_align(self.align)
                     .font_family(font.family)
                     .text_size(theme::rem_of(font.size))
                     .line_height(theme::rem_of(font.line_height)),
@@ -315,9 +314,15 @@ impl NumberEdit {
     }
 }
 
-/// A field's outline around a resting number, past its text at both ends as the open field is.
-pub(crate) fn outline() -> Div {
-    let out = theme::rem_of(-(tk::space(Space::Xxs) + tk::size(Size::Hairline)));
+/// How far a field reaches past the place of its number, in design px: bare text (on the right) gets its border and
+/// padding around it, a number centred in a cell of its own keeps to the cell.
+fn overhang(align: TextAlign) -> f32 {
+    if align == TextAlign::Center { 0.0 } else { tk::space(Space::Xxs) + tk::size(Size::Hairline) }
+}
+
+/// A field's outline around a resting number, where the open field has its border.
+pub(crate) fn outline(align: TextAlign) -> Div {
+    let out = theme::rem_of(-overhang(align));
     div().absolute().top_0().bottom_0().left(out).right(out).rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS)).border_1().border_color(theme::color(ColorRole::BorderHover))
 }
 

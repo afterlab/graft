@@ -240,7 +240,7 @@ fn number_width(col: &Col, rows: &[Row], span: f32) -> f32 {
     let Cell::Number { min, max, step, default } = col.cell else { return 0.0 };
     let values = rows.iter().map(|r| numeric::shown(number_of(r.get(col.name.as_ref()), default), step));
     let chars = values.chain([numeric::fixed(min, step), numeric::fixed(max, step)]).map(|t| t.chars().count()).max().unwrap_or(0);
-    let room = numeric::text_width(chars) + 2.0 * tk::space(Space::Xxs);
+    let room = numeric::text_width(chars) + 2.0 * tk::space(Space::Xs);
     room.max(tk::size(Size::NodeSliderValue)).min(span / 3.0)
 }
 
