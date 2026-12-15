@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use image::{Rgba, RgbaImage};
@@ -207,8 +208,7 @@ pub fn analyse(source: &RgbaImage) -> Analysis {
     let mut histogram = RgbaImage::from_pixel(256, HIST_ROWS, Rgba(BACKDROP));
     for x in 0..256usize {
         for (c, bin) in bins.iter().enumerate().take(3) {
-            let height =
-                ((bin[x] as f32 / peak).min(1.0).sqrt() * HIST_ROWS as f32).round() as u32;
+            let height = ((bin[x] as f32 / peak).min(1.0).sqrt() * HIST_ROWS as f32).round() as u32;
             for row in 0..height {
                 let p = histogram.get_pixel_mut(x as u32, HIST_ROWS - 1 - row);
                 p.0[c] = 230;
@@ -334,6 +334,51 @@ fn titled(
         .child(img(picture).w(width).h(height).object_fit(ObjectFit::Fill))
 }
 
+/// Picture width over height of each scope, in the panel's order.
+const HIST_ASPECT: f32 = 256.0 / HIST_ROWS as f32;
+const WAVE_ASPECT: f32 = WAVE_COLS as f32 / WAVE_ROWS as f32;
+const VECTOR_ASPECT: f32 = 1.0;
+/// Share of the pane the scope panel may take: along its stacking direction, and across it.
+const PANEL_ALONG: f32 = 0.7;
+const PANEL_ACROSS: f32 = 0.45;
+
+/// Picture heights (logical px) for the enabled scopes so the panel fits the pane: stacked in a row
+/// when the pane is wide, in a column when it is tall, shrunk until every scope fits. `aspects` is
+/// width over height per scope; `reserve` is the height kept free under the panel (the readout).
+fn panel_sizes(bounds: Bounds<Pixels>, aspects: &[f32], reserve: f32) -> (bool, Vec<f32>) {
+    let base = f32::from(theme::px_size(tk::Size::ViewerLabelColumn)) * 1.5;
+    // Unmeasured pane: the design size, one column.
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let nominal: Vec<f32> = aspects.iter().map(|a| (base / a).min(base * 0.6)).collect();
+    if w < 1.0 || h < 1.0 || aspects.is_empty() {
+        return (false, nominal);
+    }
+    let pad = f32::from(theme::px_space(tk::Space::S));
+    let gap = pad;
+    let title =
+        f32::from(theme::px_size(tk::Size::Icon)) + f32::from(theme::px_space(tk::Space::Xxs));
+    let n = aspects.len() as f32;
+    let (avail_w, avail_h) = ((w - pad * 4.0).max(1.0), (h - pad * 4.0 - reserve).max(1.0));
+    let row = w > h * 1.3;
+    let scale = if row {
+        // Widths add up along the row; the tallest picture plus its title is the height.
+        let along = (avail_w * PANEL_ALONG - gap * (n - 1.0)).max(1.0);
+        let widths: f32 = nominal.iter().zip(aspects).map(|(h, a)| h * a).sum();
+        let tallest = nominal.iter().copied().fold(0.0, f32::max);
+        (along / widths).min((avail_h * PANEL_ACROSS - title).max(1.0) / tallest)
+    } else {
+        let along = (avail_h - (title + gap) * n).max(1.0);
+        let heights: f32 = nominal.iter().sum();
+        let widest = nominal
+            .iter()
+            .zip(aspects)
+            .map(|(h, a)| h * a)
+            .fold(0.0, f32::max);
+        (along / heights).min(avail_w * PANEL_ACROSS / widest)
+    };
+    (row, nominal.iter().map(|h| h * scale.min(1.0)).collect())
+}
+
 fn readout(ctx: &OverlayCtx) -> Option<Div> {
     let at = ctx.hover.filter(|at| ctx.bounds.contains(at))?;
     let (x, y) = ctx.xform.to_image(at, ctx.bounds, ctx.dims);
@@ -356,7 +401,9 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
             .absolute()
             .left(theme::px_space(tk::Space::S))
             .bottom(theme::px_space(tk::Space::S))
+            .max_w(ctx.bounds.size.width - theme::px_space(tk::Space::S) * 2.0)
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .px(theme::px_space(tk::Space::S))
@@ -384,49 +431,55 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     }
     let mut root = div().absolute().top_0().left_0().size_full();
     if s.pictures() {
-        let width = theme::px_size(tk::Size::ViewerLabelColumn) * 1.5;
+        let aspects: Vec<f32> = [
+            (s.histogram, HIST_ASPECT),
+            (s.waveform, WAVE_ASPECT),
+            (s.vectorscope, VECTOR_ASPECT),
+        ]
+        .into_iter()
+        .filter_map(|(on, a)| on.then_some(a))
+        .collect();
+        // The readout sits under the panel, never on it.
+        let reserve = if s.readout {
+            f32::from(theme::px_size(tk::Size::NodeControl)) * 2.0
+        } else {
+            0.0
+        };
+        let (row, heights) = panel_sizes(ctx.bounds, &aspects, reserve);
+        let mut sizes = heights
+            .into_iter()
+            .zip(aspects.iter().copied())
+            .map(|(h, a)| (px(h * a), px(h)));
         let mut parts: Vec<Div> = Vec::new();
         let panel = div()
             .absolute()
             .top(theme::px_space(tk::Space::S))
             .right(theme::px_space(tk::Space::S))
             .flex()
-            .flex_col()
+            .when(!row, |d| d.flex_col())
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::S))
             .rounded(theme::px_radius(tk::Radius::Small))
             .bg(theme::color(tk::ColorRole::SurfaceRaised));
         cached(&ctx.rgba, |c| {
-            if s.histogram {
+            if s.histogram
+                && let Some((w, h)) = sizes.next()
+            {
                 let note = format!(
                     "clip {:.1} / {:.1} %",
                     c.shadows_clipped, c.highlights_clipped
                 );
-                parts.push(titled(
-                    "Histogram",
-                    Some(note),
-                    c.histogram.clone(),
-                    width,
-                    width * 0.375,
-                ));
+                parts.push(titled("Histogram", Some(note), c.histogram.clone(), w, h));
             }
-            if s.waveform {
-                parts.push(titled(
-                    "Waveform",
-                    None,
-                    c.waveform.clone(),
-                    width,
-                    width * 0.5,
-                ));
+            if s.waveform
+                && let Some((w, h)) = sizes.next()
+            {
+                parts.push(titled("Waveform", None, c.waveform.clone(), w, h));
             }
-            if s.vectorscope {
-                parts.push(titled(
-                    "Vectorscope",
-                    None,
-                    c.vectorscope.clone(),
-                    width * 0.6,
-                    width * 0.6,
-                ));
+            if s.vectorscope
+                && let Some((w, h)) = sizes.next()
+            {
+                parts.push(titled("Vectorscope", None, c.vectorscope.clone(), w, h));
             }
         });
         root = root.child(panel.children(parts));
@@ -468,16 +521,10 @@ pub fn controls(cx: &mut Context<OutputsPanel>) -> Option<Div> {
     }
     Some(
         div()
-            .w_full()
             .flex_none()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xxs))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xxs))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
             .child(
                 text_button("s-hist", "Histogram", s.histogram, true)
                     .on_click(click(cx, |s| s.histogram = !s.histogram)),

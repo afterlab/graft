@@ -148,6 +148,23 @@ impl Render for OutputsPanel {
         let header = self.header(cx);
         let guide_row = if matches!(self.mode, ViewMode::Single | ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Mask) { super::guides::controls(cx) } else { None };
         let scope_row = if self.mode == ViewMode::Single { super::scopes::controls(cx) } else { None };
+        // Guide and scope choices share one line that scrolls sideways, so a narrow panel keeps the image's height.
+        let tools: Vec<Div> = guide_row.into_iter().chain(scope_row).collect();
+        let tool_row = (!tools.is_empty()).then(|| {
+            div()
+                .id("viewer-tools")
+                .w_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::M))
+                .overflow_x_scroll()
+                .px(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::Xxs))
+                .border_b_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .children(tools)
+        });
         let info = self.info_strip(cx);
         let notice = self.notice_line(cx);
         let gallery = self.gallery(cx);
@@ -190,8 +207,7 @@ impl Render for OutputsPanel {
             .on_action(cx.listener(|this, _: &ToggleErase, _, cx| this.mask_edit(|m| m.erase = !m.erase, cx)))
             .child(measure)
             .child(header)
-            .children(guide_row)
-            .children(scope_row)
+            .children(tool_row)
             .child(
                 div()
                     .flex_1()

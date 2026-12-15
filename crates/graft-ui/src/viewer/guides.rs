@@ -319,16 +319,10 @@ pub fn controls(cx: &mut Context<OutputsPanel>) -> Option<Div> {
     let zone = g.zone.map_or("Off", |n| ZONES[n].0);
     Some(
         div()
-            .w_full()
             .flex_none()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xxs))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xxs))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
             .child(
                 text_button(
                     "g-aspect",
