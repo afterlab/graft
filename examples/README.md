@@ -57,6 +57,9 @@ running an example fills each one with an installed file of that kind (pick anot
 | `h3-image` | MiniMax H3-Image (step-distilled) at 2048x2048: Qwen3-VL-32B text encoder, its own 6-step grid with one output head per step, no guidance |
 | `h3-t2va` | MiniMax H3 text to video with sound: 448x256, 90 frames at 24 fps with stereo 32 kHz audio, 8 steps at CFG 1 (video shift 12, sound shift 3), one MP4 |
 | `h3-fl2va` | MiniMax H3 first/last frame to video with sound: two crops of `input/source.png` as keyframes (Frame guide at 0 and -1), a 4-step FL2V turbo LoRA, 448x256, 90 frames, 4 steps |
+| `h3-ref2va` | MiniMax H3 reference to video with sound (Ref2VA file): `input/source.png` as Picture 1 and 3 s of `input/speech.wav` as Audio 1, 640x384, 124 frames, 8 steps |
+| `h3-ref2va-turbo` | The same with the 4-step Ref2V turbo LoRA at 4 steps |
+| `h3-continue` | Continue the `h3-text-to-video` clip (`input/h3-t2va.mp4`) by FL2VA from its last frame, joined after it |
 | `h3-image-edit` | MiniMax H3-Image edit: `input/source.png` as Picture 1 (a vision block in the prompt and a reference latent at its own size), 6 steps |
 | `qwen-image-21-vae-alpha` | VAE encode / decode with alpha through the RGBA Qwen-Image 2.1 VAE, alpha shown over a grey copy |
 | `wan22-vae-round-trip` | Encode a picture with the Wan 2.2 VAE and decode it whole and in tiles; the run log gives each plan and time |

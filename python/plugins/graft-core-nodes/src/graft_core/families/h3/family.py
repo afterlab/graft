@@ -57,6 +57,9 @@ RULES = [
                                     ("lora_down", "blocks.0.attn.qkv_proj.lora_down.weight", ["diffusion_model.", "model.diffusion_model.", ""]),
                                     ("DiffSynth", "blocks.0.attn.qkv_proj.lora_A.default.weight", ["", "base_model.model."]),
                                     ("musubi", "lora_unet_blocks_0_attn_qkv_proj.lora_down.weight", None))],
+    # diffusers / lightx2v names (split q / k / v); the 5376-wide hidden size tells them from other diffusers-named DiT LoRAs
+    *[g.model_rule("lora", arch="h3", prefixes=["", "transformer.", "diffusion_model."], description=f"MiniMax DiT LoRA (diffusers names, {s})",
+                   tensors=[{"name": f"transformer_blocks.0.attn.to_q.{s}.weight", "shape": [-1, 5376]}]) for s in ("lora_A", "lora_down")],
 ]
 
 

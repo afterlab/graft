@@ -1,0 +1,304 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c80",
+  "meta": {
+    "title": "MiniMax H3 reference to video with sound",
+    "description": "MiniMax H3 Ref2VA (its own transformer file): input/source.png as Picture 1 and 3 s of input/speech.wav as Audio 1 (MiniMax H3 reference nodes, in that order), 640x384, 124 frames at 24 fps with stereo 32 kHz sound, 8 steps at CFG 1. The picture is read by the Qwen3-VL encoder (a vision block after \"<Picture 1>: \") and encoded by the video VAE at a 2048 short edge; the speech is encoded by the audio VAE; both anchor the whole run.",
+    "tags": [
+      "h3",
+      "video",
+      "audio",
+      "reference-to-video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "title": "MiniMax H3 model (Ref2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ref2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "inputs": {
+        "width": {
+          "value": 640
+        },
+        "height": {
+          "value": 384
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_speech": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Speech (3 s)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speech.wav"
+          }
+        },
+        "start": {
+          "value": 0
+        },
+        "duration": {
+          "value": 3
+        }
+      }
+    },
+    "n_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "video_sound": {
+          "value": true
+        }
+      }
+    },
+    "n_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Audio 1",
+      "inputs": {
+        "references": {
+          "from": "n_r1:references"
+        },
+        "audio": {
+          "from": "n_speech:audio"
+        },
+        "video_sound": {
+          "value": true
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3References",
+      "title": "Prompt with references (Ref2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "references": {
+          "from": "n_r2:references"
+        },
+        "text": {
+          "value": "Picture 1 stands by a sunlit window and speaks to the camera in the voice of Audio 1, small natural head movements, the camera slowly pushes in. Clear close-up speech, quiet room tone."
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (8 steps, one pass)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "h3-ref2va"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}

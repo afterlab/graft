@@ -275,6 +275,10 @@
       "title": "Frame guides"
     },
     {
+      "kind": "graft.core.h3_references",
+      "title": "MiniMax H3 references"
+    },
+    {
       "kind": "graft.core.llm",
       "title": "Language model"
     }
@@ -7161,7 +7165,7 @@
       "version": "1.0",
       "title": "Load MiniMax H3 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a MiniMax H3 transformer (video with sound, the T2VA / FL2VA checkpoint) from a single file: bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
       "inputs": [
         {
           "name": "file",
@@ -10199,6 +10203,96 @@
       ],
       "category_labels": {
         "latent": "Latent"
+      }
+    },
+    {
+      "id": "MiniMaxH3Reference",
+      "version": "1.0",
+      "title": "MiniMax H3 reference (Ref2VA)",
+      "category": "conditioning/video",
+      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
+      "inputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "description": "References to add to (none: a new list).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "A picture reference (encoded at a 2048 short edge, whatever the canvas).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "description": "A video reference (resampled to 24 fps, put on the H3 canvas of its own aspect).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "description": "An audio reference (resampled to 32 kHz stereo).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video_sound",
+          "ty": "Bool",
+          "description": "Condition on a video reference's sound too.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:minimax_h3_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "h3",
+        "identity",
+        "minimax",
+        "motion reference",
+        "omni reference",
+        "ref2va",
+        "reference to video",
+        "subject reference",
+        "voice reference"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
       }
     },
     {
@@ -14184,6 +14278,106 @@
         "keyframe",
         "minimax",
         "start frame"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeMiniMaxH3References",
+      "version": "1.0",
+      "title": "Text encode with references (MiniMax H3 Ref2VA)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<h3>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3>",
+          "label": "Video VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio_vae",
+          "ty": "Vae<h3>",
+          "label": "Audio VAE",
+          "description": "Used when a reference carries sound.",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<h3>",
+          "description": "The latent to sample (Empty MiniMax H3 latent): canvas and frame count.",
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<h3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:text_encode_minimax_h3_references",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae",
+          "audio_vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "h3",
+        "identity",
+        "minimax",
+        "omni reference",
+        "ref2va",
+        "reference to video",
+        "subject to video",
+        "voice clone video"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -19473,6 +19667,44 @@
       "description": "MiniMax DiT LoRA (musubi)"
     },
     {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn.to_q.lora_A.weight",
+          "shape": [
+            null,
+            5376
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (diffusers names, lora_A)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "transformer.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn.to_q.lora_down.weight",
+          "shape": [
+            null,
+            5376
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (diffusers names, lora_down)"
+    },
+    {
       "kind": "vae",
       "arch": "h3_image",
       "capabilities": [
@@ -22211,6 +22443,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "303d8997eb4c6950725e3ae4b6ec9127d518e4ad3ef474b5459cbaffe3a8619e",
-  "code_hash": "136ee09911f404c64612893a7e8c943a6139a731541199612694d4eec359f1b5"
+  "manifest_hash": "aefc08b0b74c4556d5bbeb6ed81a48ca3a40465e7bdca8aaebb8213e8593c526",
+  "code_hash": "7bcfb603de1a8892165dc9c268fb41aa5919eb23a8533f23cb9594dcba9f7a3d"
 }
