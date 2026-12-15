@@ -64,7 +64,12 @@ impl CanvasView {
         let Some(node) = graph.nodes.get(key.0 as usize) else { return Vec::new() };
         let Some(row) = node.inputs.get(key.1 as usize).filter(|r| r.changed && !r.linked) else { return Vec::new() };
         let to = InPortRef { node: NodeId::new(node.id.as_ref()), port: PortName::new(row.port.name.as_ref()) };
-        vec![EditOp::ResetInput { scope: self.editor.scope().clone(), to }]
+        let scope = self.editor.scope().clone();
+        // A part keeps its place in the list, empty.
+        match row.port.edit {
+            super::model::RowEdit::Part { .. } => vec![EditOp::SetInput { scope, to, value: serde_json::Value::Null }],
+            _ => vec![EditOp::ResetInput { scope, to }],
+        }
     }
 
     /// Reset to Defaults for every selected node: one transaction, one undo step.

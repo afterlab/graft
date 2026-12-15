@@ -20,7 +20,7 @@ use super::gesture::Gesture;
 use super::index::GridIndex;
 use super::labels;
 use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind, slider_value};
-use super::project::{self, OUTPUTS_ID, is_fixed};
+use super::project::{self, ADD_SOCKET, is_fixed};
 use super::values;
 use super::view::CanvasView;
 use super::wires;
@@ -123,22 +123,22 @@ impl CanvasView {
     pub(super) fn link_item(&self, wire: u32) -> Option<Item> {
         let graph = self.shared.graph.borrow();
         let w = graph.wires.get(wire as usize)?;
-        (graph.nodes[w.to.0 as usize].id.as_ref() != OUTPUTS_ID).then(|| Item::Link(self.editor.scope().clone(), in_ref(&graph, w.to.0, w.to.1)))
+        Some(Item::Link(self.editor.scope().clone(), in_ref(&graph, w.to.0, w.to.1)))
     }
 
-    /// What `Connect` would answer for a wire between two sockets (`None`: never, same side or
-    /// node, or into the read-only interface outputs).
+    /// What `Connect` would answer for a wire between two sockets (`None`: never, same side or node). The
+    /// "+" row of a subgraph's inputs or outputs card takes any wire, after every socket that fits.
     pub(super) fn connectable(&self, a: Socket, b: Socket) -> Option<Connectable> {
         if a.side == b.side || a.node == b.node {
             return None;
         }
         let graph = self.shared.graph.borrow();
         let (out, inp) = if a.side == Side::Output { (a, b) } else { (b, a) };
-        if graph.nodes[inp.node as usize].id.as_ref() == OUTPUTS_ID {
-            return None;
-        }
         let (from, to) = (out_ref(&graph, out.node, out.index), in_ref(&graph, inp.node, inp.index));
         drop(graph);
+        if from.port.as_str() == ADD_SOCKET || to.port.as_str() == ADD_SOCKET {
+            return self.new_socket(&from, &to).map(|_| Connectable::Maps);
+        }
         Some(self.editor.can_connect(&from, &to))
     }
 
@@ -170,6 +170,10 @@ impl CanvasView {
 
     pub(super) fn select(&mut self, op: SelectOp, cx: &mut Context<Self>) {
         let before = self.editor.selection();
+        // One thing at a time: what is selected, or the lit socket of a subgraph card.
+        if !matches!(op, SelectOp::Clear) {
+            self.socket = None;
+        }
         self.editor.select(op);
         if self.editor.selection() != before {
             self.log_selection();

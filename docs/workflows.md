@@ -15,7 +15,8 @@ node once per item.
 Other parts of a graph:
 
 - **Subgraphs** (Graph > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
-  and outputs. Plugins ship node types made this way (the face detailer of `graft.detect` is one).
+  and outputs ([below](#the-sockets-of-a-subgraph)). Plugins ship node types made this way (the face detailer of
+  `graft.detect` is one).
 - **Control flow**: `graft.flow` has Map, Loop, If and Retry, for example "run the detailer again until the
   detector finds exactly one face" (`examples/retry-single-face.graft`).
 - **Frames** group nodes visually; **reroutes** shape long wires. Frames are structure: a new, resized, fitted
@@ -27,6 +28,58 @@ Other parts of a graph:
 - **Interface**: named inputs and outputs of the whole workflow (Graph > Interface and Recipe, Ctrl+Alt+I),
   bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
   published as a recipe ([MCP and agents](mcp.md#recipes)).
+
+### Nodes that take a list
+
+String template, String concat, Switch, Make list, Path join, And, Or, Combine conditioning, Image batch, Batch latents
+and the Wan HuMo and MAGREF nodes take any number of parts, up to the node's maximum.
+
+- **Add**: the "Add part" row (or "Add image", "Add value") at the end of the list. Click it for an empty part, or drop a
+  wire on it to add and connect one. With the node selected, Alt+A or Graph > Add Part does the same. At the maximum
+  the row is gone.
+- **Remove**: the x that shows on a part under the pointer, Remove in its menu, or Alt+Shift+A for the last one. The
+  parts below move up with their wires and values. The node keeps the fewest it needs.
+- **Disconnect**: pulling a wire off leaves the part in its place, empty, so the numbers of the others stay.
+- Parts count from 0: "{0}" in a String template and "Index 0" of a Switch are the first. With names in the template's
+  names input the rows show them ("{subject}").
+- Text, numbers and switches can be typed on the part itself.
+
+A part left empty is ignored when the workflow runs. Where the node needs it, the message names it: "Value 1 is empty:
+And needs at least 2 values". Workflows saved by earlier versions, whose parts start at 1, open as they were and give the
+same results.
+
+### The sockets of a subgraph
+
+Open a subgraph (double-click its node) and its sockets are on two cards: Inputs on the left, Outputs on the right. Wires
+go from and to these cards as on any node.
+
+- **Add**: the "Add input" and "Add output" rows. Drop a wire from a node inside on one, and the socket takes over the
+  port's type, name, control, limits and value, so the node outside shows the same field. Click the row to pick one of
+  the free ports inside, or a type for a socket you wire up yourself. One input can feed several nodes.
+- **Rename, move, remove**: the buttons on a socket under the pointer, its menu, or the keyboard: Alt+I steps through the
+  sockets (Alt+Up and Alt+Down move the lit one, Enter or F2 renames it, Delete removes it, Enter on an "Add" row opens
+  its list).
+- The menu of the node outside has the same commands. Every node that runs the subgraph follows, and keeps its wires and
+  values for the sockets that stay.
+- Removing a socket that is in use asks first and lists the nodes that lose a wire. One undo brings it all back.
+- A name that is taken gets a number. Sockets that a Map, Loop, If or Retry needs for its body cannot be removed; the
+  message says why. Both bodies of an If always have the same sockets, so they change together.
+
+**A dropdown of your own.** A String input can be a list to pick from: "Text or Dropdown…" in the socket's menu, inside the
+subgraph or on the node outside, also for an input that is a dropdown already.
+
+- Give the input a name, choose Dropdown and type the options. Enter goes to the next one; a list you paste becomes one
+  option per line. The round button before an option makes it the default. The arrows (or Alt+Up and Alt+Down) change the
+  order, the x removes an option.
+- An option is the text that the nodes inside get, letter for letter. No name has a special meaning: an option called
+  "Random" gives the text "Random".
+- Every node that runs the subgraph shows the new list at once. A value that was picked follows its option to a new name.
+  When you remove an option that is picked somewhere or is the default, the dialog says where and what the value becomes
+  before you press Apply. One undo takes it all back.
+- A value that is not in the list, for example typed before the list was made, stays and is shown as "… (not an option)"
+  until you pick one. A wire into the input can carry any text.
+
+Graph > Interface and Recipe is something else: the inputs and outputs of the whole workflow.
 
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.

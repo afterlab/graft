@@ -171,7 +171,7 @@ impl CanvasView {
         let y = r.origin.y.max(canvas.origin.y);
         let low = y > canvas.origin.y + canvas.size.height / 2.0;
         let run = self.node_run(&node.id);
-        let (inputs, linked) = (node.inputs.len(), node.inputs.iter().filter(|r| r.linked).count());
+        let (inputs, linked) = (node.inputs.iter().filter(|r| r.port.adds().is_none()).count(), node.inputs.iter().filter(|r| r.linked).count());
         let body = div()
             .flex()
             .flex_col()

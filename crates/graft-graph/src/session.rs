@@ -110,6 +110,10 @@ impl Session {
         )
     }
 
+    pub(crate) fn sources(&self) -> (&dyn SpecSource, &dyn ModelTypes) {
+        (&*self.specs, &*self.models)
+    }
+
     pub fn snapshot(&self) -> Arc<GraphDoc> {
         self.doc.clone()
     }

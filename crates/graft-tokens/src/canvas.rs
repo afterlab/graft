@@ -45,6 +45,8 @@ pub const NODE_BORDER_HOVER: Rgba = Rgba::hex(0x4a4a4a);
 pub const NODE_FILL: Rgba = Rgba::hex(0x1a1a1a);
 /// Fields, selects and plots inside a node card: their corner radius (graph units).
 pub const NODE_CONTROL_RADIUS: f32 = 6.0;
+/// How strongly the row of a subgraph card that the keyboard acts on is lit (the foreground colour over it).
+pub const LIT_ROW_ALPHA: f32 = 0.08;
 /// Space between the header's hairline and the first row of the body (graph units).
 pub const NODE_BODY_PAD: f32 = 4.0;
 /// The hairline between a card's header and its body.

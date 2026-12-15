@@ -19,10 +19,10 @@ use crate::panels::PanelKind;
 const ALPHA_2: &str = include_str!("layout_alpha2.json");
 
 /// A data folder of its own for one test, removed at the end.
-struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-shell-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
@@ -40,10 +40,10 @@ impl Drop for Dir {
     }
 }
 
-type Events = async_channel::Sender<EngineEvent>;
+pub(super) type Events = async_channel::Sender<EngineEvent>;
 
 /// The shell in a test window, without an engine: its events are the test's.
-fn open<'a>(
+pub(super) fn open<'a>(
     data: &Path,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Shell>, Events, &'a mut VisualTestContext) {
@@ -67,7 +67,7 @@ fn open<'a>(
 }
 
 /// Which regions are open: left, right, bottom.
-fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
+pub(super) fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
     shell.read_with(cx, |s, cx| {
         [Left, Right, Bottom].map(|r| s.region_open(r, cx))
     })

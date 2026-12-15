@@ -145,11 +145,19 @@ fn produces(expr: &TypeExpr, dst: &Type) -> bool {
     }
 }
 
+/// The input of a new node that a wire into port `name` lands on: the first part of a list, else the port.
+fn landing(spec: &NodeSpec, name: PortName) -> PortName {
+    match spec.inputs.iter().any(|p| p.name == name && p.variadic.is_some()) {
+        true => PortName::new(format!("{name}.0")),
+        false => name,
+    }
+}
+
 fn accepts(spec: &NodeSpec, src: &Type) -> Option<(u8, PortName)> {
     let env = Bindings::for_spec(spec);
     spec.inputs
         .iter()
-        .filter(|p| !p.const_only && p.variadic.is_none())
+        .filter(|p| !p.const_only)
         .map(|p| (connectable(src, &p.ty, &env).rank(), p.name.clone()))
         .filter(|(rank, _)| *rank < 3)
         .min_by_key(|(rank, _)| *rank)
@@ -204,9 +212,9 @@ fn kind_match<'a>(ports: impl Iterator<Item = (&'a PortName, &'a TypeExpr)> + Cl
     exact.or_else(|| ports.into_iter().find(|(_, ty)| same_kind(src, ty))).map(|(name, _)| name.clone())
 }
 
-/// The inputs a dragged wire may land on (not constants, not variadic).
+/// The inputs a dragged wire may land on (not constants; a list by its base name, see [`landing`]).
 fn wired(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clone {
-    spec.inputs.iter().filter(|p| !p.const_only && p.variadic.is_none()).map(|p| (&p.name, &p.ty))
+    spec.inputs.iter().filter(|p| !p.const_only).map(|p| (&p.name, &p.ty))
 }
 
 fn outs(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clone {
@@ -459,7 +467,6 @@ impl CanvasView {
             props: BTreeMap::new(),
         };
         let first_input = || entry.spec.inputs.iter().find(|p| !p.const_only).map(|p| p.name.clone());
-        let wired_inputs = || entry.spec.inputs.iter().filter(|p| !p.const_only && p.variadic.is_none()).map(|p| (&p.name, &p.ty));
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
         let (ops, label) = match link {
@@ -471,7 +478,7 @@ impl CanvasView {
             Some(PendingLink::FromOutput(from, ty)) => {
                 let port = match (&ty, self.declared_port(&from.node, from.port.as_str(), true)) {
                     (Some(t), _) => accepts(&entry.spec, t).map(|(_, p)| p),
-                    (None, Some(src)) => kind_match(wired_inputs(), &src),
+                    (None, Some(src)) => kind_match(wired(&entry.spec), &src),
                     (None, None) => first_input(),
                 };
                 let Some(port) = port else {
@@ -483,7 +490,7 @@ impl CanvasView {
                     return;
                 };
                 let label = format!("Add {title} and connect from {}", labels::output(&graph, &from));
-                let to = InPortRef { node: id.clone(), port };
+                let to = InPortRef { node: id.clone(), port: landing(&entry.spec, port) };
                 (vec![add, EditOp::Connect { scope: scope.clone(), from, to }], label)
             }
             Some(PendingLink::FromInput(to, ty)) => {
@@ -507,6 +514,15 @@ impl CanvasView {
     /// The declared type of a port of a node in the current scope (an input by its base name).
     fn declared_port(&self, node: &NodeId, port: &str, output: bool) -> Option<TypeExpr> {
         let doc = self.editor.doc();
+        if let graft_graph::Scope::Subgraph(id) = self.editor.scope()
+            && super::project::is_fixed(node.as_str())
+        {
+            let sg = doc.subgraphs.get(id)?;
+            return match output {
+                true => sg.inputs.iter().find(|i| i.name.as_str() == port).map(|i| i.ty.clone()),
+                false => sg.outputs.iter().find(|o| o.name.as_str() == port).map(|o| o.ty.clone()),
+            };
+        }
         let n = doc.scope_nodes(self.editor.scope())?.get(node)?;
         let spec = self.editor.instance_spec(&doc, n)?;
         if output {

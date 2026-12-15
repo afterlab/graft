@@ -1,4 +1,4 @@
-//! Editing paint over the canvas: selection outlines (nodes, frames, reroutes, links), dimmed
+//! Editing paint over the canvas: selection outlines (frames, reroutes, links; a node's is in `borders`), dimmed
 //! muted nodes, the wire being dragged, the wire a held node would be inserted on and
 //! the marquee rectangle. Everything is placed through the viewport from token geometry.
 
@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use super::commit::SelView;
 use super::geometry;
-use super::model::{CanvasGraph, Socket};
+use super::model::{CanvasGraph, CanvasNode, Socket};
 use super::viewport::Viewport;
 use super::wires::{self, Shape};
 use crate::theme;
@@ -25,6 +25,8 @@ pub struct Decor {
     /// The wire being dragged: its colour and points (graph units, output end first).
     pub temp_wire: Option<(SocketRole, Vec<Point<f32>>)>,
     pub snap: Option<Socket>,
+    /// The row of a subgraph card the keyboard acts on.
+    pub lit: Option<Socket>,
     /// The wire picked up from its input (not drawn while dragged).
     pub hidden_wire: Option<u32>,
     /// Sockets a dragged wire cannot connect to.
@@ -32,7 +34,7 @@ pub struct Decor {
 }
 
 /// An outline `edge` px wide just outside `r`.
-pub(super) fn outline(window: &mut Window, r: Bounds<Pixels>, radius: Pixels, edge: Pixels, ink: Hsla) {
+fn outline(window: &mut Window, r: Bounds<Pixels>, radius: Pixels, edge: Pixels, ink: Hsla) {
     let grown = r.dilate(edge / 2.0);
     window.paint_quad(quad(grown, Corners::all(radius + edge / 2.0), transparent_black(), Edges::all(edge), ink, BorderStyle::Solid));
 }
@@ -41,17 +43,20 @@ fn edge() -> Pixels {
     px(tk::size(Size::SelectionEdge))
 }
 
-pub fn node(window: &mut Window, graph: &CanvasGraph, ix: u32, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>) {
-    let n = &graph.nodes[ix as usize];
-    let r = vp.rect_to_screen(geometry::node_bounds(n), canvas);
-    let radius = px(tk::canvas::NODE_RADIUS * vp.zoom);
+/// A muted node is dimmed; the mark of its selection is its border (`borders`).
+pub fn dim(window: &mut Window, n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     if n.dimmed {
+        let r = vp.rect_to_screen(geometry::node_bounds(n), canvas);
+        let radius = px(tk::canvas::NODE_RADIUS * vp.zoom);
         window.paint_quad(quad(r, Corners::all(radius), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(tk::DIM_OPACITY)), Edges::default(), transparent_black(), BorderStyle::Solid));
     }
-    // Selected: an Accent border over the card's own, on its edge.
-    if d.selection.nodes.contains(&ix) {
-        window.paint_quad(quad(r, Corners::all(radius), transparent_black(), Edges::all(edge()), theme::color(ColorRole::Accent), BorderStyle::Solid));
-    }
+}
+
+/// The lit row of a subgraph's inputs or outputs card: brighter, over the card.
+pub fn lit_row(window: &mut Window, graph: &CanvasGraph, ix: u32, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let Some(row) = d.lit.filter(|s| s.node == ix).and_then(|s| geometry::row_rect(&graph.nodes[ix as usize], s.side, s.index as usize)) else { return };
+    let ink = theme::hsla(tk::color(ColorRole::Foreground).with_alpha(tk::canvas::LIT_ROW_ALPHA));
+    window.paint_quad(fill(vp.rect_to_screen(row, canvas), ink));
 }
 
 pub fn frame_selected(window: &mut Window, graph: &CanvasGraph, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>) {

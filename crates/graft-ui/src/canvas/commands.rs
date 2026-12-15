@@ -178,7 +178,7 @@ impl CanvasView {
 
     /// Escape: cancels a gesture, else closes a popup, else clears the selection.
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cancel_gesture(cx) {
+        if self.cancel_gesture(cx) || self.answer(false, window, cx) || self.close_control(window, cx) {
             return;
         }
         if self.context.is_some() {
@@ -189,6 +189,8 @@ impl CanvasView {
             self.close_menu(window, cx);
         } else if !self.editor.selection().items.is_empty() {
             self.select(SelectOp::Clear, cx);
+        } else if self.socket.take().is_some() {
+            cx.notify();
         } else {
             // Nothing on the canvas wanted it: Esc stops the runs (the shell decides).
             cx.emit(super::events::CanvasEvent::EscapeUnused);

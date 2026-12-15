@@ -1,6 +1,6 @@
 //! Node ops: add, remove (with reconnect), insert on a link, mode, title, props, version, variadics.
 
-use super::links::replace_input;
+use super::links::{replace_input, unlink};
 use super::*;
 use crate::migrate::upgrade_node;
 use crate::topology::call_cycle;
@@ -102,7 +102,7 @@ pub(super) fn remove_nodes(
             splice(w, scope, id)?;
         }
         for (to, _) in w.doc.consumers(scope, id) {
-            replace_input(w, scope, &to, None)?;
+            unlink(w, scope, &to)?;
         }
         if let Some(nodes) = w.doc.scope_nodes_mut(scope) {
             nodes.remove(id);
@@ -173,8 +173,10 @@ pub(super) fn insert_on_link(
     ty: &NodeTypeRef,
     pos: [f32; 2],
 ) -> Result<Inverse, EditError> {
-    let Some(Input::Link { from }) = w.node(scope, &link.node)?.inputs.get(&link.port).cloned()
-    else {
+    if !link.node.is_subgraph_outputs() {
+        w.node(scope, &link.node)?;
+    }
+    let Some(from) = w.doc.link_source(scope, link).cloned() else {
         return Err(w.bad(format!(
             "{link} is not connected, so there is no link to insert on"
         )));
@@ -208,11 +210,15 @@ pub(super) fn insert_on_link(
         };
         spec.inputs
             .iter()
-            .filter(|p| p.variadic.is_none() && !p.const_only)
+            .filter(|p| !p.const_only)
             .map(|p| (rank(p), p))
             .filter(|(c, _)| c.is_allowed())
             .min_by_key(|(c, p)| (c.rank(), p.name != from.port))
-            .map(|(_, p)| p.name.clone())
+            .map(|(_, p)| match p.variadic {
+                // A list takes the wire on its first part.
+                Some(_) => PortName::new(format!("{}.0", p.name)),
+                None => p.name.clone(),
+            })
     };
     let Some(into) = into else {
         return Err(no_fit(w));
@@ -363,43 +369,55 @@ pub(super) fn change_version(
     Ok(vec![undo])
 }
 
-fn variadic_spec(
+/// The parts of a list input of a node, and the node's title for messages.
+fn parts_of(
     w: &Work,
     scope: &Scope,
     id: &NodeId,
     port: &PortName,
-) -> Result<Variadic, EditError> {
+) -> Result<(Parts, String, u32), EditError> {
     let typer = w.typer();
-    let (_, spec) = typer.node_spec(scope, id)?;
+    let (node, spec) = typer.node_spec(scope, id)?;
     spec.input_port(port)
-        .and_then(|p| p.variadic)
+        .and_then(|p| Some((Parts::of(node, p)?, spec.title.clone(), p.variadic?.min)))
         .ok_or_else(|| w.bad(format!("{id} has no variadic port {}", port.base())))
 }
 
+/// `values` adds `values.N` after the highest one stored; `values.4` adds exactly that empty part
+/// (the positions before it exist too, filled or not).
 pub(super) fn add_variadic(
     w: &mut Work,
     scope: &Scope,
     id: &NodeId,
     port: &PortName,
 ) -> Result<Inverse, EditError> {
-    let rule = variadic_spec(w, scope, id, port)?;
+    let (parts, title, _) = parts_of(w, scope, id, port)?;
     let base = port.base().to_owned();
-    let node = w.node_mut(scope, id)?;
-    let next = node
-        .inputs
+    let stored = &w.node(scope, id)?.inputs;
+    let used = stored
         .keys()
         .filter(|k| k.base() == base)
         .filter_map(PortName::variadic_index)
         .max()
-        .map_or(0, |m| m + 1);
-    if rule.max.is_some_and(|max| next >= max) {
-        return Err(w.bad(format!("{base} already has its maximum of {} ports", next)));
+        .map_or(0, |m| m.saturating_add(1));
+    let name = match port.variadic_index() {
+        Some(_) if stored.contains_key(port) => {
+            return Err(w.bad(format!("{id} has {port} already")));
+        }
+        Some(_) => port.clone(),
+        None => PortName::new(format!("{base}.{used}")),
+    };
+    let index = name.variadic_index().unwrap_or(u32::MAX);
+    if !w.trusted && index >= parts.count() && parts.next().is_none_or(|n| index > n) {
+        return Err(w.bad(match parts.next() {
+            None => parts.full(&title),
+            Some(n) => format!("{id} has no {} yet, so {name} cannot be added", parts.port(n)),
+        }));
     }
-    let name = PortName::new(format!("{base}.{next}"));
     w.node_mut(scope, id)?
         .inputs
         .insert(name.clone(), Input::Const { value: Value::Null });
-    Ok(vec![EditOp::RemoveVariadicPort {
+    Ok(vec![EditOp::ResetInput {
         scope: scope.clone(),
         to: InPortRef {
             node: id.clone(),
@@ -408,60 +426,76 @@ pub(super) fn add_variadic(
     }])
 }
 
-/// Removes `name.N` and renumbers the higher instances (and their routes) down by one.
+/// Removes `name.N` and moves the higher instances (their routes and row heights) down by one. An
+/// empty position below the highest one in use counts as a part, stored or not.
 pub(super) fn remove_variadic(
     w: &mut Work,
     scope: &Scope,
     to: &InPortRef,
 ) -> Result<Inverse, EditError> {
-    let rule = variadic_spec(w, scope, &to.node, &to.port)?;
+    let (parts, title, min) = parts_of(w, scope, &to.node, &to.port)?;
     let Some(index) = to.port.variadic_index() else {
         return Err(w.bad(format!("{to} is not a variadic instance (name.N)")));
     };
     let base = to.port.base().to_owned();
-    let count = w
+    let used = w
         .node(scope, &to.node)?
         .inputs
         .keys()
         .filter(|k| k.base() == base)
-        .count() as u32;
-    if !w.node(scope, &to.node)?.inputs.contains_key(&to.port) {
+        .filter_map(PortName::variadic_index)
+        .max()
+        .map_or(0, |m| m.saturating_add(1));
+    if index >= used {
         return Err(w.bad(format!("{to} does not exist")));
     }
-    if count <= rule.min {
-        return Err(w.bad(format!("{base} needs at least {} ports", rule.min)));
+    if used <= min && !w.trusted {
+        let least = parts.least();
+        return Err(w.bad(format!("{title} needs at least {least}")));
     }
     let undo = w.snapshot(std::slice::from_ref(scope), false);
-    let renamed = |name: &str| -> Option<String> {
-        let (b, i) = name.split_once('.')?;
-        let i: u32 = i.parse().ok()?;
-        (b == base && i > index).then(|| format!("{b}.{}", i - 1))
+    let moved = |name: &PortName| -> Option<PortName> {
+        match name.variadic_index().filter(|_| name.base() == base) {
+            Some(i) if i == index => None,
+            Some(i) if i > index => Some(PortName::new(format!("{base}.{}", i - 1))),
+            _ => Some(name.clone()),
+        }
     };
-    let node = w.node_mut(scope, &to.node)?;
-    node.inputs.remove(&to.port);
-    let moved: Vec<PortName> = node
-        .inputs
-        .keys()
-        .filter(|k| renamed(k.as_str()).is_some())
-        .cloned()
-        .collect();
-    for k in moved {
-        if let (Some(v), Some(n)) = (node.inputs.remove(&k), renamed(k.as_str())) {
-            node.inputs.insert(PortName::new(n), v);
-        }
-    }
-    let prefix = format!("{}:", to.node);
-    let routes = &mut w.doc.scope_layout_mut(scope).routes;
-    routes.remove(&to.to_string());
-    let shifted: Vec<String> = routes
-        .keys()
-        .filter(|k| k.strip_prefix(&prefix).and_then(renamed).is_some())
-        .cloned()
-        .collect();
-    for k in shifted {
-        if let (Some(v), Some(n)) = (routes.remove(&k), k.strip_prefix(&prefix).and_then(renamed)) {
-            routes.insert(format!("{prefix}{n}"), v);
-        }
-    }
+    rename_inputs(w, scope, &to.node, &moved)?;
     Ok(vec![undo])
+}
+
+/// Gives every input of a node the name `moved` returns, with its value or wire, its reroutes and the
+/// height of its row; `None` drops it.
+pub(super) fn rename_inputs(
+    w: &mut Work,
+    scope: &Scope,
+    id: &NodeId,
+    moved: &dyn Fn(&PortName) -> Option<PortName>,
+) -> Result<(), EditError> {
+    let node = w.node_mut(scope, id)?;
+    node.inputs = std::mem::take(&mut node.inputs)
+        .into_iter()
+        .filter_map(|(k, v)| Some((moved(&k)?, v)))
+        .collect();
+    let Some(layout) = w.doc.layout.0.get_mut(&scope.layout_key()) else {
+        return Ok(());
+    };
+    if let Some(l) = layout.nodes.get_mut(id) {
+        l.rows = std::mem::take(&mut l.rows)
+            .into_iter()
+            .filter_map(|(k, h)| Some((moved(&k)?, h)))
+            .collect();
+    }
+    layout.routes = std::mem::take(&mut layout.routes)
+        .into_iter()
+        .filter_map(|(key, via)| match key.parse::<InPortRef>() {
+            Ok(to) if to.node == *id => {
+                let port = moved(&to.port)?;
+                Some((InPortRef { port, ..to }.to_string(), via))
+            }
+            _ => Some((key, via)),
+        })
+        .collect();
+    Ok(())
 }

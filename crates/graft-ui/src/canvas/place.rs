@@ -25,9 +25,16 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
         .inputs
         .iter()
         .filter(|p| !p.advanced)
-        .map(|p| match values::widget_for(p, p.ty.concrete()) {
-            Some(kind) => caption + rows::control_height(&kind, &super::model::Value::Text("".into()), width),
-            None => rows::row(),
+        .map(|p| {
+            let one = match values::widget_for(p, p.ty.concrete()) {
+                Some(kind) => caption + rows::control_height(&kind, &super::model::Value::Text("".into()), width),
+                None => rows::row(),
+            };
+            match p.variadic {
+                // Its first parts and the "+" row.
+                Some(v) => one * v.min.max(1) as f32 + rows::row(),
+                None => one,
+            }
         })
         .sum();
     size(width, rows::body_top() + spec.outputs.len() as f32 * rows::row() + inputs + tk::space(Space::S))

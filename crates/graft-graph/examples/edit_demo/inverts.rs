@@ -323,6 +323,8 @@ pub fn run(s: &mut Session) {
             id: sg.clone(),
             inputs: iface.inputs[..2].to_vec(),
             outputs: iface.outputs.clone(),
+            renamed_inputs: Default::default(),
+            renamed_outputs: Default::default(),
         }),
     );
     let used = s.apply(

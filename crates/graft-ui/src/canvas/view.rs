@@ -178,6 +178,14 @@ pub struct CanvasView {
     pub(super) card_rect: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     /// File diagnostics of the engine document on screen (missing inputs: Locate).
     pub(super) files: super::locate::FileIssues,
+    /// The subgraph socket the keyboard acts on, on the open subgraph's inputs or outputs card.
+    pub(super) socket: Option<super::sockets::SubSocket>,
+    /// What "Add Output" and "Add Input" list, filled when their menu opens.
+    pub(super) choices: [Option<super::sockets::Choices>; 2],
+    /// A socket removal that waits for an answer.
+    pub(super) question: Option<super::sockets::Question>,
+    /// The open dialog for the control of a subgraph input.
+    pub(super) control: Option<super::socket_control::ControlDialog>,
     /// The socket a refused Run points at (it pulses briefly).
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
@@ -347,6 +355,10 @@ impl CanvasView {
             card_rect: Default::default(),
             files: Default::default(),
             pulse: None,
+            socket: None,
+            choices: [None, None],
+            question: None,
+            control: None,
             pressed_live: None,
             media_slots: Default::default(),
         };
@@ -458,7 +470,7 @@ impl CanvasView {
                 .map(|(ix, host)| (*ix, RemZoom::new(self.viewport.zoom, card::media_only(*ix, host))))
                 .collect(),
         };
-        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media, renaming: self.renaming().0 };
+        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, media, renaming: self.renaming().0 };
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
@@ -516,7 +528,7 @@ impl CanvasView {
 
     /// Editing state for the element: marquee, wire being drawn, dimmed sockets, insert target.
     fn decor(&mut self, bounds: Option<Bounds<Pixels>>) -> Decor {
-        let mut d = Decor { selection: Rc::new(self.sel.clone()), ..Decor::default() };
+        let mut d = Decor { selection: Rc::new(self.sel.clone()), lit: self.lit_socket(), ..Decor::default() };
         match &self.gesture {
             Gesture::Marquee { from, to, .. } => {
                 d.marquee = Some(Bounds::from_corners(point(from.x.min(to.x), from.y.min(to.y)), point(from.x.max(to.x), from.y.max(to.y))));
@@ -593,6 +605,7 @@ impl Render for CanvasView {
             hovered_wire: self.hover.wire,
             hovered_node: self.hover.node,
             hovered_socket: self.hover.socket,
+            hovered_row: self.hover.row,
             decor: self.decor(bounds),
             wire_style: self.settings.wire_style,
             minimap: self.minimap_shown(),
@@ -631,7 +644,11 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::Cut, _, cx| this.cut(cx)))
             .on_action(cx.listener(|this, _: &actions::Paste, _, cx| this.paste(cx)))
             .on_action(cx.listener(|this, _: &actions::Duplicate, _, cx| this.duplicate(cx)))
-            .on_action(cx.listener(|this, _: &actions::Delete, _, cx| this.delete(false, "Delete", cx)))
+            .on_action(cx.listener(|this, _: &actions::Delete, window, cx| match this.lit_socket() {
+                // The socket lit on an inputs or outputs card is what was picked last.
+                Some(s) => this.remove_at(s, window, cx),
+                None => this.delete(false, "Delete", cx),
+            }))
             .on_action(cx.listener(|this, _: &actions::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &actions::ClearSelection, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &actions::GroupNodes, _, cx| this.group(cx)))
@@ -667,6 +684,8 @@ impl Render for CanvasView {
             .child(self.zoom_controls_element(cx))
             .children(self.run_widget_slot())
             .children(self.rename_element(cx))
+            .children(self.question_element(cx))
+            .children(self.control_element(cx))
     }
 }
 

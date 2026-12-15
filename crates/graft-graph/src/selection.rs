@@ -27,9 +27,7 @@ impl Item {
             Self::Frame(s, id) => doc
                 .scope_layout(s)
                 .is_some_and(|l| l.frames.contains_key(id)),
-            Self::Link(s, to) => doc
-                .node(s, &to.node)
-                .is_some_and(|n| matches!(n.inputs.get(&to.port), Some(crate::Input::Link { .. }))),
+            Self::Link(s, to) => doc.link_source(s, to).is_some(),
         }
     }
 }

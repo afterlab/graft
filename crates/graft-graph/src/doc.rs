@@ -261,7 +261,11 @@ pub struct SubgraphOutput {
     pub name: PortName,
     #[serde(rename = "type")]
     pub ty: TypeExpr,
-    pub from: OutPortRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// What feeds it inside the subgraph; absent while nothing is wired to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<OutPortRef>,
 }
 
 /// Root interface: recipes, MCP recipe tools and `graft run --input`.
@@ -566,11 +570,39 @@ impl GraphDoc {
             })
         })
     }
-    /// The inputs fed by a node's outputs within its scope.
+    /// What feeds an input: the link of a node input, or of a subgraph output (`$out:image`).
+    pub fn link_source(&self, scope: &Scope, to: &InPortRef) -> Option<&OutPortRef> {
+        if to.node.is_subgraph_outputs() {
+            let Scope::Subgraph(id) = scope else {
+                return None;
+            };
+            let outputs = &self.subgraphs.get(id)?.outputs;
+            return outputs.iter().find(|o| o.name == to.port)?.from.as_ref();
+        }
+        match self.node(scope, &to.node)?.inputs.get(&to.port)? {
+            Input::Link { from } => Some(from),
+            Input::Const { .. } => None,
+        }
+    }
+    /// The inputs fed by a node's outputs within its scope, the subgraph's own outputs (`$out:image`)
+    /// included.
     pub fn consumers(&self, scope: &Scope, node: &NodeId) -> Vec<(InPortRef, PortName)> {
+        let outputs = match scope {
+            Scope::Subgraph(id) => self.subgraphs.get(id).map(|s| s.outputs.as_slice()),
+            Scope::Root => None,
+        };
+        let read = outputs.into_iter().flatten().filter_map(|o| {
+            let from = o.from.as_ref().filter(|f| &f.node == node)?;
+            let to = InPortRef {
+                node: NodeId::new(NodeId::SUBGRAPH_OUTPUTS),
+                port: o.name.clone(),
+            };
+            Some((to, from.port.clone()))
+        });
         self.links(scope)
             .filter(|(_, from)| &from.node == node)
             .map(|(to, from)| (to, from.port.clone()))
+            .chain(read)
             .collect()
     }
     /// Local subgraph calls (`@sub/<id>`) of a scope: `(calling node, subgraph)`.

@@ -145,8 +145,9 @@ fn if_branch(cx: &Ctx<'_>, flat: &mut Flat, i: Idx) {
     let passed = body
         .outputs
         .iter()
-        .filter(|o| o.from.node.is_subgraph_inputs())
-        .map(|o| o.from.port.clone());
+        .filter_map(|o| o.from.as_ref())
+        .filter(|from| from.node.is_subgraph_inputs())
+        .map(|from| from.port.clone());
     let used: BTreeSet<PortName> = from_inputs.chain(passed).collect();
     flat.nodes[i]
         .inputs

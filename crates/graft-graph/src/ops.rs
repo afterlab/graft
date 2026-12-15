@@ -63,7 +63,8 @@ pub enum EditOp {
         from: OutPortRef,
         to: InPortRef,
     },
-    /// The input falls back to its constant or default.
+    /// The input falls back to its constant or default; a part of a list input (`values.2`) stays, empty.
+    /// `$out:<name>` as the destination (here and in `Connect`) is an output of the subgraph itself.
     Disconnect {
         scope: Scope,
         to: InPortRef,
@@ -108,12 +109,15 @@ pub enum EditOp {
         id: NodeId,
         to: NodeTypeRef,
     },
-    /// `values` → adds `values.N`.
+    /// `values` → adds an empty `values.N` after the last one stored; `values.4` → adds that one, when
+    /// it is at most the next after what the node shows. Refused at the port's maximum.
     AddVariadicPort {
         scope: Scope,
         id: NodeId,
         port: PortName,
     },
+    /// Removes one part of a list input, down to the port's minimum; the parts after it move up with
+    /// their wires and values.
     RemoveVariadicPort {
         scope: Scope,
         to: InPortRef,
@@ -221,10 +225,18 @@ pub enum EditOp {
         #[serde(default)]
         ids: BTreeMap<NodeId, NodeId>,
     },
+    /// The subgraph's sockets, in order. A socket keeps its wires and values inside and in every node
+    /// that runs the subgraph while its name is listed, or while `renamed_*` (old name → new name)
+    /// says what it is called now; the wires of a socket that is gone end. Refused when a flow node
+    /// with this body could no longer run.
     SetSubgraphInterface {
         id: SubgraphId,
         inputs: Vec<InterfacePort>,
         outputs: Vec<SubgraphOutput>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        renamed_inputs: BTreeMap<PortName, PortName>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        renamed_outputs: BTreeMap<PortName, PortName>,
     },
     RemoveSubgraph {
         id: SubgraphId,

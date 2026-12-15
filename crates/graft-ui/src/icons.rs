@@ -35,6 +35,7 @@ icons! {
     OpenExternal => "arrow-square-out",
     CaretDown => "caret-down",
     CaretRight => "caret-right",
+    CaretUp => "caret-up",
     Check => "check",
     Clock => "clock",
     Eye => "eye",

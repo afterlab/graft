@@ -12,6 +12,9 @@
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
 //! | `palette`, `find`, `context`, `panes`, `decor` | add-node palette and its find mode (nodes of the graph), context menus, tabs/history/notice, editing paint |
+//! | `sockets` | the "+" rows: adding and removing list parts, and a subgraph's sockets (add, rename, move, remove) |
+//! | `socket_control` | how a subgraph's String input is shown on its cards: text or a dropdown with named options |
+//! | `borders` | the one border of a card, painted after every fill |
 //! | `align` | Graph > Align to Grid: the selection (or everything) onto the grid in one step |
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, bypass, mute, convert, remove, delete with contents, colour) and the rename field |
 //! | `frames_panel` | the Frames panel: the scope's frames with their modes, jump-to and multi-select toggles |
@@ -86,6 +89,17 @@ mod place;
 mod runpaths;
 mod palette;
 mod panes;
+mod borders;
+#[cfg(test)]
+mod borders_tests;
+#[cfg(test)]
+mod parts_tests;
+#[cfg(test)]
+mod socket_control_tests;
+#[cfg(test)]
+mod sockets_tests;
+#[cfg(test)]
+mod stage;
 mod paste;
 #[cfg(feature = "dev")]
 mod probe;
@@ -101,6 +115,8 @@ pub mod run_dock;
 mod seed_mode;
 mod select_menu;
 mod snap;
+mod socket_control;
+mod sockets;
 pub mod settings;
 pub mod values;
 #[cfg(test)]

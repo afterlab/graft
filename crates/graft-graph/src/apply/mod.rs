@@ -268,7 +268,9 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
             id,
             inputs,
             outputs,
-        } => subgraph::set_interface(w, id, inputs, outputs),
+            renamed_inputs,
+            renamed_outputs,
+        } => subgraph::set_interface(w, id, inputs, outputs, renamed_inputs, renamed_outputs),
         E::RemoveSubgraph { id } => subgraph::remove(w, id),
         E::Paste {
             scope,

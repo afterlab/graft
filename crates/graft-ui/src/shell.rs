@@ -27,6 +27,8 @@ use graft_graph::GraphDoc;
 use std::sync::Arc;
 
 #[cfg(test)]
+mod focus_tests;
+#[cfg(test)]
 mod layout_tests;
 mod picker;
 mod status;
@@ -184,6 +186,15 @@ impl Shell {
                 cx.notify();
             }),
         ];
+        let mut subscriptions = subscriptions;
+        // What had the keyboard is gone (a field of a card of another graph, a closed screen): it goes back to
+        // the canvas, so shortcuts work without a click first. Under an open dialog it stays with the window.
+        subscriptions.push(cx.on_focus_lost(window, |this, window, cx| {
+            match this.covered(cx) {
+                true => window.focus(&this.focus, cx),
+                false => this.focus_canvas(window, cx),
+            }
+        }));
         let shell_handle = cx.weak_entity();
         let menu_bar = cx.new(|cx| {
             crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx)
@@ -450,6 +461,20 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
+    /// A dialog or a screen covers the canvas.
+    fn covered(&self, cx: &App) -> bool {
+        self.start_open
+            || self.models_open
+            || self.about_open
+            || self.picker.is_some()
+            || self.interface.is_some()
+            || self.prefs.is_some()
+            || self.plugins_window.is_some()
+            || self.plugin_prompt.is_some()
+            || self.unsaved.is_some()
+            || self.setup.read(cx).is_open()
+    }
+
     /// Run a command on the canvas entity (the active workflow).
     pub(crate) fn graph_do(
         &mut self,
@@ -660,16 +685,19 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| {
                 this.setup.update(cx, |s, cx| s.show(cx))
             }))
-            .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| {
+            .on_action(cx.listener(|this, _: &actions::NewDocument, w, cx| {
+                this.focus_canvas(w, cx);
                 this.graph_do(cx, |c, cx| c.new_workflow(cx))
             }))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
             .on_action(
-                cx.listener(|this, a: &actions::OpenRecent, _, cx| {
+                cx.listener(|this, a: &actions::OpenRecent, w, cx| {
+                    this.focus_canvas(w, cx);
                     this.open_any(a.path.clone(), cx)
                 }),
             )
-            .on_action(cx.listener(|this, a: &actions::OpenGraph, _, cx| {
+            .on_action(cx.listener(|this, a: &actions::OpenGraph, w, cx| {
+                this.focus_canvas(w, cx);
                 this.open_graph(a.graph.clone(), None, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
@@ -678,13 +706,16 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow_as(cx))
             }))
-            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, _, cx| {
+            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, w, cx| {
+                this.focus_canvas(w, cx);
                 this.graph_do(cx, |c, cx| c.close_active_workflow(cx))
             }))
-            .on_action(cx.listener(|this, _: &actions::NextWorkflow, _, cx| {
+            .on_action(cx.listener(|this, _: &actions::NextWorkflow, w, cx| {
+                this.focus_canvas(w, cx);
                 this.graph_do(cx, |c, cx| c.step_workflow(true, cx))
             }))
-            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, _, cx| {
+            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, w, cx| {
+                this.focus_canvas(w, cx);
                 this.graph_do(cx, |c, cx| c.step_workflow(false, cx))
             }))
             .on_action(

@@ -63,7 +63,8 @@ pub fn first_row_centre() -> Pixels {
 pub struct MenuView<'a> {
     pub menu: &'a Menu,
     pub options: &'a [SharedString],
-    pub current: usize,
+    /// The option picked now (a value that is none of them has none).
+    pub current: Option<usize>,
     pub trigger: Bounds<Pixels>,
     pub pick: Rc<dyn Fn(usize, &mut Window, &mut App)>,
     pub key_down: Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>,
@@ -87,7 +88,7 @@ pub fn render(m: MenuView) -> AnyElement {
             .cursor_pointer()
             .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
             .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .child(div().w(px_size(Size::IconSmall)).flex_none().when(i == m.current, |d| d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Accent))))
+            .child(div().w(px_size(Size::IconSmall)).flex_none().when(Some(i) == m.current, |d| d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Accent))))
             .child(div().flex_1().min_w_0().truncate().child(label.clone()))
             .on_click(move |_, window, cx| pick(i, window, cx))
     });
@@ -119,7 +120,6 @@ pub fn render(m: MenuView) -> AnyElement {
 }
 
 impl CanvasView {
-
     /// Open the option list of a select row, or close it when it is already open.
     pub(super) fn toggle_menu(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.as_ref().is_some_and(|m| m.key == key) {
@@ -127,7 +127,7 @@ impl CanvasView {
             return;
         }
         let current = self.menu_current(key);
-        let menu = Menu { key, highlight: current, viewport: self.viewport, focus: cx.focus_handle() };
+        let menu = Menu { key, highlight: current.unwrap_or(0), viewport: self.viewport, focus: cx.focus_handle() };
         window.focus(&menu.focus, cx);
         self.menu = Some(menu);
         self.actions.menu_open.set(Some(key));
@@ -173,13 +173,13 @@ impl CanvasView {
     }
 
     /// The option picked now: the select's choice or the seed's mode.
-    fn menu_current(&self, key: Key) -> usize {
+    fn menu_current(&self, key: Key) -> Option<usize> {
         let graph = self.shared.graph.borrow();
         let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
         match (&row.widget, &row.value) {
-            (Some(WidgetKind::Seed), _) => row.seed_mode.index(),
-            (_, Value::Choice(i)) => *i,
-            _ => 0,
+            (Some(WidgetKind::Seed), _) => Some(row.seed_mode.index()),
+            (_, Value::Choice(i)) => Some(*i),
+            _ => None,
         }
     }
 
@@ -252,5 +252,4 @@ impl CanvasView {
             }),
         }))
     }
-
 }

@@ -31,7 +31,8 @@ pub(super) struct Remap {
 
 impl Remap {
     /// Each mapped node of `src` under its new id. A link from a mapped node follows the map; any other
-    /// link (`$in` or a node that is not copied) becomes what `outside` returns, or the input is dropped.
+    /// link (`$in` or a node that is not copied) becomes what `outside` returns, or the input is dropped (a part of a
+    /// list stays, empty).
     pub fn nodes<'a>(
         &self,
         src: impl IntoIterator<Item = (&'a NodeId, &'a Node)>,
@@ -53,7 +54,10 @@ impl Remap {
                                     },
                                 },
                             )),
-                            None => Some((port, outside(&from)?)),
+                            None => {
+                                let left = || crate::parts::left_behind(&port);
+                                outside(&from).or_else(left).map(|i| (port, i))
+                            }
                         },
                         c => Some((port, c)),
                     })

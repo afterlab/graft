@@ -396,7 +396,7 @@ impl CanvasView {
             .occlude()
             .rounded(px(tk::canvas::NODE_RADIUS * zoom))
             .border_1()
-            .border_color(super::paint::border_ink(false))
+            .border_color(super::paint::border_ink())
             .bg(body)
             .child(header)
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))

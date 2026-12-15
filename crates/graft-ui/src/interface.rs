@@ -109,7 +109,10 @@ impl Render for InterfaceDialog {
             None => div()
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Faint))
-                .child("Select a node to expose its ports."),
+                .child(match &v.inside {
+                    None => "Select a node to expose its ports.".to_owned(),
+                    Some(title) => format!("Leave {title} and select a node of the workflow to expose its ports."),
+                }),
             Some(node) => {
                 // One line per side: "Expose input" then a button per port label.
                 let line = |label: &'static str| {
@@ -224,6 +227,12 @@ impl Render for InterfaceDialog {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(InterfaceEvent::Closed))),
                     ),
             )
+            .children(v.inside.as_ref().map(|title| {
+                div()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(format!("This is the interface of the whole workflow. The inputs and outputs of {title} are on its Subgraph inputs and Subgraph outputs cards."))
+            }))
             .child(section("Inputs"))
             .child(inputs)
             .child(section("Outputs"))

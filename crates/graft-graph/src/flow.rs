@@ -2,7 +2,7 @@
 //! their body subgraphs (`ports_from` in the spec; `docs/contracts/graph-format.md` §4). The UI typer
 //! and the compiler both call [`flow_ports`], so a flow node shows the ports it is compiled with.
 
-use crate::{InterfacePort, Subgraph};
+use crate::{InterfacePort, Subgraph, SubgraphOutput};
 use graft_types::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -26,6 +26,52 @@ impl FlowKind {
             "Retry" => Self::Retry,
             _ => return None,
         })
+    }
+    /// The kind of a flow node by its type (`graft.flow`), without its spec.
+    pub fn of_type(ty: &NodeTypeRef) -> Option<Self> {
+        let NodeTypeRef::Plugin { plugin, name, .. } = ty else {
+            return None;
+        };
+        if plugin.as_str() != "graft.flow" {
+            return None;
+        }
+        Some(match name.as_str() {
+            "Map" => Self::Map,
+            "Loop" => Self::Loop,
+            "If" => Self::If,
+            "Retry" => Self::Retry,
+            _ => return None,
+        })
+    }
+    /// The inputs the node has itself: a body input of the same name does not become a port.
+    pub fn own_inputs(self) -> &'static [&'static str] {
+        match self {
+            Self::Map => &["continue_on_error"],
+            Self::Loop => &["count"],
+            Self::If => &["cond"],
+            Self::Retry => &["max_attempts", "seed", "attempt"],
+        }
+    }
+    /// The outputs that are the node's own business: not the body's (`attempts`) or read by the node
+    /// itself (`accept`).
+    pub fn own_outputs(self) -> &'static [&'static str] {
+        match self {
+            Self::Retry => &["attempts", "accept"],
+            _ => &[],
+        }
+    }
+    /// Why a body socket must stay as it is, when the node cannot work without it.
+    pub fn needs_socket(self, input: bool, name: &str) -> Option<&'static str> {
+        match (self, input, name) {
+            (Self::Retry, true, "attempt") => {
+                Some("Retry hands the number of the attempt to this input")
+            }
+            (Self::Retry, true, "seed") => Some("Retry gives every attempt its own seed here"),
+            (Self::Retry, false, "accept") => {
+                Some("Retry reads this output to decide whether to try again")
+            }
+            _ => None,
+        }
     }
     /// The props naming body subgraphs.
     pub fn body_props(self) -> &'static [&'static str] {
@@ -101,7 +147,7 @@ pub fn flow_ports(
             out.outputs.extend(
                 body.outputs
                     .iter()
-                    .map(|o| out_port(&o.name, list_of(&o.ty))),
+                    .map(|o| out_port(o, list_of(&o.ty))),
             );
         }
         FlowKind::Loop => {
@@ -121,7 +167,7 @@ pub fn flow_ports(
                         ));
                     }
                 };
-                out.outputs.push(out_port(&o.name, ty));
+                out.outputs.push(out_port(o, ty));
             }
         }
         FlowKind::If => {
@@ -151,7 +197,7 @@ pub fn flow_ports(
                     .map(|i| port(i, i.ty.clone())),
             );
             out.outputs
-                .extend(body.outputs.iter().map(|o| out_port(&o.name, o.ty.clone())));
+                .extend(body.outputs.iter().map(|o| out_port(o, o.ty.clone())));
         }
         FlowKind::Retry => {
             let has = |name: &str, ty: &str| {
@@ -181,7 +227,7 @@ pub fn flow_ports(
                 body.outputs
                     .iter()
                     .filter(|o| o.name.as_str() != "accept")
-                    .map(|o| out_port(&o.name, o.ty.clone())),
+                    .map(|o| out_port(o, o.ty.clone())),
             );
             out.outputs.extend(own_outputs);
         }
@@ -206,11 +252,12 @@ pub fn port(i: &InterfacePort, ty: TypeExpr) -> PortSpec {
     .expect("an interface port is always a valid port spec")
 }
 
-fn out_port(name: &PortName, ty: TypeExpr) -> OutPortSpec {
+/// A node output port from a subgraph output.
+pub fn out_port(o: &SubgraphOutput, ty: TypeExpr) -> OutPortSpec {
     OutPortSpec {
-        name: name.clone(),
+        name: o.name.clone(),
         ty,
-        label: None,
+        label: o.label.clone(),
         caps_from: None,
     }
 }
