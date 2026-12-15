@@ -20,7 +20,8 @@ DOWNSCALE = 8  # the KL autoencoder's; other VAEs give theirs through the family
 IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 # ... and the video families after them (EmptyLatent's frames input).
 LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video"]
-PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
+PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640",
+           "1920x1080", "1080x1920", "2560x1440", "1440x2560", "3840x2160", "2160x3840", "custom"]
 METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
@@ -53,7 +54,8 @@ def _family(arch: str) -> str:
     category="latent/empty",
     keywords=["EmptyLatentImage", "empty latent image", "blank latent", "EmptySD3LatentImage", "latent size"],
     description="A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). "
-                "A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+                "A bucket preset sets the size; `custom` uses width and height. A size off the family's pixel step (8, 16 for FLUX) "
+                "is sampled at the next valid size up; the VAE decode's `crop_to` crops it back (an interface size input sets it).",
     type_params={"A": g.arch(from_input="arch")},
     inputs=[
         In("arch", "String", default="sdxl", choices=LATENT_ARCHS, const_only=True, advanced=True),
@@ -75,7 +77,9 @@ def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: 
         width, height = (int(n) for n in preset.split("x"))
     need = pixel_multiple(arch)
     if width % need or height % need:
-        raise g.UserError(f"{arch} latents need sides that are multiples of {need}, got {width}x{height}")
+        w, h = -(-width // need) * need, -(-height // need) * need
+        ctx.log.info("%s samples multiples of %d px: %dx%d is sampled at %dx%d", arch, need, width, height, w, h)
+        width, height = w, h
     layout = _layout(arch)
     shape = shape_for(layout, batch=batch, width=width, height=height, frames=frames)
     return {"latent": g.LatentValue(samples=torch.zeros(shape), arch=arch)}
@@ -198,6 +202,26 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
     return {"latent": g.LatentValue(samples=samples, arch=vae.arch)}
 
 
+def _crop_to(ctx: g.Context, nchw: torch.Tensor, crop_to: str, mult: int) -> torch.Tensor:
+    """Centre-crop `[N, C, H, W]` to `crop_to` ("WxH"), scaled when the latent was resized after sampling (hires fix)."""
+    if not crop_to.strip():
+        return nchw
+    try:
+        w, h = (int(n) for n in crop_to.lower().replace("×", "x").split("x"))
+    except ValueError:
+        raise g.UserError(f"crop_to must be WxH, got {crop_to!r}") from None
+    height, width = nchw.shape[-2:]
+    if (width, height) == (w, h):
+        return nchw
+    kx, ky = width / (-(-w // mult) * mult), height / (-(-h // mult) * mult)
+    tw, th = round(w * kx), round(h * ky)
+    if abs(kx - ky) > 0.02 or tw > width or th > height:
+        ctx.log.info("crop_to %s does not fit the %dx%d image: left as it is", crop_to, width, height)
+        return nchw
+    top, left = (height - th) // 2, (width - tw) // 2
+    return nchw[..., top:top + th, left:left + tw]
+
+
 @g.node(
     id="VAEDecode",
     version="1.0",
@@ -212,6 +236,9 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
         In("tiled", "Bool", default=False, widget=g.w.toggle()),
         In("tile_size", "Int", default=512, min=128, max=2048, step=64, advanced=True, description="Tile side in pixels."),
         In("overlap", "Int", default=64, min=0, max=512, step=8, advanced=True, description="Tile overlap in pixels."),
+        In("crop_to", "String", default="", advanced=True,
+           description="WxH: crop the image (centred) to this size, for sizes sampled at the next valid size up. "
+                       "An interface size input sets it."),
     ],
     outputs=[Out("image", "Image")],
     device="gpu",
@@ -219,7 +246,8 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
     chain=True,
     comfy=g.comfy("VAEDecode", inputs={"samples": "latent"}, outputs=["image"], widgets=[]),
 )
-def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, tiled: bool, tile_size: int, overlap: int) -> dict:
+def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, tiled: bool, tile_size: int, overlap: int,
+               crop_to: str = "") -> dict:
     _check_vae(vae, latent.samples.shape[1])
     entry = ctx.models.materialize(vae)
     shape = tuple(int(n) for n in latent.samples.shape)
@@ -240,6 +268,7 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
                                               check=ctx.check_cancelled)
     if nchw.ndim == 5:  # a video VAE: [B, 3, F, H, W] -> the frames as one image batch
         nchw = nchw.permute(0, 2, 1, 3, 4).reshape(-1, *nchw.shape[1:2], *nchw.shape[-2:])
+    nchw = _crop_to(ctx, nchw, crop_to, pixel_multiple(vae.arch))
     return {"image": g.ImageValue(tensor=nchw.permute(0, 2, 3, 1).contiguous())}
 
 
