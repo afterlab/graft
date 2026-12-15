@@ -36,9 +36,9 @@ def _masks(where) -> torch.Tensor:
     return out
 
 
-def windows(subject: torch.Tensor | None, aspect: str, smoothing: float) -> tuple[torch.Tensor, dict]:
+def windows(subject: torch.Tensor | None, aspect: str, smoothing: float, device: str = "cpu") -> tuple[torch.Tensor, dict]:
     """Through Reframe (video), as a graph runs it: (windows [F, 4], the JSON)."""
-    frames = torch.linspace(0, 1, W).expand(F, H, W)[..., None].expand(F, H, W, 3)
+    frames = torch.linspace(0, 1, W).expand(F, H, W)[..., None].expand(F, H, W, 3).to(device)
     fn = getattr(nodes.reframe_video, "__wrapped__", nodes.reframe_video)
     got = fn(_Ctx(), video=g.VideoValue(frames=frames, fps=FPS), aspect=aspect, subject=None if subject is None else g.MaskValue(subject),
              smoothing=smoothing, **SETTINGS)
@@ -80,6 +80,10 @@ def problems() -> list[str]:
                     found.append(f"{label}: {info['frames_without_subject']} frames without a subject, expected {missing}")
                 if missing == F and float((x + w / 2 - W / 2).abs().max()) > 0.51:
                     found.append(f"{label}: not centred")
+    if torch.cuda.is_available():  # a clip fresh from a VAE, its masks from a detector: both on the card
+        subject = cases["lost and back elsewhere"][0]
+        if not torch.equal(windows(subject.cuda(), "9:16", 0.6, "cuda")[0], windows(subject, "9:16", 0.6)[0]):
+            found.append("a clip on the card gets another window")
     end, _ = windows(cases["lost and back elsewhere"][0], "9:16", 0.0)
     if abs(float(end[-1, 0] + end[-1, 2] / 2) - 130) > 3 or abs(float(end[0, 0] + end[0, 2] / 2) - 30) > 3:
         found.append("the window does not follow the subject where it is seen")

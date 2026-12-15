@@ -7,7 +7,7 @@ import torch
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
 
 import graft as g
-from graft_media.edit.ops import from_float, require_frames, to_float, with_frames
+from graft_media.edit.ops import cpu_frames, from_float, to_float, with_frames
 from graft_media.text import fonts
 
 ANCHORS = ["bottom-center", "top-center", "center", "top-left", "top-right", "bottom-left", "bottom-right", "center-left", "center-right"]
@@ -147,7 +147,7 @@ def place(anchor: str, layer_w: int, layer_h: int, frame_w: int, frame_h: int, m
 def composite(video: g.VideoValue, jobs: list[dict]) -> g.VideoValue:
     """Draw layers onto the frames. Each job: rgb, alpha (the layer), x, y (int or a list per frame), first, last (frame range, last
     exclusive), gain (float or per-frame list of opacity multipliers, indexed from first). Frames are changed on a copy."""
-    frames = require_frames(video)
+    frames = cpu_frames(video)
     n, H, W, _ = frames.shape
     out = frames.clone()
     for job in jobs:

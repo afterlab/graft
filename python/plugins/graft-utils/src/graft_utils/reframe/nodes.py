@@ -59,7 +59,7 @@ def reframe(ctx: g.Context, frames: torch.Tensor, fps: float, *, aspect, subject
     for i in range(n):
         ctx.check_cancelled()
         x0, y0, cw, ch = wins[i].tolist()
-        out[i] = sample(frames[i], x0, y0, cw, ch, out_w, out_h)
+        out[i] = sample(frames[i].cpu(), x0, y0, cw, ch, out_w, out_h)  # a clip fresh from a VAE is still on the card
         ctx.progress(i + 1, n, "reframe")
     info = {"aspect": aspect, "source": [w, h], "size": [out_w, out_h], "frames": n, "frames_without_subject": missing,
             "windows": [[round(v, 2) for v in r] for r in wins.tolist()]}
