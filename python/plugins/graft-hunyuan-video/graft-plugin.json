@@ -266,6 +266,211 @@
       }
     },
     {
+      "id": "HunyuanVideo15LatentUpsample",
+      "version": "1.0",
+      "title": "Latent upsample (HunyuanVideo 1.5)",
+      "category": "latent/upscale",
+      "description": "Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for 1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it directly gives a soft preview of the upscale.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "upsampler",
+          "ty": "ModelFile<latent_upscaler>",
+          "description": "hunyuanvideo15_latent_upsampler_720p or _1080p.",
+          "widget": {
+            "model": {
+              "kind": "latent_upscaler",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 1280
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 720
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:hunyuan_video15_latent_upsample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1080p",
+        "720p",
+        "HunyuanVideo15LatentUpscaleWithModel",
+        "latent upsampler",
+        "super resolution",
+        "upscale video latent"
+      ]
+    },
+    {
+      "id": "HunyuanVideo15SuperResolution",
+      "version": "1.0",
+      "title": "Super-resolution (HunyuanVideo 1.5)",
+      "category": "conditioning/video",
+      "description": "Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 (1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the picture; the prompt conditionings may be the ones the first pass used.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>",
+          "description": "The upsampled latent.",
+          "constraints": {}
+        },
+        {
+          "name": "noise_augmentation",
+          "ty": "Float",
+          "description": "How much noise covers the upsampled latent: more lets the model redraw more detail, less keeps it closer.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.7
+        },
+        {
+          "name": "noise_seed",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 9223372036854775807
+          },
+          "default": 0
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<hunyuan_video15>",
+          "label": "VAE",
+          "optional": true,
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "start_image",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:hunyuan_video15_super_resolution",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1080p",
+        "720p",
+        "HunyuanVideo15SuperResolution",
+        "refine",
+        "sr",
+        "super resolution",
+        "upscale video"
+      ],
+      "category_labels": {
+        "conditioning/video": "Video"
+      }
+    },
+    {
       "id": "LoadHunyuanVideo15GlyphEncoder",
       "version": "1.0",
       "title": "Load HunyuanVideo 1.5 glyph encoder",
@@ -357,7 +562,7 @@
       "version": "1.0",
       "title": "Load HunyuanVideo 1.5 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the file does not say. 480p: shift 5, CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the step-distilled 480p I2V file 8 to 12 steps at CFG 1.",
+      "description": "Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled, or the 720p / 1080p super-resolution one) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the file does not say. 480p: shift 5, CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the step-distilled 480p I2V file 8 to 12 steps at CFG 1; super-resolution shift 2, CFG 1, 6 steps (720p) or 8 (1080p).",
       "inputs": [
         {
           "name": "file",
@@ -386,7 +591,9 @@
               "720p_t2v",
               "720p_t2v_distilled",
               "720p_i2v",
-              "720p_i2v_distilled"
+              "720p_i2v_distilled",
+              "720p_sr_distilled",
+              "1080p_sr_distilled"
             ]
           },
           "widget": {
@@ -711,6 +918,124 @@
       "description": "HunyuanVideo 1.5 transformer"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "cond_type_embedding.weight",
+          "shape": [
+            3,
+            null
+          ]
+        },
+        {
+          "name": "byt5_in.fc1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.proj.weight",
+          "shape": [
+            null,
+            98,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 super-resolution transformer"
+    },
+    {
+      "kind": "latent_upscaler",
+      "arch": "hunyuan_video15",
+      "tensors": [
+        {
+          "name": "in_conv.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "out_conv.conv.weight",
+          "shape": [
+            32,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "blocks.0.block.0.conv.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 720p latent upsampler"
+    },
+    {
+      "kind": "latent_upscaler",
+      "arch": "hunyuan_video15",
+      "tensors": [
+        {
+          "name": "conv_in.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv_out.conv.weight",
+          "shape": [
+            32,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "up.0.block.0.conv1.conv.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "norm_out.gamma",
+          "shape": [
+            null,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 1080p latent upsampler"
+    },
+    {
       "kind": "vae",
       "arch": "hunyuan_video15",
       "capabilities": [
@@ -784,6 +1109,6 @@
       "description": "HunyuanVideo 1.5 VAE, decoder only"
     }
   ],
-  "manifest_hash": "b0152ddcb5af6391ca5a97f0258fa9bfeb2eb59125f38d4b615155c9e1857a83",
-  "code_hash": "16e23d77f6326ccbda1eacdd944feeb1baef2e455a80a8471bd73a8e59e579d6"
+  "manifest_hash": "2bced31bc1f063a55223b8415a39dbc5c9847a5580e04703ae7f989b01bb376a",
+  "code_hash": "fa543c2c4a4c3f1689a4e59a08e5604b1e68e7a102a29a550b94447d26217be6"
 }
