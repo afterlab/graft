@@ -72,6 +72,8 @@ a first set of project and batch features.
 - `graft run --set` takes a name pattern for a model (`"*conv*"`) as a graph file does.
 - LTX-2.5 clips decoded or encoded in more than one part are no longer smeared for a second around the join, and the
   diffusion video decoder runs at the sizes of the examples instead of asking for 38 GB.
+- An LTX-2.5 IC-LoRA trained on a smaller control video gets it at that size, so the clip follows the control instead of
+  copying it, and the LTX-2.5 examples and templates have prompts whose sound is heard.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.

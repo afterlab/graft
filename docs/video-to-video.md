@@ -11,7 +11,8 @@ Wan, HunyuanVideo 1.5 and LTX-2.5 use the same two steps.
   audio-video latent whose audio part is zeros, to be generated.
 - **Sampler** at a denoise of about 0.5 to 0.7: lower keeps more of the source, 1 ignores it. For LTX leave the
   Sampler's denoise at 1 and set the video part's denoise with **Audio-video part sampling** (part video), so the audio
-  starts from noise while the video starts from the clip.
+  starts from noise while the video starts from the clip. The distilled LTX-2.5 model keeps the layout and movement of the
+  clip at 0.4 to 0.6, and the clip itself at 0.25; describe what is in the clip as well as the look you want.
 
 Templates: Wan 2.1 video to video, HunyuanVideo 1.5 video to video, LTX-2.5 video to video. Each takes a source clip,
 a prompt, size, number of frames to use, denoise and steps.
