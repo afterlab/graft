@@ -94,6 +94,7 @@ a first set of project and batch features.
 - Undo, or an edit by an agent, is no longer typed back by the field that holds the cursor.
 - A number field shows all the decimals of its value instead of rounding them to its step.
 - Closing the title field or a note without typing saves nothing.
+- The Start screen scrolls, so all templates and the recent workflows under them can be reached.
 - Publishing a subgraph to My Nodes again after its sockets changed: an input that nothing inside reads yet stays on the
   node, its help page lists the sockets of now, and the message names the sockets that are gone.
 - Wan LoRAs were listed as Anima LoRAs; LTX, HunyuanVideo and diffusers-style MiniMax H3 LoRAs were listed as FLUX.1 or

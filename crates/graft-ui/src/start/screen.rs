@@ -222,6 +222,8 @@ impl Render for StartScreen {
             .inset_0()
             .flex()
             .justify_center()
+            // The body keeps its own height; stretched to the window's it left nothing to scroll.
+            .items_start()
             .overflow_y_scroll()
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))
