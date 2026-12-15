@@ -56,6 +56,8 @@ a first set of project and batch features.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.
+- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in the Workflows panel the same
+  workflows keep their full titles.
 - Templates and examples no longer open with one node lying on another.
 - A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked
   candidate is the one highlighted and shown large.

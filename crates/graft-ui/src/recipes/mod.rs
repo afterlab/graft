@@ -39,18 +39,24 @@ pub fn recipes() -> &'static [Template] {
     })
 }
 
-/// The menu label of recipe `ix`.
+/// The start of a recipe's file name; what follows says what it does (`recipe-face-fix`).
+const FILE_PREFIX: &str = "recipe-";
+
+/// The menu label of recipe `ix`: the action in its file name ("Face fix"), since a menu on a picture says what
+/// happens to it. The workflow's own title names its model first, for the Workflows panel.
 pub fn title(ix: usize) -> String {
-    recipes()
-        .get(ix)
-        .map(|t| {
-            if t.title.is_empty() {
-                crate::display::words(&t.name)
-            } else {
-                t.title.clone()
-            }
-        })
-        .unwrap_or_default()
+    recipes().get(ix).map(label).unwrap_or_default()
+}
+
+fn label(recipe: &Template) -> String {
+    let Some(action) = recipe.name.strip_prefix(FILE_PREFIX) else {
+        return recipe.title.clone();
+    };
+    let action = action.replace('-', " ");
+    let mut letters = action.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 /// The image an output node produced that a recipe should read: a saved file before a preview, the first of a
@@ -113,4 +119,40 @@ pub fn open(ix: usize, image: &Path, models: &[ModelEntry]) -> Option<GraphDoc> 
 
 fn is_load_image(ty: &NodeTypeRef) -> bool {
     matches!(ty, NodeTypeRef::Plugin { plugin, name, .. } if plugin.as_str() == "graft.core" && name == "LoadImage")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{label, open, recipes, title};
+
+    fn labels() -> Vec<String> {
+        (0..recipes().len()).map(title).collect()
+    }
+
+    #[test]
+    fn menus_name_the_action_and_the_panel_the_workflow() {
+        assert_eq!(labels(), ["Face fix", "Refine", "Upscale", "Vary"]);
+        for recipe in recipes() {
+            assert_eq!(recipe.title, recipe.graph.meta.title);
+            assert_ne!(recipe.title, label(recipe), "the panel's title");
+        }
+    }
+
+    #[test]
+    fn a_recipe_opens_under_its_action_and_the_picture() {
+        for (ix, label) in labels().iter().enumerate() {
+            let graph = open(ix, Path::new("/pictures/harbour.png"), &[]).expect("an image input");
+            assert_eq!(graph.meta.title, format!("{label}: harbour.png"));
+        }
+    }
+
+    #[test]
+    fn a_recipe_without_the_file_prefix_goes_by_its_title() {
+        let mut recipe = recipes()[0].clone();
+        recipe.name = "relight".into();
+        recipe.title = "Relight".into();
+        assert_eq!(label(&recipe), "Relight");
+    }
 }
