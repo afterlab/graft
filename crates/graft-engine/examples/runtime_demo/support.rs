@@ -17,11 +17,15 @@ use std::{
     collections::BTreeMap,
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, OnceLock},
+    sync::{
+        Arc, LazyLock, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
 static T0: OnceLock<Instant> = OnceLock::new();
+static QUIET: AtomicBool = AtomicBool::new(false);
 
 pub fn say(text: impl AsRef<str>) {
     let t = T0.get_or_init(Instant::now).elapsed().as_secs_f64();
@@ -180,11 +184,13 @@ fn memory(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RVa
 }
 
 fn show(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!(
-        "SHOW    {} = {}",
-        ctx.node_path,
-        text_of(inputs.0.get(&PortName::new("value")))
-    ));
+    if !QUIET.load(Ordering::Relaxed) {
+        say(format!(
+            "SHOW    {} = {}",
+            ctx.node_path,
+            text_of(inputs.0.get(&PortName::new("value")))
+        ));
+    }
     Ok(BTreeMap::new())
 }
 
@@ -249,22 +255,25 @@ fn demo_node(entry: &str) -> Option<&'static RustNode> {
 /// disk-cached nodes need real models; this stands in for them so the disk cache can be shown on CPU).
 pub struct Specs {
     pub registry: NodeRegistry,
+    disk_source: bool,
 }
 
-fn disk_cached(plugin: &PluginName, s: Arc<NodeSpec>) -> Arc<NodeSpec> {
-    if plugin.as_str() == "graft.diag" && s.id == "TensorSource" {
-        let mut s = (*s).clone();
-        s.cache = CachePolicy::Disk;
-        return Arc::new(s);
+impl Specs {
+    fn disk_cached(&self, plugin: &PluginName, s: Arc<NodeSpec>) -> Arc<NodeSpec> {
+        if self.disk_source && plugin.as_str() == "graft.diag" && s.id == "TensorSource" {
+            let mut s = (*s).clone();
+            s.cache = CachePolicy::Disk;
+            return Arc::new(s);
+        }
+        s
     }
-    s
 }
 
 impl SpecSource for Specs {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let s = self.registry.spec(ty)?;
         match ty {
-            NodeTypeRef::Plugin { plugin, .. } => Some(disk_cached(plugin, s)),
+            NodeTypeRef::Plugin { plugin, .. } => Some(self.disk_cached(plugin, s)),
             NodeTypeRef::Subgraph(_) => Some(s),
         }
     }
@@ -274,7 +283,7 @@ impl SpecSource for Specs {
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         SpecSource::versions(&self.registry, plugin, name)
             .into_iter()
-            .map(|s| disk_cached(plugin, s))
+            .map(|s| self.disk_cached(plugin, s))
             .collect()
     }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
@@ -316,6 +325,10 @@ pub struct Options {
     pub approve_downloads: bool,
     pub run_order: RunOrder,
     pub ram_budget_mb: Option<u64>,
+    /// Print no events.
+    pub quiet: bool,
+    /// The diagnostic `TensorSource` is `cache: disk`.
+    pub disk_source: bool,
 }
 
 pub struct Demo {
@@ -343,6 +356,7 @@ impl Demo {
         let pool = Arc::new(WorkerPool::new(wc, envs));
         let specs = Arc::new(Specs {
             registry: registry(),
+            disk_source: opts.disk_source,
         });
         let models = Arc::new(
             ModelRegistry::open(Vec::new(), demo_dir().join("model-index.json"))
@@ -360,7 +374,12 @@ impl Demo {
         }
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
-        let printer = print_events(&rt);
+        QUIET.store(opts.quiet, Ordering::Relaxed);
+        let printer = if opts.quiet {
+            tokio::spawn(async {})
+        } else {
+            print_events(&rt)
+        };
         Self {
             rt,
             specs,
