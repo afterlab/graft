@@ -86,6 +86,14 @@ def compile_log(err: Exception) -> str:
     return "\n".join(lines[:20]) or text
 
 
+class CompileError(g.UserError):
+    """The shader did not compile or link; `log` is the driver's message, line numbers as typed."""
+
+    def __init__(self, log: str):
+        super().__init__("the shader did not compile:\n" + log)
+        self.log = log
+
+
 _LOCK = threading.Lock()
 _CTX: Any = None
 
@@ -155,7 +163,7 @@ def render(code: str, job: Frames, *, on_frame: Callable[[int, int], None] | Non
             try:
                 prog = ctx.program(vertex_shader=VERTEX, fragment_shader=source)
             except mgl.Error as e:
-                raise g.UserError("the shader did not compile:\n" + compile_log(e)) from None
+                raise CompileError(compile_log(e)) from None
             made: list[Any] = [prog]
             try:
                 quad = ctx.buffer(np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4").tobytes())

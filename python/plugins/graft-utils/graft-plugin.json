@@ -826,7 +826,7 @@
       "version": "1.0",
       "title": "GLSL shader",
       "category": "image/effects",
-      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; shader compile errors are shown on the node. The alpha the shader writes comes out as the mask.",
+      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader writes comes out as the mask.",
       "inputs": [
         {
           "name": "image",
@@ -1038,7 +1038,7 @@
       "version": "1.0",
       "title": "GLSL shader (video)",
       "category": "video/effects",
-      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; shader compile errors are shown on the node.",
+      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node.",
       "inputs": [
         {
           "name": "video",
@@ -4321,6 +4321,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "be05e1873e62446a8b0d924dbbd662b53475de1dca2f9e40340e629e8969685a",
-  "code_hash": "158d26ce8247a48b4b0a7639ea500e5132a8bcce5e5799e268d6c821a133c9f6"
+  "manifest_hash": "bd9c311f55a307ae0abf7b1afb9a503a6dcbe4e90158f3cb765e45e63837367c",
+  "code_hash": "2ff4fa36e0383be4b2938f215e801c0eb1b307a76502090dd4d49858874c4b24"
 }
