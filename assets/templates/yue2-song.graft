@@ -1,0 +1,167 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e5a1-7c2d-7e40-9b1a-3d5c7e9f0a22",
+  "meta": {
+    "title": "YuE2 song",
+    "description": "A 30 s song from lyrics, style tags and a two-voice ABC score with YuE2 (score mode full, 32 midpoint steps), 48 kHz stereo, saved as FLAC. Clear the abc input to let YuE2 plan the score itself.",
+    "tags": [
+      "music",
+      "yue2",
+      "song",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.music": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.music@1.0/LoadYuE2",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "music_model",
+            "arch": "yue2"
+          }
+        },
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "yue2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_plan": {
+      "type": "graft.music@1.0/YuE2Plan",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "style": {
+          "value": "English, warm piano pop, expressive female voice, acoustic piano, rounded bass and light drums, lyrical memorable melody, unhurried phrasing, 88 BPM"
+        },
+        "lyrics": {
+          "value": "[Verse]\nNeon fades along the lane\nFootsteps keep the time of rain\nFold the night and leave it here\nMorning has a sky to clear\n\n[Chorus]\nLet the day come into view\nEvery road begins with you\nHold a little room for light\nWe will sing beyond the night"
+        },
+        "cot": {
+          "value": "full"
+        },
+        "abc": {
+          "value": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=88\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:C\n% verse\nV: Vocal\n\"C\"E2G2A2G2E2D2C4|\"G\"D2E2G2E2D2C2D4|\"Am\"E2G2A2c2B2A2G4|\"F\"F2E2D2E2G2E2C4|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"C\"G2A2c2B2A2G2E4|\"F\"F2A2G2E2D2E2G4|\"G\"A2c2B2A2G2E2D4|\"C\"E2G2A2G2E2D2C4|\nV: Ins\nZ4|\n"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 831001
+          }
+        }
+      }
+    },
+    "n_sem": {
+      "type": "graft.music@1.0/YuE2Semantic",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "plan": {
+          "from": "n_plan:plan"
+        },
+        "max_seconds": {
+          "value": 30
+        }
+      }
+    },
+    "n_syn": {
+      "type": "graft.music@1.0/YuE2Synthesize",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "tokens": {
+          "from": "n_sem:tokens"
+        },
+        "steps": {
+          "value": 32
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.music@1.0/YuE2Decode",
+      "inputs": {
+        "vae": {
+          "from": "n_load:vae"
+        },
+        "latent": {
+          "from": "n_syn:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_dec:audio"
+        },
+        "filename_prefix": {
+          "value": "yue2/song"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_plan": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_sem": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_syn": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

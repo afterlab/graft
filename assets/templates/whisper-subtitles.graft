@@ -1,0 +1,132 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b02",
+  "meta": {
+    "title": "Whisper subtitles",
+    "description": "Speech to an SRT subtitle file with Whisper (word timestamps). Kokoro speaks two lines as the sample speech; wire your own audio (Audio from file) into the Whisper node instead, and the cues output into Add soft subtitles for a video.",
+    "tags": [
+      "audio",
+      "speech",
+      "subtitles",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Kokoro speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro"
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en"
+          }
+        },
+        "text": {
+          "value": "Graft turns a sentence into speech.\nA second line is read as a separate piece, with a short pause between them."
+        },
+        "voice": {
+          "value": "af_heart:0.7,af_bella:0.3"
+        },
+        "speed": {
+          "value": 1
+        }
+      }
+    },
+    "n_stt": {
+      "type": "graft.tts@1.0/WhisperTranscribe",
+      "title": "Whisper speech to text",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "stt",
+            "arch": "whisper_stt"
+          }
+        },
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "language": {
+          "value": "en"
+        },
+        "timestamps": {
+          "value": "word"
+        }
+      }
+    },
+    "n_srt": {
+      "type": "graft.media@1.0/SaveSubtitles",
+      "inputs": {
+        "cues": {
+          "from": "n_stt:cues"
+        },
+        "filename_prefix": {
+          "value": "whisper"
+        },
+        "format": {
+          "value": "srt"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "whisper"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_stt": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_srt": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            300
+          ]
+        }
+      }
+    }
+  }
+}

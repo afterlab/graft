@@ -31,7 +31,7 @@ renames or writes model files.
 | Stem separation | BS-RoFormer, Mel-Band RoFormer and Demucs files; pack `graft-stems`; [family page](families/stems.md) |
 | MMAudio | the 16 kHz and 44 kHz models for sound made to fit a video; pack `graft-mmaudio`; [family page](families/mmaudio.md) |
 | Speech (Kokoro, Chatterbox, Qwen3-TTS) | model folders for text to speech and voice cloning; pack `graft-tts`; family pages [Kokoro](families/kokoro-tts.md), [Chatterbox](families/chatterbox-tts.md), [Qwen3-TTS](families/qwen3-tts.md) |
-| Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts` |
+| Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts`; [family page](families/whisper.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |

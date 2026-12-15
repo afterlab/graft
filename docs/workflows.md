@@ -240,5 +240,5 @@ The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-
 bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
 (`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
 `kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices` and `whisper-subtitles` (`graft-tts`). Templates for the audio families
-(`ace-step-song`, `ace-flash-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`, `mmaudio-sound-for-video`,
-`kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`) are in Library sidebar > Templates.
+(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
+`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`) are in Library sidebar > Templates.
