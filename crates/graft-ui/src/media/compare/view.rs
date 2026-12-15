@@ -55,7 +55,7 @@ impl CompareView {
                 let player = if side == 0 { &pair.a } else { &pair.b };
                 player.read(cx).picture_image().map(Layer::Fitted)
             }
-            Body::Empty => None,
+            Body::Audio(_) | Body::Empty => None,
         }
     }
 
@@ -107,6 +107,7 @@ impl CompareView {
             Body::Video(pair) => [&pair.a, &pair.b]
                 .iter()
                 .find_map(|p| p.read(cx).picture_status())?,
+            Body::Audio(_) => return None,
         };
         Some(
             div()
@@ -477,7 +478,11 @@ impl CompareView {
         };
         let step = |id: &'static str, glyph: Icon, delta: i64, cx: &mut Context<Self>| {
             button(id, false)
-                .child(icon_rem(glyph, tk::Size::IconSmall, tk::ColorRole::Foreground))
+                .child(icon_rem(
+                    glyph,
+                    tk::Size::IconSmall,
+                    tk::ColorRole::Foreground,
+                ))
                 .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
                     if let Body::Video(p) = &v.body {
                         p.step(delta, cx);
@@ -562,11 +567,19 @@ impl Render for CompareView {
             .flex()
             .flex_col()
             .bg(theme::color(tk::ColorRole::SurfaceSunken));
+        // An audio compare is its player: it pauses itself when hidden.
+        if let Body::Audio(player) = &self.body {
+            return root.child(player.clone());
+        }
         if !self.active() {
             // Hidden, culled or coarse: the same box, nothing inside (and no textures held); a
             // compare at compact detail shows its pictures without the controls.
             let root = root.h(theme::rem_of(self.preferred_height(width)));
-            return if self.shows_picture() { root.child(self.picture(cx)) } else { root };
+            return if self.shows_picture() {
+                root.child(self.picture(cx))
+            } else {
+                root
+            };
         }
         // The players are not children of this view: it advances them.
         self.sync_video(window, cx);

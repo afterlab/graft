@@ -1,0 +1,36 @@
+# Qwen3-TTS
+
+Pack `graft.tts` (`python/plugins/graft-tts`), node **Qwen3-TTS speak** (`Qwen3TTSSpeak`), category Audio > Speech. Arch id `qwen3_tts` (kind `tts`,
+folders). Sources and licence: `graft_tts/qwen3tts/SOURCE.md` (QwenLM/Qwen3-TTS, Apache-2.0).
+
+## Files
+
+| Declared model | Folder holds | Size |
+|---|---|---|
+| `qwen3-tts-0.6b-base` | talker + speaker encoder, tokenizer files, `speech_tokenizer/` | 2.5 GB |
+| `qwen3-tts-0.6b-customvoice` | same, 9 speakers | 2.5 GB |
+| `qwen3-tts-1.7b-base` | same, larger clone model | 4.5 GB |
+| `qwen3-tts-1.7b-customvoice` | same, 9 speakers and an instruct line | 4.5 GB |
+| `qwen3-tts-1.7b-voicedesign` | same, voice from a description | 4.5 GB |
+
+The mode (Base, CustomVoice, VoiceDesign) is read from the folder's `config.json`. Only the 12 Hz models are supported.
+
+## Node
+
+`Qwen3TTSSpeak(model, text, language, reference?, reference_text?, x_vector_only, speaker, instruct, temperature, top_k, top_p, repetition_penalty, subtalker_*, greedy, max_new_tokens, text_mode, stream, seed) -> audio`
+
+- `audio` is 24 kHz mono (`[1, 1, samples]`). Speech is made at 12.5 frames per second of 16 codebooks (one frame = 1920 samples).
+- **Base**: connect `reference` (a clean clip of 3 s or more). With `reference_text` (what the clip says) the model continues the clip, which
+  gives the closest voice; with `x_vector_only` only the speaker's timbre is kept and no transcript is needed.
+- **CustomVoice**: pick a `speaker` (ryan, aiden, vivian, serena, uncle_fu, dylan, eric, ono_anna, sohee). The 1.7B model also reads `instruct`
+  ("whisper softly", "excited and fast"); the 0.6B model ignores it.
+- **VoiceDesign**: describe the voice in `instruct` ("a calm older man, slow, warm").
+- `language`: auto, english, chinese, german, italian, portuguese, spanish, japanese, korean, french, russian.
+- Streaming: with `stream` on, the decoded speech reaches the Audio preview while it is made; the final file replaces it.
+- Weights run in bf16 (as shipped); the run is offline.
+
+## Limits
+
+- Batch size one; text is spoken in one pass (very long text hits `max_new_tokens`, 4096 frames = about 5.5 minutes).
+- The dialect speakers (Beijing, Sichuan) follow the checkpoint's own dialect table when it lists them.
+- Resampling and mel filters come from Graft's dsp module, so a reference's conditioning differs from upstream by tiny amounts.

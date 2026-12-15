@@ -1,0 +1,2125 @@
+{
+  "manifest_version": 1,
+  "name": "graft.tts",
+  "version": "0.1.0",
+  "title": "Graft speech",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "kokoro",
+      "title": "Kokoro"
+    },
+    {
+      "id": "spacy_en",
+      "title": "spaCy English"
+    },
+    {
+      "id": "whisper_stt",
+      "title": "Whisper (speech to text)"
+    },
+    {
+      "id": "chatterbox",
+      "title": "Chatterbox"
+    },
+    {
+      "id": "chatterbox_turbo",
+      "title": "Chatterbox Turbo"
+    },
+    {
+      "id": "chatterbox_multilingual",
+      "title": "Chatterbox multilingual"
+    },
+    {
+      "id": "qwen3_tts",
+      "title": "Qwen3-TTS"
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "ChatterboxSpeak",
+      "version": "1.0",
+      "title": "Chatterbox speak",
+      "category": "audio/speech",
+      "description": "Speak text with Chatterbox (24 kHz), cloning the voice of a short reference clip. The folder decides the model: English (exaggeration and cfg_weight steer emotion and pacing), Turbo (350M, fast, paralinguistic tags in the text: [laugh], [chuckle], [cough] ...; needs a reference over 5 s; ignores exaggeration, cfg_weight and min_p) and multilingual V3 (23 languages, pick language). Without a reference the model's built-in voice is used. Long text is spoken in pieces at sentence ends. Every clip carries Perth's inaudible watermark, as upstream does; turn watermark off to leave it out. Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "The voice to clone: a clean clip of 6 s or more (Turbo: over 5 s). Empty: built-in voice.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Multilingual model only.",
+          "constraints": {
+            "choices": [
+              "ar",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fi",
+              "fr",
+              "he",
+              "hi",
+              "it",
+              "ja",
+              "ko",
+              "ms",
+              "nl",
+              "no",
+              "pl",
+              "pt",
+              "ru",
+              "sv",
+              "sw",
+              "tr",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "en"
+        },
+        {
+          "name": "exaggeration",
+          "ty": "Float",
+          "description": "Emotion intensity. Higher is more expressive and faster; lower cfg_weight with it.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "cfg_weight",
+          "ty": "Float",
+          "description": "Guidance towards the reference's pacing. 0 also stops an accent from the reference leaking into another language.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.8
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "description": "0 = the model's own default (1.0; Turbo 0.95).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "min_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.5,
+            "step": 0.01
+          },
+          "default": 0.05
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "description": "Turbo only.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 5000,
+            "step": 1
+          },
+          "default": 1000
+        },
+        {
+          "name": "repetition_penalty",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 1.2
+        },
+        {
+          "name": "pause",
+          "ty": "Float",
+          "description": "Seconds of silence between spoken pieces.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "normalize_loudness",
+          "ty": "Bool",
+          "description": "Turbo: level the reference clip to -27 LUFS first.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "watermark",
+          "ty": "Bool",
+          "description": "Add Perth's inaudible watermark (on by default, as upstream). Off leaves the speech unmarked.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.chatterbox.nodes:chatterbox_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chatterbox",
+        "multilingual",
+        "narration",
+        "say",
+        "speech",
+        "text to speech",
+        "tts",
+        "turbo",
+        "voice clone",
+        "voice cloning"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "KokoroSpeak",
+      "version": "1.0",
+      "title": "Kokoro speak",
+      "category": "audio/speech",
+      "description": "Speak text with Kokoro-82M (24 kHz, English voices). `voice` is one preset (af_heart, bm_george, ...) or a blend (af_heart:0.7,af_bella:0.3; American and British voices are not mixed). `speed` stretches speech; a new line starts a new piece, `pause` seconds of silence go between pieces. Markup [word](/phonemes/) sets a pronunciation. The phonemes that were spoken come out as text. Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text_front_end",
+          "ty": "ModelDir<g2p_model>",
+          "label": "Text front end",
+          "description": "spaCy English folder (en_core_web_sm) Kokoro's pronunciation rules read.",
+          "widget": {
+            "model": {
+              "kind": "g2p_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "voice",
+          "ty": "String",
+          "description": "A preset voice, or a blend: af_heart:0.7,af_bella:0.3.",
+          "constraints": {},
+          "default": "af_heart"
+        },
+        {
+          "name": "speed",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.5,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "pause",
+          "ty": "Float",
+          "description": "Seconds of silence between pieces.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Noise of the vocoder's voicing.",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        },
+        {
+          "name": "phonemes",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.kokoro.nodes:kokoro_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "kokoro",
+        "narration",
+        "say",
+        "speech",
+        "text to speech",
+        "tts",
+        "voice"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "PerthDetect",
+      "version": "1.0",
+      "title": "Perth watermark detect",
+      "category": "audio/speech",
+      "description": "Read Perth's watermark score of a clip (the detector Chatterbox's watermark is made for): about 1 when the clip carries the watermark, about 0 when it does not. Speech only; heavy re-encoding or editing lowers the score.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "score",
+          "ty": "Float"
+        },
+        {
+          "name": "watermarked",
+          "ty": "Bool"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.chatterbox.nodes:perth_detect",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chatterbox",
+        "detect",
+        "perth",
+        "synthetic speech",
+        "watermark"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "Qwen3TTSSpeak",
+      "version": "1.0",
+      "title": "Qwen3-TTS speak",
+      "category": "audio/speech",
+      "description": "Speak text with Qwen3-TTS (24 kHz, 12.5 Hz speech tokens, 10 languages). The folder decides the mode: Base clones the voice of a reference clip (3 s or more; with reference_text the model continues the clip, with x_vector_only it keeps only the speaker's timbre), CustomVoice speaks as one of 9 built-in speakers (the 1.7B model also takes an instruct line for style and emotion), VoiceDesign invents a voice from the description in instruct. The speech appears in the Audio preview as it is made (stream). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "auto lets the model pick from the text.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "english",
+              "chinese",
+              "german",
+              "italian",
+              "portuguese",
+              "spanish",
+              "japanese",
+              "korean",
+              "french",
+              "russian"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "Base only: the voice to clone, a clean clip of 3 s or more.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_text",
+          "ty": "String",
+          "description": "Base only: what the reference clip says (needed unless x_vector_only is on).",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "x_vector_only",
+          "ty": "Bool",
+          "description": "Base only: keep just the speaker's timbre from the reference, no transcript needed; the voice is less close.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "speaker",
+          "ty": "String",
+          "description": "CustomVoice only: one of the 9 built-in speakers.",
+          "constraints": {
+            "choices": [
+              "",
+              "ryan",
+              "aiden",
+              "vivian",
+              "serena",
+              "uncle_fu",
+              "dylan",
+              "eric",
+              "ono_anna",
+              "sohee"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "instruct",
+          "ty": "String",
+          "description": "CustomVoice (1.7B) and VoiceDesign: how the voice should sound, for example \"a calm older man, slow, warm\".",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.9
+        },
+        {
+          "name": "top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 3000,
+            "step": 1
+          },
+          "default": 50
+        },
+        {
+          "name": "top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "repetition_penalty",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.05
+        },
+        {
+          "name": "subtalker_temperature",
+          "ty": "Float",
+          "description": "Temperature of the fine codebooks (codebooks 1 to 15).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.9
+        },
+        {
+          "name": "subtalker_top_k",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 1
+          },
+          "default": 50
+        },
+        {
+          "name": "subtalker_top_p",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "greedy",
+          "ty": "Bool",
+          "description": "No sampling: always the most likely token.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "Frames of speech, 12.5 per second (4096 is about 5.5 minutes).",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 64
+          },
+          "default": 4096
+        },
+        {
+          "name": "text_mode",
+          "ty": "String",
+          "description": "text first: the whole text goes in before speech starts (CustomVoice and VoiceDesign default); text with speech: the text is fed in step by step (Base default).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "text first",
+              "text with speech"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "stream",
+          "ty": "Bool",
+          "description": "Play the speech in the Audio preview while it is made.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.qwen3tts.nodes:qwen3_tts_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "custom voice",
+        "narration",
+        "qwen",
+        "qwen3",
+        "speech",
+        "text to speech",
+        "tts",
+        "voice clone",
+        "voice cloning",
+        "voice design"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "WhisperTranscribe",
+      "version": "1.0",
+      "title": "Whisper speech to text",
+      "category": "audio/speech",
+      "description": "Transcribe speech with Whisper (large-v3-turbo files). Timestamps: segment gives Whisper's own segments, word times every word and groups the words into cues (a cue ends at a sentence end, at a pause over one second or at max_chars). cues is the JSON string the subtitle nodes read (Save subtitles, Add soft subtitles); segments, starts and ends hold one entry per cue for a Map node. Language auto detects it per 30 s window; translate renders speech in another language as English (the turbo model was not trained for it; use the full large-v3 files for translation). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<stt>",
+          "widget": {
+            "model": {
+              "kind": "stt",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Spoken language, or auto to detect it.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "en",
+              "zh",
+              "de",
+              "es",
+              "ru",
+              "ko",
+              "fr",
+              "ja",
+              "pt",
+              "tr",
+              "pl",
+              "ca",
+              "nl",
+              "ar",
+              "sv",
+              "it",
+              "id",
+              "hi",
+              "fi",
+              "vi",
+              "he",
+              "uk",
+              "el",
+              "ms",
+              "cs",
+              "ro",
+              "da",
+              "hu",
+              "ta",
+              "no",
+              "th",
+              "ur",
+              "hr",
+              "bg",
+              "lt",
+              "la",
+              "mi",
+              "ml",
+              "cy",
+              "sk",
+              "te",
+              "fa",
+              "lv",
+              "bn",
+              "sr",
+              "az",
+              "sl",
+              "kn",
+              "et",
+              "mk",
+              "br",
+              "eu",
+              "is",
+              "hy",
+              "ne",
+              "mn",
+              "bs",
+              "kk",
+              "sq",
+              "sw",
+              "gl",
+              "mr",
+              "pa",
+              "si",
+              "km",
+              "sn",
+              "yo",
+              "so",
+              "af",
+              "oc",
+              "ka",
+              "be",
+              "tg",
+              "sd",
+              "gu",
+              "am",
+              "yi",
+              "lo",
+              "uz",
+              "fo",
+              "ht",
+              "ps",
+              "tk",
+              "nn",
+              "mt",
+              "sa",
+              "lb",
+              "my",
+              "bo",
+              "tl",
+              "mg",
+              "as",
+              "tt",
+              "haw",
+              "ln",
+              "ha",
+              "ba",
+              "jw",
+              "su"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "task",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "transcribe",
+              "translate"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "transcribe"
+        },
+        {
+          "name": "timestamps",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "segment",
+              "word"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "segment"
+        },
+        {
+          "name": "max_chars",
+          "ty": "Int",
+          "description": "Longest cue in characters when timestamps is word; 0 = no limit.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 400,
+            "step": 1
+          },
+          "default": 84
+        },
+        {
+          "name": "beams",
+          "ty": "Int",
+          "description": "Beam search width; 1 is greedy.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "batch_size",
+          "ty": "Int",
+          "description": "30 s windows decoded together.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 32,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        },
+        {
+          "name": "cues",
+          "ty": "String"
+        },
+        {
+          "name": "segments",
+          "ty": "List<String>"
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.whisper.nodes:whisper_transcribe",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "asr",
+        "captions",
+        "dictation",
+        "speech to text",
+        "stt",
+        "subtitles",
+        "transcribe",
+        "transcription",
+        "whisper"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "audio/speech": "Speech"
+  },
+  "model_rules": [
+    {
+      "kind": "tts",
+      "arch": "chatterbox",
+      "description": "Chatterbox English folder (ve, t3_cfg, s3gen, tokenizer.json)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_cfg.safetensors",
+        "s3gen.safetensors",
+        "tokenizer.json"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "chatterbox_turbo",
+      "description": "Chatterbox Turbo folder (ve, t3_turbo_v1, s3gen_meanflow, GPT-2 tokenizer files)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_turbo_v1.safetensors",
+        "s3gen_meanflow.safetensors",
+        "vocab.json",
+        "merges.txt"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "chatterbox_multilingual",
+      "description": "Chatterbox multilingual V3 folder (ve, t3_mtl23ls_v3, s3gen, grapheme tokenizer)",
+      "folder": true,
+      "files": [
+        "ve.safetensors",
+        "t3_mtl23ls_v3.safetensors",
+        "s3gen.safetensors",
+        "grapheme_mtl_merged_expanded_v1.json"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "kokoro",
+      "description": "Kokoro-82M folder (config.json, kokoro-v1_0.pth, voices/)",
+      "folder": true,
+      "files": [
+        "config.json",
+        "kokoro-v1_0.pth"
+      ]
+    },
+    {
+      "kind": "g2p_model",
+      "arch": "spacy_en",
+      "description": "spaCy English pipeline folder (en_core_web_sm)",
+      "folder": true,
+      "files": [
+        "meta.json",
+        "config.cfg",
+        "tagger/model"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "qwen3_tts",
+      "description": "Qwen3-TTS folder (config.json, model.safetensors, tokenizer files, speech_tokenizer/)",
+      "folder": true,
+      "config": {
+        "model_type": "qwen3_tts"
+      },
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "vocab.json",
+        "merges.txt",
+        "speech_tokenizer/model.safetensors"
+      ]
+    },
+    {
+      "kind": "stt",
+      "arch": "whisper_stt",
+      "description": "Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)",
+      "folder": true,
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "preprocessor_config.json",
+        "tokenizer.json"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "kokoro-82m",
+      "title": "Kokoro 82M (text to speech, 54 voices)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "hexgrad/Kokoro-82M",
+        "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+        "patterns": [
+          "config.json",
+          "kokoro-v1_0.pth",
+          "voices/a?_*.pt",
+          "voices/b?_*.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 2351,
+          "sha256": "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f"
+        },
+        {
+          "path": "kokoro-v1_0.pth",
+          "size": 327212226,
+          "sha256": "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"
+        },
+        {
+          "path": "voices/af_alloy.pt",
+          "size": 523425,
+          "sha256": "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3"
+        },
+        {
+          "path": "voices/af_aoede.pt",
+          "size": 523425,
+          "sha256": "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4"
+        },
+        {
+          "path": "voices/af_bella.pt",
+          "size": 523425,
+          "sha256": "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6"
+        },
+        {
+          "path": "voices/af_heart.pt",
+          "size": 523425,
+          "sha256": "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff"
+        },
+        {
+          "path": "voices/af_jessica.pt",
+          "size": 523435,
+          "sha256": "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87"
+        },
+        {
+          "path": "voices/af_kore.pt",
+          "size": 523420,
+          "sha256": "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d"
+        },
+        {
+          "path": "voices/af_nicole.pt",
+          "size": 523430,
+          "sha256": "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da"
+        },
+        {
+          "path": "voices/af_nova.pt",
+          "size": 523420,
+          "sha256": "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2"
+        },
+        {
+          "path": "voices/af_river.pt",
+          "size": 523425,
+          "sha256": "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f"
+        },
+        {
+          "path": "voices/af_sarah.pt",
+          "size": 523425,
+          "sha256": "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9"
+        },
+        {
+          "path": "voices/af_sky.pt",
+          "size": 523351,
+          "sha256": "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c"
+        },
+        {
+          "path": "voices/am_adam.pt",
+          "size": 523420,
+          "sha256": "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34"
+        },
+        {
+          "path": "voices/am_echo.pt",
+          "size": 523420,
+          "sha256": "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8"
+        },
+        {
+          "path": "voices/am_eric.pt",
+          "size": 523420,
+          "sha256": "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae"
+        },
+        {
+          "path": "voices/am_fenrir.pt",
+          "size": 523430,
+          "sha256": "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a"
+        },
+        {
+          "path": "voices/am_liam.pt",
+          "size": 523420,
+          "sha256": "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518"
+        },
+        {
+          "path": "voices/am_michael.pt",
+          "size": 523435,
+          "sha256": "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37"
+        },
+        {
+          "path": "voices/am_onyx.pt",
+          "size": 523420,
+          "sha256": "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584"
+        },
+        {
+          "path": "voices/am_puck.pt",
+          "size": 523420,
+          "sha256": "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223"
+        },
+        {
+          "path": "voices/am_santa.pt",
+          "size": 523425,
+          "sha256": "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7"
+        },
+        {
+          "path": "voices/bf_alice.pt",
+          "size": 523425,
+          "sha256": "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3"
+        },
+        {
+          "path": "voices/bf_emma.pt",
+          "size": 523420,
+          "sha256": "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701"
+        },
+        {
+          "path": "voices/bf_isabella.pt",
+          "size": 523440,
+          "sha256": "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd"
+        },
+        {
+          "path": "voices/bf_lily.pt",
+          "size": 523420,
+          "sha256": "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285"
+        },
+        {
+          "path": "voices/bm_daniel.pt",
+          "size": 523430,
+          "sha256": "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d"
+        },
+        {
+          "path": "voices/bm_fable.pt",
+          "size": 523425,
+          "sha256": "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c"
+        },
+        {
+          "path": "voices/bm_george.pt",
+          "size": 523430,
+          "sha256": "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b"
+        },
+        {
+          "path": "voices/bm_lewis.pt",
+          "size": 523425,
+          "sha256": "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e"
+        }
+      ],
+      "description": "Kokoro v1.0 weights, config and every preset voice. English voices (af_, am_, bf_, bm_) work in Graft.",
+      "arch": "kokoro",
+      "folder": true,
+      "required": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M"
+      }
+    },
+    {
+      "id": "spacy-en-core-web-sm",
+      "title": "spaCy English tagger (en_core_web_sm)",
+      "kind": "g2p_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "spacy/en_core_web_sm",
+        "revision": "8fb6f8155286360bf5486fe399e2738d1df7ded2",
+        "patterns": [
+          "meta.json",
+          "config.cfg",
+          "tokenizer",
+          "attribute_ruler/*",
+          "lemmatizer/**",
+          "ner/*",
+          "parser/*",
+          "senter/*",
+          "tagger/*",
+          "tok2vec/*",
+          "vocab/*"
+        ]
+      },
+      "files": [
+        {
+          "path": "attribute_ruler/patterns",
+          "size": 14735,
+          "sha256": "f8b97f7ebef9b8536bba5f0fc1e73af6183563e96e2325bcbb021b8c6dbc6683"
+        },
+        {
+          "path": "config.cfg",
+          "size": 5527,
+          "sha256": "65c545ca2da5bd4b87b22d4917318605360b37dee6ed6b18516a036f87319f79"
+        },
+        {
+          "path": "lemmatizer/lookups/lookups.bin",
+          "size": 972893,
+          "sha256": "eb64f40c0f8396d1762730c0ddf4dad2a52d138f5a389f71a1a1d088173b7737"
+        },
+        {
+          "path": "meta.json",
+          "size": 10085,
+          "sha256": "5fc475fbe5bb0317249fd7e51c22d53052345bb23f13eaf149ff590223964d1c"
+        },
+        {
+          "path": "ner/cfg",
+          "size": 221,
+          "sha256": "a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d"
+        },
+        {
+          "path": "ner/model",
+          "size": 6154601,
+          "sha256": "6f47ca062eb419c8ffb7d3023e6fbc4b2eb21dab14c5d49aa5e5586228b87405"
+        },
+        {
+          "path": "ner/moves",
+          "size": 1064,
+          "sha256": "d82b13473ebd33e0396004dd22f00c71fe3c1251742bf1f7c4554f23fd3b0af4"
+        },
+        {
+          "path": "parser/cfg",
+          "size": 222,
+          "sha256": "e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780"
+        },
+        {
+          "path": "parser/model",
+          "size": 319909,
+          "sha256": "a1836fbc02b3924b2fd5f65325c58ae852ff112db1090ca724e5a801e68b85fd"
+        },
+        {
+          "path": "parser/moves",
+          "size": 1571,
+          "sha256": "ec41318c32eb7f9e4d8f050b2e8466ee67954d2d3455c1aec73abf46c82dd67f"
+        },
+        {
+          "path": "senter/cfg",
+          "size": 23,
+          "sha256": "2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103"
+        },
+        {
+          "path": "senter/model",
+          "size": 197089,
+          "sha256": "e62c2504dcdc66144b30c048100af05f12207f933f6d669982b947ae71ffdeef"
+        },
+        {
+          "path": "tagger/cfg",
+          "size": 615,
+          "sha256": "d484c3d9391f37bf9c727aa2eb4c477a24cb103020f95e52dc37842818b50118"
+        },
+        {
+          "path": "tagger/model",
+          "size": 19829,
+          "sha256": "fb00ef592a2a464d95dd889ce424952ae7fd64e095153054c310345198cc0fc4"
+        },
+        {
+          "path": "tok2vec/cfg",
+          "size": 4,
+          "sha256": "f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de"
+        },
+        {
+          "path": "tok2vec/model",
+          "size": 6269370,
+          "sha256": "42d8414521eaf75f817bd1b351b26039a22a912bb2617f95ead305420f2ebffd"
+        },
+        {
+          "path": "tokenizer",
+          "size": 77066,
+          "sha256": "b014e8bba4958b120af2d0c1c63eabb7c00379f2bacaf10df7c5325efd2ea467"
+        },
+        {
+          "path": "vocab/key2row",
+          "size": 1,
+          "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+        },
+        {
+          "path": "vocab/lookups.bin",
+          "size": 70040,
+          "sha256": "fce9c883c56165f29573cc938c2a1c9d417ac61bd8f56b671dd5f7996de70682"
+        },
+        {
+          "path": "vocab/strings.json",
+          "size": 1103983,
+          "sha256": "b1966d1f07a05b68576df07f43f40203b4e11124ad82cc839e8312ad8d7fdae7"
+        },
+        {
+          "path": "vocab/vectors",
+          "size": 128,
+          "sha256": "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706"
+        },
+        {
+          "path": "vocab/vectors.cfg",
+          "size": 22,
+          "sha256": "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5"
+        }
+      ],
+      "description": "Part-of-speech tagger Kokoro's English pronunciation rules read; used offline.",
+      "arch": "spacy_en",
+      "folder": true,
+      "required": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/spacy/en_core_web_sm"
+      }
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "title": "Whisper large-v3 turbo (speech to text, 99 languages)",
+      "kind": "stt",
+      "source": {
+        "type": "hugging_face",
+        "repo": "openai/whisper-large-v3-turbo",
+        "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "patterns": [
+          "*.json",
+          "merges.txt",
+          "model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "size": 34648,
+          "sha256": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0"
+        },
+        {
+          "path": "config.json",
+          "size": 1256,
+          "sha256": "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a"
+        },
+        {
+          "path": "generation_config.json",
+          "size": 3772,
+          "sha256": "cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c"
+        },
+        {
+          "path": "merges.txt",
+          "size": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1617824864,
+          "sha256": "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1"
+        },
+        {
+          "path": "normalizer.json",
+          "size": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "size": 340,
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 2186,
+          "sha256": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 2710337,
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 282843,
+          "sha256": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389"
+        },
+        {
+          "path": "vocab.json",
+          "size": 1036558,
+          "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387"
+        }
+      ],
+      "description": "OpenAI Whisper large-v3 turbo in the transformers layout: transcription with segment or word timestamps.",
+      "arch": "whisper_stt",
+      "folder": true,
+      "required": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+      }
+    },
+    {
+      "id": "chatterbox-english",
+      "title": "Chatterbox (English voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox",
+        "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+        "patterns": [
+          "conds.pt",
+          "s3gen.safetensors",
+          "t3_cfg.safetensors",
+          "tokenizer.json",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "conds.pt",
+          "size": 107374,
+          "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "size": 1056484620,
+          "sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "t3_cfg.safetensors",
+          "size": 2129653744,
+          "sha256": "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 25470,
+          "sha256": "d71e3a44eabb1784df9a68e9f95b251ecbf1a7af6a9f50835856b2ca9d8c14a5"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Resemble AI Chatterbox 0.5B: English text to speech with emotion exaggeration and voice cloning from a short reference clip.",
+      "arch": "chatterbox",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox"
+      }
+    },
+    {
+      "id": "chatterbox-turbo",
+      "title": "Chatterbox Turbo (350M, paralinguistic tags)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox-turbo",
+        "revision": "749d1c1a46eb10492095d68fbcf55691ccf137cd",
+        "patterns": [
+          "added_tokens.json",
+          "conds.pt",
+          "merges.txt",
+          "s3gen_meanflow.safetensors",
+          "special_tokens_map.json",
+          "t3_turbo_v1.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "size": 418,
+          "sha256": "72e4ab6acb0d9309ac3df4b526ae5fd80a2da5bc5ab7bb02d85096a374f69193"
+        },
+        {
+          "path": "conds.pt",
+          "size": 169454,
+          "sha256": "b1852099306fd6a7814eb9d0bd10186caba7249596cc23868f78a0eefbfa5033"
+        },
+        {
+          "path": "merges.txt",
+          "size": 456318,
+          "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+        },
+        {
+          "path": "s3gen_meanflow.safetensors",
+          "size": 1064875036,
+          "sha256": "d65cb687a2ed581ee6cc297e919ffefa63386944f42364ae13b78a594945514f"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 470,
+          "sha256": "92ba8063bf40aa163eadebbfe0de07c2aebe44cf0d4a9e8726580b0781fd2640"
+        },
+        {
+          "path": "t3_turbo_v1.safetensors",
+          "size": 1915480052,
+          "sha256": "fcf1f8c1d651bb7e3acd69ee5be269b4ac10c02980b7708213d598bc9f7cdf87"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 3878,
+          "sha256": "bca16a2ac1ddbd78b8d6228f0031884cc74b6ea54b967d6f6d2ebae9ccde23e6"
+        },
+        {
+          "path": "vocab.json",
+          "size": 999186,
+          "sha256": "f6bd25a65e4e63ca31360e9fb11c7e4f9a391a78385d640acd814092dd6eee4f"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Chatterbox Turbo: a 350M GPT-2 speech model with a two-step decoder and [laugh], [cough] style tags. Needs a reference clip over 5 s.",
+      "arch": "chatterbox_turbo",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox-turbo"
+      }
+    },
+    {
+      "id": "chatterbox-multilingual",
+      "title": "Chatterbox Multilingual V3 (23 languages)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ResembleAI/chatterbox",
+        "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+        "patterns": [
+          "Cangjie5_TC.json",
+          "conds.pt",
+          "grapheme_mtl_merged_expanded_v1.json",
+          "s3gen.safetensors",
+          "t3_mtl23ls_v3.safetensors",
+          "ve.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "Cangjie5_TC.json",
+          "size": 1920163,
+          "sha256": "7073fd9de919443ae88e0bd2449917a65fe54898a4413ed1edcc4b67f28bce8c"
+        },
+        {
+          "path": "conds.pt",
+          "size": 107374,
+          "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "size": 69989,
+          "sha256": "69632f47220a788a52ce2661d096453c5655e9bf25289d89a8d832c46ee07dbf"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "size": 1056484620,
+          "sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "t3_mtl23ls_v3.safetensors",
+          "size": 2143989928,
+          "sha256": "5abca8321ede76f8e61f1cc0d19aea6c946b28871017ce8726f8a69203f05953"
+        },
+        {
+          "path": "ve.safetensors",
+          "size": 5695784,
+          "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ],
+      "description": "Chatterbox Multilingual V3: 0.5B text to speech and voice cloning in 23 languages.",
+      "arch": "chatterbox_multilingual",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ResembleAI/chatterbox"
+      }
+    },
+    {
+      "id": "qwen3-tts-0.6b-base",
+      "title": "Qwen3-TTS 0.6B Base (voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        "revision": "5d83992436eae1d760afd27aff78a71d676296fc",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4494,
+          "sha256": "2e714c787c8edb98b05432685cddb634add2de4d4e645f653d68251ef72ba011"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1829344272,
+          "sha256": "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 0.6B Base: clones a voice from a reference clip of 3 seconds or more, 10 languages, 24 kHz. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+      }
+    },
+    {
+      "id": "qwen3-tts-0.6b-customvoice",
+      "title": "Qwen3-TTS 0.6B CustomVoice (9 speakers)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4908,
+          "sha256": "81aca2b6fac304944d8acf345272d8a9a727d5fc2e2e66b222ab4729340c7455"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1811626576,
+          "sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 0.6B CustomVoice: nine built-in speakers, 10 languages. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-base",
+      "title": "Qwen3-TTS 1.7B Base (voice cloning)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4494,
+          "sha256": "b4f01752d15a488abde3e1ab44723ae4f4b9e68a4037257b098b3737893cc1f9"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3857413744,
+          "sha256": "38fc7fc51c5e776e840414b6fd443962e9411b9654888fd7913e4da643cb857c"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B Base: clones a voice from a reference clip of 3 seconds or more; the larger model is closer to the reference. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-customvoice",
+      "title": "Qwen3-TTS 1.7B CustomVoice (9 speakers, style instruction)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4908,
+          "sha256": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3833402552,
+          "sha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B CustomVoice: nine built-in speakers with an instruct line for style and emotion. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+      }
+    },
+    {
+      "id": "qwen3-tts-1.7b-voicedesign",
+      "title": "Qwen3-TTS 1.7B VoiceDesign (voice from a description)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "patterns": [
+          "config.json",
+          "merges.txt",
+          "model.safetensors",
+          "tokenizer_config.json",
+          "vocab.json",
+          "speech_tokenizer/config.json",
+          "speech_tokenizer/model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4421,
+          "sha256": "aecd2cc4c1fe9edef1cb7ca7c401685a43879ad43f3f9e883f1c6760b61731e0"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 3833402552,
+          "sha256": "391e8db219f292c515297cdceeb43e4eae67cdde35fa57e79a6a8a532fca0522"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 7344,
+          "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "size": 2336,
+          "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "size": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        }
+      ],
+      "description": "Qwen3-TTS 1.7B VoiceDesign: invents a voice from a written description. Includes the 12 Hz speech tokenizer.",
+      "arch": "qwen3_tts",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+      }
+    }
+  ],
+  "manifest_hash": "2ad8bf830727a4a4ef0de3e00460399d5c7096c7067a3568c376ec4e1a444430",
+  "code_hash": "b92496ae50e4d77ac422b1fca687b6d62c71fe4161d383ab2bc01d333865d87a"
+}

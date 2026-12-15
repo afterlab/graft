@@ -29,7 +29,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         job.count(true);
         job.keep(&hit);
         job.set_node(&path, NodeRunState::Cached);
-        if n.spec.output_node && !memory::is_memory(n) {
+        if outputs::records(n) && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
         }
         memory::after_use(&inst, i, &hit);
@@ -57,7 +57,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
                 }
                 _ => inst.unkept(&outs),
             }
-            if n.spec.output_node && !memory::is_memory(n) {
+            if outputs::records(n) && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());
             }
             let ms = job

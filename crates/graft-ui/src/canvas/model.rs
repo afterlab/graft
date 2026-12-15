@@ -14,11 +14,17 @@ use std::rc::Rc;
 pub enum MediaSpec {
     /// An output node: one viewer for the files of its latest run.
     Output,
-    /// `NodeSpec.view = Compare`: the ports holding sides A and B, image or video, and the input that
-    /// holds the mode with its value now.
-    Compare { a: SharedString, b: SharedString, video: bool, mode_input: Option<SharedString>, mode: Option<SharedString> },
-    /// A `video`, `audio` or `text_file` widget: the input's index, the family and the extensions.
-    Loader { input: usize, kind: FileKind, extensions: Rc<[String]> },
+    /// `NodeSpec.view = Compare`: the ports holding sides A and B, image, video or audio, and the input
+    /// that holds the mode with its value now.
+    Compare { a: SharedString, b: SharedString, video: bool, audio: bool, mode_input: Option<SharedString>, mode: Option<SharedString> },
+    /// A `video`, `audio` or `text_file` widget: the input's index, the family and the extensions;
+    /// `range`: the start and end inputs a `time_range` hint ties to this audio input.
+    Loader { input: usize, kind: FileKind, extensions: Rc<[String]>, range: Option<(usize, usize)> },
+    /// `NodeSpec.view = AudioRange`: the sound of output `source` with a region kept in the inputs
+    /// `start` and `end` (row indices).
+    AudioRange { source: SharedString, start: usize, end: usize },
+    /// `NodeView::Stems`: the sounds of these output ports as lanes with solo, mute and gain.
+    Stems { sources: Vec<SharedString> },
 }
 
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.
@@ -108,6 +114,12 @@ pub enum WidgetKind {
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
     Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
+    /// ABC notation: the lead sheet over the editable text, with a sine audition.
+    Abc,
+    /// Song lyrics: section tags highlighted and checked, an outline, insert-section, counts against limits.
+    Lyrics { max_chars: Option<u32>, max_tokens: Option<u32> },
+    /// A music caption form whose value is the composed caption text.
+    Caption,
     /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
     /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
     /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
@@ -135,6 +147,9 @@ impl WidgetKind {
             WidgetKind::Points { .. } => "points",
             WidgetKind::Crop { .. } => "crop",
             WidgetKind::Model { .. } => "model",
+            WidgetKind::Abc => "abc",
+            WidgetKind::Lyrics { .. } => "lyrics",
+            WidgetKind::Caption => "caption",
             WidgetKind::Rows { .. } => "rows",
         }
     }

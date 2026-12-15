@@ -67,6 +67,11 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Video {} => WidgetKind::File { kind: FileKind::Video, extensions: extensions(&[]) },
         WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
         WidgetHint::TextFile { extensions: ext } => WidgetKind::File { kind: FileKind::Text, extensions: extensions(ext) },
+        WidgetHint::AbcScore {} => WidgetKind::Abc,
+        // Seconds: a number row; the audio input's waveform draws and edits the region.
+        WidgetHint::TimeRange { .. } => number(port, false),
+        WidgetHint::Lyrics { max_chars, max_tokens } => WidgetKind::Lyrics { max_chars: *max_chars, max_tokens: *max_tokens },
+        WidgetHint::StructuredCaption {} => WidgetKind::Caption,
         WidgetHint::RepeatRows { columns, files, tags_from } => WidgetKind::Rows {
             columns: super::controls::repeat_rows::columns(columns),
             list: matches!(ty, Some(Type::List(_))),
@@ -112,7 +117,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
+        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

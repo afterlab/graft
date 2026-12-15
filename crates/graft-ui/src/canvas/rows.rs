@@ -59,8 +59,13 @@ fn field_pad() -> f32 {
 /// (estimated from the average glyph advance: geometry never reads the layout back).
 pub fn prompt_lines(text: &str, node_width: f32) -> usize {
     let inner = node_width - 2.0 * tk::space(Space::M) - 2.0 * tk::space(Space::Xs);
-    let per_line = (inner / (tk::font(tk::canvas::NODE_LABEL_TYPE).size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
-    super::prompt::wrap(text, per_line).len().clamp(tk::canvas::PROMPT_MIN_LINES, tk::canvas::PROMPT_MAX_LINES)
+    let per_line = (inner
+        / (tk::font(tk::canvas::NODE_LABEL_TYPE).size * tk::canvas::PROSE_ADVANCE))
+        .floor()
+        .max(1.0) as usize;
+    super::prompt::wrap(text, per_line)
+        .len()
+        .clamp(tk::canvas::PROMPT_MIN_LINES, tk::canvas::PROMPT_MAX_LINES)
 }
 
 /// A prompt field's height for its text.
@@ -71,7 +76,11 @@ pub fn prompt_field(text: &str, node_width: f32) -> f32 {
 /// The height of the first line of an input row: the label line, where its socket sits. An input
 /// with a control puts a caption line above its full-width control.
 pub fn first_line(row: &InputRow) -> f32 {
-    if captioned(row) { tk::size(Size::NodeCaption) } else { self::row() }
+    if captioned(row) {
+        tk::size(Size::NodeCaption)
+    } else {
+        self::row()
+    }
 }
 
 /// Whether the row has a control, which sits full width under the label (its caption line). A linked
@@ -83,7 +92,12 @@ pub fn captioned(row: &InputRow) -> bool {
 /// Whether the row's label carries the required mark: an input the node cannot run without that a
 /// link or a picked file or model has to fill (inputs with a plain constant always have one).
 pub fn required(row: &InputRow) -> bool {
-    !row.port.optional && (!captioned(row) || matches!(row.widget, Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. })))
+    !row.port.optional
+        && (!captioned(row)
+            || matches!(
+                row.widget,
+                Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. })
+            ))
 }
 
 /// Height of a control under its caption line, for a widget kind.
@@ -97,6 +111,17 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
             prompt_field(text, node_width)
         }
         WidgetKind::Curve { .. } => tk::size(Size::NodeCurveHeight),
+        WidgetKind::Abc => {
+            let text = match value {
+                Value::Text(t) => t.clone(),
+                _ => gpui_kit::SharedString::default(),
+            };
+            super::controls::abc::height(&text, node_width)
+        }
+        WidgetKind::Lyrics { .. } => {
+            super::controls::lyrics::height(&value.display(None), node_width)
+        }
+        WidgetKind::Caption => super::controls::caption::height(&value.display(None), node_width),
         WidgetKind::Rows { columns, list, .. } => {
             let text = match value {
                 Value::Text(t) => t.as_ref(),
@@ -112,11 +137,12 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
 /// and the gap to the next row.
 pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
     match row.widget.as_ref().filter(|_| captioned(row)) {
-        Some(kind) => first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs),
+        Some(kind) => {
+            first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs)
+        }
         None => self::row(),
     }
 }
-
 
 /// Space above and below the media slot's content.
 pub fn media_pad() -> f32 {
@@ -142,7 +168,9 @@ fn min_fill(node: &CanvasNode) -> f32 {
 /// The media slot's content height that the node's hand-set height leaves under its rows (never
 /// less than the slot's rows and `NodePreviewMin`); `None` without a hand-set height or a slot.
 pub fn media_fill(node: &CanvasNode) -> Option<f32> {
-    let h = node.height.filter(|_| node.media.is_some() && !node.collapsed)?;
+    let h = node
+        .height
+        .filter(|_| node.media.is_some() && !node.collapsed)?;
     let room = h - node.slots.media_top - 2.0 * media_pad() - tk::space(Space::S);
     Some(room.max(min_fill(node)))
 }
@@ -168,7 +196,10 @@ pub fn compute(node: &CanvasNode) -> Slots {
 
 /// The card's parts with the media slot's content at `media` (else `node.media_height`).
 fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
-    let mut slots = Slots { inputs: vec![None; node.inputs.len()], ..Slots::default() };
+    let mut slots = Slots {
+        inputs: vec![None; node.inputs.len()],
+        ..Slots::default()
+    };
     if node.collapsed {
         slots.height = title();
         slots.content = title();
@@ -186,9 +217,14 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
             place(&mut slots, &mut y, i);
         }
     }
-    let advanced: Vec<usize> = (0..node.inputs.len()).filter(|i| foldable(&node.inputs[*i])).collect();
+    let advanced: Vec<usize> = (0..node.inputs.len())
+        .filter(|i| foldable(&node.inputs[*i]))
+        .collect();
     if !advanced.is_empty() {
-        slots.fold = Some(Span { top: y, height: row() });
+        slots.fold = Some(Span {
+            top: y,
+            height: row(),
+        });
         y += row();
         if node.fold_open {
             for i in &advanced {
@@ -201,7 +237,11 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
     slots.media_top = y;
     let media_height = media.unwrap_or(node.media_height);
     // A run preview takes the slot of a node that has none (`geometry::preview_rect`).
-    let shown = if node.media.is_some() { media_height } else { node.preview };
+    let shown = if node.media.is_some() {
+        media_height
+    } else {
+        node.preview
+    };
     if shown > 0.0 {
         let height = shown + 2.0 * media_pad();
         slots.media = Some(Span { top: y, height });

@@ -1,0 +1,55 @@
+[project]
+name = "graft-stems-nodes"
+version = "0.1.0"
+description = "Graft stem separation nodes: BS-RoFormer, Mel-Band RoFormer and Demucs v4 (more audio models join this pack)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "einops>=0.8",
+    "pyyaml>=6",
+    "safetensors>=0.6",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.stems"
+title = "Graft stems"
+sdk = ">=0.1, <0.2"
+modules = ["graft_stems.nodes"]
+# The nodes use the core pack's audio operations (resampling, mixing).
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+archs = [
+    { id = "bs_roformer", title = "BS-RoFormer" },
+    { id = "mel_band_roformer", title = "Mel-Band RoFormer" },
+    { id = "roformer", title = "RoFormer stem separator" },
+    { id = "demucs", title = "Demucs v4" },
+]
+
+[tool.graft.category_labels]
+"audio/stems" = "Stems"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_stems"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

@@ -2,7 +2,7 @@
 //! or two videos on one transport (wipe, side by side). Decoding and the difference run on media
 //! workers; textures are released with `drop_image` when replaced, hidden or at a coarse detail level.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use gpui_kit::*;
 
@@ -16,6 +16,7 @@ use super::{
 use crate::canvas::viewport::Lod;
 use crate::media::{
     MediaEvent, MediaSource,
+    audio::{AudioLayout, AudioPlayer, audio_transport_height},
     still::image::Tex,
     video::{PlayerLayout, VideoSource},
     widgets::ScrubBounds,
@@ -33,6 +34,8 @@ pub(super) enum Body {
     Empty,
     Images(ImagePair),
     Video(VideoPair),
+    /// Both sounds in one player: one clock, A or B playing, both waveforms drawn.
+    Audio(Entity<AudioPlayer>),
 }
 
 pub struct CompareView {
@@ -107,6 +110,7 @@ impl CompareView {
             Body::Empty => None,
             Body::Images(_) => Some(CompareMedia::Image),
             Body::Video(_) => Some(CompareMedia::Video),
+            Body::Audio(_) => Some(CompareMedia::Audio),
         }
     }
 
@@ -146,6 +150,31 @@ impl CompareView {
             pair.set_visible(active, cx);
         }
         cx.notify();
+    }
+
+    /// Compare two sounds on one clock (A plays first; the A/B buttons switch at the same position).
+    pub fn set_audios(&mut self, a: &Path, b: &Path, cx: &mut Context<Self>) {
+        self.reset();
+        let layout = self.audio_layout();
+        let player = cx.new(|cx| {
+            let mut p = AudioPlayer::new(layout, cx);
+            p.set_pair(a, b, cx);
+            p
+        });
+        player.update(cx, |p, cx| p.set_visible(self.active(), cx));
+        self.body = Body::Audio(player);
+        cx.notify();
+    }
+
+    /// The audio player's layout: the view's width, half the picture height for the two lanes.
+    fn audio_layout(&self) -> AudioLayout {
+        AudioLayout {
+            width: self.layout.width,
+            wave_height: (self.layout.max_height / 2.0)
+                .max(graft_tokens::size(graft_tokens::Size::NodeControl)),
+            zoom: self.layout.zoom,
+            fill: self.layout.fill,
+        }
     }
 
     /// Set the mode from outside (a `SetInput` on the node's `mode` input): no event.
@@ -227,7 +256,17 @@ impl CompareView {
     pub fn set_layout(&mut self, layout: PlayerLayout, cx: &mut Context<Self>) {
         self.layout = layout;
         if let Body::Video(pair) = &self.body {
-            pair.set_layout(PlayerLayout { fill: None, ..layout }, cx);
+            pair.set_layout(
+                PlayerLayout {
+                    fill: None,
+                    ..layout
+                },
+                cx,
+            );
+        }
+        if let Body::Audio(player) = &self.body {
+            let audio = self.audio_layout();
+            player.update(cx, |p, cx| p.set_layout(audio, cx));
         }
         cx.notify();
     }
@@ -235,7 +274,11 @@ impl CompareView {
     /// The width and the hand-set whole height (`PlayerLayout::fill`) the view lays out at.
     pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
         if self.layout.width != width || self.layout.fill != fill {
-            let layout = PlayerLayout { width, fill, ..self.layout };
+            let layout = PlayerLayout {
+                width,
+                fill,
+                ..self.layout
+            };
             self.set_layout(layout, cx);
         }
     }
@@ -250,6 +293,9 @@ impl CompareView {
 
     /// Height of the rows under the picture.
     pub fn overhead(&self) -> f32 {
+        if let Body::Audio(_) = self.body {
+            return audio_transport_height();
+        }
         layout::rows_height(&self.rows())
     }
 
@@ -281,13 +327,17 @@ impl CompareView {
     /// A visible compare at compact detail draws its pictures without controls: an image pair
     /// keeps its two textures, a video pair shows the frames its paused players hold.
     pub(super) fn shows_picture(&self) -> bool {
-        self.active() || (self.visible && self.lod == Lod::Compact && !matches!(self.body, Body::Empty))
+        self.active()
+            || (self.visible && self.lod == Lod::Compact && !matches!(self.body, Body::Empty))
     }
 
     fn activity_changed(&mut self, cx: &mut Context<Self>) {
         let active = self.active();
         if let Body::Video(pair) = &self.body {
             pair.set_visible(active, cx);
+        }
+        if let Body::Audio(player) = &self.body {
+            player.update(cx, |p, cx| p.set_visible(active, cx));
         }
         self.ensure_loaded();
         cx.notify();
@@ -328,6 +378,12 @@ impl CompareView {
 
     /// Height in design px at `width`, from tokens and file metadata.
     pub fn preferred_height(&self, width: f32) -> f32 {
+        if let Body::Audio(_) = self.body {
+            let audio = self.audio_layout();
+            return audio
+                .fill
+                .unwrap_or(audio.wave_height + audio_transport_height());
+        }
         let (_, picture) = self.picture_size(width);
         picture + layout::rows_height(&self.rows())
     }
@@ -340,7 +396,7 @@ impl CompareView {
                 w as f32 / h as f32
             }
             Body::Video(_) => self.video_aspect,
-            Body::Empty => 16.0 / 9.0,
+            Body::Audio(_) | Body::Empty => 16.0 / 9.0,
         };
         let avail = if self.mode == CompareMode::SideBySide {
             (width - layout::gap()) / 2.0
@@ -349,7 +405,8 @@ impl CompareView {
         };
         // A hand-set height: the picture area is what the rows leave, each picture letterboxed in it.
         if let Some(total) = self.layout.fill {
-            let area = (total - self.overhead()).max(graft_tokens::size(graft_tokens::Size::NodeControl));
+            let area =
+                (total - self.overhead()).max(graft_tokens::size(graft_tokens::Size::NodeControl));
             return (layout::fit(aspect, avail, area), area);
         }
         let (w, h) = layout::fit(aspect, avail, self.layout.max_height);
@@ -364,7 +421,7 @@ impl CompareView {
     /// The rows under the picture for the current media and mode.
     pub(super) fn rows(&self) -> Vec<Row> {
         match &self.body {
-            Body::Empty => Vec::new(),
+            Body::Empty | Body::Audio(_) => Vec::new(),
             Body::Images(pair) => {
                 let mut rows: Vec<Row> = self.mode_bar.then_some(Row::Modes).into_iter().collect();
                 if pair.len() > 1 {
@@ -380,7 +437,12 @@ impl CompareView {
                 }
                 rows
             }
-            Body::Video(_) => self.mode_bar.then_some(Row::Modes).into_iter().chain([Row::Scrub, Row::Transport]).collect(),
+            Body::Video(_) => self
+                .mode_bar
+                .then_some(Row::Modes)
+                .into_iter()
+                .chain([Row::Scrub, Row::Transport])
+                .collect(),
         }
     }
 
@@ -434,11 +496,14 @@ impl CompareView {
         if pair.is_empty() {
             return;
         }
-        if !pair.ready() && !pair.loading && pair.error.is_none()
-            && let Some(paths) = pair.paths() {
-                pair.loading = true;
-                images::request_pair(self.events.clone(), generation, pair.index, paths);
-            }
+        if !pair.ready()
+            && !pair.loading
+            && pair.error.is_none()
+            && let Some(paths) = pair.paths()
+        {
+            pair.loading = true;
+            images::request_pair(self.events.clone(), generation, pair.index, paths);
+        }
         let stale = pair.diff.as_ref().map(|d| d.gain) != Some(gain);
         if mode == CompareMode::Difference
             && pair.ready()

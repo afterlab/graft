@@ -508,11 +508,11 @@ impl Printer {
         }
     }
 
-    /// One `EngineEvent` per line for this run's jobs (previews carry pixels and are left out; logs only with --logs).
+    /// One `EngineEvent` per line for this run's jobs (previews and streamed audio carry samples and are left out; logs only with --logs).
     fn json_line(&self, event: &EngineEvent) {
         let ours = match event {
             EngineEvent::Run { run } => match run {
-                RunEvent::NodePreview { .. } => false,
+                RunEvent::NodePreview { .. } | RunEvent::NodeAudio { .. } => false,
                 RunEvent::Log { .. } | RunEvent::WorkerState { .. } => self.logs,
                 RunEvent::JobQueued { job, .. }
                 | RunEvent::JobStarted { job }

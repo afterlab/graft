@@ -9,9 +9,12 @@
 //! input, created only for nodes drawn as live cards (every visible node at the full level of
 //! detail, the live ones at the compact level) and evicted least recently used.
 
+pub mod abc;
 pub mod bbox;
+pub mod caption;
 pub mod crop;
 pub mod kit;
+pub mod lyrics;
 pub mod pose;
 pub mod rem;
 pub mod repeat_rows;
@@ -69,6 +72,8 @@ pub enum WidgetState {
     Area(Entity<TextareaState>),
     Slider(Entity<SliderState>),
     Select(Entity<SelectState<Vec<SharedString>>>),
+    /// Several fields composing one text value (the structured caption form).
+    Form(Entity<caption::Form>),
 }
 
 /// Things a card asks the canvas view to do besides setting a value.
@@ -142,6 +147,9 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Number { .. }
         | WidgetKind::Seed
         | WidgetKind::Prompt
+        | WidgetKind::Abc
+        | WidgetKind::Lyrics { .. }
+        | WidgetKind::Caption
         | WidgetKind::Color
         | WidgetKind::Bbox { .. }
         | WidgetKind::Points { .. }
@@ -174,7 +182,11 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
         }
-        WidgetKind::Prompt => {
+        WidgetKind::Caption => {
+            let text = input_text(value, kind);
+            WidgetState::Form(cx.new(|cx| caption::Form::new(&text, window, cx)))
+        }
+        WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } => {
             let text = input_text(value, kind);
             WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }
@@ -194,12 +206,19 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
+        (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
         (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
             Value::Text(s.read(cx).value())
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
+            // A field showing the text the value prints as holds that value: a value finer than the
+            // step (a region set to the millisecond on a 0.01 step) is not re-sent rounded.
+            let text = s.read(cx).value();
+            if text.trim() == current.display(Some(kind)).as_ref() {
+                return current.clone();
+            }
             let (lo, hi) = float_range(*min, *max);
-            s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
+            text.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
         }
         (WidgetState::Input(s), _) => {
             let (lo, hi) = int_range(kind);
@@ -217,6 +236,9 @@ struct Entry {
 #[derive(Default)]
 pub struct WidgetCache {
     entries: HashMap<Key, Entry>,
+    /// Rows a gesture just wrote (a region dragged on a waveform): the next rebind shows the
+    /// model's value in them even while one holds focus, so a stale draft is never committed.
+    resync: Vec<Key>,
     frame: u64,
     evicted: u64,
 }
@@ -253,6 +275,7 @@ impl WidgetCache {
         let handle = match self.entries.get(&key).map(|e| &e.state) {
             Some(WidgetState::Area(s)) => s.read(cx).focus_handle(cx),
             Some(WidgetState::Input(s)) => s.read(cx).focus_handle(cx),
+            Some(WidgetState::Form(f)) => f.read(cx).first_focus(cx),
             _ => return,
         };
         window.focus(&handle, cx);
@@ -285,10 +308,17 @@ impl WidgetCache {
         changed
     }
 
+    /// Marks rows (keys of the projection before the edit) to show the model's value at the next
+    /// rebind, focused or not.
+    pub fn resync(&mut self, keys: impl IntoIterator<Item = Key>) {
+        self.resync.extend(keys);
+    }
+
     /// After the model was rebuilt from the document (an edit, undo, redo): keys follow their
     /// rows through `remap` (rows that are gone lose their entity), and every entity that is not
     /// being typed into shows the model's value again.
     pub fn rebind(&mut self, remap: impl Fn(Key) -> Option<Key>, graph: &CanvasGraph, window: &mut Window, cx: &mut App) {
+        let forced: Vec<Key> = std::mem::take(&mut self.resync).into_iter().filter_map(&remap).collect();
         let old = std::mem::take(&mut self.entries);
         for (key, e) in old {
             match remap(key) {
@@ -301,12 +331,13 @@ impl WidgetCache {
         for (key, e) in &self.entries {
             let Some(row) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)) else { continue };
             let Some(kind) = row.widget.as_ref() else { continue };
-            if focused(&e.state, window, cx) || read(&e.state, kind, &row.value, cx) == row.value {
+            if (focused(&e.state, window, cx) && !forced.contains(key)) || read(&e.state, kind, &row.value, cx) == row.value {
                 continue;
             }
             match &e.state {
                 WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
                 WidgetState::Area(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Form(f) => f.update(cx, |f, cx| f.set_text(&row.value.display(Some(kind)), window, cx)),
                 WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
                 WidgetState::Select(s) => {
                     if let Value::Choice(i) = row.value {
@@ -356,6 +387,7 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
     match state {
         WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
         WidgetState::Area(s) => s.read(cx).focus_handle(cx).is_focused(window),
+        WidgetState::Form(f) => f.read(cx).focused(window, cx),
         _ => false,
     }
 }

@@ -23,6 +23,15 @@ renames or writes model files.
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
 | Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
+| ACE-Step 1.5 | the DiT, the 5 Hz language model, the VAE and the text encoder; text to music, repaint and extract; pack `graft-music`; [family page](families/ace-step.md) |
+| ACE Music V1 Flash | the DiT, the looped language model and the audio decoder, with streamed playback; [family page](families/ace-flash.md) |
+| YuE2 | lyrics and style tags to a song through an ABC score you can edit; [family page](families/yue2.md) |
+| MiniMax Music 3 | a structured music caption and lyrics to a song of up to 6 minutes; [family page](families/minimax-music3.md) |
+| Stable Audio 3 | small music, small sfx and medium models, the VAE and the text encoder; text, variation, inpaint and continuation; [family page](families/stable-audio-3.md) |
+| Stem separation | BS-RoFormer, Mel-Band RoFormer and Demucs files; pack `graft-stems`; [family page](families/stems.md) |
+| MMAudio | the 16 kHz and 44 kHz models for sound made to fit a video; pack `graft-mmaudio`; [family page](families/mmaudio.md) |
+| Speech (Kokoro, Chatterbox, Qwen3-TTS) | model folders for text to speech and voice cloning; pack `graft-tts`; family pages [Kokoro](families/kokoro-tts.md), [Chatterbox](families/chatterbox-tts.md), [Qwen3-TTS](families/qwen3-tts.md) |
+| Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts`; [family page](families/whisper.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |

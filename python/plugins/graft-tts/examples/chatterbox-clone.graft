@@ -1,0 +1,224 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a62",
+  "meta": {
+    "title": "Chatterbox: clone a voice in three models",
+    "description": "Kokoro speaks a 7 second reference line; Chatterbox English, Turbo (with a [chuckle] tag) and multilingual V3 (one French sentence) each speak new text in that voice. Every clip carries the Perth watermark; the third node shows the toggle.",
+    "tags": [
+      "audio",
+      "speech",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ref": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Reference voice (Kokoro)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro"
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en"
+          }
+        },
+        "text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        },
+        "voice": {
+          "value": "af_heart"
+        }
+      }
+    },
+    "n_en": {
+      "type": "graft.tts@1.0/ChatterboxSpeak",
+      "title": "Chatterbox English",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "chatterbox"
+          }
+        },
+        "text": {
+          "value": "Graft can clone a voice from a short reference clip and speak any sentence in it."
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        },
+        "exaggeration": {
+          "value": 0.5
+        },
+        "cfg_weight": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_turbo": {
+      "type": "graft.tts@1.0/ChatterboxSpeak",
+      "title": "Chatterbox Turbo",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "chatterbox_turbo"
+          }
+        },
+        "text": {
+          "value": "Oh, that is hilarious! [chuckle] Anyway, the new model is much faster."
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        }
+      }
+    },
+    "n_mtl": {
+      "type": "graft.tts@1.0/ChatterboxSpeak",
+      "title": "Chatterbox multilingual V3 (French)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "chatterbox_multilingual"
+          }
+        },
+        "text": {
+          "value": "Bonjour, ceci est le modèle de synthèse vocale multilingue."
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        },
+        "language": {
+          "value": "fr"
+        },
+        "cfg_weight": {
+          "value": 0
+        },
+        "watermark": {
+          "value": false
+        }
+      }
+    },
+    "n_save_en": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_en:audio"
+        },
+        "filename_prefix": {
+          "value": "chatterbox-english"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_turbo": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_turbo:audio"
+        },
+        "filename_prefix": {
+          "value": "chatterbox-turbo"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_mtl": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_mtl:audio"
+        },
+        "filename_prefix": {
+          "value": "chatterbox-multilingual"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_en:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ref": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_en": {
+          "pos": [
+            400,
+            -300
+          ]
+        },
+        "n_turbo": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_mtl": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_save_en": {
+          "pos": [
+            800,
+            -300
+          ]
+        },
+        "n_save_turbo": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_save_mtl": {
+          "pos": [
+            800,
+            300
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            800,
+            600
+          ]
+        }
+      }
+    }
+  }
+}

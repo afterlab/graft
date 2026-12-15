@@ -123,6 +123,9 @@ impl StillViewer {
         }
         match (&item.kind, &item.full) {
             (k, _) if k.is_picture() => self.picture(item, height, false),
+            (MediaKind::Text, Full::Text(t)) if super::abc::is_abc(&item.source) => {
+                super::abc::body(&item.source, &t.lines, height, cx)
+            }
             (MediaKind::Text, Full::Text(t)) => text_body(t, height),
             (MediaKind::Json, Full::Json(tree)) => self.json_body(tree, height, cx),
             (MediaKind::Value, Full::Value(v)) => value_body(v, height),

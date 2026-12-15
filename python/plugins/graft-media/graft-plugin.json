@@ -2912,6 +2912,97 @@
       ]
     },
     {
+      "id": "LoadSubtitles",
+      "version": "1.0",
+      "title": "Load subtitles",
+      "category": "video/subtitles",
+      "description": "Read an SRT or WebVTT file into cues. The cues output is the JSON string subtitle nodes pass around; text is every cue one after another; segments, starts and ends hold one entry per cue, so a Map node can run a subgraph on each cue. offset moves every time by that many seconds.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<text/*>",
+          "constraints": {
+            "extensions": [
+              "srt",
+              "vtt"
+            ]
+          },
+          "widget": {
+            "text_file": {
+              "extensions": [
+                "srt",
+                "vtt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "offset",
+          "ty": "Float",
+          "description": "Seconds added to every time (negative = earlier).",
+          "constraints": {
+            "min": -3600.0,
+            "max": 3600.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cues",
+          "ty": "String"
+        },
+        {
+          "name": "text",
+          "ty": "String"
+        },
+        {
+          "name": "segments",
+          "ty": "List<String>"
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.subtitles.nodes:load_subtitles",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "captions",
+        "cues",
+        "srt",
+        "subtitle file",
+        "transcript",
+        "vtt",
+        "webvtt"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/subtitles": "Subtitles"
+      }
+    },
+    {
       "id": "LoadText",
       "version": "1.0",
       "title": "Load text",
@@ -3571,6 +3662,100 @@
       "category_labels": {
         "audio": "Audio",
         "audio/edit": "Edit"
+      }
+    },
+    {
+      "id": "MuxSubtitles",
+      "version": "1.0",
+      "title": "Add soft subtitles",
+      "category": "video/subtitles",
+      "description": "Add the cues to a video file as a selectable subtitle track (soft subtitles). Picture and sound are copied without re-encoding. mp4 stores them as mov_text, mkv as SRT, webm as WebVTT; auto keeps the source's container (mp4/mov -> mp4, webm -> webm, anything else -> mkv). Subtitle tracks the source already has are dropped. Use the burn-in node for subtitles drawn into the picture.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "File<video/*>",
+          "constraints": {}
+        },
+        {
+          "name": "cues",
+          "ty": "String",
+          "description": "Cues JSON, as from Whisper or Load subtitles (an SRT or WebVTT text works too).",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "container",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "mp4",
+              "mkv",
+              "webm"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Three-letter language code of the track (eng, deu, jpn...).",
+          "constraints": {},
+          "default": "eng"
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Track name shown by players.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.subtitles.nodes:mux_subtitles",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "add captions to video",
+        "closed captions",
+        "embed subtitles",
+        "mov_text",
+        "mux subtitles",
+        "soft subs"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/subtitles": "Subtitles"
       }
     },
     {
@@ -4917,6 +5102,77 @@
         "render frames",
         "tiff sequence"
       ]
+    },
+    {
+      "id": "SaveSubtitles",
+      "version": "1.0",
+      "title": "Save subtitles",
+      "category": "video/subtitles",
+      "description": "Write cues to <prefix>_NNNNN.srt or .vtt in the output folder.",
+      "inputs": [
+        {
+          "name": "cues",
+          "ty": "String",
+          "description": "Cues JSON, as from Whisper or Load subtitles (an SRT or WebVTT text works too).",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "srt",
+              "vtt"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "srt"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<text/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.subtitles.nodes:save_subtitles",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "captions",
+        "export vtt",
+        "save transcript",
+        "subtitle file",
+        "write srt"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/subtitles": "Subtitles"
+      }
     },
     {
       "id": "SaveVideo",
@@ -6351,6 +6607,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "audio_range": {
+          "source": "audio",
+          "start": "start",
+          "end": "end"
+        }
+      },
       "keywords": [
         "crop audio",
         "cut",
@@ -6594,8 +6857,9 @@
     "text": "Text and Prompts",
     "text/load": "Load",
     "video": "Video",
+    "video/subtitles": "Subtitles",
     "video/text": "Titles and subtitles"
   },
-  "manifest_hash": "035bfdb70197ad7f51cda378ef9803f69d44fa8cecb163a1c55e640e6a76dc8b",
-  "code_hash": "3647dd591e1c0a35966f1066140e40ea3041015f304a572830ff7cea58c7751e"
+  "manifest_hash": "2583c3da5619a14a9512545c67b38118ab5eeecce73a7410cebc33450a7941ff",
+  "code_hash": "587863c59901d19df3a01772452410f4d3d0dfb7814963f1cb5d713fcf54efdf"
 }

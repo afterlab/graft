@@ -65,7 +65,7 @@ was wrong).
 | `output_node` | default compile target (save, preview) |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
-| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
+| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video"\|"audio", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion; audio: stacked waveforms with an A/B toggle at the same position), or `{"audio_range": {"source": <output>, "start": <input>, "end": <input>}}` the sound of `source` with a region dragged on its waveform written to the two `Float` seconds inputs in one edit, or `{"stems": {"sources": [<output>, ...]}}` the node's audio outputs as lanes with solo, mute and gain on one clock (Apply writes the mix as Gain, Make list and Mix audio list nodes); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
 
 ### 3.1 Category tree
 
@@ -104,7 +104,12 @@ increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: t
 badges; `arch_from` takes the arch from another input's value, `archs` mapping each value to an arch or detected sub-type:
 LoadTextEncoder's file list follows its `family`), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
-playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
+playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
+`abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
+check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
+checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption
+form whose value is the composed `Label: value` lines, control-media.md §6), `time_range {audio_port, start, end}` (on a `Float` seconds input: a region dragged on the waveform of the
+audio file input `audio_port` writes the `start` and `end` inputs in one edit, beat-snapped to a `bpm` input when there is one).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a

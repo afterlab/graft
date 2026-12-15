@@ -1580,6 +1580,13 @@
               "type": "string",
               "const": "audio"
             },
+            "preview": {
+              "description": "A temp WAV of this sound the worker wrote because a node view plays the port (`stems`\nsources, an `audio_range` source): the engine records it as the port's preview output.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "sample_rate": {
               "type": "integer",
               "format": "uint32",

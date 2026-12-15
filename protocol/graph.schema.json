@@ -1319,6 +1319,94 @@
           ]
         },
         {
+          "description": "On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click\non a note selects its text, the structure check's problems, and a sine audition.",
+          "type": "object",
+          "properties": {
+            "abc_score": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "abc_score"
+          ]
+        },
+        {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
+          ]
+        },
+        {
+          "description": "On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings\nfor unknown tags and tags not on their own line, an outline, an insert-section menu, and the\ncharacter and line counts (and an estimated token count) against the model's limits.",
+          "type": "object",
+          "properties": {
+            "lyrics": {
+              "type": "object",
+              "properties": {
+                "max_chars": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                },
+                "max_tokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lyrics"
+          ]
+        },
+        {
+          "description": "On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,\nvocals, timbre, instruments, arrangement, mood, language, duration) whose value is the\ncomposed caption, one `Label: value` line per filled field (control-media.md §6).",
+          "type": "object",
+          "properties": {
+            "structured_caption": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "structured_caption"
+          ]
+        },
+        {
           "description": "A list of rows the user adds, removes and reorders; each row has one cell per column. On a\n`String` port the value is a JSON array of row objects keyed by column name (`[{\"lora\": {…},\n\"on\": true, \"model_strength\": 1.0}]`, a model cell holding the model reference); on a\n`List<ModelFile<kind>>` port with a single model column it is the list of references.",
           "type": "object",
           "properties": {

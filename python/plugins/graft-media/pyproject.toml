@@ -31,7 +31,7 @@ name = "graft.media"
 title = "Graft media"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
-modules = ["graft_media.nodes"]
+modules = ["graft_media.nodes", "graft_media.subtitles.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's prefix and numbering helpers.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
@@ -46,6 +46,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "text/load" = "Load"
 "video/text" = "Titles and subtitles"
 "video" = "Video"
+"video/subtitles" = "Subtitles"
 
 [build-system]
 requires = ["hatchling>=1.27"]

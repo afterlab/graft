@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
+import wave
 import threading
 import time
 from typing import Any, Callable
@@ -20,6 +22,29 @@ from graft_worker.plugins import NodeEntry, PluginSet
 from graft_worker.values import ValueStore
 
 _VAR = re.compile(r"<(\w+)>")
+_log = logging.getLogger(__name__)
+
+
+def view_audio_ports(spec: dict[str, Any]) -> set[str]:
+    """The output ports a node's view plays as sound (`stems` sources, an `audio_range` source)."""
+    view = spec.get("view") or {}
+    ports = set((view.get("stems") or {}).get("sources") or [])
+    if (rng := view.get("audio_range")) and rng.get("source"):
+        ports.add(rng["source"])
+    return ports
+
+
+def write_wav(path: Any, audio: g.AudioValue) -> Any:
+    """16-bit PCM WAV of the first item of `audio` (a preview: the value itself stays as it is)."""
+    x = audio.waveform.detach()
+    x = x[0] if x.dim() == 3 else x[None] if x.dim() == 1 else x
+    pcm = (x.float().clamp(-1.0, 1.0) * 32767.0).round().short().t().contiguous().cpu().numpy().tobytes()
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(int(x.shape[0]))
+        w.setsampwidth(2)
+        w.setframerate(int(audio.sample_rate))
+        w.writeframes(pcm)
+    return path
 
 
 def bind_type_vars(spec: dict[str, Any], inputs: dict[str, p.ValueDesc]) -> dict[str, str]:
@@ -100,6 +125,7 @@ class Executor:
             ctx = self._context(msg, cancel)
             outputs = self._call(node, ctx, kwargs)
             described = self._encode(node, msg, outputs)
+            self._view_previews(node, ctx, outputs, described)
             self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started)))
         except g.Cancelled:
             self._send(p.WorkerCancelled(task=msg.task))
@@ -160,6 +186,18 @@ class Executor:
             value = outputs[name]
             described[name] = values.encode(value, resolve_type(declared[name], binds, value), self.worker_id, self._store)
         return described
+
+    def _view_previews(self, node: NodeEntry, ctx: TaskContext, outputs: dict[str, Any], described: dict[str, p.ValueDesc]) -> None:
+        """A view that plays Audio outputs (stems lanes, an audio range) gets a temp WAV of each sound,
+        named in its meta; the engine records it as the port's preview output. The ports stay Audio."""
+        for name in sorted(view_audio_ports(node.spec) & described.keys()):
+            value, meta = outputs.get(name), described[name].meta
+            if not isinstance(value, g.AudioValue) or not isinstance(meta, p.ValueMetaAudio):
+                continue
+            try:
+                meta.preview = str(write_wav(ctx.temp_path(f"-{name}.wav"), value))
+            except Exception as e:  # noqa: BLE001 - a preview never fails the node
+                _log.warning("no preview of %s.%s: %s", node.node_type, name, e)
 
     def _stats(self, msg: p.Execute, started: float) -> p.TaskStats:
         peak = None

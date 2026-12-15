@@ -500,6 +500,29 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+    /// On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click
+    /// on a note selects its text, the structure check's problems, and a sine audition.
+    AbcScore {},
+    /// On a `Float` port holding seconds (the range's start or end): a region dragged on the
+    /// waveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.
+    TimeRange {
+        audio_port: PortName,
+        start: PortName,
+        end: PortName,
+    },
+    /// On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings
+    /// for unknown tags and tags not on their own line, an outline, an insert-section menu, and the
+    /// character and line counts (and an estimated token count) against the model's limits.
+    Lyrics {
+        #[serde(default)]
+        max_chars: Option<u32>,
+        #[serde(default)]
+        max_tokens: Option<u32>,
+    },
+    /// On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,
+    /// vocals, timbre, instruments, arrangement, mood, language, duration) whose value is the
+    /// composed caption, one `Label: value` line per filled field (control-media.md §6).
+    StructuredCaption {},
     /// A list of rows the user adds, removes and reorders; each row has one cell per column. On a
     /// `String` port the value is a JSON array of row objects keyed by column name (`[{"lora": {…},
     /// "on": true, "model_strength": 1.0}]`, a model cell holding the model reference); on a
@@ -607,6 +630,16 @@ pub enum NodeView {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode_input: Option<PortName>,
     },
+    /// The sound of output `source` with a region taken from (and written back to) the `Float`
+    /// seconds inputs `start` and `end`: dragging on the waveform sets both in one edit.
+    AudioRange {
+        source: PortName,
+        start: PortName,
+        end: PortName,
+    },
+    /// The sounds of the output ports `sources` (one lane each, in this order, a port without a file
+    /// is left out) on one clock, each with solo, mute and gain; "Apply" writes the mix as nodes.
+    Stems { sources: Vec<PortName> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -614,6 +647,8 @@ pub enum NodeView {
 pub enum CompareMedia {
     Image,
     Video,
+    /// Two sounds on one clock: stacked waveforms and an A/B toggle at the same position.
+    Audio,
 }
 
 /// A view this build does not know falls back to the default display instead of refusing the manifest.

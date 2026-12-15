@@ -1,11 +1,15 @@
 //! The audio output: a cpal stream on the default device, or a null sink when `GRAFT_AUDIO_OUT=null`
 //! (evidence and test runs never play sound). Both pull samples through one fill routine that
 //! advances a cursor in output frames; that cursor is the audio clock the video player follows.
-//! An output exists only while playing: pausing drops it and the clock keeps the position.
+//! An output exists only while playing: pausing drops it and the clock keeps the position. The
+//! sound can be replaced while it plays ([`AudioOutput::swap`]: an A/B toggle, a stream that grew):
+//! the cursor keeps its time, so the switch is instant and at the same position. The sound can also be
+//! a mix of several sources, each with its own gain (a stems view: solo, mute and gain change the gains
+//! of the running output).
 
 use std::{
     sync::{
-        Arc,
+        Arc, RwLock,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
     },
     thread,
@@ -38,9 +42,19 @@ pub struct DeliveryStats {
     pub peak: f32,
 }
 
+/// One sound of a mix and its linear gain.
+#[derive(Clone)]
+pub struct Source {
+    pub pcm: Arc<Pcm>,
+    pub gain: f32,
+}
+
 /// State shared between the owner, the sink's callback and the null sink's thread.
 struct Shared {
-    pcm: Arc<Pcm>,
+    /// The sounds being played (summed); replaced in place by `swap` and `swap_mix`.
+    sources: RwLock<Arc<Vec<Source>>>,
+    /// Linear gain (f32 bits): loudness matching of an A/B compare.
+    gain_bits: AtomicU32,
     out_rate: u32,
     /// Next output frame to deliver: the clock.
     cursor: AtomicU64,
@@ -58,24 +72,35 @@ impl Shared {
     fn fill(&self, out: &mut [f32], channels: usize) {
         let frames = out.len() / channels;
         let start = self.cursor.load(Relaxed);
-        let pcm = &self.pcm;
-        let n_src = pcm.frames();
-        let ratio = f64::from(pcm.rate) / f64::from(self.out_rate);
+        let sources = match self.sources.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        let gain = f32::from_bits(self.gain_bits.load(Relaxed));
+        let mixed = sources.len() > 1;
         let mut peak = 0.0f32;
         for (i, frame) in out.chunks_exact_mut(channels).enumerate() {
-            let pos = (start + i as u64) as f64 * ratio;
-            let (idx, frac) = (pos as usize, (pos - pos.floor()) as f32);
             let mut lr = [0.0f32; 2];
-            if idx < n_src {
-                for (ch, v) in lr.iter_mut().enumerate() {
-                    let a = pcm.at(idx, ch);
-                    let b = if idx + 1 < n_src {
-                        pcm.at(idx + 1, ch)
-                    } else {
-                        a
-                    };
-                    *v = a + (b - a) * frac;
+            for source in sources.iter().filter(|s| s.gain != 0.0) {
+                let pcm = &source.pcm;
+                let (n_src, ratio) = (pcm.frames(), f64::from(pcm.rate) / f64::from(self.out_rate));
+                let pos = (start + i as u64) as f64 * ratio;
+                let (idx, frac) = (pos as usize, (pos - pos.floor()) as f32);
+                if idx < n_src {
+                    for (ch, v) in lr.iter_mut().enumerate() {
+                        let a = pcm.at(idx, ch);
+                        let b = if idx + 1 < n_src {
+                            pcm.at(idx + 1, ch)
+                        } else {
+                            a
+                        };
+                        *v += (a + (b - a) * frac) * gain * source.gain;
+                    }
                 }
+            }
+            if mixed {
+                // A sum of sources can pass full scale; a single sound is left as it is.
+                lr = lr.map(|v| v.clamp(-1.0, 1.0));
             }
             match channels {
                 1 => frame[0] = (lr[0] + lr[1]) * 0.5,
@@ -130,8 +155,13 @@ impl AudioOutput {
 
     /// Start playing `pcm` from `from_s` seconds on the default device (or the null sink).
     pub fn start(pcm: Arc<Pcm>, from_s: f64) -> Result<Self, MediaError> {
+        Self::start_mix(vec![Source { pcm, gain: 1.0 }], from_s)
+    }
+
+    /// Start playing the sum of `sources` (each at its gain) from `from_s` seconds on.
+    pub fn start_mix(sources: Vec<Source>, from_s: f64) -> Result<Self, MediaError> {
         if Self::null_requested() {
-            let shared = Self::shared(pcm, NULL_RATE, from_s);
+            let shared = Self::shared(sources, NULL_RATE, from_s);
             spawn_null(shared.clone())?;
             return Ok(Self {
                 shared,
@@ -143,7 +173,7 @@ impl AudioOutput {
             .ok_or_else(|| device_error("the system has no default output device"))?;
         let config = device.default_output_config().map_err(device_error)?;
         let (channels, format) = (usize::from(config.channels()), config.sample_format());
-        let shared = Self::shared(pcm, config.sample_rate().0, from_s);
+        let shared = Self::shared(sources, config.sample_rate().0, from_s);
         let (callback, err) = (shared.clone(), |e| tracing::warn!("audio output: {e}"));
         let stream_config = config.into();
         let stream = match format {
@@ -197,9 +227,10 @@ impl AudioOutput {
         })
     }
 
-    fn shared(pcm: Arc<Pcm>, out_rate: u32, from_s: f64) -> Arc<Shared> {
+    fn shared(sources: Vec<Source>, out_rate: u32, from_s: f64) -> Arc<Shared> {
         Arc::new(Shared {
-            pcm,
+            sources: RwLock::new(Arc::new(sources)),
+            gain_bits: AtomicU32::new(1.0f32.to_bits()),
             out_rate,
             cursor: AtomicU64::new((from_s.max(0.0) * f64::from(out_rate)) as u64),
             closed: AtomicBool::new(false),
@@ -217,6 +248,26 @@ impl AudioOutput {
         let base = s.cursor.load(Relaxed) as f64 / f64::from(s.out_rate);
         let since = s.origin.elapsed().as_secs_f64() - s.stamp_ns.load(Relaxed) as f64 * 1e-9;
         base + since.clamp(0.0, MAX_EXTRAPOLATION_S)
+    }
+
+    /// Play `pcm` from the current position on (the time is kept, so the switch is instant).
+    pub fn swap(&self, pcm: Arc<Pcm>) {
+        self.swap_mix(vec![Source { pcm, gain: 1.0 }]);
+    }
+
+    /// Play the sum of `sources` from the current position on (solo, mute or gain changed, or a
+    /// stem arrived): the time is kept.
+    pub fn swap_mix(&self, sources: Vec<Source>) {
+        let sources = Arc::new(sources);
+        match self.shared.sources.write() {
+            Ok(mut guard) => *guard = sources,
+            Err(poisoned) => *poisoned.into_inner() = sources,
+        }
+    }
+
+    /// Linear gain applied to every sample (1 = as decoded).
+    pub fn set_gain(&self, gain: f32) {
+        self.shared.gain_bits.store(gain.to_bits(), Relaxed);
     }
 
     pub fn stats(&self) -> DeliveryStats {
@@ -266,4 +317,44 @@ fn spawn_null(shared: Arc<Shared>) -> Result<(), MediaError> {
             tool: "audio sink",
             reason: e.to_string(),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn constant(level: i16) -> Arc<Pcm> {
+        Arc::new(Pcm {
+            rate: 48_000,
+            channels: 1,
+            samples: vec![level; 64],
+            truncated: false,
+        })
+    }
+
+    #[test]
+    fn a_mix_sums_its_sources_at_their_gains() {
+        let (a, b) = (constant(8192), constant(8192));
+        let shared = AudioOutput::shared(
+            vec![Source { pcm: a, gain: 1.0 }, Source { pcm: b, gain: 0.5 }],
+            48_000,
+            0.0,
+        );
+        let mut out = [0.0f32; 8];
+        shared.fill(&mut out, 2);
+        assert!(out.iter().all(|v| (v - 0.375).abs() < 1e-4), "{out:?}");
+        // A gain of 0 (muted, or not soloed) leaves the source out.
+        *shared.sources.write().unwrap() = Arc::new(vec![
+            Source {
+                pcm: constant(8192),
+                gain: 0.0,
+            },
+            Source {
+                pcm: constant(16384),
+                gain: 1.0,
+            },
+        ]);
+        shared.fill(&mut out, 2);
+        assert!(out.iter().all(|v| (v - 0.5).abs() < 1e-4), "{out:?}");
+    }
 }

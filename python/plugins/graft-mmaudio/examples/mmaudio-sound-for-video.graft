@@ -1,0 +1,259 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
+  "meta": {
+    "title": "MMAudio: sound for a video",
+    "description": "Eight SDXL stills at one frame per second become an 8 s clip; MMAudio writes a soundtrack for it from a text prompt and the result is saved as an MP4 with audio. Replace the stills with a Load video clip node to sound your own footage.",
+    "tags": [
+      "audio",
+      "video",
+      "mmaudio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mmaudio": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a rainy city street at night, wet pavement, neon signs, a passing tram, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 768
+        },
+        "batch": {
+          "value": 8
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "title": "8 s clip (1 fps)",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "fps": {
+          "value": 1
+        }
+      }
+    },
+    "n_sound": {
+      "type": "graft.mmaudio@1.0/MMAudio",
+      "title": "Sound for video",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "mmaudio",
+            "arch": "mmaudio_16k"
+          }
+        },
+        "prompt": {
+          "value": "rain on pavement, distant traffic, a tram passing by"
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_sound:video"
+        },
+        "filename_prefix": {
+          "value": "mmaudio"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            100
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            1175,
+            100
+          ],
+          "width": 250
+        },
+        "n_video": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_sound": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 340
+        },
+        "n_save": {
+          "pos": [
+            2300,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

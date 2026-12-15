@@ -35,6 +35,7 @@ impl OutputsPanel {
         let media = match (sa.kind().is_picture(), sb.kind().is_picture(), sa.kind(), sb.kind()) {
             (true, true, ..) => CompareMedia::Image,
             (_, _, MediaKind::Video, MediaKind::Video) => CompareMedia::Video,
+            (_, _, MediaKind::Audio, MediaKind::Audio) => CompareMedia::Audio,
             _ => return None,
         };
         let png_pair = a.viewable() && b.viewable();

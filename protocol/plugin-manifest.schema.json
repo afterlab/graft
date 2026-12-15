@@ -278,10 +278,19 @@
       ]
     },
     "CompareMedia": {
-      "type": "string",
-      "enum": [
-        "image",
-        "video"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "image",
+            "video"
+          ]
+        },
+        {
+          "description": "Two sounds on one clock: stacked waveforms and an A/B toggle at the same position.",
+          "type": "string",
+          "const": "audio"
+        }
       ]
     },
     "Constraints": {
@@ -1076,6 +1085,59 @@
           "additionalProperties": false,
           "required": [
             "compare"
+          ]
+        },
+        {
+          "description": "The sound of output `source` with a region taken from (and written back to) the `Float`\nseconds inputs `start` and `end`: dragging on the waveform sets both in one edit.",
+          "type": "object",
+          "properties": {
+            "audio_range": {
+              "type": "object",
+              "properties": {
+                "end": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio_range"
+          ]
+        },
+        {
+          "description": "The sounds of the output ports `sources` (one lane each, in this order, a port without a file\nis left out) on one clock, each with solo, mute and gain; \"Apply\" writes the mix as nodes.",
+          "type": "object",
+          "properties": {
+            "stems": {
+              "type": "object",
+              "properties": {
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "sources"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "stems"
           ]
         }
       ]
@@ -1911,6 +1973,94 @@
           "additionalProperties": false,
           "required": [
             "text_file"
+          ]
+        },
+        {
+          "description": "On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click\non a note selects its text, the structure check's problems, and a sine audition.",
+          "type": "object",
+          "properties": {
+            "abc_score": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "abc_score"
+          ]
+        },
+        {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
+          ]
+        },
+        {
+          "description": "On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings\nfor unknown tags and tags not on their own line, an outline, an insert-section menu, and the\ncharacter and line counts (and an estimated token count) against the model's limits.",
+          "type": "object",
+          "properties": {
+            "lyrics": {
+              "type": "object",
+              "properties": {
+                "max_chars": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                },
+                "max_tokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lyrics"
+          ]
+        },
+        {
+          "description": "On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,\nvocals, timbre, instruments, arrangement, mood, language, duration) whose value is the\ncomposed caption, one `Label: value` line per filled field (control-media.md §6).",
+          "type": "object",
+          "properties": {
+            "structured_caption": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "structured_caption"
           ]
         },
         {
