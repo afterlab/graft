@@ -107,7 +107,9 @@ def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor
     type_params={"A": g.arch()},
     inputs=[
         In("latent", "Latent<A>"),
-        In("method", "String", default="bicubic", choices=METHODS),
+        In("method", "String", default="bicubic", choices=METHODS,
+           description="bilinear and bislerp soften fine detail more than bicubic: with SDXL give the second pass a denoise "
+                       "of 0.6 or more after them, or it can leave horizontal streaks in textures (bicubic is clean at 0.5)."),
         In("mode", "String", default="by_factor", choices=["by_factor", "to_size"]),
         In("factor", "Float", default=1.5, min=0.1, max=8.0, step=0.05),
         In("width", "Int", default=1536, min=64, max=16384, step=8),
