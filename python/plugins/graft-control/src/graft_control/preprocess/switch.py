@@ -26,10 +26,6 @@ NEEDS = {
 }
 
 
-def _gray_rgb(d: np.ndarray) -> np.ndarray:
-    return np.repeat((np.clip(d, 0.0, 1.0) * 255.0).round().astype(np.uint8)[..., None], 3, axis=-1)
-
-
 @g.node(
     id="Preprocessor",
     version="1.0",
@@ -99,7 +95,7 @@ def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose
             return {"map": c.map_value(depth.depth_frames(net, frames, resolution, dev, ctx))}
         if mode == "normal":
             d = depth.depth_frames(net, frames, resolution, dev, ctx)
-            return {"map": c.rgb_map_value(normal.normal_frames(_gray_rgb(d), 1.0, "opengl", resolution))}
+            return {"map": c.rgb_map_value(normal.normal_frames(d, 1.0, "controlnet", resolution))}
         if mode == "lineart":
             return {"map": c.map_value(lineart.lineart_frames(net, frames, resolution, dev, True, ctx))}
         if mode == "lineart_anime":
