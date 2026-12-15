@@ -322,13 +322,16 @@ fn titled(
         .justify_between()
         .type_role(tk::TypeRole::UiSmall)
         .text_color(theme::color(tk::ColorRole::Muted))
-        .child(div().min_w_0().truncate().child(title.to_owned()))
+        .whitespace_nowrap()
+        .child(div().flex_none().child(title.to_owned()))
         .children(note.map(|n| div().flex_none().child(n)));
     div()
         .flex()
         .flex_col()
         .gap(theme::px_space(tk::Space::Xxs))
-        .w(width)
+        // As wide as the title when the picture is narrower: a name is never cut short.
+        .flex_none()
+        .min_w(width)
         .child(head)
         .child(img(picture).w(width).h(height).object_fit(ObjectFit::Fill))
 }
