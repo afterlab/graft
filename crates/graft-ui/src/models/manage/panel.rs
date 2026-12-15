@@ -1,7 +1,6 @@
-//! The Model Files panel: state, the engine calls (rescan, trash, add folders) and drawing.
+//! The Storage page: state, the engine calls (rescan, trash, add folders) and drawing.
 
 use gpui_kit::component::Sizable;
-use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::*;
 use graft_core::EngineEvent;
@@ -15,7 +14,7 @@ use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::icons::Icon;
 use crate::rt;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, key_value, message, section_title, size_label, text_button};
+use crate::widgets::{chip, message, section_title, size_label, text_button};
 
 /// A delete waiting for the user's yes.
 struct Confirm {
@@ -24,7 +23,7 @@ struct Confirm {
     sidecars: Vec<PathBuf>,
 }
 
-pub struct ManagePanel {
+pub struct StoragePage {
     focus: FocusHandle,
     bridge: Entity<EngineBridge>,
     registry: Option<Arc<ModelRegistry>>,
@@ -43,9 +42,7 @@ pub struct ManagePanel {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<PanelEvent> for ManagePanel {}
-
-impl ManagePanel {
+impl StoragePage {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let registry = bridge.read(cx).engine().map(|e| e.models());
         let subscriptions = vec![cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
@@ -281,10 +278,17 @@ impl ManagePanel {
             return body.child(Self::label("No models in the model folders."));
         }
         for r in self.usage.iter().filter(|r| r.files > 0) {
-            body = body.child(key_value(
-                r.root.display().to_string(),
-                format!("{} in {} files", size_label(r.bytes), r.files),
-            ));
+            body = body.child(
+                div()
+                    .flex()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(Self::path_text(r.root.display().to_string()).flex_1())
+                    .child(Self::label(format!(
+                        "{} in {} files",
+                        size_label(r.bytes),
+                        r.files
+                    ))),
+            );
             for f in r.folders.iter().take(12) {
                 body = body.child(
                     div()
@@ -396,30 +400,34 @@ impl ManagePanel {
                 card = card.child(
                     Self::path_text(path.display().to_string()).type_role(tk::TypeRole::Value),
                 );
-                card = card.child(if asking {
-                    self.render_confirm(self.confirm.as_ref().expect("asking"), cx)
-                } else {
-                    div()
-                        .flex()
-                        .gap(theme::px_space(tk::Space::Xs))
-                        .child(
-                            text_button(("manage-reveal", g * 1000 + i), "Reveal", false, true)
+                card =
+                    card.child(if asking {
+                        self.render_confirm(self.confirm.as_ref().expect("asking"), cx)
+                    } else {
+                        div()
+                            .flex()
+                            .gap(theme::px_space(tk::Space::Xs))
+                            .child(
+                                text_button(
+                                    ("manage-reveal", g * 1000 + i),
+                                    "Show in folder",
+                                    false,
+                                    true,
+                                )
                                 .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&reveal))),
-                        )
-                        .child(
-                            text_button(
-                                ("manage-trash", g * 1000 + i),
-                                "Move to Trash...",
-                                false,
-                                !self.busy && self.confirm.is_none(),
                             )
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    this.ask_trash(trash.clone(), cx)
-                                }),
-                            ),
-                        )
-                });
+                            .child(
+                                text_button(
+                                    ("manage-trash", g * 1000 + i),
+                                    "Move to Trash...",
+                                    false,
+                                    !self.busy && self.confirm.is_none(),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| this.ask_trash(trash.clone(), cx),
+                                )),
+                            )
+                    });
             }
             body = body.child(card);
         }
@@ -481,49 +489,19 @@ impl ManagePanel {
     }
 }
 
-impl Focusable for ManagePanel {
+impl Focusable for StoragePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl BasePanel for ManagePanel {
-    fn panel_name(&self) -> &'static str {
-        super::SIDEBAR.name
-    }
-
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Panel for ManagePanel {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(super::SIDEBAR.title.into())
-    }
-
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        super::SIDEBAR.title
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Render for ManagePanel {
+impl Render for StoragePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
                 .px(theme::px_space(tk::Space::S))
                 .py(theme::px_space(tk::Space::Xxs))
-                .border_t_1()
-                .border_color(theme::color(tk::ColorRole::Border))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
@@ -533,7 +511,7 @@ impl Render for ManagePanel {
         let dups = self.render_dups(cx);
         let folders = self.render_folders(window, cx);
         div()
-            .id("model-files")
+            .id("model-storage")
             .track_focus(&self.focus)
             .size_full()
             .flex()
@@ -546,7 +524,7 @@ impl Render for ManagePanel {
                     .into_any_element()
             } else {
                 div()
-                    .id("model-files-body")
+                    .id("model-storage-body")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

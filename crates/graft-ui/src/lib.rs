@@ -1,6 +1,7 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
-//! (the core session does). A menu row, workflow tabs, the graph canvas and one bottom dock (queue,
-//! outputs, log), plus the model browser dialog.
+//! (the core session does). The window is a menu row, a left sidebar (workflows, frames), the workspace
+//! (workflow tabs over the graph canvas), a right sidebar (outputs), a bottom panel (queue, log) and a
+//! status bar, plus the Models window.
 use gpui_kit::*;
 use graft_core::{EngineApi, LocalEngine};
 use graft_tokens as tk;
@@ -30,6 +31,7 @@ mod display;
 mod docops;
 mod editor;
 mod file_dialog;
+mod frame;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]
@@ -55,23 +57,25 @@ mod panels;
 mod pick;
 mod plugins;
 #[allow(dead_code)]
+mod popup;
+#[allow(dead_code)]
 mod privacy;
 #[allow(dead_code)]
 mod queue;
-#[allow(dead_code)]
 mod recipes;
+mod rows;
 mod rt;
 mod run_widget;
 mod runs;
 mod setup;
 mod shell;
-#[allow(dead_code)]
-mod sidebar;
 mod theme_map;
 mod titlebar;
 mod unsaved;
 mod updates;
 mod widgets;
+mod workflows;
+mod workspace;
 
 #[cfg(feature = "dev")]
 pub use bridge::EngineBridge;

@@ -1,9 +1,10 @@
-//! The Frames sidebar (Z1, right dock): every frame of the scope on the canvas, top to bottom, with
-//! its colour, how many nodes it holds and its mode. A click jumps to the frame; Ctrl/Cmd-click adds
-//! a frame to the selection and Shift-click selects a range. Bypass and Mute toggle the frame of the
-//! row, or every selected frame when the row is selected; each toggle is one undo entry.
+//! The Frames panel (left sidebar): every frame of the scope on the canvas, top to bottom, with its colour,
+//! how many nodes it holds and its mode. A click jumps to the frame; Ctrl/Cmd-click adds a frame to the
+//! selection and Shift-click selects a range. Bypass and Mute toggle the frame of the row, or every
+//! selected frame when the row is selected; each toggle is one undo entry.
 
-use gpui_kit::component::dock::{BasePanel, BasePanelView, PanelControl, PanelEvent, panel_handle};
+use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_graph::FrameMode;
 use graft_tokens as tk;
@@ -12,66 +13,55 @@ use std::sync::Arc;
 
 use super::frame_commands::FrameRow;
 use super::view::CanvasView;
-use crate::bridge::EngineBridge;
+use crate::actions;
+use crate::chrome::icon_button;
 use crate::icons::Icon;
-use crate::sidebar::{Side, SidebarEntry};
-use crate::theme::{self, StyledExt};
-use crate::widgets::{message, text_button};
-
-/// The persisted panel name; never change it.
-const NAME: &str = "graft.sidebar.frames";
-
-pub static SIDEBAR: SidebarEntry = SidebarEntry {
-    name: NAME,
-    title: "Frames",
-    side: Side::Right,
-    enabled: true,
-    build,
-};
-
-/// The canvas made last: the sidebars of a window are built right after its canvas.
-struct LastCanvas(WeakEntity<CanvasView>);
-
-impl Global for LastCanvas {}
-
-/// Called when a canvas is made, so the frames panel built next for its window follows it.
-pub(super) fn note_canvas(canvas: WeakEntity<CanvasView>, cx: &mut App) {
-    cx.set_global(LastCanvas(canvas));
-}
-
-fn build(_: &Entity<EngineBridge>, cx: &mut App) -> Arc<dyn BasePanelView> {
-    let canvas = cx.try_global::<LastCanvas>().and_then(|c| c.0.upgrade());
-    panel_handle(cx.new(|cx| FramesPanel::new(canvas, cx)))
-}
+use crate::panels::PanelKind;
+use crate::popup::{self, Item};
+use crate::rows;
+use crate::theme;
+use crate::widgets::message;
 
 pub struct FramesPanel {
     focus: FocusHandle,
-    canvas: Option<WeakEntity<CanvasView>>,
+    canvas: Entity<CanvasView>,
     /// Selected rows, and the row a Shift-click extends from.
     selected: Vec<FrameId>,
     anchor: Option<FrameId>,
-    _observe: Option<Subscription>,
+    _observe: Subscription,
 }
 
 impl EventEmitter<PanelEvent> for FramesPanel {}
 
 impl FramesPanel {
-    fn new(canvas: Option<Entity<CanvasView>>, cx: &mut Context<Self>) -> Self {
+    pub fn new(canvas: Entity<CanvasView>, cx: &mut Context<Self>) -> Self {
         // The canvas notifies on every change; the list is redrawn from its document.
-        let observe = canvas
-            .as_ref()
-            .map(|c| cx.observe(c, |_, _, cx| cx.notify()));
+        let observe = cx.observe(&canvas, |_, _, cx| cx.notify());
         Self {
             focus: cx.focus_handle(),
-            canvas: canvas.map(|c| c.downgrade()),
+            canvas,
             selected: Vec::new(),
             anchor: None,
             _observe: observe,
         }
     }
 
-    fn canvas(&self) -> Option<Entity<CanvasView>> {
-        self.canvas.as_ref().and_then(WeakEntity::upgrade)
+    /// The region header's button while this panel shows.
+    pub fn header_actions(panel: &Entity<Self>, _: &App) -> Vec<AnyElement> {
+        let panel = panel.clone();
+        vec![
+            icon_button("frames-add", Icon::Plus, false, true)
+                .tooltip(|window, cx| {
+                    Tooltip::new("Frame the selected nodes (Ctrl+Shift+F)").build(window, cx)
+                })
+                // Frame Selection is the canvas's action, so the canvas takes the keyboard first.
+                .on_click(move |_, window, cx| {
+                    let focus = panel.read(cx).canvas.read(cx).focus_handle(cx);
+                    window.focus(&focus, cx);
+                    window.dispatch_action(Box::new(actions::FrameSelection), cx);
+                })
+                .into_any_element(),
+        ]
     }
 
     fn click_row(
@@ -102,9 +92,8 @@ impl FramesPanel {
         } else {
             self.selected = vec![id.clone()];
             self.anchor = Some(id.clone());
-            if let Some(canvas) = self.canvas() {
-                canvas.update(cx, |view, cx| view.jump_to_frame(id, cx));
-            }
+            self.canvas
+                .update(cx, |view, cx| view.jump_to_frame(id, cx));
         }
         cx.notify();
     }
@@ -116,16 +105,35 @@ impl FramesPanel {
         } else {
             vec![id.clone()]
         };
-        if let Some(canvas) = self.canvas() {
-            canvas.update(cx, |view, cx| view.toggle_frames_mode(&ids, mode, cx));
-        }
+        self.canvas
+            .update(cx, |view, cx| view.toggle_frames_mode(&ids, mode, cx));
+    }
+
+    /// A row's right-click menu.
+    fn menu(&self, row: &FrameRow, cx: &mut Context<Self>) -> Vec<Item> {
+        let (jump, jump_to) = (self.canvas.clone(), row.id.clone());
+        let toggle = |label: &'static str, mode: FrameMode| {
+            let (me, id) = (cx.entity(), row.id.clone());
+            Item::new(label, move |_, cx| {
+                me.update(cx, |this, cx| this.toggle(&id, mode, cx))
+            })
+            .checked(row.mode == mode)
+        };
+        vec![
+            Item::new("Go to Frame", move |_, cx| {
+                jump.update(cx, |view, cx| view.jump_to_frame(&jump_to, cx))
+            }),
+            Item::separator(),
+            toggle("Bypass", FrameMode::Bypass),
+            toggle("Mute", FrameMode::Mute),
+        ]
     }
 
     fn row(
         &self,
         ix: usize,
         row: &FrameRow,
-        rows: &Arc<Vec<FrameRow>>,
+        all: &Arc<Vec<FrameRow>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let selected = self.selected.contains(&row.id);
@@ -134,113 +142,108 @@ impl FramesPanel {
             .size(theme::px_size(tk::Size::IconSmall))
             .rounded(theme::px_radius(tk::Radius::Small))
             .bg(theme::color(tk::ColorRole::Label(row.label)));
-        let count = match row.members {
-            1 => "1 node".to_owned(),
-            n => format!("{n} nodes"),
-        };
-        let toggle =
-            |name: &'static str, label: &'static str, mode: FrameMode, cx: &mut Context<Self>| {
-                let id = row.id.clone();
-                text_button((name, ix), label, row.mode == mode, true).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.toggle(&id, mode, cx);
-                    },
-                ))
+        // The two modes are small toggles at the row's right end, lit while on; the node count is quiet.
+        let toggle = |name: &'static str,
+                      glyph: Icon,
+                      label: &'static str,
+                      mode: FrameMode,
+                      cx: &mut Context<Self>| {
+            let id = row.id.clone();
+            let on = row.mode == mode;
+            let hint = if on {
+                format!("{label} is on: click to turn it off")
+            } else {
+                format!("{label} this frame's nodes")
             };
-        let (id, all) = (row.id.clone(), rows.clone());
+            icon_button((name, ix), glyph, on, true)
+                .size(theme::px_size(tk::Size::StatusButton))
+                .aria_label(hint.clone())
+                .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle(&id, mode, cx);
+                }))
+        };
+        let (id, all, menu_row) = (row.id.clone(), all.clone(), row.clone());
         let title_ink = if row.mode.is_active() {
             tk::ColorRole::Foreground
         } else {
             tk::ColorRole::Muted
         };
-        div()
-            .id(("frames-row", ix))
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xxs))
-            .cursor_pointer()
-            .bg(theme::color(if selected {
-                tk::ColorRole::SurfaceRaised
-            } else {
-                tk::ColorRole::Surface
-            }))
+        rows::row(("frames-row", ix), selected)
             .on_click(
                 cx.listener(move |this, e: &ClickEvent, _, cx| this.click_row(&all, &id, e, cx)),
             )
-            .child(swatch)
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    if !this.selected.contains(&menu_row.id) {
+                        this.selected = vec![menu_row.id.clone()];
+                        cx.notify();
+                    }
+                    popup::open(this.menu(&menu_row, cx), e.position, window, cx);
+                }),
+            )
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .w(theme::px_size(tk::Size::Icon))
+                    .flex_none()
                     .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .text_color(theme::color(title_ink))
-                            .child(row.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .type_role(tk::TypeRole::UiSmall)
-                            .text_color(theme::color(tk::ColorRole::Faint))
-                            .child(match row.mode {
-                                FrameMode::Active => count,
-                                mode => format!("{count} \u{b7} {}", mode.label()),
-                            }),
-                    ),
+                    .justify_center()
+                    .child(swatch),
             )
-            .child(toggle("frames-bypass", "Bypass", FrameMode::Bypass, cx))
-            .child(toggle("frames-mute", "Mute", FrameMode::Mute, cx))
+            .child(rows::name(row.title.clone()).text_color(theme::color(title_ink)))
+            .child(rows::note(row.members.to_string()))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .child(toggle(
+                        "frames-bypass",
+                        Icon::StepForward,
+                        "Bypass",
+                        FrameMode::Bypass,
+                        cx,
+                    ))
+                    .child(toggle(
+                        "frames-mute",
+                        Icon::Pause,
+                        "Mute",
+                        FrameMode::Mute,
+                        cx,
+                    )),
+            )
     }
 }
 
 impl Render for FramesPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows: Arc<Vec<FrameRow>> = Arc::new(
-            self.canvas()
-                .map(|c| c.read(cx).frame_rows())
-                .unwrap_or_default(),
-        );
-        self.selected.retain(|id| rows.iter().any(|r| &r.id == id));
-        let body = if rows.is_empty() {
+        let all: Arc<Vec<FrameRow>> = Arc::new(self.canvas.read(cx).frame_rows());
+        self.selected.retain(|id| all.iter().any(|r| &r.id == id));
+        let list = if all.is_empty() {
             div()
                 .flex_1()
                 .child(message(
-                    Icon::Grid,
-                    "No frames here. Select nodes and press Frame Selection to group them.",
-                    tk::ColorRole::Faint,
+                    Icon::Frame,
+                    "No frames in this graph. Select nodes and press Ctrl+Shift+F to frame them.",
+                    tk::ColorRole::Muted,
                 ))
                 .into_any_element()
         } else {
-            let items: Vec<Stateful<Div>> = rows
+            let items: Vec<Stateful<Div>> = all
                 .iter()
                 .enumerate()
-                .map(|(i, r)| self.row(i, r, &rows, cx))
+                .map(|(i, r)| self.row(i, r, &all, cx))
                 .collect();
             div()
                 .id("frames-list")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .py(theme::px_space(tk::Space::Xs))
                 .children(items)
                 .into_any_element()
         };
-        div()
-            .track_focus(&self.focus)
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme::color(tk::ColorRole::Surface))
-            .type_role(tk::TypeRole::Ui)
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(body)
+        rows::body(&self.focus).child(list)
     }
 }
 
@@ -252,7 +255,7 @@ impl Focusable for FramesPanel {
 
 impl BasePanel for FramesPanel {
     fn panel_name(&self) -> &'static str {
-        NAME
+        PanelKind::Frames.name()
     }
 
     fn closable(&self, _: &App) -> bool {
@@ -260,16 +263,8 @@ impl BasePanel for FramesPanel {
     }
 }
 
-impl gpui_kit::component::dock::Panel for FramesPanel {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(SIDEBAR.title.into())
-    }
-
+impl Panel for FramesPanel {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        SIDEBAR.title
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
+        PanelKind::Frames.title()
     }
 }

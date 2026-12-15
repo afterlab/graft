@@ -1,0 +1,238 @@
+//! The window's regions, driven through the real shell: the toggles and panel buttons, a region missing
+//! from a saved layout, a layout of an earlier version, and Outputs opening by itself once.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::component::Root;
+use gpui_kit::component::dock::DockPlacement::{self, Bottom, Left, Right};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use graft_core::EngineEvent;
+use graft_engine::{JobId, JobStatus, OutputKind, OutputRecord, RunEvent};
+
+use super::Shell;
+use crate::bridge::EngineBridge;
+use crate::canvas::CanvasOptions;
+use crate::layout_store::{LAYOUT_VERSION, LayoutStore};
+use crate::panels::PanelKind;
+
+/// A layout as 0.1.0-alpha.2 and alpha.3 wrote it: both sidebars open, Outputs at the bottom.
+const ALPHA_2: &str = include_str!("layout_alpha2.json");
+
+/// A data folder of its own for one test, removed at the end.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("graft-shell-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
+        Dir(dir)
+    }
+
+    fn layout(&self) -> PathBuf {
+        LayoutStore::in_data_dir(&self.0).path().to_path_buf()
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+type Events = async_channel::Sender<EngineEvent>;
+
+/// The shell in a test window, without an engine: its events are the test's.
+fn open<'a>(
+    data: &Path,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Shell>, Events, &'a mut VisualTestContext) {
+    let (send, events) = async_channel::unbounded();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::apply(cx);
+        crate::actions::install(cx);
+        crate::mounts::install(cx);
+    });
+    let mut shell = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let bridge = cx.new(|cx| EngineBridge::new(None, Some(events), cx));
+        let store = LayoutStore::in_data_dir(data);
+        let view = cx.new(|cx| Shell::new(bridge, store, CanvasOptions::default(), window, cx));
+        shell = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    cx.run_until_parked();
+    (shell.expect("the window made its shell"), send, cx)
+}
+
+/// Which regions are open: left, right, bottom.
+fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
+    shell.read_with(cx, |s, cx| {
+        [Left, Right, Bottom].map(|r| s.region_open(r, cx))
+    })
+}
+
+fn shown(
+    shell: &Entity<Shell>,
+    at: DockPlacement,
+    cx: &mut VisualTestContext,
+) -> Option<PanelKind> {
+    shell.read_with(cx, |s, cx| s.shown_panel(at, cx))
+}
+
+fn press(shell: &Entity<Shell>, kind: PanelKind, cx: &mut VisualTestContext) {
+    shell.update_in(cx, |s, window, cx| s.press_panel(kind, window, cx));
+    cx.run_until_parked();
+}
+
+fn toggle(shell: &Entity<Shell>, region: DockPlacement, cx: &mut VisualTestContext) {
+    shell.update_in(cx, |s, window, cx| s.toggle(region, window, cx));
+    cx.run_until_parked();
+}
+
+/// A job that saved one file (of a kind no viewer thread decodes).
+fn output() -> EngineEvent {
+    let job = JobId("job".into());
+    let file = OutputRecord {
+        job: job.clone(),
+        node: "save".into(),
+        port: "files".into(),
+        index: 0,
+        path: "result.bin".into(),
+        mime: "application/octet-stream".into(),
+        bytes: 1,
+        width: None,
+        height: None,
+        duration_ms: None,
+        kind: OutputKind::Saved,
+        manifest: "result.bin.graft-manifest.json".into(),
+        meta: Default::default(),
+        text: None,
+    };
+    EngineEvent::Run {
+        run: RunEvent::JobFinished {
+            job,
+            status: JobStatus::Succeeded,
+            outputs: vec![file],
+            error: None,
+        },
+    }
+}
+
+#[gpui_kit::test]
+fn the_toggles_and_the_panel_buttons(cx: &mut TestAppContext) {
+    let dir = Dir::new("toggles");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    assert_eq!(
+        regions(&shell, cx),
+        [false; 3],
+        "a fresh start is the canvas alone"
+    );
+    for (i, region) in [Left, Right, Bottom].into_iter().enumerate() {
+        let mut only = [false; 3];
+        only[i] = true;
+        toggle(&shell, region, cx);
+        assert_eq!(regions(&shell, cx), only);
+        toggle(&shell, region, cx);
+        assert_eq!(regions(&shell, cx), [false; 3]);
+    }
+
+    press(&shell, PanelKind::Frames, cx);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    press(&shell, PanelKind::Workflows, cx);
+    assert_eq!(
+        shown(&shell, Left, cx),
+        Some(PanelKind::Workflows),
+        "the region switches"
+    );
+    press(&shell, PanelKind::Workflows, cx);
+    assert_eq!(
+        regions(&shell, cx),
+        [false; 3],
+        "the panel it shows closes it"
+    );
+    press(&shell, PanelKind::Log, cx);
+    press(&shell, PanelKind::Outputs, cx);
+    assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
+    assert_eq!(regions(&shell, cx), [false, true, true]);
+}
+
+#[gpui_kit::test]
+fn the_regions_come_back(cx: &mut TestAppContext) {
+    let dir = Dir::new("restore");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    press(&shell, PanelKind::Frames, cx);
+    press(&shell, PanelKind::Log, cx);
+    shell.update(cx, |s, cx| s.write_layout(cx));
+
+    let mut next = cx.cx.clone();
+    let (shell, _events, cx) = open(&dir.0, &mut next);
+    assert_eq!(regions(&shell, cx), [true, false, true]);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
+}
+
+#[gpui_kit::test]
+fn a_region_missing_from_a_saved_layout_still_opens(cx: &mut TestAppContext) {
+    let dir = Dir::new("missing");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let text = std::fs::read_to_string(dir.layout()).expect("the saved layout");
+    let mut saved: serde_json::Value = serde_json::from_str(&text).expect("json");
+    for class in ["wide", "medium", "narrow"] {
+        if let Some(layout) = saved[class].as_object_mut() {
+            for region in ["left_dock", "right_dock", "bottom_dock"] {
+                layout.remove(region);
+            }
+        }
+    }
+    std::fs::write(dir.layout(), saved.to_string()).expect("written");
+
+    let mut next = cx.cx.clone();
+    let (shell, _events, cx) = open(&dir.0, &mut next);
+    assert_eq!(regions(&shell, cx), [false; 3]);
+    for region in [Left, Right, Bottom] {
+        toggle(&shell, region, cx);
+    }
+    assert_eq!(regions(&shell, cx), [true; 3]);
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+}
+
+#[gpui_kit::test]
+fn a_layout_of_an_earlier_version_gets_the_new_default(cx: &mut TestAppContext) {
+    let dir = Dir::new("upgrade");
+    std::fs::write(dir.layout(), ALPHA_2).expect("written");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    assert_eq!(regions(&shell, cx), [false; 3]);
+    press(&shell, PanelKind::Workflows, cx);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Workflows));
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let saved = LayoutStore::in_data_dir(&dir.0).load();
+    assert_eq!(saved.version, LAYOUT_VERSION);
+}
+
+#[gpui_kit::test]
+fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
+    let dir = Dir::new("outputs");
+    let (shell, events, cx) = open(&dir.0, cx);
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(
+        shown(&shell, Right, cx),
+        Some(PanelKind::Outputs),
+        "the first output opens it"
+    );
+
+    toggle(&shell, Right, cx);
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert!(!regions(&shell, cx)[1], "closed by hand, it stays closed");
+    shell.update(cx, |s, cx| s.write_layout(cx));
+
+    let mut next = cx.cx.clone();
+    let (shell, events, cx) = open(&dir.0, &mut next);
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert!(!regions(&shell, cx)[1], "nor in the next session");
+}

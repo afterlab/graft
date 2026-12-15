@@ -1,4 +1,4 @@
-//! The persisted dock layout: one saved `DockAreaState` per arrangement (wide, medium), in a JSON
+//! The persisted window layout: one saved `DockAreaState` per window size class, in a JSON
 //! file under the data directory. A layout from another schema version is ignored, never an error.
 //! A layout that names a panel this app does not have is dropped, so the default arrangement is
 //! used instead of empty "Unnamed" panels.
@@ -9,8 +9,9 @@ use graft_tokens::breakpoints::Breakpoint;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Bump when panel names or the arrangement structure change.
-pub const LAYOUT_VERSION: usize = 3;
+/// Bump when panel names or the arrangement structure change. 4: the sidebars hold Workflows, Frames and
+/// Outputs, and the bottom panel the Queue and the Log.
+pub const LAYOUT_VERSION: usize = 4;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SavedLayouts {
@@ -20,15 +21,20 @@ pub struct SavedLayouts {
     pub wide: Option<DockAreaState>,
     #[serde(default)]
     pub medium: Option<DockAreaState>,
+    #[serde(default)]
+    pub narrow: Option<DockAreaState>,
+    /// The right sidebar has been open: it no longer opens by itself at an output.
+    #[serde(default)]
+    pub outputs_shown: bool,
 }
 
 impl SavedLayouts {
-    /// The saved state for a breakpoint; the narrow layout has no docks to save.
+    /// The saved state for a breakpoint.
     pub fn get(&self, bp: Breakpoint) -> Option<&DockAreaState> {
         match bp {
             Breakpoint::Wide => self.wide.as_ref(),
             Breakpoint::Medium => self.medium.as_ref(),
-            Breakpoint::Narrow => None,
+            Breakpoint::Narrow => self.narrow.as_ref(),
         }
     }
 
@@ -37,7 +43,7 @@ impl SavedLayouts {
         match bp {
             Breakpoint::Wide => self.wide = Some(state),
             Breakpoint::Medium => self.medium = Some(state),
-            Breakpoint::Narrow => {}
+            Breakpoint::Narrow => self.narrow = Some(state),
         }
     }
 }
@@ -69,6 +75,8 @@ impl LayoutStore {
                 version: saved.version,
                 wide: saved.wide.and_then(|s| self.usable(s, "wide")),
                 medium: saved.medium.and_then(|s| self.usable(s, "medium")),
+                narrow: saved.narrow.and_then(|s| self.usable(s, "narrow")),
+                outputs_shown: saved.outputs_shown,
             },
             Ok(_) => SavedLayouts::default(),
             Err(e) => {
@@ -113,10 +121,7 @@ const CONTAINERS: [&str; 2] = ["StackPanel", "TabPanel"];
 
 fn unknown_in(panel: &PanelState) -> Option<String> {
     let name = panel.panel_name.as_str();
-    if !CONTAINERS.contains(&name)
-        && PanelKind::from_name(name).is_none()
-        && !crate::sidebar::is_registered(name)
-    {
+    if !CONTAINERS.contains(&name) && PanelKind::from_name(name).is_none() {
         return Some(name.to_owned());
     }
     panel.children.iter().find_map(unknown_in)

@@ -30,20 +30,9 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
-/// The ink a memory reading takes: calm, then a warning near full, then an error.
-pub fn pressure(used: u64, total: u64) -> tk::ColorRole {
-    let ratio = if total == 0 {
-        0.0
-    } else {
-        used as f64 / total as f64
-    };
-    if ratio >= 0.9 {
-        tk::ColorRole::Error
-    } else if ratio >= 0.75 {
-        tk::ColorRole::Warn
-    } else {
-        tk::ColorRole::Ok
-    }
+/// Whether a memory is so full that the status bar and the card say so.
+pub fn nearly_full(used: u64, total: u64) -> bool {
+    total > 0 && used as f64 / total as f64 >= 0.9
 }
 
 /// Which element the pointer is over.

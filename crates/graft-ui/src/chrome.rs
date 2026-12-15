@@ -1,4 +1,4 @@
-//! Window chrome around the dock: the shared bar recipe, icon buttons and the status text. Pure view
+//! Window chrome around the regions: the shared bar recipe, icon buttons and the status text. Pure view
 //! code over the tokens.
 
 use gpui_kit::*;
@@ -40,16 +40,16 @@ pub fn icon_button(
     if enabled {
         button
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Normal))))
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
         button
     }
 }
 
-/// The shared bar recipe: surface fill, hairline on the inner edge.
+/// The menu row and the status bar: the chrome surface, with the divider on the inner edge.
 pub fn bar(edge_below: bool) -> Div {
-    let line = theme::color(tk::ColorRole::Border);
+    let line = theme::color(tk::ColorRole::Divider);
     let base = div()
         .w_full()
         .flex_none()
@@ -57,7 +57,7 @@ pub fn bar(edge_below: bool) -> Div {
         .items_center()
         .px(theme::px_space(tk::Space::S))
         .gap(theme::px_space(tk::Space::S))
-        .bg(theme::color(tk::ColorRole::Surface));
+        .bg(theme::color(tk::ColorRole::Chrome));
     if edge_below {
         base.border_b_1().border_color(line)
     } else {
@@ -70,7 +70,61 @@ pub fn title_bar_height() -> Pixels {
 }
 
 pub fn status_bar_height() -> Pixels {
-    theme::px_size(tk::Size::Control)
+    theme::px_size(tk::Size::StatusBar)
+}
+
+/// A panel's button in the status bar: a bright icon on a neutral fill while the panel shows, a muted
+/// icon otherwise.
+pub fn panel_button(id: impl Into<ElementId>, glyph: Icon, shown: bool) -> Stateful<Div> {
+    let height = theme::px_size(tk::Size::StatusButton);
+    let (fill, ink) = if shown {
+        (
+            theme::color(tk::ColorRole::ChromeLit),
+            tk::ColorRole::Foreground,
+        )
+    } else {
+        (gpui_kit::transparent_black(), tk::ColorRole::Muted)
+    };
+    div()
+        .id(id)
+        .role(Role::Button)
+        .h(height)
+        .w(height + theme::px_space(tk::Space::S))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme::px_radius(tk::Radius::Small))
+        .bg(fill)
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::color(tk::ColorRole::ChromeLit)))
+        .child(icon(glyph, tk::Size::Icon, ink))
+}
+
+/// A short message in the status bar: an icon and words, bright when it needs the user.
+pub fn status_note(glyph: Icon, text: impl Into<SharedString>, loud: bool) -> Div {
+    let ink = if loud {
+        tk::ColorRole::Foreground
+    } else {
+        tk::ColorRole::Muted
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::Xs))
+        .child(icon(glyph, tk::Size::IconSmall, ink))
+        .child(status_text(text).text_color(theme::color(ink)))
+}
+
+/// A reading in the status bar: mono digits in a box `chars` wide, so nothing moves as the value changes.
+pub fn status_reading(text: String, chars: usize, ink: tk::ColorRole) -> Div {
+    let advance = tk::font(tk::TypeRole::Value).size * tk::canvas::MONO_ADVANCE;
+    status_value(text)
+        .w(theme::scaled(advance * chars as f32).ceil())
+        .flex()
+        .justify_end()
+        .text_color(theme::color(ink))
 }
 
 /// Words in the status bar (the Ui face; numbers use [`status_value`]).
@@ -100,25 +154,17 @@ pub fn status_text_shrink(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// A clickable status bar item: padded, with a hover state like the icon buttons.
+/// A clickable status bar item: padded, with a hover state like the panel buttons.
 pub fn status_item(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
-        .h_full()
+        .h(theme::px_size(tk::Size::StatusButton))
+        .flex_none()
         .flex()
         .items_center()
         .gap(theme::px_space(tk::Space::Xs))
-        .px(theme::px_space(tk::Space::Xs))
+        .px(theme::px_space(tk::Space::S))
         .rounded(theme::px_radius(tk::Radius::Small))
         .cursor_pointer()
-        .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
-}
-
-/// The thin line between groups of the status bar.
-pub fn status_divider() -> Div {
-    div()
-        .w(theme::px_size(tk::Size::Hairline))
-        .h(theme::px_size(tk::Size::IconSmall))
-        .flex_none()
-        .bg(theme::color(tk::ColorRole::Border))
+        .hover(|s| s.bg(theme::color(tk::ColorRole::ChromeLit)))
 }

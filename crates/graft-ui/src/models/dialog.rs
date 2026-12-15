@@ -1,21 +1,29 @@
-//! The Models dialog (Window > Models) and the picker popover frame. Both wrap a [`ModelsPanel`]
+//! The Models window (Window > Models) and the picker popover frame. Both wrap a [`ModelsPanel`]
 //! entity, so the list, badges, hashing strip and drag-to-create-loader behave the same everywhere.
 
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::ModelsPanel;
+use super::panel::{ModelsPanel, Page};
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
+use crate::widgets::text_button;
 
-/// The dialog: a floating, non-modal window over the shell (title row with a close button over the
-/// full browser). There is deliberately no scrim, so a row can be dragged out of it onto the canvas
+/// The dialog: a floating, non-modal window over the shell (title row with the pages and a close button,
+/// over the page). There is deliberately no scrim, so a row can be dragged out of it onto the canvas
 /// to create a loader there.
 pub fn models_dialog(
     panel: &Entity<ModelsPanel>,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
+    let now = panel.read(cx).page();
+    let pages = Page::ALL.map(|page| {
+        let panel = panel.clone();
+        text_button(page.label(), page.label(), page == now, true)
+            .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.show_page(page, cx)))
+    });
     let title = div()
         .flex_none()
         .flex()
@@ -24,13 +32,16 @@ pub fn models_dialog(
         .px(theme::px_space(tk::Space::M))
         .h(crate::chrome::title_bar_height())
         .border_b_1()
-        .border_color(theme::color(tk::ColorRole::Border))
+        .border_color(theme::color(tk::ColorRole::Divider))
         .child(icon(Icon::Stack, tk::Size::Icon, tk::ColorRole::Muted))
+        .child(div().type_role(tk::TypeRole::Title).child("Models"))
         .child(
             div()
                 .flex_1()
-                .type_role(tk::TypeRole::Title)
-                .child("Models"),
+                .flex()
+                .gap(theme::px_space(tk::Space::Xs))
+                .pl(theme::px_space(tk::Space::S))
+                .children(pages),
         )
         .child(
             icon_button("models-close", Icon::Close, false, true)

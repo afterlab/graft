@@ -18,7 +18,7 @@
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
 //! - `--plugins DIR` (repeatable): a plugin folder for the catalog and the engine.
-//! - `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (folder listed, a file delivered as dropped, gallery position selected).
+//! - `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (folder listed, a file delivered as dropped, list position selected).
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
@@ -352,7 +352,7 @@ fn demo_agent(engine: std::sync::Arc<graft_core::LocalEngine>, spec: &str) {
 }
 
 /// `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (the folder it lists, a
-/// file delivered as if dropped on the window, the gallery position selected first).
+/// file delivered as if dropped on the window, the list position selected first).
 fn viewer_options() {
     let (outputs, drop, select) = (
         arg_value("--outputs"),

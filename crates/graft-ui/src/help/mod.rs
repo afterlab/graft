@@ -3,7 +3,7 @@
 //! ND (node help and publish) lives here too: a plugin's page `docs/nodes/<id>.md` opens in a dialog with F1 or
 //! Help > Node Help (and the node's context menu); `pack` writes a subgraph to the user's own node pack.
 //!
-//! The tour is a short dismissable card over the canvas: Add Node, Run, the gallery and the models.
+//! The tour is a short dismissable card over the canvas: Add Node, Run, the outputs and the models.
 //! It shows once (a marker file under the data directory records that it was seen) and Help > Take
 //! the Tour opens it again.
 //!
@@ -109,11 +109,11 @@ const STEPS: [(&str, &str); 4] = [
     ),
     (
         "Find your results",
-        "Finished images, video and audio collect in the gallery in the sidebar. Open one to view it, reuse it or drag it back onto the canvas.",
+        "Finished images, video and audio collect in Outputs, in the right sidebar (Ctrl+3). Pick one to view it, right-click it for more, or drag it back onto the canvas.",
     ),
     (
         "Get models",
-        "Press Ctrl+5 for the Models panel to see what is installed and download more. Help > Take the Tour shows this again.",
+        "Press Ctrl+5 for the Models window to see what is installed and download more. Help > Take the Tour shows this again.",
     ),
 ];
 

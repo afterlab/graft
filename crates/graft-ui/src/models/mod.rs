@@ -1,12 +1,11 @@
 //! The model browser: every model file the registry knows, with the badges its header gave it
 //! (architecture, prediction type, precision, adapter kind), the rule that matched ("why"), hashing
-//! progress, a details pane, and a drag source that creates a loader node.
+//! progress, a details pane beside the list, a Storage page, and a drag source that creates a loader node.
 //!
 //! The registry scans and hashes in the background; the panel only reads it (and never writes into
 //! a model folder). Loader creation is reported as a [`ModelsEvent`]; `loader::LoaderRequest`
 //! builds the edit transaction the canvas applies.
 
-mod details;
 pub(crate) mod info;
 mod loader;
 pub(crate) mod manage;

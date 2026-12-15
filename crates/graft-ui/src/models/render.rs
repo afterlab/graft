@@ -3,6 +3,7 @@
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::sync::Arc;
@@ -11,24 +12,39 @@ use super::loader::{DragGhost, LoaderRequest, ModelDrag};
 use super::panel::ModelsPanel;
 use super::view::Row;
 use crate::actions::ctx;
+use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label, text_button};
+
+/// The picker's "Model Info" on a row: the Models window opens on that file.
+pub(super) fn info_button(
+    ix: usize,
+    path: &std::path::Path,
+    cx: &mut Context<ModelsPanel>,
+) -> Stateful<Div> {
+    let path = path.to_path_buf();
+    icon_button(("model-info", ix), Icon::Info, false, true)
+        .aria_label("Model Info")
+        .tooltip(|window, cx| Tooltip::new("Model Info").build(window, cx))
+        .on_click(cx.listener(move |_, _, _, cx| {
+            // Not a pick of the row under the button.
+            cx.stop_propagation();
+            cx.emit(super::panel::ModelsEvent::Info(path.clone()));
+        }))
+}
 
 impl ModelsPanel {
     fn render_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let search = self.search_state(window, cx);
         if self.is_picker() {
-            return div()
-                .flex_none()
-                .p(theme::px_space(tk::Space::S))
-                .border_b_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .child(Input::new(&search).small().prefix(icon(
+            return div().flex_none().p(theme::px_space(tk::Space::S)).child(
+                Input::new(&search).small().prefix(icon(
                     Icon::Search,
                     tk::Size::IconSmall,
                     tk::ColorRole::Faint,
-                )));
+                )),
+            );
         }
         let mut kinds = div()
             .flex()
@@ -61,8 +77,6 @@ impl ModelsPanel {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::S))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
             .child(
                 div()
                     .flex()
@@ -105,8 +119,6 @@ impl ModelsPanel {
                 .gap(theme::px_space(tk::Space::Xxs))
                 .px(theme::px_space(tk::Space::S))
                 .py(theme::px_space(tk::Space::Xs))
-                .border_b_1()
-                .border_color(theme::color(tk::ColorRole::Border))
                 .child(
                     div()
                         .type_role(tk::TypeRole::UiSmall)
@@ -185,6 +197,10 @@ impl ModelsPanel {
                     .flex()
                     .justify_end()
                     .child(hash),
+            )
+            .children(
+                self.is_picker()
+                    .then(|| info_button(ix, &row.entry.path, cx)),
             );
         let bottom = div()
             .w_full()
@@ -220,7 +236,9 @@ impl ModelsPanel {
             } else {
                 gpui_kit::transparent_black()
             })
-            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+            .when(!selected, |d| {
+                d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+            })
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.is_picker() {
@@ -291,10 +309,22 @@ impl Render for ModelsPanel {
             .into_any_element()
         };
         let details = self
-            .selected_row()
-            .cloned()
-            .filter(|_| !self.is_picker())
-            .map(|row| self.render_details(&row, cx));
+            .info
+            .clone()
+            .filter(|_| !self.is_picker() && !self.rows.is_empty())
+            .map(|info| {
+                div()
+                    .flex_none()
+                    .h_full()
+                    .w(theme::px_size(tk::Size::ModelsInfoWidth))
+                    .border_l_1()
+                    .border_color(theme::color(tk::ColorRole::Divider))
+                    .child(info)
+            });
+        let page = self
+            .storage
+            .clone()
+            .filter(|_| self.page == super::panel::Page::Storage);
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
@@ -304,6 +334,17 @@ impl Render for ModelsPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
+        let list = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .children(hashing)
+            .child(div().flex_1().min_h_0().flex().flex_col().child(body))
+            .children(declared)
+            .children(notice);
         div()
             .id("models-panel")
             .key_context(ctx::MODELS)
@@ -322,15 +363,12 @@ impl Render for ModelsPanel {
             }))
             .size_full()
             .flex()
-            .flex_col()
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(header)
-            .children(hashing)
-            .child(div().flex_1().min_h_0().flex().flex_col().child(body))
-            .children(declared)
-            .children(notice)
-            .children(details)
+            .map(|d| match page {
+                Some(storage) => d.child(storage),
+                None => d.child(list).children(details),
+            })
     }
 }

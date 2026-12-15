@@ -16,6 +16,7 @@ use crate::canvas::{CanvasView, duration_text};
 use crate::icons::{Icon, icon};
 use crate::panels::PanelKind;
 use crate::queue::{self as jobs_queue, History, Past};
+use crate::rows;
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
 pub struct QueuePanel {
@@ -214,15 +215,14 @@ fn muted(text: impl Into<SharedString>) -> Div {
 fn button(id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
     div()
         .id(id)
-        .h(px_size(Size::NodeControl))
+        .h(px_size(Size::StatusButton))
         .flex_none()
         .flex()
         .items_center()
         .px(px_space(Space::S))
         .rounded(px_radius(Radius::Small))
-        .bg(theme::color(ColorRole::Field))
-        .text_color(theme::color(ColorRole::Foreground))
-        .type_role(TypeRole::Ui)
+        .text_color(theme::color(ColorRole::Muted))
+        .type_role(TypeRole::UiSmall)
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(label)
@@ -235,9 +235,7 @@ impl QueuePanel {
             .flex()
             .flex_col()
             .gap(px_space(Space::S))
-            .p(px_space(Space::M))
-            .border_b_1()
-            .border_color(theme::color(ColorRole::Border));
+            .p(px_space(Space::M));
         let Some(r) = board.running() else {
             let live = board.live();
             let text = if live > 0 {
@@ -346,10 +344,10 @@ impl QueuePanel {
             .flex()
             .items_center()
             .gap(px_space(Space::S))
-            .h(px_size(Size::ListRow))
-            .px(px_space(Space::M))
+            .h(rows::height())
+            .px(rows::inset())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
+            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .child(icon(caret, Size::IconSmall, ColorRole::Muted))
             .child(chip(job_phase(status)))
             .child(
@@ -357,7 +355,7 @@ impl QueuePanel {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .type_role(TypeRole::Title)
+                    .type_role(TypeRole::Ui)
                     .child(label),
             )
             .child(muted(format!("{done} done")))
@@ -378,20 +376,8 @@ impl QueuePanel {
 
     /// The jobs still waiting in the queue, in the order they run, each with Run next, earlier, later and Remove.
     fn waiting_rows(&self, board: &RunBoard, order: &[JobId], cx: &Context<Self>) -> Div {
-        let mut col = div()
-            .flex()
-            .flex_col()
-            .border_b_1()
-            .border_color(theme::color(ColorRole::Border));
-        col = col.child(
-            div()
-                .h(px_size(Size::ListRow))
-                .px(px_space(Space::M))
-                .flex()
-                .items_center()
-                .type_role(TypeRole::Title)
-                .child(format!("Up next ({})", order.len())),
-        );
+        let mut col = div().flex().flex_col();
+        col = col.child(rows::heading(format!("Up next ({})", order.len())));
         let last = order.len().saturating_sub(1);
         for (at, id) in order.iter().enumerate() {
             let title = board
@@ -419,8 +405,8 @@ impl QueuePanel {
                 .flex()
                 .items_center()
                 .gap(px_space(Space::S))
-                .h(px_size(Size::ListRow))
-                .px(px_space(Space::M))
+                .h(rows::height())
+                .px(rows::inset())
                 .child(chip(ActivityPhase::Queued))
                 .child(muted(format!("{}", at + 1)))
                 .child(
@@ -457,13 +443,7 @@ impl QueuePanel {
             return col;
         }
         col = col.child(
-            div()
-                .h(px_size(Size::ListRow))
-                .px(px_space(Space::M))
-                .flex()
-                .items_center()
-                .gap(px_space(Space::S))
-                .type_role(TypeRole::Title)
+            rows::heading("")
                 .child(div().flex_1().child("Earlier"))
                 .child(
                     button("history-clear", "Clear").on_click(cx.listener(|this, _, _, cx| {
@@ -485,8 +465,8 @@ impl QueuePanel {
                     .flex()
                     .items_center()
                     .gap(px_space(Space::S))
-                    .h(px_size(Size::ListRow))
-                    .px(px_space(Space::M))
+                    .h(rows::height())
+                    .px(rows::inset())
                     .child(chip(phase))
                     .child(
                         div()
@@ -532,7 +512,7 @@ impl QueuePanel {
                 list = list.child(
                     div()
                         .pl(px_space(Space::Xl))
-                        .pr(px_space(Space::M))
+                        .pr(rows::inset())
                         .py(px_space(Space::S))
                         .type_role(TypeRole::Ui)
                         .text_color(theme::color(ColorRole::Error))
@@ -566,15 +546,15 @@ impl QueuePanel {
             .flex()
             .items_center()
             .gap(px_space(Space::S))
-            .h(px_size(Size::ListRow))
+            .h(rows::height())
             .pl(if job.batch.is_some() {
                 px_space(Space::Xl)
             } else {
                 px_space(Space::M)
             })
-            .pr(px_space(Space::M))
+            .pr(rows::inset())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
+            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .child(icon(caret, Size::IconSmall, ColorRole::Muted))
             .child(chip(job_phase(job.status)))
             .child(
@@ -650,11 +630,11 @@ impl QueuePanel {
             .flex()
             .items_center()
             .gap(px_space(Space::S))
-            .h(px_size(Size::PropertyRow))
+            .h(rows::height())
             .pl(px_space(Space::Xl))
-            .pr(px_space(Space::M))
+            .pr(rows::inset())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
+            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .child(chip(phase))
             .child(
                 div()
@@ -682,15 +662,9 @@ impl Render for QueuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bridge = self.bridge.clone();
         let board = bridge.read(cx).board();
-        let root = div()
+        let root = rows::body(&self.focus)
             .id(PanelKind::Queue.name())
-            .key_context(ctx::QUEUE)
-            .track_focus(&self.focus)
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme::color(ColorRole::Surface))
-            .text_color(theme::color(ColorRole::Foreground));
+            .key_context(ctx::QUEUE);
         let mut list = div()
             .id("queue-jobs")
             .flex_1()
