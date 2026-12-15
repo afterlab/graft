@@ -183,7 +183,7 @@ impl CanvasView {
             .map(|(id, f)| {
                 let row = FrameRow {
                     id: id.clone(),
-                    title: labels::frame(&f.title),
+                    title: f.title.clone(),
                     label: super::project::label_index(&f.color).unwrap_or(1),
                     mode: f.mode,
                     members: members.values().filter(|m| *m == id).count(),
