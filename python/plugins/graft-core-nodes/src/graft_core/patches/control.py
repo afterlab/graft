@@ -313,6 +313,10 @@ def _quantised(module: Any) -> bool:
     return any(isinstance(m, QuantLinear) for m in module.modules())
 
 
+def _float_dtype(module: Any) -> torch.dtype | None:
+    return next((p.dtype for p in module.parameters() if p.is_floating_point()), None)
+
+
 def _hint(info: Any, kind: ControlKind, record: dict[str, Any], image: torch.Tensor) -> torch.Tensor:
     if kind.prepare is not None:
         return kind.prepare(info, record, torch.as_tensor(image))

@@ -122,8 +122,24 @@ def native_int8() -> bool:
     return bool(ok)
 
 
+def control_note() -> bool:
+    """What the sampler logs about a control patch when it installs one: plain, quantised and mixed weights."""
+    from graft_core.patches.control import weights_note
+
+    plain = torch.nn.Sequential(torch.nn.Linear(8, 8)).to(torch.bfloat16)
+    spec = QuantSpec("int8_rowwise")
+    weight = build_weight(spec, WEIGHT_CLASSES["int8_rowwise"].quantize(torch.randn(8, 8)))
+    quant = torch.nn.Sequential(QuantLinear(8, 8, False, weight, torch.bfloat16, device="cpu"))
+    mixed = torch.nn.Sequential(quant[0], torch.nn.LayerNorm(8).to(torch.float16))
+    notes = [weights_note(m) for m in (plain, quant, mixed, torch.nn.Identity())]
+    want = ["bfloat16 weights", "1 int8_rowwise layers kept quantised", "1 int8_rowwise layers kept quantised, the rest float16",
+            "no float weights"]
+    return _check("control patch weights note", notes == want, "" if notes == want else str(notes))
+
+
 def main() -> int:
     ok = decisions()
+    ok &= control_note()
     ok &= native_int8()
     ok &= packed_int8()
     ok &= loader()
