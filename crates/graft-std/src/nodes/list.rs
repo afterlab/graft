@@ -22,10 +22,10 @@ pub(super) fn switch_want(a: &Args<'_>) -> Vec<PortName> {
 
 pub(super) fn switch(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> {
     let port = selected(a)?;
-    let value = a.0.get(&port).ok_or_else(|| {
+    let value = a.get(port.as_str()).ok_or_else(|| {
+        let index = a.int("index").unwrap_or_default();
         invalid(format!(
-            "index {} selects {port}, which is not set",
-            a.int("index").unwrap_or_default()
+            "set to index {index}, but Index {index} is empty"
         ))
     })?;
     Ok(out("value", value.clone()))

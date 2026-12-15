@@ -241,7 +241,7 @@ pub(super) fn nodes() -> Vec<Value> {
                 "Switch",
                 "Switch",
                 "utils/logic",
-                "Passes on values.<index>; only that input is evaluated.",
+                "Passes on the value that index picks, counted from 0; only that input is evaluated.",
                 "std.switch",
                 vec![
                     with(

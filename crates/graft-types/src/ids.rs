@@ -47,9 +47,16 @@ impl NodeId {
     /// The reserved source node of a subgraph's inputs: `$in:<name>`.
     pub const SUBGRAPH_INPUTS: &'static str = "$in";
 
+    /// The reserved destination of a subgraph's outputs: `$out:<name>`.
+    pub const SUBGRAPH_OUTPUTS: &'static str = "$out";
+
     /// `[a-z][a-z0-9_]{1,31}`.
     pub fn is_valid(s: &str) -> bool {
         is_ident(s, 2, MAX_ID_LEN)
+    }
+    /// True for `$out`, the subgraph output pseudo-node.
+    pub fn is_subgraph_outputs(&self) -> bool {
+        self.as_str() == Self::SUBGRAPH_OUTPUTS
     }
     /// True for `$in`, the subgraph input pseudo-node.
     pub fn is_subgraph_inputs(&self) -> bool {

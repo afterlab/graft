@@ -16,7 +16,7 @@ fn values(a: &Args<'_>) -> Result<Vec<bool>, NodeError> {
         .into_iter()
         .map(|(i, v)| match v {
             RValue::Const(ConstValue::Bool(b)) => Ok(*b),
-            _ => Err(invalid(format!("values.{i} must be a Bool"))),
+            _ => Err(invalid(format!("Value {i} must be on or off"))),
         })
         .collect()
 }

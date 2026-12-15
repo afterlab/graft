@@ -31,7 +31,7 @@ pub(super) fn template(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeErr
         .into_iter()
         .map(|(i, v)| match v {
             RValue::Const(ConstValue::String(s)) => Ok((i, s.as_str())),
-            _ => Err(invalid(format!("values.{i} must be a String"))),
+            _ => Err(invalid(format!("Value {i} of the template must be text"))),
         })
         .collect::<Result<_, _>>()?;
     let template = a.string("template")?;
@@ -61,9 +61,12 @@ pub(super) fn template(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeErr
                 });
                 let index = index.ok_or_else(|| invalid(format!("the template names {{{key}}}, which is neither an index nor one of the names")))?;
                 let value = values.get(&index).ok_or_else(|| {
-                    invalid(format!(
-                        "the template uses {{{key}}} but values.{index} is not set"
-                    ))
+                    invalid(match key.parse::<u32>() {
+                        Ok(_) => format!("the template uses {{{key}}}, but that value is empty"),
+                        Err(_) => format!(
+                            "the template uses {{{key}}}, but that value (number {index}) is empty"
+                        ),
+                    })
                 })?;
                 out_text.push_str(value);
                 while chars.next_if(|(i, _)| *i <= end).is_some() {}
