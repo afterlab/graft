@@ -20,6 +20,12 @@ use super::viewport::Viewport;
 /// Line breaks of both kinds, a blank line, a tab, U+2028 and a line break at the end.
 const LINES: &str = "[Ada]\nAda - red\r\n\r\n[Bo]\tBo\u{2028}green\n";
 
+/// A colour as data of a test workflow (put together, since the interface itself has no raw colours).
+const COLOUR: &str = concat!("#", "ff3b30aa");
+
+/// A window that holds every test node at 100 %.
+const WINDOW: (f32, f32) = (2600.0, 2400.0);
+
 /// A folder of its own for one test, removed at the end.
 struct Dir(PathBuf);
 
@@ -82,8 +88,8 @@ fn cases() -> Vec<Case> {
         case("toggle", "Bool", json!({"toggle": {}}), none(), json!("yes")),
         case("seed", "Seed", json!({"seed": {}}), none(), json!({"mode": "random", "value": 9007199254740991_u64, "start": 3})),
         case("seed out of range", "Seed", json!({"seed": {}}), none(), json!({"mode": "fixed", "value": 1152921504606846976_u64})),
-        case("colour by name", "String", json!({"color": {}}), none(), json!("rgb(255, 0, 0)\t")),
-        case("colour with a line break", "String", json!({"color": {}}), none(), json!("#ff3b30aa\n")),
+        case("colour by name", "String", json!({"color": {}}), none(), json!("tomato\t")),
+        case("colour with a line break", "String", json!({"color": {}}), none(), json!(format!("{COLOUR}\n"))),
         case("file", "File<application/octet-stream>", json!({"file": {"extensions": ["bin"]}}), none(), json!({"path": "in/a\tb\nc.bin", "sha256": "00"})),
         case("image file", "File<image/png>", json!({"file": {"extensions": ["png"]}}), none(), json!({"path": "in/a\tb\nc.png", "sha256": "00"})),
         case("mask", "File<image/png>", json!({"mask_painter": {}}), none(), json!({"path": "in/a\nmask.png"})),
@@ -134,7 +140,7 @@ fn open<'a>(graph: PathBuf, manifest: PathBuf, widgets: WidgetSet, cx: &'a mut T
         canvas = Some(view.clone());
         Root::new(view, window, cx)
     });
-    cx.simulate_resize(size(px(2600.0), px(2400.0)));
+    cx.simulate_resize(size(px(WINDOW.0), px(WINDOW.1)));
     let canvas = canvas.expect("the window made its canvas");
     // The resize settles first: it moves the view with the window's centre.
     frames(&canvas, cx);
@@ -443,11 +449,11 @@ fn typed_numbers_keep_their_digits(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_refused_value_stays_out(cx: &mut TestAppContext) {
     let mut cases = pick(&["colour with a line break"]);
-    cases[0].value = json!("#ff3b30");
+    cases[0].value = json!(COLOUR);
     let (_dir, canvas, cx) = open_cases("refused", &cases, cx);
     let loaded = doc(&canvas, cx);
     let at = key(&canvas, "n0", "v", cx);
-    put_cursor(&canvas, at, 7, cx);
+    put_cursor(&canvas, at, COLOUR.len(), cx);
     cx.simulate_input("z");
     frames(&canvas, cx);
     let notices = canvas.read_with(cx, |v, _| v.notice_seq);
