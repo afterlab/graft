@@ -70,16 +70,33 @@ def blur(x: torch.Tensor, r: int) -> torch.Tensor:
     return x
 
 
+def _plain(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
+    """Every known pixel as the usual colour of its stretch of the row: a thin upright thing at the border is no band, spread
+    sideways it would leave a smear. Beside the margin, which can be wide, not even a lamp near the border may tint it."""
+    h, w = known.shape
+    r = max(1, w // 25)
+    both = F.avg_pool2d(torch.cat([img * known, known[None].float()])[None], (1, 2 * r + 1), 1, (0, r))[0]
+    mean = both[:-1] / both[-1:].clamp(min=1e-6)
+    inner = (known.int().cummax(1).values * known.int().flip(1).cummax(1).values.flip(1)) > 0  # between the row's first and last known pixel
+    if bool(inner.all()):
+        return mean
+    sw = max(w // 4, 1)
+    k = F.interpolate(known[None, None].float(), size=(h, sw), mode="area")[0]
+    c = (F.interpolate(img[None] * known.float(), size=(h, sw), mode="area")[0] / k.clamp(min=1e-6)).masked_fill(k < 0.5, math.nan)
+    s = max(1, sw // 25)
+    usual = F.pad(c, (s, s), value=math.nan).unfold(2, 2 * s + 1, 1).nanmedian(-1).values
+    bare = usual.isnan()
+    usual = F.interpolate(torch.where(bare, F.interpolate(mean[None], size=(h, sw), mode="area")[0], usual)[None], size=(h, w), mode="nearest")[0]
+    beside = F.max_pool2d((~inner)[None, None].float(), (1, 2 * r + 1), 1, (0, r))[0] > 0.5
+    return torch.where(beside, usual, mean)
+
+
 def _bands(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
     """The known pixels spread over the rest, BAND times farther sideways than up and down."""
     h, w = known.shape
-    # a thin upright thing at the border is no band: it would leave a smear
-    r = max(1, w // 25)
-    both = F.avg_pool2d(torch.cat([img * known, known[None].float()])[None], (1, 2 * r + 1), 1, (0, r))[0]
-    soft = both[:-1] / both[-1:].clamp(min=1e-6)
     narrow = max(w // BAND, 1)
     k = F.interpolate(known[None, None].float(), size=(h, narrow), mode="area")
-    c = F.interpolate(soft[None] * known.float(), size=(h, narrow), mode="area") / k.clamp(min=1e-6)
+    c = F.interpolate(_plain(img, known)[None] * known.float(), size=(h, narrow), mode="area") / k.clamp(min=1e-6)
     wide = F.interpolate(smooth_fill(c[0], (k[0, 0] > 0.05).float())[None], size=(h, w), mode="bicubic", align_corners=False)[0]
     # the step that is left at the border fades out over a short way
     unknown = ~known
