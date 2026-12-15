@@ -1,5 +1,10 @@
-"""The LTX-2.5 audio VAE as a registry entry: stereo audio <-> `[B, 8, T, 16]` latents (25 per second), decoded through the
+"""The LTX-2.5 audio VAE as a registry entry: stereo audio <-> `[B, 128, T]` latents (25 per second), decoded through the
 vocoder and its bandwidth extension to 48 kHz stereo.
+
+`[B, 128, T]` is the family's audio layout (`vae.layout.AUDIO`): what the empty latent, Join / Split audio-video latent, the
+Sampler and the transformer hold. The autoencoder itself works on `[B, 8, T, 16]` (channels, time, mel bins); feature
+`channel * 16 + mel` of a latent frame is the order the reference packs its audio tokens in (`[B, T, 128]`, the same values
+with the last two axes swapped), so a latent needs no reordering on the way to the transformer.
 
 The file holds the VAE (`audio_vae.*`), the vocoder and the bandwidth extension (`vocoder.*`). Latent normalisation is per
 feature on the 128 values `channel * 16 + mel` of each frame.
@@ -68,6 +73,15 @@ def _unpatch(x: torch.Tensor, c: int = 8) -> torch.Tensor:
     return x.reshape(b, t, c, -1).permute(0, 2, 1, 3)
 
 
+def _tokens(samples: torch.Tensor) -> torch.Tensor:
+    """Family latents `[B, 128, T]` (or the autoencoder's own `[B, 8, T, 16]`) -> `[B, T, 128]`."""
+    if samples.ndim == 3 and samples.shape[1] == AUDIO.channels:
+        return samples.transpose(1, 2)
+    if samples.ndim == 4 and samples.shape[1] * samples.shape[3] == AUDIO.channels:
+        return _patch(samples)
+    raise g.UserError(f"an LTX-2.5 audio latent is [B, {AUDIO.channels}, T], got {tuple(samples.shape)}")
+
+
 def _stats(module: LtxAudioVAE, like: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return module.latents_mean.to(like.device).view(1, 1, -1), module.latents_std.to(like.device).view(1, 1, -1)
 
@@ -75,7 +89,7 @@ def _stats(module: LtxAudioVAE, like: torch.Tensor) -> tuple[torch.Tensor, torch
 @torch.no_grad()
 def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | None = None, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
-    """Waveform `[B, C, S]` in -1..1 (mono is duplicated) at `sample_rate` (48 kHz by default) -> normalised latents `[B, 8, T, 16]`."""
+    """Waveform `[B, C, S]` in -1..1 (mono is duplicated) at `sample_rate` (48 kHz by default) -> normalised latents `[B, 128, T]`."""
     dev = next(module.audio_vae.parameters()).device
     wave = waveform.to(dev, torch.float32)
     if wave.ndim == 2:
@@ -93,7 +107,7 @@ def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | No
     for item in wave.split(1):
         z = module.audio_vae.encoder(mel.log_mel(item))
         m, s = _stats(module, z)
-        out.append(_unpatch((_patch(z) - m) / s))
+        out.append(((_patch(z) - m) / s).transpose(1, 2).contiguous())
         if check is not None:
             check()
     return torch.cat(out)
@@ -101,12 +115,12 @@ def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | No
 
 @torch.no_grad()
 def decode(module: LtxAudioVAE, samples: torch.Tensor, *, check: Callable | None = None, **_: Any) -> torch.Tensor:
-    """Normalised latents `[B, 8, T, 16]` -> stereo waveform `[B, 2, (4T - 3) * 480]` at 48 kHz in -1..1."""
+    """Normalised latents `[B, 128, T]` -> stereo waveform `[B, 2, (4T - 3) * 480]` at 48 kHz in -1..1."""
     dev = next(module.audio_vae.parameters()).device
     out = []
-    for z in samples.to(dev, torch.float32).split(1):
-        m, s = _stats(module, z)
-        spec = module.audio_vae.decoder(_unpatch(_patch(z) * s + m))
+    for x in _tokens(samples.to(dev, torch.float32)).split(1):
+        m, s = _stats(module, x)
+        spec = module.audio_vae.decoder(_unpatch(x * s + m, module.audio_vae.z_channels))
         out.append(voc.run(module.vocoder, module.resampler.to(dev), spec))
         if check is not None:
             check()

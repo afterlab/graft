@@ -14,7 +14,7 @@ LATENTS_PER_SECOND: dict[str, float] = {
 
 # arch id -> (latent channels, features per frame or None for a [B, C, L] latent)
 LATENT_SHAPES: dict[str, tuple[int, int | None]] = {
-    "ltx2": (8, 16),  # z 8 ch, 64 mel bins / 4 -> [B, 8, L, 16]
+    "ltx2": (128, None),  # 8 channels x 16 mel bins of each frame -> [B, 128, L], as the joint audio-video latent holds it
     "stable_audio": (256, None),  # [B, 256, L]
 }
 
