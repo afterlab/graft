@@ -592,9 +592,14 @@ def _find_blocks(torch: Any, module: Any) -> list[Any]:
 
 
 def _scratch(torch: Any, block: Any) -> int:
-    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype)."""
+    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype), or
+    what the layer reports itself (`scratch_bytes()`: a GGUF layer adds its decode's temporaries)."""
     best = 0
     for m in block.modules():
+        own = getattr(m, "scratch_bytes", None)
+        if callable(own):
+            best = max(best, int(own()))
+            continue
         dt = getattr(m, "compute_dtype", None)
         if isinstance(dt, torch.dtype) and hasattr(m, "in_features") and hasattr(m, "out_features"):
             best = max(best, int(m.in_features) * int(m.out_features) * torch.empty((), dtype=dt).element_size())
