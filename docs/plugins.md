@@ -85,7 +85,9 @@ Convert nodes to a subgraph, then right-click the subgraph node > Publish to My 
 Nodes while a subgraph tab is open). The subgraph becomes a node of your own pack `user.pack` in the data folder's
 `plugins/user.pack`: its inputs and outputs become the node's ports, and a starter help page is written to
 `docs/nodes/<Id>.md`. Window > Reload Plugins adds it to Add Node under "My nodes". Publishing a subgraph with the
-same title again replaces the node. The pack is a plain plugin folder: copy it, or put it in git and install it from there.
+same title again replaces the node: it then has the sockets the subgraph has now, and the message names those that are gone,
+because other workflows that use the node lose what they have there (a renamed socket counts as a new one). The help page
+follows unless you edited it. The pack is a plain plugin folder: copy it, or put it in git and install it from there.
 
 ## Declaring nodes
 

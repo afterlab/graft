@@ -29,6 +29,20 @@ Other parts of a graph:
   bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
   published as a recipe ([MCP and agents](mcp.md#recipes)).
 
+### Typing exact numbers
+
+The number beside a slider is a field: click it, or reach it with Tab, and type. Enter keeps the number, and so do Tab and
+a click elsewhere; Escape puts the old one back.
+
+- A number between the slider's steps is kept as you typed it and is what the node gets. The card shows up to four
+  decimals; the field and the number's tooltip show all of them. Dragging the slider still moves by its steps.
+- Up and Down change the number by one step, with Shift by ten. This works in number fields without a slider too.
+- A comma works as the decimal sign. What is not a number puts the old value back and says so.
+- Past a limit of the input, the field names the limit ("Maximum 1.00") and the number is held there.
+- The strengths in the rows of a LoRA node work the same way: click one to type, or drag it sideways.
+- One edit is one undo step, however many keys it took. Looking at a number, or leaving it without typing, changes
+  nothing.
+
 ### Nodes that take a list
 
 String template, String concat, Switch, Make list, Path join, And, Or, Combine conditioning, Image batch, Batch latents

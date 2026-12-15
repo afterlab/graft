@@ -46,6 +46,11 @@ a first set of project and batch features.
   output": drop a wire there, pick a free port or pick a type. Sockets can be renamed, moved and removed there and from
   the node that calls the subgraph; every call keeps its wires and values. Removing one in use first lists what loses a wire.
 - The node search, dropping a wire on the canvas and dropping a node on a wire offer nodes that take a list.
+- **Exact numbers on sliders.** The number beside every slider is a field now, on node cards, on subgraph nodes, in the rows of
+  a LoRA node and for the onion skin's opacity: click it or reach it with Tab, type, and press Enter. A number between the
+  steps is kept as typed and reaches the run unchanged; dragging still moves by steps. Up and Down change it by one step, with
+  Shift by ten, also in number fields without a slider. A comma works as the decimal sign, and past a limit the field
+  says which one ([Workflows](docs/workflows.md#typing-exact-numbers)).
 - **A dropdown on a subgraph's input.** "Text or Dropdown…" in a String socket's menu, inside the subgraph and on its node,
   makes the input a list of named options, or text again. Options can be typed, pasted one per line, renamed, put in order
   and removed, and one is the default. Every node that runs the subgraph follows; what happens to values that were picked is
@@ -59,6 +64,7 @@ a first set of project and batch features.
   needs it.
 - A selected card shows one border, in the selection colour, and its tag tells the state; a skipped node's border is solid.
 - The Interface and Recipe dialog says that it is for the whole workflow when a subgraph is open.
+- One icon stands for a workflow everywhere.
 - Wan files are told apart by what they are (1.3B or 14B, text, image or first/last frame to video, VACE, Fun, HuMo,
   SCAIL-2, Animate, S2V, and the high and low noise experts), so an example takes the right one, with the LoRA of the same
   expert, when all of them are installed. The model browser shows the variant.
@@ -88,6 +94,8 @@ a first set of project and batch features.
 - Undo, or an edit by an agent, is no longer typed back by the field that holds the cursor.
 - A number field shows all the decimals of its value instead of rounding them to its step.
 - Closing the title field or a note without typing saves nothing.
+- Publishing a subgraph to My Nodes again after its sockets changed: an input that nothing inside reads yet stays on the
+  node, its help page lists the sockets of now, and the message names the sockets that are gone.
 - Wan LoRAs were listed as Anima LoRAs; LTX, HunyuanVideo and diffusers-style MiniMax H3 LoRAs were listed as FLUX.1 or
   unsupported.
 - S2V and Animate LoRA skips and regional crops.
