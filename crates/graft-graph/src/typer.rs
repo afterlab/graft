@@ -152,7 +152,7 @@ impl<'a> Typer<'a> {
             })
             .collect();
         // An input without a default is optional when every inner port it binds may stay unset
-        // (`FaceDetailer.sam`, `negative`): the compiler then leaves those ports out.
+        // (`FaceDetailer.sam`, `negative`), or when it binds none: the compiler then leaves those ports out.
         let inputs: Vec<PortSpec> = pdoc
             .interface
             .inputs
@@ -169,7 +169,6 @@ impl<'a> Typer<'a> {
                         })
                 };
                 if i.port.default.is_none()
-                    && !i.bind.is_empty()
                     && i.bind.iter().all(|b| may_stay_unset(b) == Some(true))
                 {
                     p.optional = true;

@@ -22,6 +22,9 @@ pub(crate) struct Published {
     pub node_id: String,
     pub title: String,
     pub file: PathBuf,
+    /// The sockets the node had before and has no more (a rename is one gone and one new): other workflows that
+    /// use the node lose their wires and values there.
+    pub gone: Vec<String>,
 }
 
 /// `My Upscale pass` -> `MyUpscalePass` (letters and digits only, starting with a letter).
@@ -127,13 +130,12 @@ pub(crate) fn node_document(doc: &GraphDoc, id: &SubgraphId) -> Result<GraphDoc,
             _ => true,
         })
     });
+    // An input nothing inside reads yet stays a socket of the node, as it is one of the subgraph's calls.
     for p in &sg.inputs {
-        if let Some(bind) = binds.remove(p.name.as_str()) {
-            out.interface.inputs.push(InterfaceInput {
-                port: p.clone(),
-                bind,
-            });
-        }
+        out.interface.inputs.push(InterfaceInput {
+            port: p.clone(),
+            bind: binds.remove(p.name.as_str()).unwrap_or_default(),
+        });
     }
     for o in &sg.outputs {
         let name = crate::display::port(o.name.as_str(), o.label.as_deref());
@@ -235,11 +237,15 @@ pub(crate) fn publish(
     let nid = node_id(&title);
     let pack = plugins_root.join(PACK_NAME);
     let rel = format!("subgraphs/{}.graft.json", file_stem(&nid));
+    let before = std::fs::read_to_string(pack.join(&rel)).ok().and_then(|text| GraphDoc::load(&text).ok());
     write_atomic(&pack.join(&rel), node.to_json_pretty().as_bytes())?;
+    // The page lists the sockets, so it follows them, unless the user wrote something in it.
     let help = pack.join("docs").join("nodes").join(format!("{nid}.md"));
-    if !help.exists() {
+    let edited = std::fs::read_to_string(&help).is_ok_and(|page| before.as_ref().is_none_or(|b| page != help_page(&b.meta.title, b)));
+    if !edited {
         write_atomic(&help, help_page(&title, &node).as_bytes())?;
     }
+    let gone = before.map(|b| gone(&b, &node)).unwrap_or_default();
 
     let manifest_path = pack.join("graft-plugin.json");
     let mut manifest: serde_json::Value = match std::fs::read_to_string(&manifest_path) {
@@ -279,7 +285,20 @@ pub(crate) fn publish(
         node_id: nid,
         title,
         file: pack.join(rel),
+        gone,
     })
+}
+
+/// The sockets of `before` that `now` does not have, as the cards named them.
+fn gone(before: &GraphDoc, now: &GraphDoc) -> Vec<String> {
+    let (old, new) = (&before.interface, &now.interface);
+    let inputs = old.inputs.iter().filter(|i| new.inputs.iter().all(|n| n.port.name != i.port.name));
+    let outputs = old.outputs.iter().filter(|o| new.outputs.iter().all(|n| n.name != o.name));
+    inputs
+        .map(|i| (&i.port.name, &i.port.label))
+        .chain(outputs.map(|o| (&o.name, &o.label)))
+        .map(|(name, label)| crate::display::port(name.as_str(), label.as_deref()))
+        .collect()
 }
 
 #[cfg(test)]

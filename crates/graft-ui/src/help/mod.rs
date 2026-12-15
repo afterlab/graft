@@ -11,6 +11,8 @@
 //! `menu_items` adds rows to the menu named by the section (`crate::mounts`).
 
 mod pack;
+#[cfg(test)]
+mod pack_tests;
 
 use std::path::PathBuf;
 
@@ -91,10 +93,17 @@ pub(crate) fn publish_subgraph(
 ) -> Result<String, String> {
     let root = layout_store::resolve_data_dir(None).join("plugins");
     let done = pack::publish(doc, id, &root)?;
-    Ok(format!(
+    let mut said = format!(
         "Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.",
         done.title
-    ))
+    );
+    if !done.gone.is_empty() {
+        said.push_str(&format!(
+            " It no longer has {}: workflows that use the node lose what they have there.",
+            done.gone.join(", ")
+        ));
+    }
+    Ok(said)
 }
 
 /// Each step: a title and one or two sentences.
