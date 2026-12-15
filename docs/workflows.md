@@ -196,7 +196,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `zimage-turbo-dype-2048` | Z-Image Turbo at 2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder |
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 
-Each image family also ships text to image, image to image, hires fix and tiled upscale templates (Library sidebar >
-Templates, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
+Each image family also ships text to image, image to image, hires fix and tiled upscale templates (the Workflows
+panel, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

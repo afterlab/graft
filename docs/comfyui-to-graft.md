@@ -69,7 +69,7 @@ the architecture.
   Unload All Models give memory back without quitting.
 - **The workflow travels with the image.** Every PNG from Save Image carries the graph and a run manifest (models
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
-- **Several workflows, one window.** Each workflow is a tab; File > Open, the Library sidebar and the start screen
+- **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows panel and the start screen
   open more.
 - **Run count.** The number beside the Run button queues that many runs, each with its own seeds.
 
@@ -81,8 +81,8 @@ the architecture.
 | Find a node already in the graph | Ctrl+F |
 | Queue a run | Ctrl+Enter or the play button of the Run widget |
 | Cancel | Ctrl+. or Esc on the canvas |
-| A starter graph | Library sidebar > Templates, or the start screen |
-| Your own and the example workflows | Library sidebar > Workflows |
-| Past results | the Gallery sidebar and the Outputs panel |
+| A starter graph | the Workflows panel (Ctrl+6) under Templates, or the start screen |
+| Your own and the example workflows | the Workflows panel (Ctrl+6) under Recent and Examples |
+| Past results | the Outputs panel (Ctrl+3) |
 | Installed models | Window > Models (Ctrl+5) |
 | Check a graph without running it | Graph > Validate |

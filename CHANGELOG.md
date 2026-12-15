@@ -43,6 +43,17 @@ identity tools around them, faster sampling, and a round of interface work.
 - The model slots that templates and examples fill by themselves take a file made for the model they feed, and the
   family's standard release before its edit, turbo, small or tiny variants. When nothing fits, the message names the
   file that is needed.
+- **One window structure.** Each column of the window has its full height and one header line: the Left Sidebar
+  (Workflows, Frames), the canvas with the workflow tabs and the Bottom Panel (Queue, Log) under it, and the Right
+  Sidebar (Outputs). The workflow tabs now sit over the canvas only. Panels open and close with buttons at the ends of
+  the status bar, the View menu, or Ctrl+B, Ctrl+J and Ctrl+Alt+B; a closed one leaves no strip behind. The Right
+  Sidebar opens by itself at the first output. A layout saved by an earlier version starts with the new default.
+- **Outputs** takes over from the Gallery: the selected output on top, the earlier ones in a grid under it, with name
+  search, drag to the canvas, delete after a confirmation, and everything else in a right-click menu.
+- **Models** has the details of a model beside the list (preview, trigger words, notes, defaults, Civitai lookup) and a
+  Storage page (disk use, duplicates, trash, extra folders); they replace the Model Info and Model Files sidebars.
+  Model Info on a loader node, or in the model picker, opens the window on that model.
+- **Status bar.** One quiet, neutral style for every reading, warning and button.
 
 ### Fixed
 
