@@ -141,7 +141,7 @@ impl OutputsPanel {
             .rounded(theme::px_radius(tk::Radius::Small))
             .bg(theme::color(tk::ColorRole::SurfaceSunken))
             .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.user_picked = true;

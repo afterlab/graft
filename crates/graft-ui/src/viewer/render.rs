@@ -31,7 +31,7 @@ impl OutputsPanel {
         vec![
             icon_button("outputs-more", Icon::More, false, true)
                 .aria_label("More")
-                .tooltip(|window, cx| Tooltip::new("More").build(window, cx))
+                .tooltip(|window, cx| popup::tooltip("More", window, cx))
                 .on_click(move |e, window, cx| {
                     let (open, refresh, folder) = (panel.clone(), panel.clone(), panel.clone());
                     let dir = panel.read(cx).outputs_dir.clone();
@@ -216,9 +216,18 @@ impl OutputsPanel {
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .px(rows::inset())
-            .tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx))
+            .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
             .child(rows::name(item.name.clone()))
             .child(rows::note(facts.join("  ")));
+        let words = self.frame.get().size.width >= theme::px_size(tk::Size::OutputLabelsMin);
+        let action = |id: &'static str, glyph: Icon, label: &'static str| {
+            if words {
+                return icon_text_button(id, glyph, label, true);
+            }
+            icon_button(id, glyph, false, true)
+                .aria_label(label)
+                .tooltip(move |window, cx| popup::tooltip(label, window, cx))
+        };
         let mut actions = div()
             .w_full()
             .flex()
@@ -226,11 +235,9 @@ impl OutputsPanel {
             .pl(theme::px_space(tk::Space::Xs))
             .pr(theme::px_space(tk::Space::Xs));
         if item.graph.is_some() {
-            actions = actions.child(
-                icon_text_button("restore", Icon::Graph, "Restore graph", true).on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.restore_graph(id, cx)),
-                ),
-            );
+            actions = actions.child(action("restore", Icon::Graph, "Restore graph").on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.restore_graph(id, cx)),
+            ));
         }
         // One seed: the button reuses it. Several: they are in a menu, by the node that used them.
         let seeds: Vec<(String, u64, String)> = item
@@ -244,29 +251,25 @@ impl OutputsPanel {
             .unwrap_or_default();
         if !seeds.is_empty() {
             let me = cx.entity();
-            actions = actions.child(
-                icon_text_button("seed", Icon::Undo, "Reuse seed", true).on_click(
-                    move |e, window, cx| match seeds.as_slice() {
-                        [(node, seed, _)] => {
-                            me.update(cx, |p, cx| p.reuse_seed(id, node.clone(), *seed, cx))
-                        }
-                        _ => {
-                            let items = seeds
-                                .iter()
-                                .map(|(node, seed, title)| {
-                                    let (me, node, seed) = (me.clone(), node.clone(), *seed);
-                                    Item::new(format!("{seed} ({title})"), move |_, cx| {
-                                        me.update(cx, |p, cx| {
-                                            p.reuse_seed(id, node.clone(), seed, cx)
-                                        })
-                                    })
+            actions = actions.child(action("seed", Icon::Undo, "Reuse seed").on_click(
+                move |e, window, cx| match seeds.as_slice() {
+                    [(node, seed, _)] => {
+                        me.update(cx, |p, cx| p.reuse_seed(id, node.clone(), *seed, cx))
+                    }
+                    _ => {
+                        let items = seeds
+                            .iter()
+                            .map(|(node, seed, title)| {
+                                let (me, node, seed) = (me.clone(), node.clone(), *seed);
+                                Item::new(format!("{seed} ({title})"), move |_, cx| {
+                                    me.update(cx, |p, cx| p.reuse_seed(id, node.clone(), seed, cx))
                                 })
-                                .collect();
-                            popup::open(items, e.position(), window, cx);
-                        }
-                    },
-                ),
-            );
+                            })
+                            .collect();
+                        popup::open(items, e.position(), window, cx);
+                    }
+                },
+            ));
         }
         let actions = actions
             .child(div().flex_1())
@@ -281,7 +284,7 @@ impl OutputsPanel {
             .child(
                 icon_button("output-more", Icon::More, false, true)
                     .aria_label("More actions")
-                    .tooltip(|window, cx| Tooltip::new("More actions").build(window, cx))
+                    .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                         popup::open(this.menu(id, cx), e.position(), window, cx)
                     })),

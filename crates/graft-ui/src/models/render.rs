@@ -311,7 +311,7 @@ impl Render for ModelsPanel {
         let details = self
             .info
             .clone()
-            .filter(|_| !self.is_picker() && !self.rows.is_empty())
+            .filter(|_| self.has_details())
             .map(|info| {
                 div()
                     .flex_none()
@@ -334,7 +334,14 @@ impl Render for ModelsPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
+        // The downloads card lies over this column's end: the list stops above it.
+        let under_card = super::downloads::card_bounds()
+            .filter(|_| self.has_details())
+            .map_or(Pixels::ZERO, |card| {
+                card.size.height + theme::px_space(tk::Space::L)
+            });
         let list = div()
+            .pb(under_card)
             .flex_1()
             .min_w_0()
             .h_full()

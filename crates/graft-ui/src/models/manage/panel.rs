@@ -363,15 +363,21 @@ impl StoragePage {
             }));
         } else {
             body = body.child(Self::label(format!(
-                "{} group(s) of identical files; keeping one of each frees {}.",
-                self.dups.len(),
+                "{} of identical files; keeping one of each frees {}.",
+                match self.dups.len() {
+                    1 => "1 group".to_owned(),
+                    n => format!("{n} groups"),
+                },
                 size_label(wasted)
             )));
         }
         if self.pending > 0 {
             body = body.child(Self::label(format!(
-                "{} file(s) are still being hashed; duplicates appear as they finish.",
-                self.pending
+                "{} still being hashed; duplicates appear as they finish.",
+                match self.pending {
+                    1 => "1 file is".to_owned(),
+                    n => format!("{n} files are"),
+                }
             )));
         }
         for (g, group) in self.dups.iter().enumerate() {
@@ -379,10 +385,7 @@ impl StoragePage {
                 .flex()
                 .flex_col()
                 .gap(theme::px_space(tk::Space::Xxs))
-                .p(theme::px_space(tk::Space::S))
-                .rounded(theme::px_radius(tk::Radius::Small))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
+                .pt(theme::px_space(tk::Space::S))
                 .child(
                     div()
                         .flex()

@@ -2,11 +2,14 @@
 //! their headers. One is open at a time, drawn by the shell above everything else, with the rows of the
 //! menu kit (`menu`), so it looks and behaves like the menu bar and the canvas menus.
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
+use graft_tokens as tk;
 use std::rc::Rc;
 
 use crate::actions::CloseOverlay;
 use crate::menu::{self, Entry, Level, Mark, Nav, Spec, Stack};
+use crate::theme;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -128,6 +131,21 @@ pub fn open(items: Vec<Item>, at: Point<Pixels>, window: &mut Window, cx: &mut A
     window.focus(&focus, cx);
     cx.set_global(Current(Some(popup)));
     window.refresh();
+}
+
+/// A tooltip for something that opens a menu or lies under one: nothing while a menu is open, since
+/// it would cover the menu.
+pub fn tooltip(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> AnyView {
+    if overlay(cx).is_some() {
+        return cx.new(|_| gpui_kit::Empty).into();
+    }
+    let text = text.into();
+    Tooltip::element(move |_, _| {
+        div()
+            .max_w(theme::px_size(tk::Size::ModelsInfoWidth))
+            .child(text.clone())
+    })
+    .build(window, cx)
 }
 
 /// The open menu, for the shell to draw.

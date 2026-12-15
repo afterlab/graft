@@ -408,6 +408,33 @@ impl Shell {
         cx.notify();
     }
 
+    /// Where the downloads card sits, from the window's right and bottom edges: in the canvas' corner, so it
+    /// covers no panel, or in the Models window's list column while that is open.
+    fn card_corner(&self, window: &Window, cx: &App) -> Point<Pixels> {
+        let (gap, edge) = (theme::px_space(tk::Space::S), theme::px_space(tk::Space::L));
+        let base = chrome::status_bar_height() + gap;
+        let card = theme::px_size(tk::Size::ModelsDetailWidth);
+        if self.models_open {
+            let right = match self.panels.models().read(cx).has_details() {
+                true => edge + theme::px_size(tk::Size::ModelsInfoWidth) + gap,
+                false => edge + gap,
+            };
+            return point(right, base + gap * 2.0);
+        }
+        let area = self.area.read(cx);
+        let size = |region| match area.is_dock_open(region) {
+            true => area.dock_size(region).unwrap_or_default(),
+            false => Pixels::ZERO,
+        };
+        let (left, right) = (size(DockPlacement::Left), size(DockPlacement::Right));
+        let room = window.viewport_size().width - left - right;
+        // A canvas too narrow for the card: the window's corner.
+        if room < card + edge * 2.0 {
+            return point(edge, base);
+        }
+        point(right + edge, base + size(DockPlacement::Bottom))
+    }
+
     /// What covers the canvas: the start screen, with its notices over it.
     pub(crate) fn over_canvas(&self, canvas: Bounds<Pixels>) -> Vec<AnyElement> {
         self.start_open
@@ -743,6 +770,7 @@ impl Render for Shell {
             .children(crate::models::downloads_card(
                 &self.bridge,
                 self.models_open || self.picker.is_some(),
+                self.card_corner(window, cx),
                 cx,
             ))
             .child(self.setup.clone())

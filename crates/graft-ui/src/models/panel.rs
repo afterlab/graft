@@ -377,6 +377,14 @@ impl ModelsPanel {
         info.update(cx, |info, cx| info.show(row, cx));
     }
 
+    /// Whether the details pane shows beside the list.
+    pub fn has_details(&self) -> bool {
+        self.page == Page::Models
+            && !self.is_picker()
+            && self.info.is_some()
+            && !self.rows.is_empty()
+    }
+
     pub fn page(&self) -> Page {
         self.page
     }

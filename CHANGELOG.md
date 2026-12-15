@@ -53,7 +53,8 @@ identity tools around them, faster sampling, and a round of interface work.
 - **Models** has the details of a model beside the list (preview, trigger words, notes, defaults, Civitai lookup) and a
   Storage page (disk use, duplicates, trash, extra folders); they replace the Model Info and Model Files sidebars.
   Model Info on a loader node, or in the model picker, opens the window on that model.
-- **Status bar.** One quiet, neutral style for every reading, warning and button.
+- **Status bar.** One quiet, neutral style for every reading, warning and button. After a failed run it says so; a
+  click opens the Queue with the reason.
 
 ### Fixed
 

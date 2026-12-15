@@ -107,8 +107,25 @@ impl Shell {
         let board = bridge.board();
         let Some(running) = board.running() else {
             let live = board.live();
-            return (live > 0)
-                .then(|| chrome::status_text(format!("{live} queued")).into_any_element());
+            if live > 0 {
+                return Some(chrome::status_text(format!("{live} queued")).into_any_element());
+            }
+            // The newest run failed: said until the next run; a click opens the Queue with the reason.
+            let failed = board
+                .jobs()
+                .next()
+                .is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
+            return failed.then(|| {
+                chrome::status_item("status-failed")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Show what went wrong in the Queue").build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_panel(PanelKind::Queue, window, cx)
+                    }))
+                    .child(status_note(Icon::ErrorCircle, "Last run failed", true))
+                    .into_any_element()
+            });
         };
         let title = self
             .panels

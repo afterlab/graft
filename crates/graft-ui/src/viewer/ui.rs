@@ -34,7 +34,11 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
     if enabled {
         button
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))).text_color(theme::color(tk::ColorRole::Foreground)))
+            .hover(move |s| {
+                // The chosen one of a group keeps its fill under the pointer.
+                let fill = if active { resting } else { theme::hsla(tk::surface(2, tk::State::Normal)) };
+                s.bg(fill).text_color(theme::color(tk::ColorRole::Foreground))
+            })
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
         button

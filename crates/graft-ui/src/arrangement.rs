@@ -127,9 +127,9 @@ pub fn install_default(
 ) {
     let center = DockLayout::tabs().panel_view(panels.handle(PanelKind::Graph), cx);
     area.set_center(center, window, cx);
+    // A region is built when it first opens, so its default size fits the window as it is then.
     for region in REGIONS {
-        build(area, region, panels, window, cx);
-        area.toggle_dock(region, window, cx);
+        area.remove_dock(region, window, cx);
     }
 }
 

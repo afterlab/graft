@@ -157,10 +157,12 @@ impl DownloadBoard {
 
 /// The card listing the downloads on the board, or nothing when there are none to show. `models_open`:
 /// the Models window or a model picker is open; when neither is, only downloads still running show, so
-/// the card closes with the window (finished and failed ones are in the Log).
+/// the card closes with the window (finished and failed ones are in the Log). `corner`: how far the card
+/// stays from the window's right and bottom edges.
 pub fn downloads_card(
     bridge: &Entity<EngineBridge>,
     models_open: bool,
+    corner: Point<Pixels>,
     cx: &App,
 ) -> Option<AnyElement> {
     get::set_bridge(bridge);
@@ -185,8 +187,8 @@ pub fn downloads_card(
         div()
             .id("model-downloads")
             .absolute()
-            .right(theme::px_space(tk::Space::L))
-            .bottom(crate::chrome::title_bar_height() + theme::px_space(tk::Space::S))
+            .right(corner.x)
+            .bottom(corner.y)
             .w(theme::px_size(tk::Size::ModelsDetailWidth))
             .flex()
             .flex_col()

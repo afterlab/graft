@@ -43,7 +43,7 @@ impl WorkflowsPanel {
         rows::row(("workflow", ix), self.selected.as_ref() == Some(&pick))
             .child(rows::glyph(glyph))
             .child(rows::name(title))
-            .tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx))
+            .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.select(left.clone(), cx);
