@@ -14,6 +14,11 @@ The figure at a ship's wheel, whose handles and spokes the depth map puts much f
 - the horizon stays level where it is made up;
 - a move far beyond what the picture supports is made smaller, and the run info and the log say so; a small one is left alone.
 
+Two thin things in front of the same sky:
+
+- a stalk on the open ground, whose depth fades from just above to just below the step at which the picture is cut, stays one line;
+- a stem that joins a pot and a crown belongs to them also where the curtain behind it has its colour.
+
     python -m graft_utils_dev.parallax_check [folder for the frames]
 """
 
@@ -186,6 +191,57 @@ def check_limits() -> list[str]:
     return found
 
 
+def _front(picture: torch.Tensor, near: torch.Tensor) -> tuple[torch.Tensor, float]:
+    """What the renderer takes for nearer than the first depth step, and that step."""
+    poses = camera.path("truck left", 2, amount=0.05, loop="none", easing="linear", pivot=FOCUS, custom=(0.0, 0.0, 0.0, 0.0))
+    made = camera.Scene(picture, near, poses, far=FAR, fov=FOV, size=(W, H))
+    return made._front(picture.permute(2, 0, 1), camera.snap_edges(near), made.steps[0], min(W, H)), made.steps[0]
+
+
+def check_stalk(out: Path | None = None) -> list[str]:
+    picture, near = scene()
+    y, x = torch.meshgrid((torch.arange(H) + 0.5) / H, (torch.arange(W) + 0.5) / W, indexing="ij")
+    ground = (y > HORIZON) & (near < 0.2)
+    _, step = _front(picture, near)
+    slope = (step + 0.04 - NEAR_SKY) / (0.86 - HORIZON)
+    near = torch.where(ground, NEAR_SKY + slope * (y - HORIZON), near)
+    picture = torch.where(ground[..., None], torch.tensor([0.62, 0.64, 0.66]), picture)
+    high = ((0.86 - y) / 0.5).clamp(0, 1)  # from the ground to the tip
+    stalk = ((x - 0.84 - 0.03 * high).abs() * W < 1.3) & (y <= 0.87) & (y > 0.36)
+    picture = torch.where(stalk[..., None], torch.tensor([0.03, 0.02, 0.02]), picture)
+    near = torch.where(_grow(stalk, 1), step + 0.02 - 0.06 * high, near)
+    found = []
+    front, step = _front(picture, near)
+    over = stalk & (y < HORIZON + (step - 0.04 - NEAR_SKY) / slope)  # where the ground beside it lies behind the step
+    cut = int((over & front).sum())
+    if 0.1 < cut / int(over.sum()) < 0.9:
+        found.append(f"stalk: cut in two by the depth step ({cut} of {int(over.sum())} pixels are in front)")
+    clip, _ = _run(_Ctx(), picture, near, "orbit right", 0.3, "none", 7)
+    _save(out, "stalk, orbit right 0.3", clip)
+    for i, f in enumerate(clip):
+        dark = (f.amax(-1) < 0.2) & (x > 0.7)
+        parts = _pieces(dark)
+        rows = int(dark.any(1).sum())
+        if sum(parts[1:]) > 3 or rows < 0.95 * int(stalk.any(1).sum()):
+            found.append(f"stalk, frame {i}: in {len(parts)} piece(s) ({parts[:4]} pixels) over {rows} rows")
+    return found
+
+
+def check_stem() -> list[str]:
+    picture, near = scene()
+    y, x = torch.meshgrid((torch.arange(H) + 0.5) / H, (torch.arange(W) + 0.5) / W, indexing="ij")
+    brown = torch.tensor([0.36, 0.26, 0.18])
+    curtain = (x > 0.72) & (x < 0.96)
+    stem = ((x - 0.84).abs() * W < 1.6) & (y > 0.4) & (y < 0.8)
+    crown = ((x - 0.84) / 0.07) ** 2 + ((y - 0.32) / 0.1) ** 2 < 1
+    pot = ((x - 0.84).abs() < 0.06) & (y > 0.78)
+    for part, colour in ((curtain | stem, brown), (crown, torch.tensor([0.10, 0.45, 0.12])), (pot, torch.tensor([0.9, 0.9, 0.9]))):
+        picture = torch.where(part[..., None], colour, picture)
+    near = torch.where(stem | crown | pot, torch.tensor(NEAR_FIGURE), near)
+    lost = int((stem & ~_front(picture, near)[0]).sum())
+    return [f"stem: {lost} of {int(stem.sum())} pixels are left on the curtain"] if lost > 0.1 * int(stem.sum()) else []
+
+
 def _run(ctx: _Ctx, picture: torch.Tensor, near: torch.Tensor, move: str, amount: float, loop: str,
          frames: int) -> tuple[torch.Tensor, dict]:
     return nodes.parallax(ctx, picture[None], near[None, ..., None].expand(1, H, W, 3), move=move, amount=amount, frames=frames, fps=24.0,
@@ -262,7 +318,8 @@ def main(argv: list[str]) -> int:
     bad = []
     out = Path(argv[0]) if argv else None
     runs = [(f"{kind.__name__} {' '.join(map(str, clip))}", partial(kind, *clip, out=out)) for kind in (check, check_ship) for clip in CLIPS]
-    for name, run in [*runs, ("check_limits", check_limits)]:
+    runs += [("check_stalk", partial(check_stalk, out=out)), ("check_stem", check_stem), ("check_limits", check_limits)]
+    for name, run in runs:
         found = run()
         bad += found
         print(f"{'FAIL' if found else 'ok  '} {name}", flush=True)

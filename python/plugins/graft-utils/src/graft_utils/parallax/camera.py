@@ -84,6 +84,7 @@ LAYERS = 2  # depth steps that get a background of their own
 LAYER_SHARE = 0.25  # the share of the depth edges a further step must explain to be worth a sheet
 JOINED = 0.45  # a step smaller than this share of the depth around it is a joint between two parts, not an outline
 GROUND = 0.2  # depth that changes less than this around a step is a floor or a wall that runs through it
+BARELY = 0.03  # a thin thing has to be this much nearer than a step to be cut off from what is behind it
 STRETCH = 0.25  # the most a sheet is stretched or squeezed where its depth changes
 MARGIN = 0.35  # the most that is drawn outside the frame, as a share of its side
 BUSY = (0.008, 0.04)  # how much fine contrast makes a background calm or busy
@@ -186,6 +187,49 @@ def level(near: torch.Tensor, at: torch.Tensor, slope: float) -> torch.Tensor:
         back = torch.flip(torch.cummax(torch.flip(out - ramp, [dim]), dim).values, [dim]) + ramp
         out = torch.maximum(fwd, back)
     return out
+
+
+def label(mask: torch.Tensor) -> tuple[torch.Tensor, int]:
+    """The connected pieces of a bool mask, numbered from 1 (0 outside), and how many there are."""
+    h, w = mask.shape
+    at = torch.nonzero(mask.reshape(-1))[:, 0]
+    out = torch.zeros(h * w, dtype=torch.long)
+    if not len(at):
+        return out.reshape(h, w), 0
+    index = torch.full((h + 1, w + 2), -1, dtype=torch.long)
+    index[:h, 1 : w + 1][mask] = torch.arange(len(at))
+    y, x = at // w, at % w + 1
+    links = []
+    for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
+        other = index[y + dy, x + dx]
+        links.append(torch.stack([torch.nonzero(other >= 0)[:, 0], other[other >= 0]]))
+    a, b = torch.cat(links, 1)
+    root = torch.arange(len(at))
+    while True:  # every piece takes the lowest number in it
+        low = torch.minimum(root[a], root[b])
+        new = root.scatter_reduce(0, root[a], low, "amin").scatter_reduce(0, root[b], low, "amin")
+        while not torch.equal(new, new[new]):
+            new = new[new]
+        if torch.equal(new, root):
+            break
+        root = new
+    names, number = torch.unique(root, return_inverse=True)
+    out[at] = number + 1
+    return out.reshape(h, w), len(names)
+
+
+def strands(thin: torch.Tensor, body: torch.Tensor, near: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """The pieces of a mask of thin things (`label`), and for each number how near it is and at how many places it touches the body
+    (number 0 is what is outside: infinitely far)."""
+    pieces, n = label(thin)
+    at = pieces.reshape(-1)
+    size = torch.bincount(at, minlength=n + 1).clamp(min=1)
+    depth = torch.zeros(n + 1).index_add_(0, at, near.reshape(-1)) / size
+    depth[0] = -math.inf
+    spots, m = label(thin & grow(body, 2))
+    owner = torch.zeros(m + 1, dtype=torch.long)
+    owner[spots.reshape(-1)] = at
+    return pieces, depth, torch.bincount(owner[1:], minlength=n + 1)
 
 
 def follow(image: torch.Tensor, mask: torch.Tensor, side: int) -> torch.Tensor:
@@ -324,13 +368,25 @@ class Scene:
 
     def _front(self, image, near, step: float, side: int) -> torch.Tensor:
         """The pixels nearer than a depth step, along the picture's own edges and without specks."""
-        mask = follow(image, near > step, side)
+        r = max(2, round(0.006 * side))
+        nearer = near > step
+        mask = follow(image, nearer, side)
         for _ in range(2):  # drop loose specks, then fill the pinholes; a thin string that hangs on something larger stays
             core = blur(mask[None].float(), 4 * self.edge)[0] > 0.6
             for _ in range(round(0.08 * side)):
                 core = grow(core, 1) & mask
             mask = ~core
-        return mask
+        # a stem before a curtain of its colour has no edge to follow: what joins two near things comes from the depth map as it is
+        pieces, depth, ends = strands(nearer & ~mask & ~grow(~grow(~nearer, r), r), mask, near)
+        mask = mask | ((depth > step + BARELY / 2) & (ends > 1))[pieces]
+        # a thin thing that barely passes the step and goes on below it (a stalk, a rope) would be cut across: it stays whole, with
+        # what is behind; what hangs between two near things (a string) goes with them
+        thick = grow(~grow(~mask, r), r) & mask
+        pieces, depth, ends = strands(mask & ~thick, thick, near)
+        raised = near - _pool(_pool(near, 2 * r)[1], 2 * r)[0] > 0.04
+        on = torch.bincount(pieces[grow(raised & ~mask, 2 * r)], minlength=len(depth)) > 0
+        on[0] = False
+        return mask & ~(on & (depth < step + BARELY) & (ends < 2))[pieces]
 
     def _depths(self, image, near, fronts, slope: float, side: int) -> list[torch.Tensor]:
         """One smooth near map per sheet, nearest first. Where two sheets are joined the farther one takes the depth of the nearer."""
@@ -383,6 +439,10 @@ class Scene:
         deep = blur(mask[None].float(), 3 * e)[0]  # well inside it is the object, well outside it is not
         alpha = torch.where(band, guess.clamp(0, 1).maximum((deep - 0.75) * 4).minimum(deep * 4), flat)
         pure = torch.where(alpha > 0.3, behind + (image - behind) / alpha.clamp(min=0.3), own).clamp(0.0, 1.0)
+        # past the outline the colour right beside it goes on: that from deep inside can be another one, and shows as a thin line
+        solid = torch.where(band, alpha > 0.6, mask)
+        own = smooth_fill(torch.where(band, pure, image), solid) if bool(solid.any()) else own
+        pure = torch.where(alpha > 0.3, pure, own)
         return torch.where(band, pure, torch.where(mask | grow(joint, 3 * clear), image, own)), alpha
 
     def _rays(self, pose, x: torch.Tensor, y: torch.Tensor):

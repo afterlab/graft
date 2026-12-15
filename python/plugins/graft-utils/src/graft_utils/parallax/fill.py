@@ -71,24 +71,26 @@ def blur(x: torch.Tensor, r: int) -> torch.Tensor:
 
 
 def _plain(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
-    """Every known pixel as the usual colour of its stretch of the row: a thin upright thing at the border is no band, spread
-    sideways it would leave a smear. Beside the margin, which can be wide, not even a lamp near the border may tint it."""
+    """Every known pixel as the average of its stretch of the row: a thin upright thing at the border is no band, spread sideways it
+    would leave a smear. Beside the margin, which can be wide, only what touches the border goes on, not a lamp or a tree near it."""
     h, w = known.shape
     r = max(1, w // 25)
     both = F.avg_pool2d(torch.cat([img * known, known[None].float()])[None], (1, 2 * r + 1), 1, (0, r))[0]
-    mean = both[:-1] / both[-1:].clamp(min=1e-6)
-    inner = (known.int().cummax(1).values * known.int().flip(1).cummax(1).values.flip(1)) > 0  # between the row's first and last known pixel
-    if bool(inner.all()):
-        return mean
-    sw = max(w // 4, 1)
-    k = F.interpolate(known[None, None].float(), size=(h, sw), mode="area")[0]
-    c = (F.interpolate(img[None] * known.float(), size=(h, sw), mode="area")[0] / k.clamp(min=1e-6)).masked_fill(k < 0.5, math.nan)
-    s = max(1, sw // 25)
-    usual = F.pad(c, (s, s), value=math.nan).unfold(2, 2 * s + 1, 1).nanmedian(-1).values
-    bare = usual.isnan()
-    usual = F.interpolate(torch.where(bare, F.interpolate(mean[None], size=(h, sw), mode="area")[0], usual)[None], size=(h, w), mode="nearest")[0]
-    beside = F.max_pool2d((~inner)[None, None].float(), (1, 2 * r + 1), 1, (0, r))[0] > 0.5
-    return torch.where(beside, usual, mean)
+    out = both[:-1] / both[-1:].clamp(min=1e-6)
+    column = torch.arange(w)
+    some = known.any(1)
+    first = torch.where(known, column, w).amin(1)
+    last = torch.where(known, column, -1).amax(1)
+    # only rows that are known from the border on: where an object covers it, the first known pixel is any pixel
+    for end, inward, open_ in ((first, 1, (first > 0) & (first <= first.min() + 2)), (last, -1, (last < w - 1) & (last >= last.max() - 2))):
+        rows = torch.nonzero(some & open_)[:, 0]
+        if not len(rows):
+            continue
+        at = (end[rows, None] + inward * torch.arange(max(3, round(0.006 * w)))).clamp(0, w - 1)
+        strip = img[:, rows[:, None], at].masked_fill(~known[rows[:, None], at], math.nan).nanmedian(-1).values
+        near = (column - end[rows, None]).abs() <= r
+        out[:, rows] = torch.where(near, strip[..., None], out[:, rows])
+    return out
 
 
 def _bands(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
@@ -104,7 +106,13 @@ def _bands(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
     if bool(ring.any()):
         beside = blur(wide * unknown, 2) / blur(unknown[None].float(), 2).clamp(min=1e-6)
         r = max(2, round(0.03 * min(h, w)))
-        wide = wide + smooth_fill((img - beside) * ring, ring) * (2 * blur(known[None].float(), r)).clamp(max=1)
+        mended = wide + smooth_fill((img - beside) * ring, ring) * (2 * blur(known[None].float(), r)).clamp(max=1)
+        # between the colours that are near there: a mend for one spot must not make the next one glow
+        even = blur(img * known, 2) / blur(known[None].float(), 2).clamp(min=1e-6)
+        ends = torch.where(known, torch.cat([even, -even]), -9.0)[None]
+        ends = F.max_pool2d(F.max_pool2d(ends, (1, 2 * r + 1), 1, (0, r)), (2 * r + 1, 1), 1, (r, 0))[0]
+        high, low = ends[:3], -ends[3:]
+        wide = torch.where(high > low, mended.maximum(torch.minimum(low, wide)).minimum(torch.maximum(high, wide)), mended)
     return torch.where(known, img, wide)
 
 
