@@ -2,13 +2,13 @@
 //! z is exactly the zoom-1 control scaled by z. Text entry inside number, seed and text fields is
 //! gpui-kit's `Input` with its paddings and height overridden in rems.
 
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{RowCtx, WidgetState, focused, id, stepped};
+use super::{RowCtx, WidgetState, focused, has_breaks, id, stepped, tall_text};
 use crate::canvas::model::{SeedMode, Value, WidgetKind, format_step, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
@@ -18,7 +18,8 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Slider { min, max, step } => slider(&row, *min, *max, *step).into_any_element(),
         WidgetKind::Toggle => toggle(&row).into_any_element(),
         WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
-        WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text => text_like(&row, window, cx).into_any_element(),
+        WidgetKind::Text { .. } if tall_text(row.kind, row.value) => super::rich::text_area(&row, window, cx),
+        WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text { .. } => text_like(&row, window, cx).into_any_element(),
         _ => super::rich::control(&row, window, cx),
     }
 }
@@ -214,12 +215,45 @@ pub(super) fn rem_input(state: &Entity<InputState>, role: TypeRole) -> Input {
         .line_height(theme::rem_of(f.line_height))
 }
 
+/// One control line of a text whose line breaks and tabs must survive typing (a path, a colour).
+pub(super) fn rem_line(state: &Entity<TextareaState>, role: TypeRole) -> Textarea {
+    let f = tk::font(role);
+    Textarea::new(state)
+        .appearance(false)
+        .bordered(false)
+        .size_full()
+        .px(rem_space(Space::Xs))
+        .py(theme::rem_of((tk::size(Size::NodeControl) - f.line_height).max(0.0) / 2.0))
+        .font_family(f.family)
+        .text_size(theme::rem_of(f.size))
+        .line_height(theme::rem_of(f.line_height))
+}
+
+/// A paste of several lines into a one-line text: the field would drop the line breaks, so the new
+/// text is set as a whole and the row turns into a field that shows them. Anything else (one line,
+/// with or without a line break at its end) is left to the field.
+fn paste_lines(row: &RowCtx, state: &Entity<InputState>) -> impl Fn(&ClipboardItem, &mut Window, &mut App) -> bool + 'static {
+    let (key, set, state) = (row.key, row.actions.set.clone(), state.clone());
+    move |item, window, cx| {
+        let Some(pasted) = item.text().filter(|t| has_breaks(t.trim_end_matches(['\n', '\r']))) else { return false };
+        let (text, at) = {
+            let s = state.read(cx);
+            (s.value(), s.selected_range())
+        };
+        let next = format!("{}{pasted}{}", &text[..at.start], &text[at.end..]);
+        set(key, Value::Text(next.into()), window, cx);
+        true
+    }
+}
+
 pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let Some(WidgetState::Input(state)) = row.state.clone() else {
-        return field(false).into_any_element();
-    };
-    let is_focused = focused(&WidgetState::Input(state.clone()), window, cx);
+    let is_focused = row.state.as_ref().is_some_and(|s| focused(s, window, cx));
     let frame = field(is_focused);
+    let state = match row.state.clone() {
+        Some(WidgetState::Input(state)) => state,
+        Some(WidgetState::Area(state)) => return frame.child(div().flex_1().min_w_0().h_full().child(rem_line(&state, TypeRole::Ui))).into_any_element(),
+        _ => return frame.into_any_element(),
+    };
     match row.kind {
         WidgetKind::Number { .. } => frame
             .child(step_button(row, Icon::Minus, -1.0))
@@ -232,6 +266,7 @@ pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl
             .child(mode_button(row))
             .child(randomize_button(row))
             .into_any_element(),
+        WidgetKind::Text { .. } => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui).on_paste(paste_lines(row, &state)))).into_any_element(),
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),
     }
 }

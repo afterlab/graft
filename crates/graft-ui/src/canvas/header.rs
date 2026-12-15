@@ -96,7 +96,7 @@ pub fn measure(window: &mut Window, s: &str, role: TypeRole) -> f32 {
     }
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
-    let text: SharedString = s.to_owned().into();
+    let text = super::paint::one_line(&s.to_owned().into());
     let run = TextRun { len: text.len(), font, color: transparent_black(), background_color: None, underline: None, strikethrough: None };
     f32::from(window.text_system().shape_line(text, px(f.size), &[run], None).width)
 }

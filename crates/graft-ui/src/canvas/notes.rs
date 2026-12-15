@@ -35,6 +35,8 @@ pub struct NoteDrag {
 pub struct NoteEdit {
     id: NoteId,
     input: Entity<TextareaState>,
+    /// The text the editor opened with: closing it unchanged saves nothing.
+    opened: String,
 }
 
 #[derive(Default)]
@@ -121,27 +123,30 @@ impl CanvasView {
         self.open_note_editor(&id, window, cx);
     }
 
-    fn open_note_editor(&mut self, id: &NoteId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_note_editor(&mut self, id: &NoteId, window: &mut Window, cx: &mut Context<Self>) {
         self.close_note_editor(false, window, cx);
         let Some(note) = self.note(id) else { return };
-        let input = cx.new(|cx| TextareaState::new(window, cx).default_value(note.text));
+        let input = cx.new(|cx| TextareaState::new(window, cx).default_value(note.text.clone()));
         input.update(cx, |s, cx| s.focus(window, cx));
         self.notes.edit = Some(NoteEdit {
             id: id.clone(),
             input,
+            opened: note.text,
         });
         cx.notify();
     }
 
     /// Closes the editor, saving its text as one "Edit note" entry when `save` is set.
-    fn close_note_editor(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_note_editor(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(edit) = self.notes.edit.take() else {
             return;
         };
         window.focus(&self.focus, cx);
         if save {
             let text = edit.input.read(cx).value().to_string();
-            self.update_note(&edit.id, |n| n.text = text, "Edit note", cx);
+            if text != edit.opened {
+                self.update_note(&edit.id, |n| n.text = text, "Edit note", cx);
+            }
         }
         cx.notify();
     }

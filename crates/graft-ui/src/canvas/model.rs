@@ -84,7 +84,9 @@ pub enum WidgetKind {
     Toggle,
     Select { options: Rc<[SharedString]> },
     Seed,
-    Text,
+    /// Plain text; `multiline`: the input declares several lines. A text with line breaks or tabs shows
+    /// several lines either way (`controls::tall_text`).
+    Text { multiline: bool },
     /// A multi-line, auto-growing text area with prompt weight highlighting.
     Prompt,
     /// `#RRGGBB` (or `#RRGGBBAA`): a swatch and a hex field.
@@ -124,7 +126,7 @@ impl WidgetKind {
             WidgetKind::Toggle => "toggle",
             WidgetKind::Select { .. } => "select",
             WidgetKind::Seed => "seed",
-            WidgetKind::Text => "text",
+            WidgetKind::Text { .. } => "text",
             WidgetKind::Prompt => "prompt",
             WidgetKind::Color => "color",
             WidgetKind::File { .. } => "file",
@@ -192,9 +194,8 @@ impl Value {
     /// The value as the canvas prints it (painted LOD, value cells, probe log).
     pub fn display(&self, kind: Option<&WidgetKind>) -> SharedString {
         match (self, kind) {
-            (Value::Float(v), Some(WidgetKind::Slider { step, .. } | WidgetKind::Number { step, .. })) => {
-                format_step(*v, *step).into()
-            }
+            (Value::Float(v), Some(WidgetKind::Slider { step, .. })) => format_step(*v, *step).into(),
+            (Value::Float(v), Some(WidgetKind::Number { step, .. })) => field_number(*v, *step).into(),
             (Value::Float(v), _) => format!("{v:.2}").into(),
             (Value::Int(v), _) => v.to_string().into(),
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
@@ -239,6 +240,14 @@ pub fn slider_value(frac: f32, min: f64, max: f64, step: f64) -> f64 {
     let v = if span.is_finite() { lo + f64::from(frac.clamp(0.0, 1.0)) * span } else { lo.max(0.0).min(hi) };
     let snapped = if step > 0.0 { (v / step).round() * step } else { v };
     snapped.clamp(lo, hi)
+}
+
+/// A number as its field shows it: rounded to its step, or with all its digits when that would hide
+/// some (0.125 with a step of 0.01), because typing in the field starts from what it shows.
+fn field_number(v: f64, step: f64) -> String {
+    let shown = format_step(v, step);
+    let hides = shown.parse::<f64>().is_ok_and(|s| (s - v).abs() > step.abs() * 1e-6);
+    if hides { v.to_string() } else { shown }
 }
 
 /// Print a number with as many decimals as its step needs (0.05 → two, 1 → none).

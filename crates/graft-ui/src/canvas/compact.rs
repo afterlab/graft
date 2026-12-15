@@ -6,6 +6,7 @@ use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
 use super::controls::rich::parse_hex;
+use super::controls::tall_text;
 use super::curve;
 use super::geometry as geo;
 use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
@@ -172,13 +173,13 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             let knob = Bounds::from_corners(pen.s(point(kx, y - kd / 2.0)), pen.s(point(kx + kd, y + kd / 2.0)));
             window.paint_quad(rounded(knob, knob.size.height / 2.0, theme::color(ColorRole::Foreground), None));
         }
-        WidgetKind::Prompt => {
+        _ if tall_text(kind, &row.value) => {
             draw_field(window);
             let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
             let per_line = ((node.width - 2.0 * tk::space(Space::M) - 2.0 * pad) / (font.size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
             let top = geo::control_rect(node, i).origin.y + pad + rows::line() / 2.0;
             let lines = rows::prompt_lines(&value, node.width);
-            let marked = !prompt::marks(&value).is_empty();
+            let marked = matches!(kind, WidgetKind::Prompt) && !prompt::marks(&value).is_empty();
             let ink = if marked { theme::color(tk::canvas::WEIGHT_UP) } else { value_ink };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 for (n, line) in prompt::wrap(&value, per_line).iter().take(lines).enumerate() {

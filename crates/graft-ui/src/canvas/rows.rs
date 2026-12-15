@@ -88,14 +88,14 @@ pub fn required(row: &InputRow) -> bool {
 
 /// Height of a control under its caption line, for a widget kind.
 pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 {
+    if super::controls::tall_text(kind, value) {
+        let text = match value {
+            Value::Text(t) => t.as_ref(),
+            _ => "",
+        };
+        return prompt_field(text, node_width);
+    }
     match kind {
-        WidgetKind::Prompt => {
-            let text = match value {
-                Value::Text(t) => t.as_ref(),
-                _ => "",
-            };
-            prompt_field(text, node_width)
-        }
         WidgetKind::Curve { .. } => tk::size(Size::NodeCurveHeight),
         WidgetKind::Rows { columns, list, .. } => {
             let text = match value {

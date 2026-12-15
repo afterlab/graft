@@ -398,9 +398,7 @@ impl CanvasView {
         let registry = self.engine.as_ref().map(|e| e.models());
         ops.extend(crate::models::picker::derived_ops(&self.shared.graph.borrow(), self.editor.scope(), key, &kind, &value, registry.as_deref()));
         let tx = Transaction { ops, label: Some(label), coalesce };
-        if self.transact(tx, cx).is_none() {
-            self.refused = Some((key, value));
-        }
+        self.transact(tx, cx);
     }
 
     /// A body select picked subgraph `id` (empty: none): one `SetNodeProps`. A Map also maps over the new
