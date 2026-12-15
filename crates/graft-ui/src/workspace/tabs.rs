@@ -247,10 +247,8 @@ impl Workspace {
             .chain(marks(t))
             .collect::<Vec<_>>()
             .join(", ");
-        // The ring of the arrow keys; the pointer needs none.
-        let at_cursor = self.tabs.focus.is_focused(window)
-            && window.last_input_was_keyboard()
-            && self.tabs.cursor == Some(uid);
+        // The ring of the arrow keys: the pointer never brings the keyboard here.
+        let at_cursor = self.tabs.focus.is_focused(window) && self.tabs.cursor == Some(uid);
         let places = self.tabs.places.clone();
         let edge = theme::px_size(tk::Size::Hairline);
         div()
@@ -589,9 +587,9 @@ impl Workspace {
         }
         self.scroll_under_drag(&tabs, window);
         let active = tabs.iter().position(|t| t.active).unwrap_or(0);
-        if !tabs.iter().any(|t| Some(t.uid) == self.tabs.cursor)
-            || !self.tabs.focus.is_focused(window)
-        {
+        // A tab's menu borrows the keyboard and gives it back.
+        let elsewhere = !self.tabs.focus.is_focused(window) && popup::overlay(cx).is_none();
+        if elsewhere || !tabs.iter().any(|t| Some(t.uid) == self.tabs.cursor) {
             self.tabs.cursor = tabs.get(active).map(|t| t.uid);
         }
         let fixed = self.fixed_pins(&tabs);
@@ -765,6 +763,11 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn tab_place(&self, uid: u64) -> Option<Bounds<Pixels>> {
         self.tabs.places.borrow().get(&uid).copied()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn focus_tabs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.tabs.focus, cx);
     }
 
     /// The part of the row the tabs scroll in.

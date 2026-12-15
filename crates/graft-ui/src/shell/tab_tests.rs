@@ -543,6 +543,38 @@ fn dragging_moves_pins_and_keeps_tabs(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_row_works_from_the_keyboard(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-keys");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a", "b", "c"]);
+    let workspace = t.shell.read_with(t.cx, |s, _| s.panels.workspace().clone());
+    let into_the_row = |t: &mut Tabs| {
+        workspace.update_in(t.cx, |w, window, cx| w.focus_tabs(window, cx));
+        t.cx.run_until_parked();
+    };
+    into_the_row(&mut t);
+    t.keys("left left");
+    assert_eq!(t.row(), "a b [c]", "the arrows only point");
+    t.keys("enter");
+    assert_eq!(t.row(), "[a] b c");
+    assert!(t.canvas_has_the_keyboard());
+    into_the_row(&mut t);
+    t.keys("end menu escape");
+    t.keys("enter");
+    assert_eq!(t.row(), "a b [c]", "Escape in the menu goes back to the row");
+    into_the_row(&mut t);
+    t.keys("home delete");
+    assert_eq!(t.row(), "b [c]");
+    // A press of the pointer does not bring the keyboard there: Delete is the canvas' then.
+    let uid = t.uid("b");
+    let b = workspace.read_with(t.cx, |w, _| w.tab_place(uid).expect("drawn"));
+    t.cx.simulate_click(b.center(), Modifiers::default());
+    t.cx.run_until_parked();
+    t.keys("delete");
+    assert_eq!(t.row(), "[b] c");
+}
+
+#[gpui_kit::test]
 fn a_file_dropped_on_the_row_opens_where_it_was_dropped(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-drop");
     let mut t = Tabs::new(&dir, cx);
