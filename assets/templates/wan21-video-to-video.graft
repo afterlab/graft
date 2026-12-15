@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.t2v1_3b"
           }
         },
         "expert": {
@@ -59,7 +59,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {

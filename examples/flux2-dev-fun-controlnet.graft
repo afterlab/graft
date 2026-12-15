@@ -235,8 +235,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

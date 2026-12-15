@@ -18,6 +18,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae.registry import vae_for
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.adapter import CLIP_KEY
 from graft_core.families.wan.fun.nodes import fit_frames
 from graft_core.families.wan.inspect import NotWan
@@ -37,10 +38,7 @@ MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
 
-RULE = g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "model.diffusion_model.", "diffusion_model."], description="SCAIL-2 (Wan 2.1 14B)",
-                    tensors=[{"name": "patch_embedding_pose.weight", "shape": [None, 20, 1, 2, 2]},
-                             {"name": "patch_embedding_mask.weight", "shape": [None, None, 1, 2, 2]},
-                             {"name": "head.modulation", "shape": [1, 2, None]}])
+RULE = R.SCAIL2
 
 
 @g.node(

@@ -53,8 +53,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen*2.5*vl*7b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "storage": {
@@ -74,8 +75,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*byt5*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
           }
         },
         "device": {

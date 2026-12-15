@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "qwen_image21"
           }

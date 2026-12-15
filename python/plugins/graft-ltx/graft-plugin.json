@@ -1556,8 +1556,60 @@
         }
       ],
       "description": "LTX-2.x audio-video transformer"
+    },
+    {
+      "kind": "lora",
+      "arch": "ltx2",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn1.to_q.lora_A.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "LTX-2.x LoRA"
+    },
+    {
+      "kind": "lora",
+      "arch": "ltx2",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "transformer_blocks.0.attn1.to_q.lora_down.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "LTX-2.x LoRA"
+    },
+    {
+      "kind": "lora",
+      "arch": "ltx2",
+      "tensors": [
+        {
+          "name": "lora_unet_transformer_blocks_0_attn1_to_q.lora_down.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
   "manifest_hash": "6867e871007e91ae2b0902ac11706b986f9adfcc8452ddbe30fb8bc2254f8d74",
-  "code_hash": "1efd1e1e1da72af0e1a73af650548057156fe2aaa420a71c9ace1efcbe0a2085"
+  "code_hash": "12e07ebc2c38e1676c9ed7e9970cc8e91aaf2dcdcb500160a0a64c5d34bf1075"
 }

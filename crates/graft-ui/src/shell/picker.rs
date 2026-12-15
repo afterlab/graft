@@ -1,4 +1,5 @@
 use super::*;
+use crate::canvas::ModelName;
 
 impl Shell {
     /// Open (or close) the Models dialog, a floating window you can drag a model out of.
@@ -13,6 +14,19 @@ impl Shell {
             self.focus_canvas(window, cx);
         }
         cx.notify();
+    }
+
+    /// Open the Models window on one model.
+    pub(super) fn show_model_info(
+        &mut self,
+        model: &ModelName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.panels
+            .models()
+            .update(cx, |panel, cx| panel.show_model(model, window, cx));
+        self.show_models(true, window, cx);
     }
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
@@ -63,6 +77,10 @@ impl Shell {
                     ModelsEvent::Download { plugin, model } => this
                         .bridge
                         .update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
+                    ModelsEvent::Info(path) => {
+                        this.close_picker(window, cx);
+                        this.show_model_info(&ModelName::Path(path.clone()), window, cx);
+                    }
                     ModelsEvent::AddLoader(_) => {}
                 }
             },
@@ -99,6 +117,7 @@ impl Shell {
                 window,
                 cx,
             ),
+            CanvasEvent::ModelInfo { model } => self.show_model_info(model, window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self
                 .bridge
                 .update(cx, |b, cx| b.download_model(plugin, model, cx)),

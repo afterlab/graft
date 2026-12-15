@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.flf2v14b"
           }
         },
         "expert": {
@@ -62,7 +62,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -139,7 +139,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "width": {

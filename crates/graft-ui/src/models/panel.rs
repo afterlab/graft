@@ -8,7 +8,10 @@ use graft_registry::{ModelQuery, ModelRegistry};
 use graft_tokens as tk;
 use std::{path::PathBuf, sync::Arc};
 
+use super::info::InfoPane;
 use super::loader::LoaderRequest;
+use super::manage::StoragePage;
+use super::picker::PickedModel;
 use super::view::Row;
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::panels::PanelKind;
@@ -23,6 +26,8 @@ pub enum ModelsEvent {
     Picked(graft_registry::ModelEntry),
     /// "Download" on a model a plugin declares (plugin name, model id).
     Download { plugin: String, model: String },
+    /// Picker mode: "Model Info" on a file opens the Models window on it.
+    Info(PathBuf),
     /// The dialog or popover asks to be closed (Escape, the close button, a pick).
     Closed,
 }
@@ -39,6 +44,27 @@ pub enum Mode {
         current: Option<String>,
         folder: bool,
     },
+}
+
+/// The pages of the Models window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    /// The model list and the details of the selected one.
+    #[default]
+    Models,
+    /// Disk use, duplicates and model folders.
+    Storage,
+}
+
+impl Page {
+    pub const ALL: [Page; 2] = [Page::Models, Page::Storage];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Page::Models => "All Models",
+            Page::Storage => "Storage",
+        }
+    }
 }
 
 pub struct ModelsPanel {
@@ -59,6 +85,10 @@ pub struct ModelsPanel {
     pub(super) query: String,
     pub(super) search: Option<Entity<InputState>>,
     pub(super) selected: Option<PathBuf>,
+    pub(super) page: Page,
+    /// The details pane and the Storage page, made when they are first shown.
+    pub(super) info: Option<Entity<InfoPane>>,
+    pub(super) storage: Option<Entity<StoragePage>>,
     /// Files without a hash yet.
     pub(super) pending: usize,
     /// One polling task runs while `pending` is above zero.
@@ -77,11 +107,21 @@ impl EventEmitter<PanelEvent> for ModelsPanel {}
 impl ModelsPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let registry = bridge.read(cx).engine().map(|e| e.models());
-        let subscriptions = vec![cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
-            if matches!(*event.0, EngineEvent::ModelsChanged) {
-                this.reload(cx);
-            }
-        })];
+        let subscriptions = vec![
+            cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
+                if matches!(*event.0, EngineEvent::ModelsChanged) {
+                    this.reload(cx);
+                }
+            }),
+            // A model picked in a loader is the one the window shows.
+            cx.observe_global::<PickedModel>(|this, cx| {
+                if let Some(path) = cx.global::<PickedModel>().path.clone()
+                    && !this.is_picker()
+                {
+                    this.select(path, cx);
+                }
+            }),
+        ];
         let mut panel = Self {
             focus: cx.focus_handle(),
             mode: Mode::Browser,
@@ -96,6 +136,9 @@ impl ModelsPanel {
             query: String::new(),
             search: None,
             selected: None,
+            page: Page::Models,
+            info: None,
+            storage: None,
             pending: 0,
             polling: false,
             generation: 0,
@@ -139,6 +182,12 @@ impl ModelsPanel {
     /// Ask for keyboard focus once the panel has been drawn (so Escape reaches it).
     pub fn request_focus(&mut self, cx: &mut Context<Self>) {
         self.focus_pending = true;
+        // The details pane starts with a model rather than empty.
+        if self.selected_row().is_none()
+            && let Some(first) = self.visible.first()
+        {
+            self.select(self.rows[*first].entry.path.clone(), cx);
+        }
         cx.notify();
     }
 
@@ -231,6 +280,7 @@ impl ModelsPanel {
             self.kind = None;
         }
         self.refilter();
+        self.sync_info(cx);
         self.ensure_polling(cx);
         cx.notify();
     }
@@ -308,7 +358,71 @@ impl ModelsPanel {
 
     pub(super) fn select(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.selected = Some(path);
+        self.sync_info(cx);
         cx.notify();
+    }
+
+    /// Give the details pane the selected row as the list knows it now.
+    fn sync_info(&mut self, cx: &mut Context<Self>) {
+        if self.is_picker() {
+            return;
+        }
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        let list = cx.entity().downgrade();
+        let info = self
+            .info
+            .get_or_insert_with(|| cx.new(|cx| InfoPane::new(list, cx)));
+        info.update(cx, |info, cx| info.show(row, cx));
+    }
+
+    /// Whether the details pane shows beside the list.
+    pub fn has_details(&self) -> bool {
+        self.page == Page::Models
+            && !self.is_picker()
+            && self.info.is_some()
+            && !self.rows.is_empty()
+    }
+
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    pub fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        if page == Page::Storage && self.storage.is_none() {
+            let bridge = self.bridge.clone();
+            self.storage = Some(cx.new(|cx| StoragePage::new(bridge, cx)));
+        }
+        cx.notify();
+    }
+
+    /// "Model Info": show one model, by its path or by the name a loader input holds. The filters that
+    /// would hide it are cleared; a model that is not installed is said so.
+    pub fn show_model(
+        &mut self,
+        which: &crate::canvas::ModelName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_page(Page::Models, cx);
+        let at = self.rows.iter().position(|r| which.is(&r.entry));
+        let Some(path) = at.map(|i| self.rows[i].entry.path.clone()) else {
+            self.notice = Some(format!("{which} is not in the model folders."));
+            return;
+        };
+        self.notice = None;
+        self.kind = None;
+        self.query.clear();
+        if let Some(search) = self.search.clone() {
+            search.update(cx, |s, cx| s.set_value("", window, cx));
+        }
+        self.refilter();
+        if let Some(line) = self.visible.iter().position(|i| Some(*i) == at) {
+            self.scroll.scroll_to_item(line, ScrollStrategy::Center);
+        }
+        self.select(path, cx);
     }
 
     pub(super) fn selected_row(&self) -> Option<&Row> {
@@ -348,23 +462,6 @@ impl ModelsPanel {
                 this.reload(cx);
             },
         );
-    }
-
-    pub(super) fn copy_hash(&mut self, cx: &mut Context<Self>) {
-        let Some(sha) = self.selected_row().and_then(|r| r.sha().map(str::to_owned)) else {
-            self.notice = Some("This file has no hash yet.".into());
-            cx.notify();
-            return;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(sha));
-        self.notice = Some("Copied the sha256.".into());
-        cx.notify();
-    }
-
-    pub(super) fn reveal(&mut self, cx: &mut Context<Self>) {
-        if let Some(path) = self.selected_row().map(|r| r.entry.path.clone()) {
-            cx.reveal_path(&path);
-        }
     }
 }
 

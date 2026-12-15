@@ -1,7 +1,10 @@
 """Native / dequant / decode-at-load policy for quantised linears.
 
-- `native`: the matmul runs on the low-precision tensor cores. fp8 (e4m3 weights, `torch._scaled_mm`, sm_89 and up) and
-  int8 / ConvRot int8 (`torch._int_mm`, activations quantised per token in plain torch) qualify.
+- `native`: the matmul runs on the low-precision tensor cores. int8 / ConvRot int8 (`torch._int_mm`, activations quantised
+  per token in plain torch) qualify, and fp8 (e4m3 weights, `torch._scaled_mm`, sm_89 and up) when asked for (`native`):
+  an accurate fp8 activation takes two e4m3 terms (see `native.fp8_linear`), and `_scaled_mm` accumulates in fp32,
+  which a GeForce Ada card runs at its bf16 rate, so native fp8 is no faster than dequantising there; `auto` dequantises
+  fp8.
 - `decode`: grouped w3a8..w6a8 weights are decoded once at load into int8 (int8 speed, 8-bit storage) and then run as
   int8 natively; without int8 matmul they stay packed and dequantise per call.
 - `dequant`: everything else (nvfp4 / mxfp8 / w4a4: block-scaled MMA is Blackwell-only and no kernel is shipped; fp8
@@ -83,7 +86,7 @@ def decide(spec: QuantSpec, caps: Capabilities, mode: str = "auto", *, compute_d
     if mode == "dequant" or spec.full_precision_mm:
         return DEQUANT
     if spec.fmt in ("fp8_scaled", "fp8_scaled_hq"):
-        ok = caps.fp8_mm and compute_dtype in (torch.bfloat16, torch.float16)
+        ok = mode == "native" and caps.fp8_mm and compute_dtype in (torch.bfloat16, torch.float16)
         return NATIVE if ok else DEQUANT
     if spec.fmt in ("int8_rowwise", "int8_convrot"):
         return NATIVE if caps.int8_mm else DEQUANT

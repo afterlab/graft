@@ -234,8 +234,9 @@
         },
         "clip_vision": {
           "value": {
-            "name": "*clip-vit-large*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_l"
           }
         },
         "images": {

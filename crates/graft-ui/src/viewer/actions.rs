@@ -37,6 +37,16 @@ impl OutputsPanel {
         self.say(Severity::Info, format!("Seed {seed} of {title} sent to the graph and copied"), cx);
     }
 
+    /// Open recipe `ix` as a new workflow with this output wired in.
+    pub(super) fn open_recipe(&mut self, id: ItemId, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.item(id).map(|i| i.path.clone()) else { return };
+        let models = self._bridge.read(cx).engine().map(|e| e.models().list(&graft_registry::ModelQuery::default())).unwrap_or_default();
+        match crate::recipes::open(ix, &path, &models) {
+            Some(graph) => window.dispatch_action(Box::new(crate::actions::OpenGraph { graph: Arc::new(graph) }), cx),
+            None => self.say(Severity::Error, format!("The recipe {} has no image input", crate::recipes::title(ix)), cx),
+        }
+    }
+
     pub(super) fn restore_graph(&mut self, id: ItemId, cx: &mut Context<Self>) {
         let Some(item) = self.item(id) else { return };
         let (name, text) = (item.name.clone(), item.graph.clone());

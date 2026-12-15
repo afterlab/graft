@@ -1,45 +1,57 @@
-//! The five dockable panels: the node canvas, outputs, queue, models and log. `PanelKind` is the
-//! stable id the persisted layout refers to.
+//! The panels of the window's regions. `PanelKind` names them: each has one home (the workspace in the
+//! middle, a sidebar or the bottom panel), a title and the action that shows it. Models is not in a
+//! region: it is the Models window and the loader pickers.
 
-use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, panel_handle};
+use gpui_kit::component::dock::{BasePanelView, DockPlacement, panel_handle};
 use gpui_kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::actions;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
+use crate::canvas::frames_panel::FramesPanel;
 use crate::canvas::{CanvasOptions, CanvasView, InputTarget};
 use crate::logs::LogPanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
+use crate::workflows::WorkflowsPanel;
+use crate::workspace::Workspace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PanelKind {
     Graph,
+    Workflows,
+    Frames,
     Outputs,
     Queue,
-    Models,
     Log,
+    Models,
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 5] = [
+    /// Every panel, in the order its region shows it.
+    pub const ALL: [PanelKind; 7] = [
         PanelKind::Graph,
+        PanelKind::Workflows,
+        PanelKind::Frames,
         PanelKind::Outputs,
         PanelKind::Queue,
-        PanelKind::Models,
         PanelKind::Log,
+        PanelKind::Models,
     ];
 
     /// The persisted panel name. Never change one once shipped.
     pub fn name(self) -> &'static str {
         match self {
             PanelKind::Graph => "graft.graph",
+            PanelKind::Workflows => "graft.workflows",
+            PanelKind::Frames => "graft.frames",
             PanelKind::Outputs => "graft.outputs",
             PanelKind::Queue => "graft.queue",
-            PanelKind::Models => "graft.models",
             PanelKind::Log => "graft.log",
+            PanelKind::Models => "graft.models",
         }
     }
 
@@ -50,57 +62,43 @@ impl PanelKind {
     pub fn title(self) -> &'static str {
         match self {
             PanelKind::Graph => "Graph",
+            PanelKind::Workflows => "Workflows",
+            PanelKind::Frames => "Frames",
             PanelKind::Outputs => "Outputs",
             PanelKind::Queue => "Queue",
-            PanelKind::Models => "Models",
             PanelKind::Log => "Log",
+            PanelKind::Models => "Models",
         }
     }
 
-    /// The dock that holds this panel in the docked arrangements (the graph is the centre).
-    pub fn home(self) -> Option<gpui_kit::component::dock::DockPlacement> {
-        use gpui_kit::component::dock::DockPlacement::Bottom;
+    /// The region that holds this panel. The graph is the workspace in the middle, Models a window.
+    pub fn home(self) -> Option<DockPlacement> {
         match self {
-            PanelKind::Graph => None,
-            PanelKind::Models => None,
-            PanelKind::Outputs => Some(Bottom),
-            PanelKind::Queue | PanelKind::Log => Some(Bottom),
+            PanelKind::Graph | PanelKind::Models => None,
+            PanelKind::Workflows | PanelKind::Frames => Some(DockPlacement::Left),
+            PanelKind::Outputs => Some(DockPlacement::Right),
+            PanelKind::Queue | PanelKind::Log => Some(DockPlacement::Bottom),
         }
     }
-}
 
-impl EventEmitter<PanelEvent> for CanvasView {}
-
-impl BasePanel for CanvasView {
-    fn panel_name(&self) -> &'static str {
-        PanelKind::Graph.name()
+    /// The panels of a region, in tab order.
+    pub fn of(region: DockPlacement) -> impl Iterator<Item = PanelKind> {
+        PanelKind::ALL
+            .into_iter()
+            .filter(move |k| k.home() == Some(region))
     }
 
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Panel for CanvasView {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(PanelKind::Graph.title().into())
-    }
-
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        PanelKind::Graph.title()
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-
-    /// The graph fills the centre without a title bar.
-    fn title_bar(&self, _: &App) -> bool {
-        false
+    /// The Window menu's action for this panel: opens its region and shows it.
+    pub fn show_action(self) -> Box<dyn Action> {
+        match self {
+            PanelKind::Graph => Box::new(actions::ShowGraph),
+            PanelKind::Workflows => Box::new(actions::ShowWorkflows),
+            PanelKind::Frames => Box::new(actions::ShowFrames),
+            PanelKind::Outputs => Box::new(actions::ShowOutputs),
+            PanelKind::Queue => Box::new(actions::ShowQueue),
+            PanelKind::Log => Box::new(actions::ShowLog),
+            PanelKind::Models => Box::new(actions::ShowModels),
+        }
     }
 }
 
@@ -108,15 +106,14 @@ impl Panel for CanvasView {
 #[derive(Clone)]
 pub struct PanelSet {
     graph: Entity<CanvasView>,
+    /// The middle column: the workflow tabs and the canvas under them.
+    workspace: Entity<Workspace>,
+    workflows: Entity<WorkflowsPanel>,
+    frames: Entity<FramesPanel>,
     outputs: Entity<OutputsPanel>,
     models: Entity<ModelsPanel>,
     log: Entity<LogPanel>,
     queue: Entity<QueuePanel>,
-    /// The enabled sidebar entries and their views (the sidebar host).
-    sidebars: Vec<(
-        &'static crate::sidebar::SidebarEntry,
-        Arc<dyn gpui_kit::component::dock::BasePanelView>,
-    )>,
     /// The mask input the painter was opened from; a saved mask goes there.
     mask_target: Rc<RefCell<Option<InputTarget>>>,
 }
@@ -159,7 +156,7 @@ impl PanelSet {
             ModelsEvent::Download { plugin, model } => {
                 note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
             }
-            ModelsEvent::Picked(_) | ModelsEvent::Closed => {}
+            ModelsEvent::Picked(_) | ModelsEvent::Info(_) | ModelsEvent::Closed => {}
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
@@ -173,16 +170,18 @@ impl PanelSet {
             other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
         .detach();
-        let sidebars = crate::sidebar::enabled()
-            .map(|e| (e, (e.build)(bridge, cx)))
-            .collect();
+        let workspace = cx.new(|cx| Workspace::new(graph.clone(), cx));
+        let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), cx));
+        let frames = cx.new(|cx| FramesPanel::new(graph.clone(), cx));
         Self {
             graph,
+            workspace,
+            workflows,
+            frames,
             outputs,
             models,
             log,
             queue,
-            sidebars,
             mask_target,
         }
     }
@@ -239,7 +238,9 @@ impl PanelSet {
 
     pub fn entity_id(&self, kind: PanelKind) -> EntityId {
         match kind {
-            PanelKind::Graph => self.graph.entity_id(),
+            PanelKind::Graph => self.workspace.entity_id(),
+            PanelKind::Workflows => self.workflows.entity_id(),
+            PanelKind::Frames => self.frames.entity_id(),
             PanelKind::Outputs => self.outputs.entity_id(),
             PanelKind::Models => self.models.entity_id(),
             PanelKind::Log => self.log.entity_id(),
@@ -260,17 +261,34 @@ impl PanelSet {
         &self.models
     }
 
-    /// The view of an enabled sidebar entry.
-    pub fn sidebar(&self, name: &str) -> Option<Arc<dyn gpui_kit::component::dock::BasePanelView>> {
-        self.sidebars
-            .iter()
-            .find(|(e, _)| e.name == name)
-            .map(|(_, v)| v.clone())
+    /// The buttons a panel puts at the right end of its region's header while it shows.
+    pub fn header_actions(&self, kind: PanelKind, cx: &App) -> Vec<AnyElement> {
+        match kind {
+            PanelKind::Workflows => WorkflowsPanel::header_actions(&self.workflows),
+            PanelKind::Frames => FramesPanel::header_actions(&self.frames, cx),
+            PanelKind::Outputs => OutputsPanel::header_actions(&self.outputs),
+            PanelKind::Log => LogPanel::header_actions(&self.log, cx),
+            _ => Vec::new(),
+        }
     }
 
-    pub fn handle(&self, kind: PanelKind) -> Arc<dyn gpui_kit::component::dock::BasePanelView> {
+    pub fn workflows(&self) -> &Entity<WorkflowsPanel> {
+        &self.workflows
+    }
+
+    pub fn workspace(&self) -> &Entity<Workspace> {
+        &self.workspace
+    }
+
+    pub fn outputs(&self) -> &Entity<OutputsPanel> {
+        &self.outputs
+    }
+
+    pub fn handle(&self, kind: PanelKind) -> Arc<dyn BasePanelView> {
         match kind {
-            PanelKind::Graph => panel_handle(self.graph.clone()),
+            PanelKind::Graph => panel_handle(self.workspace.clone()),
+            PanelKind::Workflows => panel_handle(self.workflows.clone()),
+            PanelKind::Frames => panel_handle(self.frames.clone()),
             PanelKind::Outputs => panel_handle(self.outputs.clone()),
             PanelKind::Models => panel_handle(self.models.clone()),
             PanelKind::Log => panel_handle(self.log.clone()),

@@ -1,63 +1,80 @@
-//! Drawing Model Info: the search and list on top, the selected model's info and editors below.
+//! Drawing the details pane of the Models window: the selected model's preview, info, actions and editors,
+//! then what the file itself says.
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::ModelInfoPanel;
-use crate::icons::{Icon, icon};
+use super::panel::InfoPane;
+use crate::icons::Icon;
+use crate::models::LoaderRequest;
+use crate::models::view::{Row, format_name};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, key_value, message, section_title, text_button};
+use crate::widgets::{chip, key_value, message, section_title, size_label, text_button};
 
-/// Rows of the model list shown at once.
-const LIST_ROWS: f32 = 8.0;
 /// Characters of a description shown.
 const DESCRIPTION_MAX: usize = 600;
 
-impl ModelInfoPanel {
-    fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let row = &self.rows[self.visible[ix]];
-        let selected = self.selected.as_ref() == Some(&row.entry.path);
-        let path = row.entry.path.clone();
-        let arch = row
-            .badges
-            .iter()
-            .find(|b| b.ink == tk::ColorRole::Accent)
-            .map(|b| chip(b.text.clone(), b.ink));
-        div()
-            .id(("model-info-row", ix))
-            .h(theme::px_size(tk::Size::ListRow))
-            .w_full()
+impl InfoPane {
+    /// What the file itself says: its header, its hash and the rule that recognised it.
+    fn facts(row: &Row) -> Div {
+        let d = &row.entry.detected;
+        let mut facts = div()
             .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .px(theme::px_space(tk::Space::S))
-            .bg(if selected {
-                theme::hsla(tk::selection_wash())
-            } else {
-                gpui_kit::transparent_black()
-            })
-            .hover(|d| d.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| this.select(path.clone(), cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .child(row.leaf.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .type_role(tk::TypeRole::UiSmall)
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(crate::display::words(&row.kind)),
-            )
-            .children(arch)
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xs))
+            .pt(theme::px_space(tk::Space::S))
+            .child(section_title("File"))
+            .child(key_value("Name", row.entry.name.clone()))
+            .child(key_value("Format", format_name(row.entry.format)))
+            .child(key_value("Size", size_label(row.entry.size)));
+        if let Some(dtype) = &d.dtype {
+            facts = facts.child(key_value("Precision", dtype.clone()));
+        }
+        if !d.capabilities.is_empty() {
+            facts = facts.child(key_value("Capabilities", d.capabilities.join(", ")));
+        }
+        let hash = row
+            .sha()
+            .map_or_else(|| "hashing...".to_owned(), str::to_owned);
+        facts
+            .child(key_value("Sha256", hash))
+            .child(key_value("Why", row.why()))
+            .child(Self::label(
+                "Graft writes only sidecar files beside a model (notes, defaults, Civitai info), when you save them here.",
+            ))
+    }
+
+    /// What you do with the model: add its loader, copy its hash, find the file.
+    fn actions(&self, row: &Row, cx: &mut Context<Self>) -> Div {
+        let request = LoaderRequest::for_entry(&row.entry).map(std::sync::Arc::new);
+        let add = text_button("model-add", "Add loader", true, request.is_some()).on_click(
+            cx.listener(move |this, _, _, cx| {
+                if let Some(request) = request.clone() {
+                    this.list.update(cx, |l, cx| l.add_loader(request, cx)).ok();
+                }
+            }),
+        );
+        let (sha, path) = (row.sha().map(str::to_owned), row.entry.path.clone());
+        let copy = text_button("model-copy-hash", "Copy hash", false, sha.is_some()).on_click(
+            cx.listener(move |this, _, _, cx| {
+                if let Some(sha) = sha.clone() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(sha));
+                    this.notice = Some("Copied the sha256.".into());
+                    cx.notify();
+                }
+            }),
+        );
+        let reveal = text_button("model-reveal", "Show in folder", false, true)
+            .on_click(move |_, _, cx| cx.reveal_path(&path));
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(add)
+            .child(copy)
+            .child(reveal)
     }
 
     fn words_row(id: &'static str, words: &[String], cx: &mut Context<Self>) -> Div {
@@ -91,10 +108,10 @@ impl ModelInfoPanel {
     }
 
     fn render_info(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.selected_row().cloned() else {
+        let Some(row) = self.row.clone() else {
             return message(
                 Icon::Stack,
-                "Choose a model above, or pick one in a loader node, to see its info.",
+                "Choose a model in the list to see its details.",
                 tk::ColorRole::Faint,
             )
             .into_any_element();
@@ -132,6 +149,7 @@ impl ModelInfoPanel {
                 |d, b| d.child(chip(b.text.clone(), b.ink)),
             ),
         );
+        body = body.child(self.actions(&row, cx));
         let base = info
             .base_model
             .clone()
@@ -271,47 +289,18 @@ impl ModelInfoPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(sidecar),
         );
-        body.into_any_element()
+        body.child(Self::facts(&row)).into_any_element()
     }
 }
 
-impl Render for ModelInfoPanel {
+impl Render for InfoPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search_state(window, cx);
         self.editors(window, cx);
-        let list = if self.rows.is_empty() {
-            message(
-                Icon::Stack,
-                "No models found in the model folders.",
-                tk::ColorRole::Faint,
-            )
-            .into_any_element()
-        } else if self.visible.is_empty() {
-            message(
-                Icon::Search,
-                "No model matches the search.",
-                tk::ColorRole::Faint,
-            )
-            .into_any_element()
-        } else {
-            uniform_list(
-                "model-info-list",
-                self.visible.len(),
-                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                    range.map(|ix| this.render_row(ix, cx)).collect::<Vec<_>>()
-                }),
-            )
-            .track_scroll(&self.scroll)
-            .size_full()
-            .into_any_element()
-        };
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
                 .px(theme::px_space(tk::Space::S))
                 .py(theme::px_space(tk::Space::Xxs))
-                .border_t_1()
-                .border_color(theme::color(tk::ColorRole::Border))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
@@ -326,26 +315,6 @@ impl Render for ModelInfoPanel {
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(
-                div()
-                    .flex_none()
-                    .p(theme::px_space(tk::Space::S))
-                    .border_b_1()
-                    .border_color(theme::color(tk::ColorRole::Border))
-                    .child(Input::new(&search).small().prefix(icon(
-                        Icon::Search,
-                        tk::Size::IconSmall,
-                        tk::ColorRole::Faint,
-                    ))),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .h(theme::px_size(tk::Size::ListRow) * LIST_ROWS)
-                    .border_b_1()
-                    .border_color(theme::color(tk::ColorRole::Border))
-                    .child(list),
-            )
             .child(
                 div()
                     .id("model-info-body")

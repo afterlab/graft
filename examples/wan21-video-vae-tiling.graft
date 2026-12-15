@@ -54,7 +54,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "dtype": {

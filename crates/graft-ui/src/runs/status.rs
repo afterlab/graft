@@ -2,8 +2,7 @@
 //! ETA. Clicking it pans the canvas to the node.
 
 use gpui_kit::*;
-use graft_tokens::activity::{self as act, ActivityPhase};
-use graft_tokens::{self as tk, ColorRole, Radius, Size, Space};
+use graft_tokens::{ColorRole, Radius, Size, Space};
 
 use super::board::Running;
 use crate::canvas::duration_text;
@@ -22,8 +21,11 @@ pub fn packs_missing() -> Stateful<Div> {
             .build(window, cx)
         })
         .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::ShowLog), cx))
-        .child(icon(Icon::Warning, Size::IconSmall, ColorRole::Warn))
-        .child(status_text("Built-in nodes not found").text_color(theme::color(ColorRole::Warn)))
+        .child(crate::chrome::status_note(
+            Icon::Warning,
+            "Built-in nodes not found",
+            true,
+        ))
 }
 
 /// What a running node is doing: "decode 3/10" or "step 3/10" with a step count, else its activity,
@@ -49,7 +51,6 @@ pub fn running_segment(
     waiting: usize,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let accent = theme::color(act::phase_role(ActivityPhase::Running));
     let frac = if r.total > 0 {
         (r.step as f32 / r.total as f32).clamp(0.0, 1.0)
     } else {
@@ -59,13 +60,13 @@ pub fn running_segment(
         .w(px_size(Size::StatusProgressWidth))
         .h(px_size(Size::StatusProgressHeight))
         .rounded(px_radius(Radius::Small))
-        .bg(accent.opacity(act::PROGRESS_TRACK_ALPHA))
+        .bg(theme::color(ColorRole::ChromeLit))
         .child(
             div()
                 .h_full()
                 .w(relative(frac))
                 .rounded(px_radius(Radius::Small))
-                .bg(accent),
+                .bg(theme::color(ColorRole::Foreground)),
         );
     div()
         .id("status-running")
@@ -75,7 +76,7 @@ pub fn running_segment(
         .items_center()
         .gap(px_space(Space::S))
         .cursor_pointer()
-        .child(icon(Icon::Play, Size::IconSmall, ColorRole::AccentHover))
+        .child(icon(Icon::Play, Size::IconSmall, ColorRole::Foreground))
         .child(
             crate::chrome::status_text_shrink(running_text(r, title))
                 .text_color(theme::color(ColorRole::Foreground)),
@@ -85,8 +86,6 @@ pub fn running_segment(
             r.eta_ms
                 .map(|ms| crate::chrome::status_value(format!("~{}", duration_text(ms)))),
         )
-        .children((waiting > 0).then(|| {
-            status_text(format!("+{waiting} queued")).text_color(theme::color(tk::ColorRole::Warn))
-        }))
+        .children((waiting > 0).then(|| status_text(format!("+{waiting} queued"))))
         .on_click(on_click)
 }

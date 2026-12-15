@@ -89,7 +89,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*pup*",
             "kind": "text_encoder",
             "arch": "qwen35_9b"
           }

@@ -4,7 +4,10 @@ Toy cases (the extension driven like the sampler: `model_call` for the rows of a
 per side): a background entry fills what a mask leaves and keeps `SCENE_SHARE` under it; two half masks with the same prediction equal
 it; a zero-strength region changes nothing; area entries run on the cropped latent (rows of one crop share a call, batch
 items sliced right, pasted back, weight 0 outside and feathered at inner edges); crops align to the family's multiple; mask
-bounds crop to the mask's bounding box; 5-D latents (masks per frame, crops over every frame); masks and fraction areas cut to
+bounds crop to the mask's bounding box; attention coupling (rows of a side share the blend of their image-token attention
+outputs: the toy cross-attention and joint-attention networks give every row the same picture, the mask-weighted mix of the
+regions' values; a zero-strength region leaves the scene bit for bit; areas run uncropped; a side split over calls is left
+to the composite; the image tokens of each token layout); 5-D latents (masks per frame, crops over every frame); masks and fraction areas cut to
 a sampler region; per-token model time and a network that refuses a crop run uncropped; the SDK fields survive a copy and a
 worker transfer.
 
@@ -179,6 +182,132 @@ def toy_problems() -> list[str]:
     return p
 
 
+class CrossNet:
+    """Toy UNet-like network through the attention call site: image tokens (one per latent cell) attend to the row's own
+    tokens, whose values are the row's constant; so a row's output is its tokens' value wherever it is not coupled."""
+
+    regional_attention = "cross"
+
+    def __call__(self, x, t, sigma, rows, extra):
+        from graft_core.components.attention import attention
+
+        n, c, h, w = x.shape
+        b = n // len(rows)
+        q = x.reshape(n, 1, c, h * w).transpose(-1, -2)
+        kv = torch.cat([r.cross_attn.expand(b, -1, -1) for r in rows])[:, None, :, :c]
+        out = attention(q, kv, kv)
+        return out.transpose(-1, -2).reshape(n, c, h, w)
+
+
+class JointNet:
+    """Toy joint-attention network ([text, image] tokens, `text_first`, 2x2 patches)."""
+
+    regional_attention = "text_first"
+    token_patch = (1, 2, 2)
+
+    def __call__(self, x, t, sigma, rows, extra):
+        from graft_core.components.attention import attention
+
+        n, c, h, w = x.shape
+        b = n // len(rows)
+        img = x.reshape(n, c, h // 2, 2, w // 2, 2).permute(0, 2, 4, 1, 3, 5).reshape(n, (h // 2) * (w // 2), c * 4)
+        txt = torch.cat([r.cross_attn.expand(b, -1, -1) for r in rows])
+        txt = txt.repeat(1, 1, (c * 4) // txt.shape[-1] + 1)[..., : c * 4]
+        seq = torch.cat([txt, img], dim=1)[:, None]
+        out = attention(seq, seq, seq)[:, 0, txt.shape[1] :]
+        return out.reshape(n, h // 2, w // 2, c, 2, 2).permute(0, 3, 1, 4, 2, 5).reshape(n, c, h, w)
+
+
+def coupling_problems() -> list[str]:
+    p: list[str] = []
+    h = w = 16
+    gen = torch.Generator().manual_seed(7)
+    x_in = torch.randn((3, 4, h, w), generator=gen) * 0.01
+    bg, left = _entry(1.0), _entry(2.0, mask=_half(64, 64, True))
+    right = _entry(3.0, mask=_half(64, 64, False))
+    neg = _entry(-1.0)
+    reg = composite.Regional(_info(), [])
+    reg.bind_sides(CrossNet(), [bg, left, right], [neg])
+    if reg.style != "cross" or not reg.no_crop:
+        p.append("coupling: bind_sides did not turn coupling on for a cross-attention adapter")
+    net = CrossNet()
+    out = reg.model_call(net, x_in, torch.zeros(3), torch.tensor(1.0), [bg, left, right], None)
+    if not (torch.allclose(out[0], out[1], atol=1e-5) and torch.allclose(out[0], out[2], atol=1e-5)):
+        p.append("coupling: the rows of one side do not carry the same picture")
+    ws = reg.entry_weights([bg, left, right], x_in[:1], None)
+    den = sum(ws)
+    want = (ws[0] * 1.0 + ws[1] * 2.0 + ws[2] * 3.0) / den
+    if not torch.allclose(out[:1], want.expand_as(out[:1]), atol=1e-4):
+        p.append("coupling: the coupled output is not the mask-weighted mix of the regions' values")
+    if float(out[0, 0, 0, 0]) <= 1.5 or float(out[0, 0, 0, -1]) <= 2.5:
+        p.append("coupling: a region's cells do not read their own prompt")
+    # the negative row in the same call is left alone
+    x4 = torch.randn((4, 4, h, w), generator=gen) * 0.01
+    out4 = reg.model_call(net, x4, torch.zeros(4), torch.tensor(1.0), [bg, left, right, neg], None)
+    if not torch.allclose(out4[3], torch.full_like(out4[3], -1.0), atol=1e-5):
+        p.append("coupling: the negative row changed")
+    # zero strength: the scene's own output, bit for bit
+    zero = _entry(5.0, mask=_half(64, 64, True), mask_strength=0.0)
+    zreg = composite.Regional(_info(), [])
+    zreg.bind_sides(CrossNet(), [bg, zero], None)
+    zo = zreg.model_call(net, x_in[:2], torch.zeros(2), torch.tensor(1.0), [bg, zero], None)
+    plain = net(x_in[:1], torch.zeros(1), torch.tensor(1.0), [bg], None)
+    if not torch.equal(zo[0], plain[0]):
+        p.append("coupling: a zero-strength region changed the scene's output")
+    # a zero-strength row is not run: the call is the one without it
+    seen: list[tuple] = []
+
+    def rec0(x, t, sigma, rows, extra):
+        seen.append(tuple(x.shape))
+        return net(x, t, sigma, rows, extra)
+
+    z0 = zreg.model_call(rec0, x_in[:2], torch.zeros(2), torch.tensor(1.0), [bg, zero], None)
+    if seen != [(1, 4, h, w)] or not torch.equal(z0[0], plain[0]) or float(z0[1].abs().max()) != 0.0:
+        p.append(f"zero strength: the row still runs ({seen}) or the scene changed")
+    # a side split over calls is left to the composite
+    sreg = composite.Regional(_info(), [])
+    sreg.bind_sides(CrossNet(), [bg, left, right], None)
+    so = sreg.model_call(net, x_in[:2], torch.zeros(2), torch.tensor(1.0), [bg, left], None)
+    if not torch.allclose(so[1], torch.full_like(so[1], 2.0), atol=1e-5):
+        p.append("coupling: a side split over calls was coupled")
+    # areas run uncropped
+    area = _entry(4.0, area=(0.5, 0.0, 0.5, 1.0), area_unit="fraction")
+    areg = composite.Regional(_info(), [])
+    areg.bind_sides(CrossNet(), [bg, area], None)
+    shapes: list[tuple] = []
+
+    def rec(x, t, sigma, rows, extra):
+        shapes.append(tuple(x.shape))
+        return net(x, t, sigma, rows, extra)
+
+    ao = areg.model_call(rec, x_in[:2], torch.zeros(2), torch.tensor(1.0), [bg, area], None)
+    if shapes != [(2, 4, h, w)] or not torch.allclose(ao[0], ao[1], atol=1e-5) or not float(ao[0, 0, 0, -1]) > float(ao[0, 0, 0, 0]):
+        p.append(f"coupling: an area entry ran cropped or was not weighted in attention ({shapes})")
+    # joint attention (text first, 2x2 patches)
+    jreg = composite.Regional(_info("flux1.schnell"), [])
+    jnet = JointNet()
+    jreg.bind_sides(jnet, [bg, left, right], None)
+    jo = jreg.model_call(jnet, x_in, torch.zeros(3), torch.tensor(1.0), [bg, left, right], None)
+    if not (torch.allclose(jo[0], jo[1], atol=1e-5) and torch.allclose(jo[0], jo[2], atol=1e-5)) or not torch.isfinite(jo).all():
+        p.append("coupling (joint): the rows of one side do not carry the same picture")
+    unc = jnet(x_in, torch.zeros(3), torch.tensor(1.0), [bg, left, right], None)
+    if torch.allclose(unc[0], unc[1], atol=1e-3):
+        p.append("coupling (joint): the toy rows do not differ uncoupled (the check proves nothing)")
+    # image-token layouts
+    c = composite.Coupler("text_first", [], 1, (8, 8), 2, 5, rows=1)
+    if c.image_part(5 + 16, 21) != (slice(5, 21), (4, 4)) or c.image_part(16, 16) is not None:
+        p.append("coupling: text_first image tokens misplaced")
+    c = composite.Coupler("image_first", [], 1, (8, 8), 2, 5, rows=1)
+    if c.image_part(16 + 32, 48) != (slice(0, 16), (4, 4)) or c.image_part(16, 16) is not None or c.image_part(32, 32) is None:
+        p.append("coupling: image_first image tokens misplaced or a caption-only call taken")
+    c = composite.Coupler("cross", [], 1, (128, 128), 1, 77, rows=1)
+    if c.image_part(64 * 64, 77) != (slice(0, 4096), (64, 64)) or c.image_part(4096, 4096) is not None:
+        p.append("coupling: cross-attention levels misread")
+    if composite.Regional(_info(), []).style is not None:
+        p.append("coupling: on without an adapter")
+    return p
+
+
 # ---- per family ---------------------------------------------------------------------------------------------------
 
 
@@ -248,7 +377,7 @@ def _close(a: torch.Tensor, b: torch.Tensor) -> bool:
 
 
 def run(family, ctx) -> list[str]:
-    problems = toy_problems()
+    problems = toy_problems() + coupling_problems()
     host = chain.host_for(ctx["plugin"])
     if "ConditioningSetMask" not in host.nodes:
         return problems

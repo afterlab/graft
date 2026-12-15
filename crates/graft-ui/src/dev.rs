@@ -37,6 +37,8 @@ pub struct AtLaunch {
     pub plugins_window: Option<Option<String>>,
     /// Open Preferences at this page.
     pub preferences: Option<prefs::Page>,
+    /// What the status bar reads as used of 24 GiB of VRAM and 64 GiB of RAM, in percent (without an engine).
+    pub memory: Option<u64>,
 }
 
 impl AtLaunch {
@@ -65,6 +67,19 @@ impl AtLaunch {
     ) {
         if let Some(source) = self.plugins_window.take() {
             shell.preset_plugins(source, window, cx);
+        }
+        if let Some(percent) = self.memory.take() {
+            let of = |gib: u64| graft_engine::memory::MemUse {
+                used: (gib << 30) / 100 * percent.min(100),
+                total: gib << 30,
+            };
+            let state = graft_engine::memory::MemoryState {
+                vram: Some(of(24)),
+                ram: Some(of(64)),
+                models: Vec::new(),
+                pinned_host_bytes: 0,
+            };
+            shell.bridge.update(cx, |b, cx| b.set_memory(state, cx));
         }
         if let Some(path) = self.export_to.take() {
             docops::preset_export_target(path);

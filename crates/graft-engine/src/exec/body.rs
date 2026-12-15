@@ -22,6 +22,9 @@ use std::{
 
 pub(crate) type NodeFut = Shared<BoxFuture<'static, Result<Arc<Outs>, Fail>>>;
 
+/// Resolves when the previous element of a `Map` has ended (see `Instance::after`).
+pub(crate) type Turn = Shared<BoxFuture<'static, ()>>;
+
 #[derive(Clone, Debug)]
 pub(crate) enum RKind {
     Map { over: Vec<PortName> },
@@ -130,6 +133,10 @@ pub(crate) struct Instance {
     slots: Mutex<HashMap<usize, NodeFut>>,
     /// Resident values this region instance's nodes made that no cache keeps (see `finish`).
     unkept: Mutex<Vec<Resident>>,
+    /// A `Map` element after the first: the end of the previous element. Its output nodes wait for it
+    /// once their inputs are ready, so files they number (Save image's `_00001`, ...) follow the list
+    /// order while the rest of the elements still runs concurrently.
+    after: Mutex<Option<Turn>>,
 }
 
 impl Instance {
@@ -143,6 +150,7 @@ impl Instance {
             to: String::new(),
             slots: Mutex::default(),
             unkept: Mutex::default(),
+            after: Mutex::default(),
         })
     }
 
@@ -167,7 +175,21 @@ impl Instance {
             to: format!("{shown}{tag}/"),
             slots: Mutex::default(),
             unkept: Mutex::default(),
+            after: Mutex::default(),
         })
+    }
+
+    /// Orders this instance's output nodes after `turn` (the previous `Map` element's end).
+    pub fn order_after(&self, turn: Turn) {
+        *crate::lock(&self.after) = Some(turn);
+    }
+
+    /// Waits for the previous `Map` element to end, when this instance is a later element.
+    pub async fn wait_turn(&self) {
+        let turn = crate::lock(&self.after).clone();
+        if let Some(turn) = turn {
+            turn.await;
+        }
     }
 
     /// The index of the element this instance evaluates (map element, loop iteration), `None` at the root.

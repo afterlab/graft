@@ -115,8 +115,9 @@
         },
         "model": {
           "value": {
-            "name": "*depth*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_v2"
           }
         },
         "resolution": {

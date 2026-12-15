@@ -215,7 +215,8 @@
         "lora": {
           "value": {
             "name": "*regenerate*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "h3"
           }
         },
         "strength_model": {

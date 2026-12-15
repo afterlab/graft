@@ -25,8 +25,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*animate_14B*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.animate"
           }
         },
         "weight_dtype": {
@@ -61,7 +62,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -189,7 +190,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "ref_image": {

@@ -50,7 +50,7 @@ impl PlayerLayout {
         }
     }
 
-    /// The dock size: the right dock's default width less its padding, any picture height.
+    /// The dock size: a panel's width less its padding, any picture height.
     pub fn dock() -> Self {
         let inset = tk::space(tk::Space::M) * 2.0;
         Self {

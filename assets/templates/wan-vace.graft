@@ -437,7 +437,8 @@
     "model": {
      "value": {
       "name": "*",
-      "kind": "annotator"
+      "kind": "annotator",
+      "arch": "depth_anything_v2"
      }
     },
     "resolution": {

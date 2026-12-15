@@ -393,7 +393,9 @@ def _digest(torch: Any, t: Any) -> Any:
 def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) -> tuple[int, int]:
     """Copy each source's bytes into its flat uint8 destination. To CUDA: through a ring of pinned chunks, the thread
     pool reading chunk n + 1.. while chunk n is copied on a copy stream (the current stream waits for it at the end);
-    on the CPU: straight in. Returns (bytes read from files, bytes copied from CPU tensors)."""
+    on the CPU: straight in. The copy stream first waits for the current stream: the destinations were allocated on it,
+    so their memory may still be in use by its queued work (a buffer freed a moment ago, its kernels not yet run), and
+    a copy that does not wait is overwritten by them. Returns (bytes read from files, bytes copied from CPU tensors)."""
     if not items:
         return 0, 0
     if items[0][1].device.type != "cuda":
@@ -405,6 +407,7 @@ def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) 
             _STAGER["events"] = [None] * _CHUNKS
             _STAGER["stream"] = torch.cuda.Stream()
         ring, events, stream = _STAGER["ring"], _STAGER["events"], _STAGER["stream"]
+        stream.wait_stream(torch.cuda.current_stream(items[0][1].device))  # the destinations' memory is free there
         pending: deque = deque()
         counts = [0, 0]
         slot = 0
@@ -589,9 +592,14 @@ def _find_blocks(torch: Any, module: Any) -> list[Any]:
 
 
 def _scratch(torch: Any, block: Any) -> int:
-    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype)."""
+    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype), or
+    what the layer reports itself (`scratch_bytes()`: a GGUF layer adds its decode's temporaries)."""
     best = 0
     for m in block.modules():
+        own = getattr(m, "scratch_bytes", None)
+        if callable(own):
+            best = max(best, int(own()))
+            continue
         dt = getattr(m, "compute_dtype", None)
         if isinstance(dt, torch.dtype) and hasattr(m, "in_features") and hasattr(m, "out_features"):
             best = max(best, int(m.in_features) * int(m.out_features) * torch.empty((), dtype=dt).element_size())

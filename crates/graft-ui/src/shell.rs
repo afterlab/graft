@@ -1,15 +1,13 @@
-//! The root view: the menu row, the workflow tab row, the canvas with its one bottom dock, and the
-//! status bar. It owns the panel entities, the saved layouts and the engine bridge; graph state
-//! lives in the core session of each workflow.
+//! The root view: the menu row, the dock area (left sidebar, workspace with the bottom panel under it,
+//! right sidebar) and the status bar. It owns the panel entities, the saved layouts and the engine
+//! bridge; graph state lives in the core session of each workflow.
 
 use gpui_kit::component::dock::{
-    DockArea, DockAreaState, DockEvent, DockPlacement, DockSkin, DockToggleEvent, PanelId,
-    PanelStyle, register_panel,
+    DockArea, DockAreaState, DockEvent, DockPlacement, register_panel,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
-use std::rc::Rc;
 
 use crate::actions::{self, ctx};
 use crate::approvals::ApprovalCenter;
@@ -18,7 +16,7 @@ use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
 use crate::chrome;
 use crate::icons::{Icon, icon};
-use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
+use crate::layout_store::{LayoutStore, SavedLayouts};
 use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::panels::{PanelKind, PanelSet};
 use crate::runs;
@@ -28,6 +26,8 @@ use crate::theme::{self, StyledExt};
 use graft_graph::GraphDoc;
 use std::sync::Arc;
 
+#[cfg(test)]
+mod layout_tests;
 mod picker;
 mod status;
 
@@ -79,13 +79,11 @@ pub struct Shell {
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
     picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
-    /// The default layout's bottom dock starts collapsed to its tab strip; it opens at the first job or log
-    /// error (the log lines seen so far), unless the user opens or closes it first.
-    pub(crate) dock_waiting: Option<usize>,
-    /// The workflow tab strip's scroll (the overflow menu shows only when it can scroll).
-    pub(crate) tab_scroll: ScrollHandle,
-    /// The workflow tab last scrolled into view, so a newly active tab is revealed once.
-    pub(crate) tab_revealed: std::cell::Cell<Option<usize>>,
+    /// The bottom panel has not been open yet: it opens at the first job or log error (the log lines seen
+    /// so far).
+    pub(crate) bottom_waiting: Option<usize>,
+    /// The right sidebar has not been open yet: it opens at the first output.
+    pub(crate) outputs_waiting: bool,
     _picker_subscription: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
@@ -103,16 +101,7 @@ impl Shell {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
         }
-        for entry in crate::sidebar::enabled() {
-            let (set, name) = (panels.clone(), entry.name);
-            register_panel(cx, name, move |_, _, _| {
-                set.sidebar(name)
-                    .expect("an enabled sidebar entry has a view")
-            });
-        }
-        let (area, skin): (Entity<DockArea>, Rc<DockSkin>) =
-            DockSkin::dock_area("graft", Some(LAYOUT_VERSION), window, cx);
-        skin.set_panel_style(PanelStyle::Auto, cx);
+        let area = crate::frame::dock_area(panels.clone(), window, cx);
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
@@ -142,6 +131,12 @@ impl Shell {
                     StartEvent::Dismissed => this.set_start(false, cx),
                 },
             ),
+            // The recent workflows changed.
+            cx.observe(&start, |this, _, cx| {
+                if this.region_open(DockPlacement::Left, cx) {
+                    this.panels.workflows().update(cx, |w, cx| w.reload(cx));
+                }
+            }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
             cx.observe(&updates, |_, _, cx| cx.notify()),
@@ -170,13 +165,20 @@ impl Shell {
                 },
             ),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
-            cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| {
-                this.dock_waiting = None;
-                this.schedule_save(cx);
+            cx.observe(&area, |this, _, cx| this.regions_changed(cx)),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.area
+                    .update(cx, |area, cx| arrangement::fit(area, window, cx))
             }),
-            cx.observe(&area, |_, _, cx| cx.notify()),
+            cx.subscribe_in(
+                &bridge,
+                window,
+                |this, _, event: &crate::bridge::BridgeEvent, window, cx| {
+                    this.open_outputs_on_first(&event.0, window, cx)
+                },
+            ),
             cx.observe_in(&bridge, window, |this, _, window, cx| {
-                this.open_dock_on_activity(window, cx);
+                this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
                 this.restart_if_idle(window, cx);
                 cx.notify();
@@ -199,11 +201,13 @@ impl Shell {
             weak.update(cx, |this, cx| this.window_should_close(window, cx))
                 .unwrap_or(true)
         });
+        let saved = store.load();
         let mut shell = Self {
             bridge,
             area,
             panels,
-            saved: store.load(),
+            outputs_waiting: !saved.outputs_shown,
+            saved,
             store,
             breakpoint: tk::breakpoints::classify(theme::logical_width(window)),
             save_generation: 0,
@@ -229,9 +233,7 @@ impl Shell {
             models_open: false,
             memory: Default::default(),
             picker: None,
-            dock_waiting: None,
-            tab_scroll: ScrollHandle::new(),
-            tab_revealed: Default::default(),
+            bottom_waiting: None,
             _picker_subscription: None,
             _subscriptions: subscriptions,
         };
@@ -243,6 +245,10 @@ impl Shell {
             .panels
             .graph()
             .update(cx, |c, _| c.set_run_widget(widget.into()));
+        shell
+            .panels
+            .workspace()
+            .update(cx, |w, cx| w.attach(&me, cx));
         shell.install(shell.breakpoint, window, cx);
         shell.watch_agents(cx);
         // The canvas holds focus from the start, so the menus' editing actions reach it.
@@ -250,7 +256,8 @@ impl Shell {
         shell
     }
 
-    /// Put the saved layout for `bp` in place, or the default arrangement when there is none.
+    /// Put the saved layout for `bp` in place, or the default arrangement when there is none. A window
+    /// that crosses to another size class for the first time keeps what is open.
     fn install(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
         let restored = self
             .saved
@@ -258,8 +265,17 @@ impl Shell {
             .cloned()
             .is_some_and(|state| self.load_state(state, window, cx));
         if !restored {
-            self.install_default(bp, window, cx);
+            let open = arrangement::REGIONS.map(|r| (r, self.region_open(r, cx)));
+            self.install_default(window, cx);
+            let panels = self.panels.clone();
+            self.area.update(cx, |area, cx| {
+                for (region, _) in open.into_iter().filter(|(_, open)| *open) {
+                    arrangement::set_open(area, region, true, &panels, window, cx);
+                }
+            });
         }
+        self.area
+            .update(cx, |area, cx| arrangement::fit(area, window, cx));
     }
 
     fn load_state(
@@ -272,12 +288,23 @@ impl Shell {
             .update(cx, |area, cx| area.load(state, window, cx).is_ok())
     }
 
-    fn install_default(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
+    fn install_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let panels = self.panels.clone();
         self.area.update(cx, |area, cx| {
-            arrangement::install_default(area, bp, &panels, window, cx)
+            arrangement::install_default(area, &panels, window, cx)
         });
-        self.dock_waiting = Some(self.bridge.read(cx).log_len());
+        self.bottom_waiting = Some(self.bridge.read(cx).log_len());
+    }
+
+    /// The layout changed. A region that has been open once no longer opens by itself.
+    fn regions_changed(&mut self, cx: &mut Context<Self>) {
+        if self.region_open(DockPlacement::Bottom, cx) {
+            self.bottom_waiting = None;
+        }
+        if self.region_open(DockPlacement::Right, cx) {
+            self.outputs_waiting = false;
+        }
+        cx.notify();
     }
 
     fn set_breakpoint(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,13 +317,11 @@ impl Shell {
         cx.notify();
     }
 
-    /// Record the live layout for the current breakpoint (the narrow layout has none to record).
+    /// Record the live layout for the current breakpoint.
     pub(crate) fn write_layout(&mut self, cx: &mut Context<Self>) {
-        if self.breakpoint == Breakpoint::Narrow {
-            return;
-        }
         let state = self.area.read(cx).dump(cx);
         self.saved.set(self.breakpoint, state);
+        self.saved.outputs_shown = !self.outputs_waiting;
         if let Err(e) = self.store.save(&self.saved) {
             tracing::warn!(
                 "could not save the layout to {}: {e}",
@@ -323,42 +348,100 @@ impl Shell {
         .detach();
     }
 
-    /// View > Bottom Panel's check.
-    pub(crate) fn bottom_dock_open(&self, cx: &App) -> bool {
-        self.area.read(cx).is_dock_open(DockPlacement::Bottom)
+    /// Whether a region is open (the checks of View > Left Sidebar, Right Sidebar and Bottom Panel, and the
+    /// menu row's buttons).
+    pub(crate) fn region_open(&self, region: DockPlacement, cx: &App) -> bool {
+        self.area.read(cx).is_dock_open(region)
     }
 
-    /// View > Left Sidebar and Right Sidebar's check.
-    pub(crate) fn dock_open(&self, placement: DockPlacement, cx: &App) -> bool {
-        self.area.read(cx).is_dock_open(placement)
-    }
-
-    fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
-        self.area
-            .update(cx, |area, cx| area.toggle_dock(placement, window, cx));
+    fn toggle(&mut self, region: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
+        let open = !self.region_open(region, cx);
+        let panels = self.panels.clone();
+        self.area.update(cx, |area, cx| {
+            arrangement::set_open(area, region, open, &panels, window, cx)
+        });
+        self.schedule_save(cx);
         cx.notify();
     }
 
-    /// Bring a panel into view: select its tab and open its dock.
-    pub(crate) fn show_panel_pub(
+    /// The panel a region shows, while it is open.
+    pub(crate) fn shown_panel(&self, region: DockPlacement, cx: &App) -> Option<PanelKind> {
+        let area = self.area.read(cx);
+        area.is_dock_open(region).then_some(())?;
+        arrangement::selected(area, region, &self.panels)
+    }
+
+    /// A panel button of the status bar: opens the panel's region on it, switches the region to it, or
+    /// closes the region when it already shows this panel.
+    pub(crate) fn press_panel(
         &mut self,
         kind: PanelKind,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_panel(kind, window, cx);
+        match kind.home() {
+            Some(region) if self.shown_panel(region, cx) == Some(kind) => {
+                self.toggle(region, window, cx)
+            }
+            _ => self.show_panel(kind, window, cx),
+        }
     }
 
-    fn show_panel(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
-        let id = PanelId::from(self.panels.entity_id(kind));
-        let home = kind.home();
+    /// Bring a panel into view: open its region and select it there.
+    pub(crate) fn show_panel(
+        &mut self,
+        kind: PanelKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panels = self.panels.clone();
         self.area.update(cx, |area, cx| {
-            if let Some(placement) = home.filter(|p| !area.is_dock_open(*p)) {
-                area.toggle_dock(placement, window, cx);
-            }
-            area.select_panel(id, window, cx);
+            arrangement::show(area, kind, &panels, window, cx)
         });
+        // What is listed from disk is read again when its panel opens.
+        match kind {
+            PanelKind::Workflows => panels.workflows().update(cx, |w, cx| w.reload(cx)),
+            PanelKind::Outputs => panels.outputs().update(cx, |o, cx| o.refresh(cx)),
+            _ => {}
+        }
+        self.schedule_save(cx);
         cx.notify();
+    }
+
+    /// Where the downloads card sits, from the window's right and bottom edges: in the canvas' corner, so it
+    /// covers no panel, or in the Models window's list column while that is open.
+    fn card_corner(&self, window: &Window, cx: &App) -> Point<Pixels> {
+        let (gap, edge) = (theme::px_space(tk::Space::S), theme::px_space(tk::Space::L));
+        let base = chrome::status_bar_height() + gap;
+        let card = theme::px_size(tk::Size::ModelsDetailWidth);
+        if self.models_open {
+            let right = match self.panels.models().read(cx).has_details() {
+                true => edge + theme::px_size(tk::Size::ModelsInfoWidth) + gap,
+                false => edge + gap,
+            };
+            return point(right, base + gap * 2.0);
+        }
+        let area = self.area.read(cx);
+        let size = |region| match area.is_dock_open(region) {
+            true => area.dock_size(region).unwrap_or_default(),
+            false => Pixels::ZERO,
+        };
+        let (left, right) = (size(DockPlacement::Left), size(DockPlacement::Right));
+        let room = window.viewport_size().width - left - right;
+        // A canvas too narrow for the card: the window's corner.
+        if room < card + edge * 2.0 {
+            return point(edge, base);
+        }
+        point(right + edge, base + size(DockPlacement::Bottom))
+    }
+
+    /// What covers the canvas: the start screen, with its notices over it.
+    pub(crate) fn over_canvas(&self, canvas: Bounds<Pixels>) -> Vec<AnyElement> {
+        self.start_open
+            .then(|| self.start.clone().into_any_element())
+            .into_iter()
+            .chain(self.start_notice_toast(canvas))
+            .collect()
     }
 
     /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
@@ -408,7 +491,8 @@ impl Shell {
     fn reset_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.store.reset();
         self.saved = SavedLayouts::default();
-        self.install_default(self.breakpoint, window, cx);
+        self.outputs_waiting = true;
+        self.install_default(window, cx);
         cx.notify();
     }
 
@@ -433,8 +517,6 @@ impl Render for Shell {
             .w_full()
             .relative()
             .child(self.area.clone())
-            .children(self.start_open.then(|| self.start.clone()))
-            .children(self.start_notice_toast(window))
             .children(crate::help::overlay(window, cx));
 
         div()
@@ -466,7 +548,7 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::Quit, window, cx| this.request_quit(window, cx)),
             )
-            .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| {
+            .on_action(cx.listener(|this, _: &actions::ToggleBottomPanel, w, cx| {
                 this.toggle(DockPlacement::Bottom, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ToggleLeftSidebar, w, cx| {
@@ -534,6 +616,12 @@ impl Render for Shell {
             )
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| {
                 this.show_panel(PanelKind::Graph, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowWorkflows, w, cx| {
+                this.show_panel(PanelKind::Workflows, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowFrames, w, cx| {
+                this.show_panel(PanelKind::Frames, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
                 this.show_panel(PanelKind::Outputs, w, cx)
@@ -646,17 +734,17 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
             )
-            .child(self.render_menu_row(cx))
-            .child(self.render_tab_row(cx))
+            .child(self.render_menu_row())
             .child(content)
             .child(self.render_status_bar(window, cx))
             .children(self.memory_card(window, cx))
             .children(self.models_open.then(|| {
                 let weak = cx.entity().downgrade();
-                models_dialog(self.panels.models(), move |w, cx| {
+                let close = move |w: &mut Window, cx: &mut App| {
                     weak.update(cx, |this, cx| this.show_models(false, w, cx))
                         .ok();
-                })
+                };
+                models_dialog(self.panels.models(), close, cx)
             }))
             .children(self.picker.as_ref().map(|(panel, at)| {
                 let weak = cx.entity().downgrade();
@@ -682,10 +770,12 @@ impl Render for Shell {
             .children(crate::models::downloads_card(
                 &self.bridge,
                 self.models_open || self.picker.is_some(),
+                self.card_corner(window, cx),
                 cx,
             ))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.unsaved_dialog(cx))
+            .children(crate::popup::overlay(cx))
     }
 }

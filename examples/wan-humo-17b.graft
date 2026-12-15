@@ -29,7 +29,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.humo17b"
           }
         }
       }
@@ -58,7 +58,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -141,7 +141,7 @@
           "value": {
             "name": "*",
             "kind": "audio_encoder",
-            "arch": "whisper"
+            "arch": "whisper_large"
           }
         },
         "references.0": {

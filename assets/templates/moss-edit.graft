@@ -116,7 +116,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "lora",
             "arch": "moss"
           }

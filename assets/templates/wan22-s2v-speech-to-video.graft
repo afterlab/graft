@@ -24,8 +24,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*s2v*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.s2v"
           }
         },
         "weight_dtype": {
@@ -60,7 +61,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -137,8 +138,9 @@
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_large"
           }
         },
         "audio": {

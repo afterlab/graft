@@ -19,6 +19,14 @@ CAPTION_TASKS = ["caption", "detailed_caption", "more_detailed_caption", "object
                  "ocr", "ocr_with_region", "phrase_grounding", "open_vocabulary_detection", "region_to_category",
                  "region_to_description", "region_to_ocr"]
 
+# Registry badges of the two releases (plugin header rules), so a model slot of these nodes finds its file.
+g.model_rule("annotator", subtype="florence2", description="Florence-2 (DaViT vision tower and BART text decoder)",
+             tensors=[{"name": "image_projection"}, {"name": "vision_tower.blocks.0.0.channel_block.channel_attn.fn.qkv.weight"},
+                      {"name": "language_model.model.decoder.layers.0.self_attn.k_proj.weight"}])
+g.model_rule("annotator", subtype="wd_tagger", description="WD EVA02 large tagger (tag classifier)",
+             tensors=[{"name": "patch_embed.proj.weight", "shape": [1024, 3, 14, 14]}, {"name": "blocks.0.mlp.fc1_g.weight"},
+                      {"name": "head.weight", "shape": [None, 1024]}])
+
 
 def _device(ctx: g.Context, choice: str) -> torch.device:
     if choice not in DEVICES:

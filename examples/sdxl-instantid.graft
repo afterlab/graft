@@ -169,7 +169,8 @@
         "instantid": {
           "value": {
             "name": "*",
-            "kind": "identity_adapter"
+            "kind": "identity_adapter",
+            "arch": "sdxl"
           }
         },
         "control_net": {

@@ -37,9 +37,6 @@ icons! {
     CaretRight => "caret-right",
     Check => "check",
     Clock => "clock",
-    DockLeft => "columns",
-    DockBottom => "rows",
-    DockRight => "square-half",
     Eye => "eye",
     FolderOpen => "folder-open",
     Filter => "funnel-simple",
@@ -52,6 +49,8 @@ icons! {
     List => "list",
     Search => "magnifying-glass",
     Minus => "minus",
+    More => "dots-three",
+    Copy => "copy",
     Pause => "pause",
     Play => "play",
     Stop => "stop",
@@ -76,6 +75,8 @@ icons! {
     Fit => "corners-out",
     Grid => "dots-nine",
     Star => "star",
+    Frame => "frame-title",
+    Shield => "shield",
 }
 
 impl Icon {

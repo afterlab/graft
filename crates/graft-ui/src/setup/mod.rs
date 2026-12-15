@@ -142,21 +142,18 @@ impl SetupScreen {
     }
 
     /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
-    pub fn status(&self) -> Option<(String, tk::ColorRole)> {
+    pub fn status(&self) -> Option<(String, bool)> {
         match &self.stage {
             Stage::Running => Some((
                 format!("Python setup {:.0}%", self.fraction() * 100.0),
-                tk::ColorRole::Accent,
+                false,
             )),
-            Stage::Failed(f) => Some((
-                format!("Python setup failed: {}", f.title),
-                tk::ColorRole::Error,
-            )),
+            Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), true)),
             Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => {
-                Some(("Python ready".into(), tk::ColorRole::Ok))
+                Some(("Python ready".into(), false))
             }
             Stage::Ready | Stage::Planning if !self.open && self.needs_setup_hint() => {
-                Some(("Set up Python".into(), tk::ColorRole::Warn))
+                Some(("Set up Python".into(), true))
             }
             _ => None,
         }
@@ -311,7 +308,7 @@ impl SetupScreen {
                             b.note(
                                 Severity::Error,
                                 "setup",
-                                format!("Python setup failed: {}", f.title),
+                                format!("Python setup failed: {}", f.headline()),
                                 cx,
                             )
                         });

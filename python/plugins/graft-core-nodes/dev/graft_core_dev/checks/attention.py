@@ -82,6 +82,16 @@ def tensor_problems() -> list[str]:
     bshd = A.attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), mask=mask, layout="bshd", kv_heads=2)
     if not torch.equal(bshd.transpose(1, 2), A.attention(q, k, v, mask=mask)):
         problems.append("bshd layout differs from bhsd")
+    # extra leading batch dims (windows x batch, as the shifted-window Swin of BiRefNet passes them) with a 5-dim mask
+    q5, k5, v5 = (torch.randn(2, 3, 4, 9, 16, generator=g) for _ in range(3))
+    mask5 = torch.randn(1, 3, 4, 9, 9, generator=g)
+    flat = torch.nn.functional.scaled_dot_product_attention(q5.reshape(6, 4, 9, 16), k5.reshape(6, 4, 9, 16), v5.reshape(6, 4, 9, 16),
+                                                           attn_mask=mask5.expand(2, -1, -1, -1, -1).reshape(6, 4, 9, 9))
+    got5 = A.attention(q5, k5, v5, mask=mask5)
+    if got5.shape != q5.shape or not torch.allclose(got5.reshape(6, 4, 9, 16), flat, atol=1e-6):
+        problems.append("attention over 5-dim tensors with a 5-dim mask differs from the folded call")
+    if not torch.allclose(A.attention(q5, k5, v5, mask=mask5[0]), got5, atol=1e-6):  # a 4-dim mask broadcasts
+        problems.append("a 4-dim mask over 5-dim tensors does not broadcast")
     try:
         A.attention(q, k, v, kv_heads=4)
     except ValueError:

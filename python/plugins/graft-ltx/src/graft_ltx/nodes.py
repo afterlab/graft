@@ -55,6 +55,11 @@ g.model_rule("model_patch", arch=ARCH, prefixes=list(_duration.PREFIXES), descri
 g.model_rule("diffusion_model", arch=ARCH, prefixes=["model.diffusion_model.", "diffusion_model."],
              description="LTX-2.x audio-video transformer",
              tensors=[{"name": "audio_patchify_proj.weight", "shape": [-1, 128]}, {"name": "patchify_proj.weight", "shape": [-1, 128]}])
+for _suffix in ("lora_A", "lora_down"):
+    g.model_rule("lora", arch=ARCH, prefixes=["diffusion_model.", "transformer.", "base_model.model."], description="LTX-2.x LoRA",
+                 tensors=[{"name": f"transformer_blocks.0.attn1.to_q.{_suffix}.weight", "shape": [-1, 4096]}])
+g.model_rule("lora", arch=ARCH, description="LTX-2.x LoRA (kohya names)",
+             tensors=[{"name": "lora_unet_transformer_blocks_0_attn1_to_q.lora_down.weight", "shape": [-1, 4096]}])
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]

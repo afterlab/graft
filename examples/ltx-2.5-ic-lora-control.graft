@@ -50,8 +50,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -134,7 +135,8 @@
         "lora": {
           "value": {
             "name": "*ic*lora*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "ltx2"
           }
         },
         "strength_model": {

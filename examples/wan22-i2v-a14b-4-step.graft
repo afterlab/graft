@@ -28,7 +28,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_i2v"
           }
         },
         "expert": {
@@ -44,7 +44,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_i2v"
           }
         },
         "expert": {
@@ -61,7 +61,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*4step*",
             "kind": "lora",
             "arch": "wan21"
           }
@@ -83,7 +83,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*4step*",
             "kind": "lora",
             "arch": "wan21"
           }
@@ -120,7 +120,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {

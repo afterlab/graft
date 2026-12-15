@@ -4,7 +4,7 @@
   "id": "62ecd97f-b9b2-4d78-aea2-8bd65cf3d860",
   "meta": {
     "title": "Qwen-Image-Edit 2511, two pictures",
-    "description": "Qwen-Image-Edit 2511 combines two pictures by instruction, naming them Picture 1 and Picture 2: input/source.png and a centre crop of it; 20 steps, true CFG 4, 12 GB VRAM budget, fixed seed 42. Look for the crop shown as a framed photo inside the full scene.",
+    "description": "Qwen-Image-Edit 2511 combines two pictures by instruction, naming them Picture 1 and Picture 2: input/source.png and a 384 px crop of it around the point 512, 512 (the middle of a 1024 px picture); 20 steps, true CFG 4, 12 GB VRAM budget, fixed seed 42. Look for a framed photo on a table with the scene of Picture 1 behind it.",
     "tags": [
       "qwen-image",
       "edit",
@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "diffusion_model",
             "arch": "qwen_image"
           }
@@ -46,7 +46,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {
@@ -102,10 +103,10 @@
           "from": "n_img1:image"
         },
         "x": {
-          "value": 0
+          "value": 512
         },
         "y": {
-          "value": 0
+          "value": 512
         },
         "width": {
           "value": 384

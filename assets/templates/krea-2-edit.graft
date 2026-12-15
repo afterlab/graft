@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -81,8 +81,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*edit*",
-            "kind": "lora"
+            "name": "*edit*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {
@@ -127,7 +128,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "turn the scene into late evening with warm window lights, keep everything else the same"
+          "value": "relight the scene as late evening at dusk, keep everything else the same"
         },
         "image": {
           "from": "n_load:image"
@@ -259,7 +260,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "turn the scene into late evening with warm window lights, keep everything else the same",
+        "default": "relight the scene as late evening at dusk, keep everything else the same",
         "widget": {
           "prompt": {}
         }

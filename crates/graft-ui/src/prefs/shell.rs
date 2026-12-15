@@ -8,7 +8,6 @@ use graft_tokens as tk;
 use super::{Page, PrefsEvent, PrefsWindow};
 use crate::chrome;
 use crate::shell::Shell;
-use crate::theme;
 
 impl Shell {
     pub(crate) fn show_prefs(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
@@ -82,7 +81,7 @@ impl Shell {
         Some(
             chrome::status_item("agent-badge")
                 .on_click(cx.listener(|this, _, window, cx| this.show_prefs(Page::Agents, window, cx)))
-                .child(chrome::status_text(label).text_color(theme::color(tk::ColorRole::Ok))),
+                .child(chrome::status_note(crate::icons::Icon::Plug, label, false)),
         )
     }
 }

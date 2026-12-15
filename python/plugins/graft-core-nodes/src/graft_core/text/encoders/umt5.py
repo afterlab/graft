@@ -6,7 +6,9 @@ bias, which umT5 keeps in every block); the rest is the google/umt5-xxl release 
 (`shared.weight`, `encoder.*`; fp16, bf16, legacy scaled fp8 `scale_weight` + `scaled_fp8` marker, read by
 components.quant) and GGUF (llama.cpp `enc.blk.N.*` names translated by `text.gguf`, with the relative bias of every
 block). Linears cast per call, so the feed-forward's cast to `wo`'s storage dtype is removed (it would destroy the
-activations with fp8 or GGUF storage); compute is bf16.
+activations with fp8 or GGUF storage); compute is bf16, also for scaled fp8 files (`COMPUTE`: the weight is dequantised
+per call; the fp8 tensor-core route quantises the activations per tensor, and umT5's outliers cost it cosine 0.993
+against the bf16 reference on real prompts, where the dequantised route is exact).
 
 Tokenizer: the file's `spiece_model` tensor (the umT5 SentencePiece unigram model, read without the sentencepiece
 package into transformers' T5 tokenizer with its precompiled normaliser, 300 sentinels), else the vendored `umt5`
@@ -29,6 +31,7 @@ RELEASE = {"feed_forward_proj": "gated-gelu", "dense_act_fn": "gelu_new", "is_ga
            "relative_attention_max_distance": 128, "scalable_attention": True, "tie_word_embeddings": False, "dropout_rate": 0.0,
            "pad_token_id": 0, "eos_token_id": 1, "decoder_start_token_id": 0, "is_encoder_decoder": False}
 EXTRA_IDS = 300
+COMPUTE = "dequant"  # quantised linears: weight dequantised to bf16 per call, never fp8 / int8 activations (module docstring)
 REL = "encoder.block.{}.layer.0.SelfAttention.relative_attention_bias.weight"
 
 RULES = [

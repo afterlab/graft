@@ -100,8 +100,8 @@ Graft cannot run is listed as `unsupported` with the reason. [Models](models.md)
    that kind. Click a loader's field to pick another.
 3. Run (Ctrl+Enter, or the play button of the Run widget at the bottom of the canvas).
 
-Progress shows on the nodes and in the Queue panel at the bottom. The image appears inside the Save image
-node and in the Outputs panel, and the file is written to the `outputs` folder of Graft's data folder
+Progress shows on the nodes and in the Queue, which opens under the canvas with the first job. The image appears
+inside the Save image node and in Outputs, which opens at the right with the first one, and the file is written to the `outputs` folder of Graft's data folder
 (`~/.local/share/graft/outputs/` on Linux, `%LOCALAPPDATA%\graft\data\outputs` on Windows). Every PNG Graft
 saves carries the workflow that made it: drop it on the window, or use File > Import Workflow from PNG, to get
 the graph back.
@@ -109,6 +109,19 @@ the graph back.
 <p align="center">
   <img src="images/sdxl-basic.jpg" alt="The SDXL basic example after a run, with the generated image inside the Save Image node">
 </p>
+
+The window has three regions around the canvas, each closed until you need it: the Left Sidebar (Workflows and
+Frames, Ctrl+B), the Bottom Panel (Queue and Log, Ctrl+J) and the Right Sidebar (Outputs, Ctrl+Alt+B). The buttons at
+the two ends of the status bar open a panel, and close it when it is the one that shows. Drag the line between two
+regions to resize them; Graft remembers sizes and what was open, and Window > Reset Layout brings the default back.
+
+The Workflows panel lists your own workflows first, then the templates and examples grouped by model family, and the
+technical tests folded at the end; the search box covers all of them. Its + button adds a **project folder**: a folder
+of workflows that keeps its outputs in its own `outputs` folder, which the Outputs panel also lists.
+
+Double-click a result to open it in the viewer. Press G there (or Guides and Scopes in its menu) for frame guides (safe
+areas, thirds, format mattes, social-media interface zones) and scopes (histogram, waveform, vectorscope, pixel readout).
+A picture's context menu offers **recipes**: ready-made follow-up workflows (upscale, vary, refine, face fix) that start from it.
 
 Building your own graph: press Space (or Shift+A, or double-click the canvas) to open **Add Node**, then type
 to search. Dropping a wire from an output on an empty spot opens Add Node too, and the node you pick is connected. F fits the

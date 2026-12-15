@@ -91,10 +91,10 @@
           "from": "n_img1:image"
         },
         "x": {
-          "value": 0
+          "value": 512
         },
         "y": {
-          "value": 0
+          "value": 512
         },
         "width": {
           "value": 384

@@ -227,6 +227,32 @@ pub fn release_map(elements: u32) -> GraphDoc {
     )
 }
 
+/// A map over delays whose body ends in an output node: the element with the longest delay is first
+/// in the list, so it finishes its work last; its output must still be recorded first.
+pub fn order_map(delays: &[i64]) -> GraphDoc {
+    doc(
+        21,
+        "Map element order of output nodes",
+        json!({
+            "n_list": node(format!("{STD}/MakeList"), items(delays.iter().map(|d| json!(d)))),
+            "n_map": {"type": "graft.flow@1.0/Map", "props": {"body": "sg_order", "over": ["ms"]},
+                      "inputs": {"ms": from("n_list:list")}},
+            "n_show": show("n_map:receipt"),
+        }),
+        json!({
+            "sg_order": {
+                "title": "Delay, then record",
+                "inputs": [{"name": "ms", "type": "Int"}],
+                "outputs": [{"name": "receipt", "type": "String", "from": "n_record:receipt"}],
+                "nodes": {
+                    "n_delay": node(format!("{DEMO}/Delay"), json!({"ms": from("$in:ms")})),
+                    "n_record": node(format!("{DEMO}/Record"), json!({"value": from("n_delay:ms")})),
+                }
+            }
+        }),
+    )
+}
+
 /// Out of memory after a node with a `memory_mode` input (the demo's loader stand-in): the failure
 /// carries the `SetInput` that sets it to `model_offload`.
 pub fn oom_fix() -> GraphDoc {

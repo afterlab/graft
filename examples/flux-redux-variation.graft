@@ -109,8 +109,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*siglip*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "siglip"
           }
         },
         "dtype": {
@@ -124,7 +125,8 @@
         "file": {
           "value": {
             "name": "*redux*",
-            "kind": "style_model"
+            "kind": "style_model",
+            "arch": "flux1"
           }
         }
       }

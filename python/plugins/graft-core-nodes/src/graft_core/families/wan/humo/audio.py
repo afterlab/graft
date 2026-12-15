@@ -26,11 +26,13 @@ PREFIXES = ("model.encoder.", "encoder.")
 _DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
 
 g.arch_spec("whisper", "Whisper")
-RULE = g.model_rule("audio_encoder", arch="whisper", prefixes=["", "model."], description="Whisper encoder (HuMo audio)",
-                    tensors=[{"name": "encoder.conv1.weight", "shape": [None, None, 3]},
-                             {"name": "encoder.conv2.weight", "shape": [None, None, 3]},
-                             {"name": "encoder.embed_positions.weight", "shape": [None, None]},
-                             {"name": "encoder.layer_norm.weight", "shape": [None]}])
+# HuMo reads the large encoder's features (1280 wide); the smaller Whisper sizes have the same layout.
+RULES = [g.model_rule("audio_encoder", arch="whisper", subtype=subtype, prefixes=["", "model."], description=what,
+                      tensors=[{"name": "encoder.conv1.weight", "shape": [None, None, 3]},
+                               {"name": "encoder.conv2.weight", "shape": [None, None, 3]},
+                               {"name": "encoder.embed_positions.weight", "shape": [None, width]},
+                               {"name": "encoder.layer_norm.weight", "shape": [None]}])
+         for subtype, width, what in (("whisper_large", 1280, "Whisper large encoder (HuMo audio)"), (None, None, "Whisper encoder"))]
 
 
 def encoder_prefix(names) -> str:

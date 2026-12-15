@@ -109,7 +109,8 @@
         "lora": {
           "value": {
             "name": "*fl2v*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "h3"
           }
         },
         "strength_model": {
@@ -139,10 +140,10 @@
           "from": "n_image:image"
         },
         "x": {
-          "value": 0
+          "value": 384
         },
         "y": {
-          "value": 0
+          "value": 384
         },
         "width": {
           "value": 768
@@ -163,10 +164,10 @@
           "from": "n_image:image"
         },
         "x": {
-          "value": 0
+          "value": 384
         },
         "y": {
-          "value": 0
+          "value": 384
         },
         "width": {
           "value": 448

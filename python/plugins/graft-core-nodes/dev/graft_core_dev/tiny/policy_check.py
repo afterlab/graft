@@ -26,8 +26,8 @@ def decisions() -> bool:
     caps = {"sm_89": policy.Capabilities("cuda", 8, 9), "sm_100": policy.Capabilities("cuda", 10, 0),
             "sm_75": policy.Capabilities("cuda", 7, 5), "cpu": policy.Capabilities()}
     want = {  # fmt -> sm_89, sm_100, sm_75, cpu
-        "fp8_scaled": ("native", "native", "dequant", "dequant"),
-        "fp8_scaled_hq": ("native", "native", "dequant", "dequant"),
+        "fp8_scaled": ("dequant",) * 4,  # auto: native fp8 only when asked
+        "fp8_scaled_hq": ("dequant",) * 4,
         "int8_rowwise": ("native", "native", "native", "dequant"),
         "int8_convrot": ("native", "native", "native", "dequant"),
         "w4a8": ("decode", "decode", "decode", "dequant"),
@@ -42,8 +42,10 @@ def decisions() -> bool:
         ok &= _check(f"decide {fmt}", got == row, f"{got}")
     spec = QuantSpec("int8_convrot", convrot=256)
     ok &= _check("override dequant", policy.decide(spec, caps["sm_89"], "dequant") == "dequant")
-    ok &= _check("full_precision_matrix_mult", policy.decide(QuantSpec("fp8_scaled", full_precision_mm=True), caps["sm_89"]) == "dequant")
-    ok &= _check("fp32 compute fp8", policy.decide(QuantSpec("fp8_scaled"), caps["sm_89"], compute_dtype=torch.float32) == "dequant")
+    fp8 = {name: policy.decide(QuantSpec("fp8_scaled"), c, "native") for name, c in caps.items()}
+    ok &= _check("native fp8 when asked", fp8 == {"sm_89": "native", "sm_100": "native", "sm_75": "dequant", "cpu": "dequant"}, f"{fp8}")
+    ok &= _check("full_precision_matrix_mult", policy.decide(QuantSpec("fp8_scaled", full_precision_mm=True), caps["sm_89"], "native") == "dequant")
+    ok &= _check("fp32 compute fp8", policy.decide(QuantSpec("fp8_scaled"), caps["sm_89"], "native", compute_dtype=torch.float32) == "dequant")
     ok &= _check("streamed + LoRA side path stays native",
                  policy.decide(spec, caps["sm_89"], streamed=True, lora=True) == "native"
                  and policy.decide(spec, caps["cpu"], streamed=True, lora=True) == "dequant")

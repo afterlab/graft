@@ -18,6 +18,8 @@ pub mod ctx {
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
     pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
     pub const OUTPUTS: &str = "Outputs";
+    /// The Outputs panel while its search field does not have focus.
+    pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
@@ -47,11 +49,13 @@ actions!(
         EditInterface,
         ValidateGraph,
         // Layout.
-        ToggleBottomDock,
+        ToggleBottomPanel,
         ToggleLeftSidebar,
         ToggleRightSidebar,
         ResetLayout,
         ShowGraph,
+        ShowWorkflows,
+        ShowFrames,
         ShowOutputs,
         ShowQueue,
         ShowModels,
@@ -151,7 +155,7 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
-/// Open this graph as a new workflow tab (the Library sidebar's templates; nothing is on disk yet).
+/// Open this graph as a new workflow tab (a template of the Workflows panel; nothing is on disk yet).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
 pub struct OpenGraph {
@@ -181,13 +185,17 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomDock),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
+    shortcut!("secondary-b", Some(ctx::SHELL), "Left Sidebar", ToggleLeftSidebar),
+    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right Sidebar", ToggleRightSidebar),
     // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
+    shortcut!("secondary-8", Some(ctx::SHELL), "Show frames", ShowFrames),
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
     shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
     shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),

@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a07-9c21-6b0f1a2d3c07",
   "meta": {
     "title": "FLUX.1 dev speed LoRA",
-    "description": "FLUX.1 dev with a published speed LoRA (Turbo or Hyper) at its step count: 8 Euler steps, distilled guidance 3.5, fixed seed.",
+    "description": "FLUX.1 dev with a published speed LoRA (a Turbo LoRA; pick a Hyper one by hand) at its step count: 8 Euler steps, distilled guidance 3.5, fixed seed.",
     "tags": [
       "flux",
       "dev",
@@ -204,7 +204,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "lora",
             "arch": "flux1"
           }

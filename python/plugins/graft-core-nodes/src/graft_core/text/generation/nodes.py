@@ -96,8 +96,9 @@ def _common(extra: list[In]) -> list[In]:
         In("thinking", "Bool", default=False, widget=g.w.toggle(), advanced=True,
            description="Let models with a thinking mode think first (their template's default off here: only the answer is wanted)."),
         In("fast_decode", "Bool", default=False, widget=g.w.toggle(), advanced=True,
-           description="Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised "
-                       "weights. Faster on a card; falls back by itself when the setup refuses it."),
+           description="Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel "
+                       "launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first "
+                       "call. Falls back by itself when the setup refuses it."),
     ]
 
 

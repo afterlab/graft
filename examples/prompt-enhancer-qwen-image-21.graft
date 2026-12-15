@@ -8,7 +8,7 @@
     "tags": [
       "llm",
       "prompt enhancer",
-      "qwen-image",
+      "qwen-image-2.1",
       "example"
     ]
   },
@@ -24,7 +24,8 @@
         "file": {
           "value": {
             "name": "*qwen*image*pe*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
           }
         },
         "storage": {

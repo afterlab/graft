@@ -1,0 +1,132 @@
+//! The groups of the shipped workflows in the Workflows panel: one for each model family, one for what needs no
+//! image or video model, and one for the technical tests. A workflow's group comes from the tags it carries:
+//! [`TECHNICAL`] first, then the first tag that names a group in [`FAMILIES`].
+
+/// The technical tests: round trips, caches and backends, useful for checking an installation.
+pub const TECHNICAL_TESTS: &str = "Technical Tests";
+
+/// Where a workflow goes whose tags name no group (a file somebody added to the examples folder).
+pub const OTHER: &str = "Other";
+
+/// Tags of the technical tests.
+const TECHNICAL: &[&str] = &["vae", "step cache", "compile", "attention", "memory"];
+
+const TOOLS: &str = "Image and Video Tools";
+
+/// Tag and group, in the order the groups are listed.
+const FAMILIES: &[(&str, &str)] = &[
+    ("anima", "Anima"),
+    ("flux", "FLUX.1"),
+    ("flux2", "FLUX.2"),
+    ("flux3", "FLUX 3"),
+    ("hunyuan", "HunyuanVideo 1.5"),
+    ("krea-2", "Krea 2"),
+    ("ltx", "LTX-2.5"),
+    ("h3", "MiniMax H3"),
+    ("h3_image", "MiniMax H3-Image"),
+    ("moss", "MOSS-Image"),
+    ("qwen-image", "Qwen-Image"),
+    ("qwen-image-2.1", "Qwen-Image 2.1"),
+    ("sd15", "SD 1.5"),
+    ("sdxl", "SDXL"),
+    ("wan", "Wan"),
+    ("zimage", "Z-Image"),
+    ("image", TOOLS),
+    ("video", TOOLS),
+    ("media", TOOLS),
+    ("matting", TOOLS),
+    ("caption", TOOLS),
+    ("segmentation", TOOLS),
+    ("preprocessor", TOOLS),
+    ("recipe", TOOLS),
+];
+
+/// The group the tags name, if any.
+pub fn named(tags: &[String]) -> Option<&'static str> {
+    if tags.iter().any(|t| TECHNICAL.contains(&t.as_str())) {
+        return Some(TECHNICAL_TESTS);
+    }
+    // A family before the tools: a Wan workflow is tagged `video` too.
+    let groups = || {
+        tags.iter()
+            .filter_map(|t| FAMILIES.iter().find(|(tag, _)| tag == t))
+            .map(|(_, group)| *group)
+    };
+    groups().find(|g| *g != TOOLS).or_else(|| groups().next())
+}
+
+/// Every group in the order the panel lists them; the technical tests are last.
+pub fn all() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for group in FAMILIES
+        .iter()
+        .map(|(_, g)| *g)
+        .chain([OTHER, TECHNICAL_TESTS])
+    {
+        if !out.contains(&group) {
+            out.push(group);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn graphs(dir: &Path) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| Some(e.ok()?.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "graft"))
+            .collect();
+        files.sort();
+        files
+    }
+
+    fn tags(file: &Path) -> Vec<String> {
+        let text = std::fs::read_to_string(file).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        doc["meta"]["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    #[test]
+    fn every_shipped_workflow_has_a_group() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = graphs(&root.join("examples"));
+        files.extend(graphs(&root.join("assets/templates")));
+        for pack in std::fs::read_dir(root.join("python/plugins"))
+            .unwrap()
+            .flatten()
+        {
+            files.extend(graphs(&pack.path().join("examples")));
+        }
+        assert!(files.len() > 200, "only {} workflows found", files.len());
+        let listed = all();
+        let lost: Vec<_> = files
+            .iter()
+            .filter(|f| !named(&tags(f)).is_some_and(|g| g != OTHER && listed.contains(&g)))
+            .collect();
+        assert!(lost.is_empty(), "no tag names a group in {lost:?}");
+    }
+
+    #[test]
+    fn a_family_wins_over_the_tools_and_a_test_over_both() {
+        let of = |tags: &[&str]| named(&tags.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>());
+        assert_eq!(of(&["video", "wan", "example"]), Some("Wan"));
+        assert_eq!(of(&["flux", "sdxl", "mixed"]), Some("FLUX.1"));
+        assert_eq!(of(&["h3_image", "edit"]), Some("MiniMax H3-Image"));
+        assert_eq!(of(&["image", "scale"]), Some(TOOLS));
+        assert_eq!(of(&["vae", "wan", "video"]), Some(TECHNICAL_TESTS));
+        assert_eq!(of(&["sdxl", "step cache"]), Some(TECHNICAL_TESTS));
+        assert_eq!(of(&["mine"]), None);
+        assert_eq!(all().last(), Some(&TECHNICAL_TESTS));
+    }
+}

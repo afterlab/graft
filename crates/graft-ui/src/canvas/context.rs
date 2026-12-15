@@ -18,6 +18,7 @@ use super::context_menu::ContextMenu;
 use super::controls::Key;
 use super::hit::Hit;
 use super::menu_tree::CatTree;
+use super::model::{Value, WidgetKind};
 use super::project::is_fixed;
 use super::view::CanvasView;
 use super::wires::WireStyle;
@@ -59,6 +60,8 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The Models window on the model input `row` of node `ix` holds.
+    ModelInfo(u32, u32),
     /// The selected node's help page / publish the subgraph to the user's node pack.
     NodeHelp,
     Publish,
@@ -130,6 +133,7 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::ModelInfo(..) => "Model Info",
             Command::NodeHelp => "Node Help",
             Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
@@ -228,7 +232,18 @@ impl CanvasView {
         use Command as C;
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => {
+                let mut items = self.node_menu(ix, self.reset_target(hit, at, canvas));
+                // A node that holds a model: the one under the pointer, else its first.
+                let on = match hit {
+                    Hit::Widget((_, row)) => Some(u32::from(row)),
+                    _ => None,
+                };
+                if let Some(row) = self.model_row(ix, on) {
+                    items.splice(0..0, [C::ModelInfo(ix, row), C::Separator]);
+                }
+                items
+            }
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::ConvertToNamed(w), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
@@ -319,6 +334,23 @@ impl CanvasView {
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
+    }
+
+    /// The model an input holds: a model field's file, or the first file of a list of models.
+    fn model_name(&self, ix: u32, row: u32) -> Option<String> {
+        let graph = self.shared.graph.borrow();
+        let input = graph.nodes.get(ix as usize)?.inputs.get(row as usize)?;
+        match (&input.widget, &input.value) {
+            (Some(WidgetKind::Model { .. }), Value::Text(name)) if !input.linked => Some(name.to_string()).filter(|n| !n.is_empty()),
+            (Some(WidgetKind::Rows { .. }), _) => crate::models::picker::row_request(input, 0).and_then(|(_, name)| name),
+            _ => None,
+        }
+    }
+
+    /// The input of node `ix` whose model "Model Info" is about: `on` when it holds one, else the first that does.
+    fn model_row(&self, ix: u32, on: Option<u32>) -> Option<u32> {
+        let rows = self.shared.graph.borrow().nodes.get(ix as usize)?.inputs.len() as u32;
+        on.into_iter().chain(0..rows).find(|row| self.model_name(ix, *row).is_some())
     }
 
     /// Whether the card `ix` is an output node (Save, Preview): its Run to Here reads "Run This Output".
@@ -506,6 +538,11 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::ModelInfo(ix, row) => {
+                if let Some(name) = self.model_name(ix, row) {
+                    cx.emit(super::CanvasEvent::ModelInfo { model: super::ModelName::Name(name) });
+                }
+            }
             Command::NodeHelp => self.node_help(cx),
             Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),

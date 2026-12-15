@@ -114,18 +114,34 @@ def multiply_sigmas(ctx: g.Context, *, sigmas: list[float], factor: float) -> di
     return {"sigmas": _list(_check(tools.multiply, _tensor(sigmas), factor))}
 
 
+# The share of sigma a detail_amount of 1 takes off at the curve's peak, per family (arch), else per kind. Measured on
+# the X1 batch pairs (SDXL base at CFG 6, 30 dpmpp_2m karras steps; Z-Image Turbo, 9 euler steps, CFG 0, window 0.2-0.8):
+# SDXL keeps its composition up to about 0.01 of sigma and grows new objects (snow bushes) from 0.02, Z-Image stays a
+# subtle sharpening up to about 0.05 and draws over signs and bags from 0.1. With these factors an amount of 0.1-0.3
+# lands inside the subtle range on both (SDXL 0.0035-0.0105, Z-Image 0.015-0.045).
+DETAIL_SCALE = {"sdxl": 0.035, "sd15": 0.035, "zimage": 0.15}
+DETAIL_SCALE_KIND = {"discrete": 0.035, "flow": 0.15}
+
+
+def detail_scale(arch: str | None, kind: str | None) -> float:
+    """The sigma share an amount of 1 stands for on this family (`DETAIL_SCALE`)."""
+    return DETAIL_SCALE.get(arch or "", DETAIL_SCALE_KIND.get(kind or "", DETAIL_SCALE_KIND["discrete"]))
+
+
 class DetailDaemonHook:
-    """Wraps the per-step network call: at a step with adjustment a the network is told sigma * (1 - a), with its input
-    scaled and its time recomputed for that sigma. A step whose adjustment is 0 runs the plain call."""
+    """Wraps the per-step network call: at a step with adjustment a (the node's curve times the family's
+    `detail_scale`) the network is told sigma * (1 - a), with its input scaled and its time recomputed for that sigma,
+    and its prediction is read at that sigma too. A step whose adjustment is 0 runs the plain call."""
 
     def __init__(self, info, params: dict):
         self.ms, self.params = info.ms, params
         self.sigmas = info.sigmas.detach().float().cpu()
+        self.scale = detail_scale(getattr(info, "arch", None), getattr(info, "kind", None))
         self.curve: torch.Tensor | None = None
 
     def _adjustment(self, sigma: torch.Tensor) -> float:
         if self.curve is None:
-            self.curve = tools.detail_curve(len(self.sigmas) - 1, **self.params)
+            self.curve = tools.detail_curve(len(self.sigmas) - 1, **self.params) * self.scale
         index = int((self.sigmas[:-1] - float(sigma)).abs().argmin())
         return float(self.curve[index])
 
@@ -134,11 +150,18 @@ class DetailDaemonHook:
         if adjustment == 0.0:
             return call(x_in, t, sigma, rows, extra)
         new = tools.detailed_sigma(sigma, adjustment)
-        ratio = (self.ms.c_in(new) / self.ms.c_in(sigma)).to(x_in.device, x_in.dtype)
+        c_in = self.ms.c_in(sigma).to(x_in.device, torch.float32)
+        ratio = (self.ms.c_in(new).to(c_in) / c_in).to(x_in.dtype)
         t_new = self.ms.model_time(new).to(t.device, t.dtype)
         if t.ndim:
             t_new = torch.full_like(t, float(t_new)) if bool((t == t.flatten()[0]).all()) else t * (t_new / self.ms.model_time(sigma))
-        return call(x_in * ratio, t_new, sigma, rows, extra)
+        pred = call(x_in * ratio, t_new, sigma, rows, extra)
+        # the network was told `new`: its x0 is read at that sigma (the sampler reads the prediction at the real one, so it is
+        # re-expressed there); reading it at the real sigma instead subtracts the extra (sigma - new) * eps, which over-sharpens
+        x = x_in.float() / c_in
+        new_d, sigma_d = new.to(x.device, torch.float32), sigma.to(x.device, torch.float32)
+        x0 = self.ms.to_x0(pred.float(), x, new_d)
+        return self.ms.from_x0(x0, x, sigma_d).to(pred.dtype)
 
 
 extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params))

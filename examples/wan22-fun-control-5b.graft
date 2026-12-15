@@ -27,9 +27,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*fun*control*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan22"
+            "arch": "wan22.fun_control5b"
           }
         },
         "expert": {
@@ -116,8 +116,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -175,8 +176,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

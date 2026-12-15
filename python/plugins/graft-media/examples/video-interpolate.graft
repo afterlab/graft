@@ -39,7 +39,7 @@
         },
         "model": {
           "value": {
-            "name": "rife*",
+            "name": "*rife*",
             "kind": "frame_interp"
           }
         },

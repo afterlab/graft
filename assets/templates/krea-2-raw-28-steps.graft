@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*raw*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }

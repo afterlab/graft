@@ -1,8 +1,9 @@
-//! The Outputs panel: gallery of finished outputs, the viewer with its compare modes, manifest diff,
-//! reuse seed, graph restore from a dropped PNG and the mask painter. State and behaviour live here;
-//! `render.rs` draws it, `surface.rs` paints and reports pointer input, `keys.rs` binds the keys.
+//! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff, reuse seed,
+//! graph restore from a dropped PNG and the mask painter. State and behaviour live here; `render.rs` and
+//! `grid.rs` draw it, `surface.rs` paints and reports pointer input, `keys.rs` binds the keys.
 
-use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
+use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_engine::{OutputRecord, RunEvent};
@@ -13,10 +14,10 @@ use super::item::{self, ItemId, Loaded, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
 use super::pixel_diff::{self, Gain, PixelDiff};
+use super::route::Group;
 use crate::media::{CompareMode, MediaEvent, MediaViewer};
 use super::surface::{PointerEvent, Xform};
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
-use crate::icons::Icon;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewMode {
@@ -36,13 +37,13 @@ impl ViewMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            ViewMode::Single => "View",
+            ViewMode::Single => "Output A",
             ViewMode::Side => "Side by side",
             ViewMode::Wipe => "Wipe",
             ViewMode::Difference => "Difference",
             ViewMode::Onion => "Onion skin",
-            ViewMode::Manifest => "Settings diff",
-            ViewMode::Mask => "Mask",
+            ViewMode::Manifest => "Settings",
+            ViewMode::Mask => "Paint mask",
         }
     }
 
@@ -142,6 +143,14 @@ pub struct OutputsPanel {
     /// The panel is narrow (a dock, not a window): small thumbnails, stacked compare panes.
     pub(super) compact: bool,
     pub(super) outputs_dir: Option<PathBuf>,
+    /// The name search and the kind filter of the thumbnails.
+    pub(super) query: String,
+    search: Option<(Entity<InputState>, Subscription)>,
+    pub(super) filter: Option<Group>,
+    /// The output Delete was asked for, until it is confirmed or cancelled.
+    pub(super) confirm_delete: Option<ItemId>,
+    /// The first reading of the outputs folder is not finished.
+    pub(super) scanning: bool,
     pub(super) notice_generation: u64,
     next_id: ItemId,
     next_front: i64,
@@ -162,7 +171,7 @@ pub struct OutputsPanel {
     startup: Option<ViewerOptions>,
     drag: Option<Drag>,
     /// Held so the event stream the subscription listens to lives as long as the panel.
-    _bridge: Entity<EngineBridge>,
+    pub(super) _bridge: Entity<EngineBridge>,
     _subscription: Subscription,
     _media_events: Subscription,
 }
@@ -202,6 +211,11 @@ impl OutputsPanel {
             frame: Rc::new(Cell::new(Bounds::default())),
             compact: false,
             outputs_dir,
+            query: String::new(),
+            search: None,
+            filter: None,
+            confirm_delete: None,
+            scanning: true,
             notice_generation: 0,
             next_id: 1,
             next_front: 0,
@@ -220,16 +234,14 @@ impl OutputsPanel {
         };
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
-        let (dir, files) = (panel.outputs_dir.clone(), startup.files.clone());
+        let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
         panel.pending_loads += 1;
         cx.spawn(async move |this, cx| {
-            let mut scan = match dir {
-                Some(dir) => cx.background_executor().spawn(async move { item::scan_dir(&dir) }).await,
-                None => Vec::new(),
-            };
+            let mut scan = cx.background_executor().spawn(async move { item::scan_dirs(&folders(dir, ui_dir.as_deref())) }).await;
             scan.extend(files);
             this.update(cx, |panel, cx| {
                 panel.pending_loads -= 1;
+                panel.scanning = false;
                 for (i, path) in scan.into_iter().enumerate() {
                     panel.request(path, None, i as i64, After::Nothing, cx);
                 }
@@ -247,6 +259,11 @@ impl OutputsPanel {
         panel
     }
 
+    /// Where the interface keeps the list of projects.
+    fn ui_dir(&self, cx: &App) -> Option<PathBuf> {
+        self._bridge.read(cx).engine().map(|e| e.config.data_dir.join("ui"))
+    }
+
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {
         self.items.iter().find(|i| i.id == id)
     }
@@ -260,6 +277,121 @@ impl OutputsPanel {
             Some(PixelState::Ready(l)) => Some(l.clone()),
             _ => None,
         }
+    }
+
+    // ---- the list ------------------------------------------------------------------------------
+
+    /// The outputs that pass the search and the kind filter.
+    pub(super) fn visible(&self) -> impl Iterator<Item = &OutputItem> {
+        self.items.iter().filter(|i| {
+            let name = i.name.to_lowercase();
+            self.filter.is_none_or(|g| Group::of(i.media()) == g)
+                && self.query.split_whitespace().all(|w| name.contains(w))
+        })
+    }
+
+    /// The kinds present, in a fixed order.
+    pub(super) fn groups(&self) -> Vec<Group> {
+        Group::ALL
+            .into_iter()
+            .filter(|g| self.items.iter().any(|i| Group::of(i.media()) == *g))
+            .collect()
+    }
+
+    /// The search field, made on first use (it needs a window).
+    pub(super) fn search_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some((state, _)) = &self.search {
+            return state.clone();
+        }
+        let state = cx.new(|cx| InputState::new(window, cx).placeholder("Search outputs"));
+        let typed = cx.subscribe_in(&state, window, |this, state, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.query = state.read(cx).value().to_string().to_lowercase();
+                cx.notify();
+            }
+        });
+        self.search = Some((state.clone(), typed));
+        state
+    }
+
+    /// Read the outputs folder again: files that are gone leave the list, new ones join it.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.outputs_dir.is_none() {
+            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone());
+        }
+        let (dir, ui_dir) = (self.outputs_dir.clone(), self.ui_dir(cx));
+        let listed: Vec<PathBuf> = self.items.iter().map(|i| i.path.clone()).collect();
+        cx.spawn(async move |this, cx| {
+            let (found, gone) = cx
+                .background_executor()
+                .spawn(async move {
+                    let gone: Vec<PathBuf> = listed.into_iter().filter(|p| !p.exists()).collect();
+                    (item::scan_dirs(&folders(dir, ui_dir.as_deref())), gone)
+                })
+                .await;
+            this.update(cx, |panel, cx| {
+                for path in gone {
+                    panel.forget(&path, cx);
+                }
+                // Oldest first, so the newest ends up in front.
+                for path in found.into_iter().rev() {
+                    if !panel.items.iter().any(|i| i.path == path) {
+                        panel.next_front -= 1;
+                        let seq = panel.next_front;
+                        panel.request(path, None, seq, After::Nothing, cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Take a file off the list. The next output takes the selection, so a run of deletes stays in place.
+    fn forget(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let Some(at) = self.items.iter().position(|i| i.path == path) else { return };
+        let id = self.items.remove(at).id;
+        self.pixels.remove(&id);
+        if self.b == Some(id) {
+            self.select_b(id, cx);
+        }
+        if self.a == Some(id) {
+            self.a = None;
+            self.mask = None;
+            let next = self.items.get(at).or_else(|| at.checked_sub(1).and_then(|i| self.items.get(i))).map(|i| i.id);
+            match next {
+                Some(next) => self.select_a(next, cx),
+                None => {
+                    self.mode = ViewMode::Single;
+                    self.sync_media(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Delete an output's file and its manifest, after the confirmation.
+    pub(super) fn delete(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        self.confirm_delete = None;
+        let Some((path, name)) = self.item(id).map(|i| (i.path.clone(), i.name.clone())) else { return };
+        match remove_output(&path) {
+            Ok(None) => self.say(Severity::Info, format!("Deleted {name}"), cx),
+            Ok(Some(e)) => self.say(Severity::Warn, format!("Deleted {name}, but not its manifest: {e}"), cx),
+            Err(e) => {
+                self.say(Severity::Error, format!("Could not delete {name}: {e}"), cx);
+                return;
+            }
+        }
+        self.forget(&path, cx);
+    }
+
+    /// End the comparison, the settings or the mask: back to the selected output.
+    pub(super) fn back_to_single(&mut self, cx: &mut Context<Self>) {
+        if let Some(b) = self.b {
+            self.select_b(b, cx);
+        }
+        self.set_mode(ViewMode::Single, cx);
     }
 
     // ---- loading -----------------------------------------------------------------------------
@@ -321,8 +453,9 @@ impl OutputsPanel {
         let Some(options) = self.startup.take() else { return };
         let pick = |n: Option<usize>| n.and_then(|n| self.items.get(n)).map(|i| i.id);
         let (a, b) = (pick(options.select_a), pick(options.select_b));
+        // Nothing chosen yet: the newest output shows.
         if self.a.is_none()
-            && let Some(a) = a {
+            && let Some(a) = a.or_else(|| pick(Some(0))) {
                 self.select_a(a, cx);
             }
         if let Some(b) = b {
@@ -480,6 +613,13 @@ impl OutputsPanel {
         self.b = if self.b == Some(id) { None } else { Some(id) };
         if self.b.is_none() && self.mode.needs_b() {
             self.mode = ViewMode::Single;
+        } else if self.b.is_some() && self.mode == ViewMode::Single {
+            // Picking B is asking to compare: two pictures or clips in one view, anything else by its settings.
+            self.mode = ViewMode::Wipe;
+            let pixels = [self.a, self.b].iter().all(|i| self.selected(*i).is_some_and(|i| i.viewable()));
+            if !pixels && self.media_pair().is_none() {
+                self.mode = ViewMode::Manifest;
+            }
         }
         self.trim_pixels();
         if let Some(b) = self.b {
@@ -492,15 +632,16 @@ impl OutputsPanel {
     }
 
     pub(super) fn step_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.items.is_empty() {
+        let ids: Vec<ItemId> = self.visible().map(|i| i.id).collect();
+        if ids.is_empty() {
             return;
         }
-        let at = self.a.and_then(|id| self.items.iter().position(|i| i.id == id));
+        let at = self.a.and_then(|id| ids.iter().position(|i| *i == id));
         let next = match at {
-            Some(i) => (i as isize + delta).clamp(0, self.items.len() as isize - 1) as usize,
+            Some(i) => (i as isize + delta).clamp(0, ids.len() as isize - 1) as usize,
             None => 0,
         };
-        let id = self.items[next].id;
+        let id = ids[next];
         self.user_picked = true;
         self.select_a(id, cx);
     }
@@ -642,29 +783,64 @@ impl BasePanel for OutputsPanel {
 }
 
 impl Panel for OutputsPanel {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(crate::panels::PanelKind::Outputs.title().into())
-    }
-
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use graft_tokens as tk;
-        div()
-            .flex()
-            .items_center()
-            .gap(crate::theme::px_space(tk::Space::Xs))
-            .child(crate::icons::icon(Icon::Gallery, tk::Size::IconSmall, tk::ColorRole::Muted))
-            .child(crate::panels::PanelKind::Outputs.title())
+        crate::panels::PanelKind::Outputs.title()
+    }
+}
+
+/// The folders whose files the panel lists: the outputs folder and every project's.
+fn folders(outputs: Option<PathBuf>, ui_dir: Option<&std::path::Path>) -> Vec<PathBuf> {
+    let projects = ui_dir.map(graft_core::project::registered).unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = outputs.into_iter().chain(projects.into_iter().map(|p| p.path.join(graft_core::project::OUTPUTS))).collect();
+    dirs.dedup();
+    dirs
+}
+
+/// Remove an output and the manifest beside it; a file already gone is fine. The inner error is the
+/// manifest's (the output itself is deleted then).
+fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Error>> {
+    let gone = |r: std::io::Result<()>| match r {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        r => r,
+    };
+    gone(std::fs::remove_file(path))?;
+    Ok(gone(std::fs::remove_file(item::sidecar_of(path))).err())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{item, remove_output};
+
+    #[test]
+    fn the_outputs_of_every_project_are_listed_too() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-dirs-{}", std::process::id()));
+        let (ui, outputs, shoot) = (dir.join("ui"), dir.join("outputs"), dir.join("shoot"));
+        std::fs::create_dir_all(&outputs).unwrap();
+        let project = graft_core::project::create(&shoot, "").unwrap();
+        graft_core::project::register(&ui, &project.path).unwrap();
+        std::fs::write(outputs.join("a.png"), b"x").unwrap();
+        std::fs::write(shoot.join("outputs/b.png"), b"x").unwrap();
+        let mut names: Vec<_> = item::scan_dirs(&super::folders(Some(outputs), Some(&ui)))
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a.png", "b.png"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-
-    fn title_bar(&self, _: &App) -> bool {
-        true
+    #[test]
+    fn deleting_an_output_takes_its_manifest_along() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, other) = (dir.join("a.png"), dir.join("b.png"));
+        for path in [&file, &item::sidecar_of(&file), &other] {
+            std::fs::write(path, b"x").unwrap();
+        }
+        assert!(remove_output(&file).unwrap().is_none());
+        assert!(!file.exists() && !item::sidecar_of(&file).exists());
+        assert!(other.exists(), "nothing else is touched");
+        assert!(remove_output(&file).unwrap().is_none(), "gone already is fine");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

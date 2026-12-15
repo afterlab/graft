@@ -29,9 +29,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*scail*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.scail2"
           }
         }
       }
@@ -219,7 +219,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "character_mask": {
@@ -357,7 +358,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "character_mask": {

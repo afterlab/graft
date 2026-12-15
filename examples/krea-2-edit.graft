@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -83,8 +83,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*edit*",
-            "kind": "lora"
+            "name": "*edit*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {
@@ -135,7 +136,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "turn the scene into late evening with warm window lights, keep everything else the same"
+          "value": "relight the scene as late evening at dusk: a deep blue sky with a warm orange glow low on the horizon, keep the fox, the trees, the hills and the snow exactly as they are"
         },
         "image": {
           "from": "n_load:image"

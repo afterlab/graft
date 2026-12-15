@@ -18,6 +18,17 @@ without one nothing here runs. No family code: every family's adapter gets ordin
   quarter of the area's side) inside every edge that is not the latent's border, so the area fades into the scene. With per-token model time (inpainting on such adapters) calls are not cropped; a network
   that refuses a crop (a spatial input in the entry's extras) runs uncropped from then on, with the area as a weight only.
   The extensions' kwargs (ControlNet residuals) are computed for the cropped input: a control hint is resized to the crop.
+- Attention coupling (adapters that name their token layout in `regional_attention`: "cross" for UNet cross-attention,
+  "text_first" / "image_first" for joint text-image attention, image tokens packed `token_patch`): the rows of a side run in
+  one call and, at every attention call, the image tokens' outputs of those rows are replaced by their blend under the same
+  normalised weights (each region's queries read their own prompt; the scene's share everywhere), so every row carries the
+  one shared picture and the regions cannot become separate pictures with a seam (attention couple; Chen et al. 2024,
+  "Training-free Regional Prompting for Diffusion Transformers", for the joint-attention form). Regional rows take the
+  scene entry's pooled vector, so the rows' modulation is the same too. Areas and mask bounds are not cropped then: the
+  area (feathered) is a weight like a mask, so the whole picture stays one call. Rows of a side split over calls (more
+  rows than the CFG batch) fall back to the composite alone (a log line says so).
+- A zero-strength regional entry weighs nothing anywhere: its row is left out of the network calls (its prediction is
+  zeros under a weight of 0), so the calls, and the picture, are those without it.
 - CFG is mixed after the composite, so every region gets CFG against the unchanged negative side (with weights summing to 1,
   CFG of the composite is the composite of per-region CFG); guiders, references, FLUX guidance, CFG modes, the expert
   hand-off and the step cache see ordinary calls.
@@ -33,6 +44,7 @@ from typing import Any
 import torch
 from graft.values import REGIONAL, REGIONAL_MASK
 
+from graft_core.components import attention as call_site
 from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
 from graft_core.sampling import extensions
@@ -41,6 +53,7 @@ from graft_core.sampling.guidance import _weight
 FEATHER = 12  # latent cells (96 pixels at 8 per cell)
 SCENE_SHARE = 0.3  # the least weight an unmasked (scene) entry keeps beside regional entries
 EPS = 1e-6
+STYLES = ("cross", "text_first", "image_first")
 Crop = tuple[int, int, int, int]  # y0, y1, x0, x1 in latent cells
 
 
@@ -50,6 +63,11 @@ def is_regional(entry: Any) -> bool:
 
 def _spec(entry: Any) -> dict[str, Any]:
     return (entry.extras or {}).get(REGIONAL) or {}
+
+
+def is_silent(entry: Any) -> bool:
+    """A regional entry of strength 0: it weighs nothing anywhere, so its network row is not run."""
+    return is_regional(entry) and float(_spec(entry).get("mask_strength", 1.0)) == 0.0
 
 
 def _ramp(n: int, lo: int, hi: int, feather: int, at_start: bool, at_end: bool) -> torch.Tensor:
@@ -82,6 +100,11 @@ class Regional:
         self._weights: dict[tuple, torch.Tensor] = {}
         self._warned: set[str] = set()
         self.crop_calls = 0
+        self.style: str | None = None  # attention coupling layout (`bind_sides`), None: composite only
+        self.patch = 2
+        self.side_of: dict[int, int] = {}
+        self.sides: list[list[Any]] = []
+        self.coupled_calls = 0
         regional = [r for r in rows if is_regional(r)]
         self._log("regional conditioning: %d regional entr%s of %d (%d with an area or mask bounds)", len(regional),
                   "y" if len(regional) == 1 else "ies", len(rows),
@@ -207,6 +230,97 @@ class Regional:
         self._weights[key] = weight
         return weight
 
+    # ---- attention coupling --------------------------------------------------------------------------------------
+
+    def bind_sides(self, model: Any, positive: list[Any], negative: list[Any] | None) -> None:
+        """Called by the denoiser once with its network adapter and both sides: turns attention coupling on when the
+        adapter names its token layout (module docstring) and the latent is an image (`[B, C, h, w]`)."""
+        self.sides = [[e for e in side if not is_silent(e)] for side in (positive or [], negative or [])]
+        self.side_of = {id(e.extras): i for i, side in enumerate(self.sides) for e in side}
+        style = getattr(model, "regional_attention", None)
+        shape = tuple(getattr(self.info, "latent_shape", ()) or ())
+        if style not in STYLES or (shape and len(shape) != 4):
+            self.style = None
+            return
+        self.style = style
+        self.patch = int((getattr(model, "token_patch", None) or (1, 2, 2))[-1]) if style != "cross" else 1
+        self.no_crop = True  # areas weigh like masks: every row of a side sees the whole picture in one call
+        self._crops.clear()
+        self._weights.clear()
+        self._log("regional conditioning: attention coupling (%s): each region's image tokens read their own prompt, "
+                  "all rows share one picture", style)
+
+    def _plans(self, x_in: torch.Tensor, rows: list[Any], sigma: Any) -> list[tuple[list[int], list[torch.Tensor]]]:
+        """Per side with a regional row in this call: (row indexes, normalised weights `[1 or B, 1, h, w]`)."""
+        b = x_in.shape[0] // max(1, len(rows))
+        like = x_in[:b]
+        groups: dict[int, list[int]] = {}
+        for j, r in enumerate(rows):
+            s = self.side_of.get(id(r.extras))
+            if s is not None:
+                groups.setdefault(s, []).append(j)
+        plans = []
+        for s, js in groups.items():
+            if len(js) < 2 or not any(is_regional(rows[j]) for j in js):
+                continue
+            if len(js) != len(self.sides[s]):
+                self._warn_once("split", "regional conditioning: the rows of one side run in more than one call (CFG batch); "
+                                         "attention coupling is off for them, the composite alone blends the regions")
+                continue
+            ws = self.entry_weights([rows[j] for j in js], like, sigma)
+            if ws is None:
+                continue
+            ws = [torch.as_tensor(w, dtype=torch.float32, device=x_in.device) for w in ws]
+            ws = [w.reshape(1, 1, 1, 1).expand(1, 1, *x_in.shape[-2:]) if w.ndim == 0 else w for w in ws]
+            den = sum(ws)
+            ws = [torch.where(den > EPS, w / den.clamp_min(EPS), 1.0 / len(ws)) for w in ws]
+            plans.append((js, ws))
+        return plans
+
+    def _shared_pooled(self, rows: list[Any], plans: list[tuple[list[int], list[torch.Tensor]]]) -> list[Any]:
+        """Regional rows with the scene (unmasked) row's pooled vector, so every row of a side is modulated alike."""
+        rows = list(rows)
+        for js, _ in plans:
+            scene = next((rows[j] for j in js if not is_regional(rows[j]) and rows[j].pooled is not None), None)
+            if scene is None:
+                continue
+            for j in js:
+                r = rows[j]
+                if is_regional(r) and r.pooled is not None and tuple(r.pooled.shape) == tuple(scene.pooled.shape):
+                    rows[j] = type(r)(cross_attn=r.cross_attn, pooled=scene.pooled, extras=r.extras)
+        return rows
+
+    def _coupled(self, call: Any, x_in: torch.Tensor, t: Any, sigma: Any, rows: list[Any], extra: Any) -> torch.Tensor:
+        plans = self._plans(x_in, rows, sigma) if x_in.ndim == 4 else []
+        if not plans:
+            return call(x_in, t, sigma, rows, extra)
+        text = min(int(r.cross_attn.shape[1]) for r in rows)
+        coupler = Coupler(self.style, plans, x_in.shape[0] // len(rows), tuple(x_in.shape[-2:]), self.patch, text,
+                          rows=len(rows))
+        coupler.previous = call_site.set_hook(coupler)
+        try:
+            out = call(x_in, t, sigma, self._shared_pooled(rows, plans), extra)
+        finally:
+            call_site.set_hook(coupler.previous)
+        self.coupled_calls += 1
+        if coupler.hits == 0:
+            self._warn_once("nohits", "regional conditioning: attention coupling found no image-token attention call in the "
+                                      "network (the composite alone blends the regions)")
+        return out
+
+    def _without(self, silent: list[int], call: Any, x_in: torch.Tensor, t: Any, sigma: Any, rows: list[Any],
+                 extra: Any) -> torch.Tensor:
+        """The call without its zero-strength regional rows (they weigh nothing anywhere: their prediction is zeros), so
+        a strength-0 region leaves the network's batch, and so the picture, as without it."""
+        b = x_in.shape[0] // len(rows)
+        keep = [j for j in range(len(rows)) if j not in silent]
+        idx = torch.cat([torch.arange(j * b, (j + 1) * b) for j in keep]).to(x_in.device)
+        ts = t.index_select(0, idx.to(t.device)) if torch.is_tensor(t) and t.ndim >= 1 and t.shape[0] == x_in.shape[0] else t
+        part = self.model_call(call, x_in.index_select(0, idx), ts, sigma, [rows[j] for j in keep], extra)
+        out = part.new_zeros((x_in.shape[0], *part.shape[1:]))
+        out.index_copy_(0, idx.to(out.device), part)
+        return out
+
     # ---- sampler hooks -------------------------------------------------------------------------------------------
 
     def entry_weights(self, entries: list[Any], like: torch.Tensor, sigma: Any) -> list[Any] | None:
@@ -237,6 +351,11 @@ class Regional:
         return weights
 
     def model_call(self, call: Any, x_in: torch.Tensor, t: Any, sigma: Any, rows: list[Any], extra: Any) -> torch.Tensor:
+        silent = [j for j, r in enumerate(rows) if is_silent(r)]
+        if silent and len(silent) < len(rows) and torch.is_tensor(x_in):
+            return self._without(silent, call, x_in, t, sigma, rows, extra)
+        if self.style is not None:
+            return self._coupled(call, x_in, t, sigma, rows, extra)
         if self.no_crop or not torch.is_tensor(x_in) or x_in.ndim < 4 or (torch.is_tensor(t) and t.ndim > 1):
             return call(x_in, t, sigma, rows, extra)
         crops = [self.crop(r, tuple(x_in.shape), x_in.device) for r in rows]
@@ -274,6 +393,77 @@ class Regional:
                     out[j * b : (j + 1) * b] = piece
                 else:
                     out[j * b : (j + 1) * b, ..., crop[0] : crop[1], crop[2] : crop[3]] = piece
+        return out
+
+
+class Coupler:
+    """The attention call-site hook of one coupled network call (`Regional._coupled`): after each attention call whose
+    queries hold the latent's image tokens, the rows of each plan get the blend of their image-token outputs."""
+
+    def __init__(self, style: str, plans: list[tuple[list[int], list[torch.Tensor]]], b: int, hw: tuple[int, int],
+                 patch: int, text: int, rows: int):
+        self.style, self.plans, self.b, self.patch, self.text = style, plans, b, patch, text
+        self.total = b * rows
+        self.h, self.w = hw
+        self.previous: Any = None
+        self.hits = 0
+        self._maps: dict[tuple, list[torch.Tensor]] = {}
+        grids, gh, gw = [], self.h, self.w
+        for _ in range(6):  # UNet levels: each halves the side (rounded up)
+            grids.append((gh, gw))
+            gh, gw = (gh + 1) // 2, (gw + 1) // 2
+        self.grids = {gh * gw: (gh, gw) for gh, gw in reversed(grids)}
+
+    def image_part(self, sq: int, sk: int) -> tuple[slice, tuple[int, int]] | None:
+        """The image tokens of an attention call's queries and their grid, or None (a call to leave alone)."""
+        if self.style == "cross":
+            grid = self.grids.get(sq)
+            return None if sq == sk or grid is None else (slice(0, sq), grid)
+        p = self.patch
+        gh, gw = self.h // p, self.w // p
+        n = gh * gw
+        if sq != sk or n == 0:
+            return None
+        if self.style == "text_first":
+            return (slice(self.text, self.text + n), (gh, gw)) if sq >= self.text + n else None
+        return (slice(0, n), (gh, gw)) if sq >= n + max(1, self.text) else None
+
+    def maps(self, grid: tuple[int, int], like: torch.Tensor) -> list[torch.Tensor]:
+        """Each plan's weights on `grid`, `[1 or B, 1, S, 1]` in `like`'s dtype (area-averaged when coarser)."""
+        key = (grid, like.dtype, str(like.device))
+        cached = self._maps.get(key)
+        if cached is None:
+            cached = []
+            for _, ws in self.plans:
+                for w in ws:
+                    w = w.reshape(-1, 1, self.h, self.w).to(like.device, torch.float32)
+                    if grid != (self.h, self.w):
+                        w = torch.nn.functional.adaptive_avg_pool2d(w, grid)
+                    cached.append(w.reshape(w.shape[0], 1, -1, 1).to(like.dtype))
+            self._maps[key] = cached
+        return cached
+
+    def __call__(self, q, k, v, *, mask, causal, scale, run):
+        if self.previous is not None:
+            out = self.previous(q, k, v, mask=mask, causal=causal, scale=scale, run=run)
+        else:
+            out = run(q, k, v, mask, causal, scale)
+        part = self.image_part(int(q.shape[-2]), int(k.shape[-2]))
+        if part is None or out.shape[0] != self.total:
+            return out
+        sl, grid = part
+        maps = self.maps(grid, out)
+        out = out.clone()
+        b, at = self.b, 0
+        for js, ws in self.plans:
+            mixed = None
+            for j, m in zip(js, maps[at : at + len(ws)]):
+                piece = out[j * b : (j + 1) * b, :, sl] * m
+                mixed = piece if mixed is None else mixed + piece
+            at += len(ws)
+            for j in js:
+                out[j * b : (j + 1) * b, :, sl] = mixed
+        self.hits += 1
         return out
 
 

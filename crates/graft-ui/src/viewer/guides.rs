@@ -1,4 +1,4 @@
-//! Frame guides over the viewer image (lane UIQ, package FG): aspect mattes, title and action safe
+//! Frame guides over the viewer image: aspect mattes, title and action safe
 //! areas, centre cross, thirds, and vertical-video UI zones. The settings are session state shared by
 //! every viewer pane; the overlay paints straight onto the image rectangle, so guides follow zoom and pan.
 
@@ -7,9 +7,10 @@ use std::sync::Mutex;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::overlay::OverlayCtx;
+use super::overlay::{self, OverlayCtx};
 use super::panel::OutputsPanel;
-use super::ui::text_button;
+use super::ui::menu_button;
+use crate::popup::{self, Item};
 use crate::theme;
 
 /// Aspect mattes: the label and width / height.
@@ -37,7 +38,6 @@ const TITLE_SAFE: f32 = 0.90;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Guides {
-    pub open: bool,
     pub aspect: Option<usize>,
     pub zone: Option<usize>,
     pub action_safe: bool,
@@ -58,7 +58,6 @@ impl Guides {
 }
 
 static STATE: Mutex<Guides> = Mutex::new(Guides {
-    open: false,
     aspect: None,
     zone: None,
     action_safe: false,
@@ -73,14 +72,6 @@ pub fn get() -> Guides {
 
 fn update(f: impl FnOnce(&mut Guides)) {
     f(&mut STATE.lock().unwrap_or_else(|e| e.into_inner()));
-}
-
-fn next(current: Option<usize>, len: usize) -> Option<usize> {
-    match current {
-        None => Some(0),
-        Some(n) if n + 1 < len => Some(n + 1),
-        Some(_) => None,
-    }
 }
 
 /// The crop of a `w` x `h` frame at width / height ratio `ratio`, centred: (x, y, width, height).
@@ -271,7 +262,7 @@ fn paint(
 
 pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     let g = get();
-    if !g.any() {
+    if !overlay::shown() || !g.any() {
         return None;
     }
     let (dims, xform) = (ctx.dims, ctx.xform);
@@ -288,69 +279,64 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     )
 }
 
-/// The header's "Guides" toggle.
-pub fn toggle(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
-    let g = get();
-    text_button("guides", "Guides", g.open || g.any(), true).on_click(cx.listener(
-        |_, _: &ClickEvent, _, cx| {
-            update(|g| g.open = !g.open);
-            cx.notify();
-        },
-    ))
-}
-
-fn click(
-    cx: &mut Context<OutputsPanel>,
-    f: fn(&mut Guides),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |_, _: &ClickEvent, _, cx| {
-        update(f);
-        cx.notify();
+/// The Guides button of the row over the view: lit while a guide is on, its menu holds the choices.
+pub fn button(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
+    let me = cx.entity();
+    menu_button("guides", "Guides", get().any()).on_click(move |e, window, cx| {
+        popup::open(items(&me), e.position(), window, cx);
     })
 }
 
-/// The row of guide choices under the header, while the toggle is open.
-pub fn controls(cx: &mut Context<OutputsPanel>) -> Option<Div> {
-    let g = get();
-    if !g.open {
-        return None;
+/// The choices: one matte, the safe areas and lines, one platform's zones. A second press takes one off.
+fn items(panel: &Entity<OutputsPanel>) -> Vec<Item> {
+    let item = |label: String, on: Box<dyn Fn(&Guides) -> bool>, flip: Box<dyn Fn(&mut Guides)>| {
+        let panel = panel.clone();
+        Item::toggle(
+            label,
+            move || on(&get()),
+            move |_, cx| {
+                update(&*flip);
+                panel.update(cx, |_, cx| cx.notify());
+            },
+        )
+    };
+    let one_of = |now: Option<usize>, n: usize| if now == Some(n) { None } else { Some(n) };
+    let mut items = Vec::new();
+    for (n, (name, _)) in ASPECTS.iter().enumerate() {
+        items.push(item(
+            format!("{name} Matte"),
+            Box::new(move |g| g.aspect == Some(n)),
+            Box::new(move |g| g.aspect = one_of(g.aspect, n)),
+        ));
     }
-    let aspect = g.aspect.map_or("Off", |n| ASPECTS[n].0);
-    let zone = g.zone.map_or("Off", |n| ZONES[n].0);
-    Some(
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(
-                text_button(
-                    "g-aspect",
-                    format!("Matte {aspect}"),
-                    g.aspect.is_some(),
-                    true,
-                )
-                .on_click(click(cx, |g| g.aspect = next(g.aspect, ASPECTS.len()))),
-            )
-            .child(
-                text_button("g-action", "Action safe", g.action_safe, true)
-                    .on_click(click(cx, |g| g.action_safe = !g.action_safe)),
-            )
-            .child(
-                text_button("g-title", "Title safe", g.title_safe, true)
-                    .on_click(click(cx, |g| g.title_safe = !g.title_safe)),
-            )
-            .child(
-                text_button("g-thirds", "Thirds", g.thirds, true)
-                    .on_click(click(cx, |g| g.thirds = !g.thirds)),
-            )
-            .child(
-                text_button("g-centre", "Centre", g.centre, true)
-                    .on_click(click(cx, |g| g.centre = !g.centre)),
-            )
-            .child(
-                text_button("g-zone", format!("UI zones {zone}"), g.zone.is_some(), true)
-                    .on_click(click(cx, |g| g.zone = next(g.zone, ZONES.len()))),
-            ),
-    )
+    items.push(Item::separator());
+    items.push(item(
+        "Action Safe Area".into(),
+        Box::new(|g| g.action_safe),
+        Box::new(|g| g.action_safe = !g.action_safe),
+    ));
+    items.push(item(
+        "Title Safe Area".into(),
+        Box::new(|g| g.title_safe),
+        Box::new(|g| g.title_safe = !g.title_safe),
+    ));
+    items.push(item(
+        "Thirds".into(),
+        Box::new(|g| g.thirds),
+        Box::new(|g| g.thirds = !g.thirds),
+    ));
+    items.push(item(
+        "Centre Cross".into(),
+        Box::new(|g| g.centre),
+        Box::new(|g| g.centre = !g.centre),
+    ));
+    items.push(Item::separator());
+    for (n, (name, _)) in ZONES.iter().enumerate() {
+        items.push(item(
+            format!("{name} Interface Zones"),
+            Box::new(move |g| g.zone == Some(n)),
+            Box::new(move |g| g.zone = one_of(g.zone, n)),
+        ));
+    }
+    items
 }

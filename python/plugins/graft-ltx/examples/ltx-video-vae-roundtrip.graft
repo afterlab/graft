@@ -94,7 +94,8 @@
         "upscaler": {
           "value": {
             "name": "*spatial*",
-            "kind": "latent_upscaler"
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
           }
         },
         "vae": {

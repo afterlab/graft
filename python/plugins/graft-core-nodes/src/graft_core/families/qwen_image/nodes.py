@@ -252,7 +252,8 @@ def qwen_image_layered_input(ctx: g.Context, *, positive: g.ConditioningValue, n
     title="Qwen-Image-Layered decode",
     category="latent/vae",
     keywords=["qwen image layered", "decode layers", "rgba layers", "transparent layers"],
-    description="Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): "
+    description="Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the "
+                "background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): "
                 "a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is "
                 "not part of the output; VAE decode shows every row in RGB.",
     type_params={"A": g.arch(bound=ARCH)},
@@ -268,7 +269,7 @@ def qwen_image_layered_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.L
     z = latent.samples
     if z.dim() != 4 or z.shape[0] < 2:
         raise g.UserError(f"a Qwen-Image-Layered latent is [layers + 1, 16, h, w] (Qwen-Image-Layered input), got {tuple(z.shape)}")
-    frames = z[1:]
+    frames = z[1:].flip(0)  # the release's rows run from the background up; the list runs from the top layer down
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
         rgba = torch.cat([wan.decode_all(entry.module, f[None], check=ctx.check_cancelled) for f in frames])

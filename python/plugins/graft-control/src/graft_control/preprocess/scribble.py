@@ -1,7 +1,10 @@
 """Scribble maps: thick hand-drawn looking lines from HED, PiDiNet or a difference-of-Gaussians filter.
 
-hed and pidinet follow the reference scribble preprocessors: the soft edge is thinned by non-maximum suppression at
-`threshold`, blurred and binarised, which leaves white strokes about three pixels wide on black. xdog needs no
+hed and pidinet thin the soft edge by non-maximum suppression at `threshold` as the reference scribble preprocessors do,
+thin what survives to its one-pixel centre line (the four-direction suppression keeps plateaus several pixels wide) and widen
+that skeleton to strokes about three pixels wide (a round brush of STROKE pixels, closing the small gaps
+the suppression leaves). The reference's own widening (a sigma-3 blur binarised at 4/255) paints strokes about 12 pixels
+wide at any map size, which reads as a marker rather than a pen at 1024 and up. xdog needs no
 weights: an extended difference of Gaussians (Winnemoeller et al. 2012) on the luminance. `thin` reduces strokes to
 one pixel.
 """
@@ -19,6 +22,7 @@ from graft_control.preprocess import pidinet, softedge
 
 MODES = ["hed", "pidinet", "xdog"]
 NMS_SIGMA = 3.0
+STROKE = 3  # stroke width in pixels of the map
 XDOG_SIGMA, XDOG_K, XDOG_P, XDOG_PHI = 1.0, 1.6, 20.0, 40.0
 
 
@@ -34,10 +38,13 @@ def nms(edge: np.ndarray, threshold: float, sigma: float = NMS_SIGMA) -> np.ndar
     return np.where(y > threshold, 255, 0).astype(np.uint8)
 
 
-def thicken(mask255: np.ndarray, sigma: float = NMS_SIGMA) -> np.ndarray:
-    """Blur and binarise the skeleton into the strokes of the reference scribble map (uint8 0/255)."""
-    b = cv2.GaussianBlur(mask255, (0, 0), sigma)
-    return np.where(b > 4, 255, 0).astype(np.uint8)
+def thicken(mask255: np.ndarray, width: int = STROKE) -> np.ndarray:
+    """The one-pixel skeleton (uint8 0/255) widened to strokes `width` pixels wide: a one-pixel closing joins the
+    suppression's single-pixel gaps, then a round brush of that width paints over the skeleton."""
+    closed = cv2.morphologyEx(mask255, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    if width <= 1:
+        return closed
+    return cv2.dilate(closed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (width, width)))
 
 
 def thin_strokes(mask: np.ndarray, max_iter: int = 64) -> np.ndarray:
@@ -76,9 +83,12 @@ def xdog_lines(frame: np.ndarray, threshold: float) -> np.ndarray:
 
 
 def scribble_from_edge(edge01: np.ndarray, threshold: float, thin: bool) -> np.ndarray:
-    strokes = thicken(nms(edge01 * 255.0, threshold * 255.0))
-    if thin:
-        strokes = thin_strokes(strokes)
+    # the four-direction suppression keeps plateaus several pixels wide along straight edges: thin them to the centre line
+    # first, so the stroke width is set by the brush alone
+    band = nms(edge01 * 255.0, threshold * 255.0)
+    band = np.where(cv2.GaussianBlur(band, (0, 0), 1.0) > 64, 255, 0).astype(np.uint8)  # smooth ragged sides: fewer spurs
+    skeleton = thin_strokes(band)
+    strokes = skeleton if thin else thicken(skeleton)
     return strokes.astype(np.float32) / 255.0
 
 

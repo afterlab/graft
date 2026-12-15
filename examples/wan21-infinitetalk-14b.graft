@@ -26,14 +26,16 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*i2v_480p*14B*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.i2v14b"
           }
         },
         "patch": {
           "value": {
             "name": "*infinitetalk*single*",
-            "kind": "model_patch"
+            "kind": "model_patch",
+            "arch": "wan21.infinitetalk"
           }
         },
         "weight_dtype": {
@@ -68,7 +70,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -147,13 +149,15 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_base"
           }
         },
         "audio": {
@@ -252,13 +256,15 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_base"
           }
         },
         "audio": {

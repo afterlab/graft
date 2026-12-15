@@ -29,9 +29,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*vace*1.3B*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.vace1_3b"
           }
         },
         "expert": {
@@ -118,8 +118,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -177,8 +178,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

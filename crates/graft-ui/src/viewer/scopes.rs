@@ -1,4 +1,4 @@
-//! Scopes over the viewer image (lane UIQ, package SC): a histogram, a waveform, a vectorscope and a
+//! Scopes over the viewer image: a histogram, a waveform, a vectorscope and a
 //! pixel readout under the pointer. The analysis samples the decoded pixels once per image (a stride keeps
 //! large images cheap), draws each scope into a small RGBA picture, and the overlay shows the pictures in a
 //! panel in the corner of the pane. The toggles are session state shared by every viewer pane, like the guides.
@@ -14,9 +14,10 @@ use graft_tokens as tk;
 use image::{Rgba, RgbaImage};
 
 use super::item::render_image;
-use super::overlay::OverlayCtx;
+use super::overlay::{self, OverlayCtx};
 use super::panel::OutputsPanel;
-use super::ui::text_button;
+use super::ui::menu_button;
+use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
 /// Pixels the analysis looks at, at most; larger images are sampled with a stride.
@@ -32,7 +33,6 @@ const GRATICULE: [u8; 4] = [48, 48, 54, 255];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scopes {
-    pub open: bool,
     pub histogram: bool,
     pub waveform: bool,
     pub vectorscope: bool,
@@ -50,7 +50,6 @@ impl Scopes {
 }
 
 static STATE: Mutex<Scopes> = Mutex::new(Scopes {
-    open: false,
     histogram: false,
     waveform: false,
     vectorscope: false,
@@ -426,7 +425,7 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
 
 pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     let s = get();
-    if !s.any() {
+    if !overlay::shown() || !s.any() {
         return None;
     }
     let mut root = div().absolute().top_0().left_0().size_full();
@@ -492,54 +491,34 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     Some(root.into_any_element())
 }
 
-/// The header's "Scopes" toggle.
-pub fn toggle(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
-    let s = get();
-    text_button("scopes", "Scopes", s.open || s.any(), true).on_click(cx.listener(
-        |_, _: &ClickEvent, _, cx| {
-            update(|s| s.open = !s.open);
-            cx.notify();
-        },
-    ))
-}
-
-fn click(
-    cx: &mut Context<OutputsPanel>,
-    f: fn(&mut Scopes),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |_, _: &ClickEvent, _, cx| {
-        update(f);
-        cx.notify();
+/// The Scopes button of the row over the view: lit while a scope is on, its menu holds the choices.
+pub fn button(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
+    let me = cx.entity();
+    menu_button("scopes", "Scopes", get().any()).on_click(move |e, window, cx| {
+        popup::open(items(&me), e.position(), window, cx);
     })
 }
 
-/// The row of scope choices under the header, while the toggle is open.
-pub fn controls(cx: &mut Context<OutputsPanel>) -> Option<Div> {
-    let s = get();
-    if !s.open {
-        return None;
-    }
-    Some(
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(
-                text_button("s-hist", "Histogram", s.histogram, true)
-                    .on_click(click(cx, |s| s.histogram = !s.histogram)),
-            )
-            .child(
-                text_button("s-wave", "Waveform", s.waveform, true)
-                    .on_click(click(cx, |s| s.waveform = !s.waveform)),
-            )
-            .child(
-                text_button("s-vector", "Vectorscope", s.vectorscope, true)
-                    .on_click(click(cx, |s| s.vectorscope = !s.vectorscope)),
-            )
-            .child(
-                text_button("s-read", "Pixel readout", s.readout, true)
-                    .on_click(click(cx, |s| s.readout = !s.readout)),
-            ),
-    )
+fn items(panel: &Entity<OutputsPanel>) -> Vec<Item> {
+    let item = |label: &'static str, on: fn(&Scopes) -> bool, flip: fn(&mut Scopes)| {
+        let panel = panel.clone();
+        Item::toggle(
+            label,
+            move || on(&get()),
+            move |_, cx| {
+                update(flip);
+                panel.update(cx, |_, cx| cx.notify());
+            },
+        )
+    };
+    vec![
+        item("Histogram", |s| s.histogram, |s| s.histogram = !s.histogram),
+        item("Waveform", |s| s.waveform, |s| s.waveform = !s.waveform),
+        item(
+            "Vectorscope",
+            |s| s.vectorscope,
+            |s| s.vectorscope = !s.vectorscope,
+        ),
+        item("Pixel Readout", |s| s.readout, |s| s.readout = !s.readout),
+    ]
 }

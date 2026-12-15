@@ -39,8 +39,9 @@ the file's names are the live names.
   `[layers + 1, 16, h, w]`: its batch rows are the frames of one picture (row 0 the recomposed picture, rows 1.. the layers),
   which the adapter joins into one sequence per prompt (frame-major tokens). A plain VAE decode shows every row in RGB.
 - **Qwen-Image-Layered decode** (`QwenImageLayeredDecode`): rows 1.. decoded with the RGBA VAE: `layers` (`List<Image>`,
-  top layer first as the release orders them), `alphas` (`List<Mask>`, 1 = opaque) and `count`. Save image maps over both
-  lists (one transparent PNG per layer).
+  top layer first: the release decodes the background first, so the rows are reversed), `alphas` (`List<Mask>`, 1 = opaque)
+  and `count`. Save image maps over both lists (one transparent PNG per layer, numbered in list order: `_00001` is the top
+  layer), and Save layers as PSD writes the same order (Layer 1 at the top).
 - **Empty latent** (`arch: qwen_image`, sides multiples of 16), **Sampler**, **Upscale latent**, **VAE encode / decode**, **Load
   LoRA** and **Set flow shift** are the shared nodes.
 

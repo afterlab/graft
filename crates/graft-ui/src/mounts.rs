@@ -1,8 +1,7 @@
 //! The mount points of lane UI modules (SM21): one place that knows every lane module, so a lane only
 //! edits its own folder. Each module has `install` (run once at start-up) and `menu_items` (rows added
-//! to a menu). The sidebar host, the Preferences page registry, the viewer overlay hook and the canvas
-//! drop and paste hooks have their own registries (`sidebar`, `prefs::pages`, `viewer::overlay`,
-//! `canvas::{drop,paste}`).
+//! to a menu). The Preferences page registry, the viewer overlay hook and the canvas drop and paste hooks
+//! have their own registries (`prefs::pages`, `viewer::overlay`, `canvas::{drop,paste}`).
 
 use gpui_kit::*;
 
@@ -32,9 +31,7 @@ pub(crate) fn install(cx: &mut App) {
     crate::privacy::install(cx);
     crate::help::install(cx);
     crate::setup::install(cx);
-    crate::models::info::install(cx);
     crate::models::picker::install(cx);
-    crate::models::manage::install(cx);
     crate::models::downloads::install(cx);
 }
 
@@ -53,9 +50,7 @@ pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
     items.extend(crate::privacy::menu_items(section));
     items.extend(crate::help::menu_items(section));
     items.extend(crate::setup::menu_items(section));
-    items.extend(crate::models::info::menu_items(section));
     items.extend(crate::models::picker::menu_items(section));
-    items.extend(crate::models::manage::menu_items(section));
     items.extend(crate::models::downloads::menu_items(section));
     items
 }

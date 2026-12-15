@@ -1,7 +1,8 @@
-//! Recipes (lane WFL, package RR): the starter templates tagged `recipe` (upscale, vary, refine, face fix).
-//! An output node's context menu lists them once the node has shown an image; picking one opens it as a new
-//! workflow with that image wired into its image input. The recipes are ordinary templates in
-//! `assets/templates/` (a template joins the list by carrying the tag), so they show in the Library too.
+//! Recipes: the starter templates tagged `recipe` (upscale, vary, refine, face fix). A picture's menu in the
+//! Outputs panel lists them, and so does an output node's context menu once the node has shown an image;
+//! picking one opens it as a new workflow with that image wired into its image input. The recipes are ordinary
+//! templates in `assets/templates/` (a template joins the list by carrying the tag), so they show in the
+//! Workflows panel too.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

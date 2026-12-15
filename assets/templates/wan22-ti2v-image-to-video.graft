@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan22"
+            "arch": "wan22.ti2v5b"
           }
         },
         "expert": {

@@ -11,6 +11,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.wan import config as C
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
 
@@ -21,16 +22,13 @@ NEGATIVE_PROMPT = ("画面模糊，最差质量，画面模糊，细节模糊不
                    "畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走")
 
 g.arch_spec(ARCH, TITLE, parent="wan21")
-_PREFIXES = ["", "model.diffusion_model.", "diffusion_model."]
-RULES = [g.model_rule("diffusion_model", arch=ARCH, prefixes=_PREFIXES, description="Wan 2.2 S2V DiT (speech to video)",
-                      tensors=[{"name": "casual_audio_encoder.weights", "shape": [1, None, 1, 1]},
-                               {"name": "audio_injector.injector.0.q.weight", "shape": [None, None]},
-                               {"name": "frame_packer.proj.weight", "shape": [None, 16, 1, 2, 2]},
-                               {"name": "patch_embedding.weight", "shape": [None, 16, 1, 2, 2]}])]
-AUDIO_RULES = [g.model_rule("audio_encoder", subtype="wav2vec2", prefixes=["", "wav2vec2."], description="wav2vec2 speech encoder",
+RULES = [R.S2V]
+# The large encoder (S2V's) and the base one (InfiniteTalk's) share a layout: the width tells them apart.
+AUDIO_RULES = [g.model_rule("audio_encoder", subtype=f"wav2vec2_{size}", prefixes=["", "wav2vec2."], description=f"wav2vec2 {size} speech encoder",
                             tensors=[{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [None, 1, None]},
                                      {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [None, None]},
-                                     {"name": "feature_projection.projection.weight", "shape": [None, None]}])]
+                                     {"name": "feature_projection.projection.weight", "shape": [width, None]}])
+               for size, width in (("large", 1024), ("base", 768))]
 
 
 def _sampling(arch: str) -> SamplingDefaults:

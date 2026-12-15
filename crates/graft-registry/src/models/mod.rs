@@ -18,7 +18,9 @@ mod index;
 mod open_slots;
 mod registry;
 pub mod sidecar;
+mod slot_needs;
 mod walk;
+mod wan;
 
 pub use declared::DeclaredEntry;
 pub(crate) use declared::folder_digest;

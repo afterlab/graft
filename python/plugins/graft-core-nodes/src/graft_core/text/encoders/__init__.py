@@ -221,8 +221,9 @@ def build_model(info: EncoderInfo, layers: int) -> nn.Module:
 def load(path: str | Path, *, layers: int | None = None, device: str | torch.device = "cpu", storage: torch.dtype | None = None,
          compute_dtype: torch.dtype = torch.bfloat16, info: EncoderInfo | None = None) -> Encoder:
     """Build the encoder of `path` with `layers` blocks (default: all the file has)."""
-    from graft_core.components.quant import load_quantized
+    from graft_core.components.quant import policy
     from graft_core.loading.meta import LoadError
+    from graft_core.loading.quant import load_quantized
     from graft_core.text.gguf import read_header, read_quant_state
 
     info = info or inspect(path)
@@ -242,7 +243,10 @@ def load(path: str | Path, *, layers: int | None = None, device: str | torch.dev
     if missing or unexpected:
         raise LoadError(f"{Path(path).name}: {info.kind} encoder state does not match ({len(missing)} missing {missing[:6]}, "
                         f"{len(unexpected)} unexpected {unexpected[:6]})")
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage)
+    # a kind whose activations do not survive low-precision matmuls (umT5's outliers under per-tensor fp8 activation
+    # scaling) computes dequantised unless the user chose a route (GRAFT_QUANT_COMPUTE)
+    compute = getattr(mod, "COMPUTE", None) if policy.configured_mode() == "auto" else None
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage, compute=compute)
     mod.finish(model, info)
     return Encoder(model.eval().requires_grad_(False), info, n, compute_dtype, str(path))
 

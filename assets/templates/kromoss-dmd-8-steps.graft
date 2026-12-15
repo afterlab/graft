@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*kromoss*",
             "kind": "diffusion_model",
             "arch": "moss"
           }
@@ -117,7 +117,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*dmd*",
             "kind": "lora",
             "arch": "moss"
           }
