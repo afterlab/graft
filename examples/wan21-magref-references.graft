@@ -4,7 +4,7 @@
   "id": "c4e2a9f1-8b3d-4f6e-a7c5-1d9e0b2f6a38",
   "meta": {
     "title": "Wan 2.1 MAGREF reference to video, 2 seconds",
-    "description": "Wan MAGREF: input/source.png as the subject on the reference canvas, 33 frames at 832x480 (9 latent frames), 20 UniPC steps at CFG 5, sigma shift 3, umT5-XXL prompt and the release's negative prompt, CLIP ViT-H on the canvas; saved as mp4 at 16 fps.",
+    "description": "Wan MAGREF: input/character.jpg as the subject on the reference canvas, 33 frames at 832x480 (9 latent frames), 20 UniPC steps at CFG 5, sigma shift 3, umT5-XXL prompt and the release's negative prompt, CLIP ViT-H on the canvas; saved as mp4 at 16 fps.",
     "tags": [
       "wan",
       "magref",
@@ -116,7 +116,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/character.jpg"
           }
         }
       }

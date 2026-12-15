@@ -4,7 +4,7 @@
   "id": "dd96fb25-1f67-4039-8702-5b1feb927162",
   "meta": {
     "title": "Wan 2.1 SCAIL-2 character animation, long clip",
-    "description": "SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.png (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show, through a DWPose pose video. The second segment starts at pose frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 832x480, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Both input paths are placeholders: a full-body picture of a person and a clip of a person moving. Needs graft.control, graft.detect and graft.media, the DWPose ONNX files, a BiRefNet file and CLIP vision H.",
+    "description": "SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.jpg (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show, through a DWPose pose video. The second segment starts at pose frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 832x480, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.control, graft.detect and graft.media, the DWPose ONNX files, a BiRefNet file and CLIP vision H.",
     "tags": [
       "wan",
       "video",
@@ -101,7 +101,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/character.png"
+            "path": "input/character.jpg"
           }
         }
       }

@@ -4,7 +4,7 @@
   "id": "c4dc6036-e37e-4e81-9d5e-31c10be8bb76",
   "meta": {
     "title": "Wan 2.2 S2V picture and speech to video, 3 seconds",
-    "description": "Wan 2.2 S2V 14B: a reference picture (input/source.png) speaks a speech clip (input/speech.wav, any voice; a 3 s TTS clip is enough): 48 frames at 832x480 and 16 fps, 20 UniPC steps at CFG 4.5 (shift 3), wav2vec2-large speech features, the release's negative prompt, the Wan 2.1 VAE; the speech is muxed into the mp4.",
+    "description": "Wan 2.2 S2V 14B: a reference picture (input/speaker.jpg) speaks a speech clip (input/speech.wav, any voice; a 3 s TTS clip is enough): 48 frames at 832x480 and 16 fps, 20 UniPC steps at CFG 4.5 (shift 3), wav2vec2-large speech features, the release's negative prompt, the Wan 2.1 VAE; the speech is muxed into the mp4.",
     "tags": [
       "wan",
       "video",
@@ -81,7 +81,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a woman in a sunlit kitchen talks warmly to the camera, natural head movement and gestures, soft daylight"
+          "value": "a woman with short dark hair sits at a wooden desk in front of a bookshelf and talks warmly to the camera, natural head movement, small hand gestures, soft warm light"
         }
       }
     },
@@ -103,7 +103,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }

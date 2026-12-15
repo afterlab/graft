@@ -4,7 +4,7 @@
   "id": "6e8bae9e-7e45-4647-8b44-1436c7173395",
   "meta": {
     "title": "Wan 2.2 Animate a character",
-    "description": "Wan 2.2 Animate 14B: the character in input/source.png performs the motion of a driving clip (input/driving.mp4, one person): the clip at 30 fps, YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE.",
+    "description": "Wan 2.2 Animate 14B: the character in input/character.jpg performs the motion of a driving clip (input/driving.mp4, one person): the clip at 30 fps, YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE.",
     "tags": [
       "wan",
       "video",
@@ -103,7 +103,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/character.jpg"
           }
         }
       }
