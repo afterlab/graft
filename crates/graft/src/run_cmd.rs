@@ -413,11 +413,21 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
+    let size = graft_types::fs_util::size_label;
+    let results = m.results;
+    let on_card = if results.vram_bytes > 0 {
+        format!(", {} of VRAM", size(results.vram_bytes))
+    } else {
+        String::new()
+    };
     format!(
-        "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
+        "memory: VRAM {}, RAM {}, pinned host {}; {} cached results: {} of RAM (at most {}){on_card}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        graft_types::fs_util::size_label(m.pinned_host_bytes),
+        size(m.pinned_host_bytes),
+        results.entries,
+        size(results.ram_bytes),
+        size(results.ram_limit),
         if models.is_empty() {
             "none".to_owned()
         } else {

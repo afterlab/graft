@@ -731,6 +731,7 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)),
             )
+            .on_action(cx.listener(|this, _: &actions::ClearResults, _, cx| this.clear_results(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
             )

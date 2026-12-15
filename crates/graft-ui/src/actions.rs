@@ -80,6 +80,7 @@ actions!(
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
         UnloadAllModels,
+        ClearResults,
         ReloadPlugins,
         // Edit (canvas context).
         Undo,

@@ -1,15 +1,101 @@
-//! The memory commands: Free VRAM and Unload All Models (Run menu, the card's footer) and one model's
+//! The memory commands: Free VRAM, Unload All Models and Clear Results (Run menu, the card) and one model's
 //! Unload button. Each asks the engine off the UI thread, then says what happened in the notice line, the
 //! Log and the card.
 
 use gpui_kit::*;
-use graft_core::FreeMode;
+use graft_core::{FreeMode, Tier};
+use graft_engine::{ClearReport, MemoryState, ResidentModel, UnloadReport};
 use graft_tokens as tk;
 
 use super::{gib, size_text};
 use crate::bridge::Severity;
 use crate::rt;
 use crate::shell::Shell;
+
+fn counted(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// "6.1 GB of VRAM and 2.0 GB of RAM"; empty when both are zero.
+fn amounts(vram: u64, ram: u64) -> String {
+    [(vram, "VRAM"), (ram, "RAM")]
+        .into_iter()
+        .filter(|(bytes, _)| *bytes > 0)
+        .map(|(bytes, name)| format!("{} of {name}", size_text(bytes)))
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// What models hold on the accelerator and in RAM (one in the `mmap` tier holds neither).
+fn model_bytes(models: &[ResidentModel]) -> (u64, u64) {
+    let of = |tier| {
+        let held = models.iter().filter(|m| m.tier == tier);
+        held.map(|m| m.bytes).sum()
+    };
+    (of(Tier::Gpu), of(Tier::Cpu))
+}
+
+/// What still takes memory after a command: models in use and cached results.
+fn remains(after: &MemoryState) -> String {
+    let mut left = Vec::new();
+    let (vram, ram) = model_bytes(&after.models);
+    if vram + ram > 0 {
+        left.push(format!(
+            "{} ({})",
+            counted(after.models.len(), "model"),
+            amounts(vram, ram)
+        ));
+    }
+    let r = after.results;
+    if r.ram_bytes + r.vram_bytes > 0 {
+        left.push(format!(
+            "{} ({})",
+            counted(r.entries, "cached result"),
+            amounts(r.vram_bytes, r.ram_bytes)
+        ));
+    }
+    if left.is_empty() {
+        String::new()
+    } else {
+        format!(". Still held: {}", left.join(", "))
+    }
+}
+
+fn unloaded_text(r: &UnloadReport) -> String {
+    let rest = remains(&r.after);
+    if r.unloaded.is_empty() {
+        return format!("Unload All Models: no idle model was loaded{rest}");
+    }
+    let (vram, ram) = model_bytes(&r.unloaded);
+    let freed = match amounts(vram, ram) {
+        a if a.is_empty() => a,
+        a => format!(", freed {a}"),
+    };
+    format!(
+        "Unloaded {}{freed}{rest}",
+        counted(r.unloaded.len(), "model")
+    )
+}
+
+fn cleared_text(r: &ClearReport) -> String {
+    let kept = r.after.results.entries;
+    let rest = if kept > 0 {
+        format!(". {} a running job needs stay", counted(kept, "result"))
+    } else {
+        String::new()
+    };
+    if r.entries == 0 {
+        return format!("Clear Results: there was nothing to clear{rest}");
+    }
+    let freed = match amounts(r.vram_bytes, r.ram_bytes) {
+        a if a.is_empty() => a,
+        a => format!(", freed {a}"),
+    };
+    format!(
+        "Cleared {}{freed}. The next run computes its steps again{rest}",
+        counted(r.entries, "cached result")
+    )
+}
 
 impl Shell {
     /// Says what a memory command did: the notice line, the Log, the card.
@@ -99,38 +185,51 @@ impl Shell {
             self.tell("No engine is attached.", cx);
             return;
         };
-        let (count, bytes) = self
-            .bridge
-            .read(cx)
-            .memory()
-            .map(|m| {
-                (
-                    m.models.len(),
-                    m.models.iter().map(|r| r.bytes).sum::<u64>(),
-                )
-            })
-            .unwrap_or((0, 0));
         rt::call(
             cx,
             async move { engine.unload_all().await },
-            move |this, result, cx| {
+            |this, result, cx| {
                 match result {
-                    Ok(()) if count == 0 => this.memory_said(
-                        "Unload All Models: no model was loaded".into(),
-                        tk::ColorRole::Muted,
-                        cx,
-                    ),
-                    Ok(()) => this.memory_said(
-                        format!(
-                            "Unloaded all models that were not in use ({count} model{}, {})",
-                            if count == 1 { "" } else { "s" },
-                            size_text(bytes)
-                        ),
-                        tk::ColorRole::Ok,
-                        cx,
-                    ),
+                    Ok(report) => {
+                        let ink = if report.unloaded.is_empty() {
+                            tk::ColorRole::Muted
+                        } else {
+                            tk::ColorRole::Ok
+                        };
+                        this.memory_said(unloaded_text(&report), ink, cx);
+                    }
                     Err(e) => this.memory_said(
                         format!("Unload All Models failed: {e}"),
+                        tk::ColorRole::Error,
+                        cx,
+                    ),
+                }
+                this.memory_refresh(cx);
+            },
+        );
+    }
+
+    /// Run > Clear Results: the results kept for the next run go; those a running job needs stay.
+    pub(crate) fn clear_results(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("No engine is attached.", cx);
+            return;
+        };
+        rt::call(
+            cx,
+            async move { engine.clear_results().await },
+            |this, result, cx| {
+                match result {
+                    Ok(report) => {
+                        let ink = if report.entries == 0 {
+                            tk::ColorRole::Muted
+                        } else {
+                            tk::ColorRole::Ok
+                        };
+                        this.memory_said(cleared_text(&report), ink, cx);
+                    }
+                    Err(e) => this.memory_said(
+                        format!("Clear Results failed: {e}"),
                         tk::ColorRole::Error,
                         cx,
                     ),
@@ -169,6 +268,81 @@ impl Shell {
                 }
                 this.memory_refresh(cx);
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use graft_core::Residency;
+    use graft_engine::ResultsUse;
+
+    fn model(tier: Tier, gb: u64) -> ResidentModel {
+        ResidentModel {
+            env: "e".into(),
+            key: gb.to_string(),
+            label: "m".into(),
+            arch: None,
+            tier,
+            bytes: gb * 1_000_000_000,
+            in_use: false,
+            residency: Residency::Auto,
+        }
+    }
+
+    fn after(models: Vec<ResidentModel>, entries: usize, mb: u64) -> MemoryState {
+        MemoryState {
+            models,
+            results: ResultsUse {
+                entries,
+                ram_bytes: mb * 1_000_000,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn unload_says_what_went_and_what_stays() {
+        let mut r = UnloadReport {
+            unloaded: vec![
+                model(Tier::Gpu, 6),
+                model(Tier::Cpu, 2),
+                model(Tier::Mmap, 9),
+            ],
+            after: after(vec![model(Tier::Gpu, 1)], 120, 5300),
+        };
+        assert_eq!(
+            unloaded_text(&r),
+            "Unloaded 3 models, freed 6.0 GB of VRAM and 2.0 GB of RAM. Still held: 1 model (1.0 GB of VRAM), 120 cached results (5.3 GB of RAM)"
+        );
+        r.unloaded.clear();
+        r.after = after(Vec::new(), 0, 0);
+        assert_eq!(
+            unloaded_text(&r),
+            "Unload All Models: no idle model was loaded"
+        );
+    }
+
+    #[test]
+    fn clear_says_what_went_and_what_stays() {
+        let mut r = ClearReport {
+            entries: 1,
+            ram_bytes: 47_000_000,
+            vram_bytes: 0,
+            after: after(Vec::new(), 0, 0),
+        };
+        assert_eq!(
+            cleared_text(&r),
+            "Cleared 1 cached result, freed 47 MB of RAM. The next run computes its steps again"
+        );
+        r.entries = 0;
+        r.after = after(Vec::new(), 2, 90);
+        assert_eq!(
+            cleared_text(&r),
+            "Clear Results: there was nothing to clear. 2 results a running job needs stay"
         );
     }
 }

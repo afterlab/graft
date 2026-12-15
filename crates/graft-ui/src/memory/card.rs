@@ -1,11 +1,12 @@
 //! The resident-model card: what every worker holds, one row per model with its tier, size and pin state,
-//! an Unload button on each, and Free VRAM / Unload All Models underneath. It sits above the status bar,
+//! an Unload button on each, then what the results kept for the next run hold, with Clear results, and Free
+//! VRAM / Unload All Models underneath. It sits above the status bar,
 //! under the VRAM and RAM readings, and follows them (hover to look, click to keep it open).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{Residency, Tier};
-use graft_engine::{MemUse, ResidentModel};
+use graft_engine::{MemUse, ResidentModel, ResultsUse};
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
 use super::{Over, gib, nearly_full, size_text};
@@ -136,6 +137,75 @@ impl Shell {
                         this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
                     }))
                 }),
+            )
+    }
+
+    /// The results kept for the next run: how many, the memory they hold of what they may hold, and Clear.
+    fn results_row(&self, r: ResultsUse, cx: &mut Context<Self>) -> Div {
+        let can = r.entries > 0;
+        let card = (r.vram_bytes > 0).then(|| {
+            chip(
+                format!("{} in VRAM", size_text(r.vram_bytes)),
+                tk::ColorRole::Faint,
+            )
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .h(theme::px_size(tk::Size::Control))
+            .child(
+                div()
+                    .w(theme::px_size(tk::Size::MemoryNameColumn))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .whitespace_nowrap()
+                    .child(
+                        div()
+                            .type_role(tk::TypeRole::Ui)
+                            .text_color(theme::color(tk::ColorRole::Foreground))
+                            .child("Cached results"),
+                    )
+                    .child(
+                        div()
+                            .type_role(tk::TypeRole::UiSmall)
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                            .child(r.entries.to_string()),
+                    ),
+            )
+            .child(tier_chip(Tier::Cpu))
+            .child(
+                div()
+                    .w(theme::px_size(tk::Size::MemorySizeColumn))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .whitespace_nowrap()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(tk::ColorRole::Foreground))
+                    .child(size_text(r.ram_bytes)),
+            )
+            .child(
+                div()
+                    .whitespace_nowrap()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(format!("of at most {}", size_text(r.ram_limit))),
+            )
+            .child(div().flex_1().min_w_0().flex().justify_end().children(card))
+            .child(
+                text_button("clear-results", "Clear results", false, can)
+                    .tooltip(|window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(
+                            "Steps that did not change are taken from these. Without them the next run computes every step.",
+                        )
+                        .build(window, cx)
+                    })
+                    .when(can, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.clear_results(cx)))
+                    }),
             )
     }
 
@@ -315,6 +385,7 @@ impl Shell {
                 .children(full)
                 .children(gpus)
                 .child(list)
+                .child(self.results_row(state.results, cx))
                 .children(pinned_host)
                 .children(note)
                 .child(footer)

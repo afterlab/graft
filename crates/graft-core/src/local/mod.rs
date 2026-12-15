@@ -33,7 +33,7 @@ use crate::{
 };
 use docs::DocTable;
 use graft_compile::JsonSeedState;
-use graft_engine::{RunEvent, Runtime, RuntimeConfig};
+use graft_engine::{RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
@@ -138,7 +138,7 @@ impl LocalEngine {
             )),
         ));
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
-        rc.memory_cache_entries = config.cache.memory_entries;
+        rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
         let seeds = Arc::new(
@@ -414,7 +414,13 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     wc.idle_timeout = config.workers.idle_timeout;
     wc.settings.memory_mode = config.workers.memory_mode.clone();
     wc.settings.device_index = config.workers.device_index;
-    wc.settings.ram_budget_bytes = config.workers.ram_budget_mb.map(|mb| mb << 20);
+    let ram = limits::machine_ram();
+    wc.settings.ram_budget_bytes = match config.workers.ram_budget_mb {
+        Some(0) => None,
+        Some(mb) => Some(mb << 20),
+        None => limits::models_ram(ram),
+    };
+    wc.settings.ram_keep_free_bytes = Some(config.cache.result_limits(ram).keep_free);
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
     wc.settings.attention = config.workers.attention.clone();
     wc.settings.preview_method = config.preview.method.clone();

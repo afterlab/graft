@@ -78,6 +78,7 @@ impl AtLaunch {
                 ram: Some(of(64)),
                 models: Vec::new(),
                 pinned_host_bytes: 0,
+                results: Default::default(),
             };
             shell.bridge.update(cx, |b, cx| b.set_memory(state, cx));
         }

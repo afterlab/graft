@@ -257,9 +257,15 @@ impl LocalEngine {
         self.runtime.free_vram(mode, target).await.map_err(other)
     }
 
-    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models").
-    pub async fn unload_all(&self) -> Result<()> {
+    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models"); says what went and
+    /// what still takes memory.
+    pub async fn unload_all(&self) -> Result<graft_engine::UnloadReport> {
         self.runtime.unload_all().await.map_err(other)
+    }
+
+    /// Drops the results kept for the next run ("Clear Results"); those a running job needs stay.
+    pub async fn clear_results(&self) -> Result<graft_engine::ClearReport> {
+        Ok(self.runtime.clear_results().await)
     }
 
     /// Unloads one resident model (`ResidentModel.env` and `.key` from `model_state`).
