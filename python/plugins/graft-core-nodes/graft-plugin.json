@@ -7172,7 +7172,7 @@
       "version": "1.0",
       "title": "Load MiniMax H3 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
       "inputs": [
         {
           "name": "file",
@@ -23612,6 +23612,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "f8fd955861d878a8d9766a3ee57262854678984edfa9b13b0ceedf03ac75fdfc",
-  "code_hash": "2d315c1b3e6a4c66e7418b11fac2feb0ae012c1237685d69ed0ac414c1670706"
+  "manifest_hash": "564e6ccd01dc6d8ce84c568c15a31031adae79cd1698b2a820b71f9c7a7998ea",
+  "code_hash": "10d1d6ca6e73ce5473c7346c8862eb1a4a45b84de942d22212fec1c8ec27aebf"
 }
