@@ -67,6 +67,8 @@ pub(super) struct TabRow {
     scroll: ScrollHandle,
     /// The tab last scrolled into view, its place, and the width it had to fit in.
     revealed: Option<(u64, usize, Pixels)>,
+    /// The tabs of the last frame, in their order.
+    order: Vec<u64>,
     /// The pinned tabs stood still at the left end in the last frame.
     pins_still: Cell<bool>,
     /// Where each tab is in the window, from the last paint.
@@ -85,6 +87,7 @@ impl TabRow {
         Self {
             scroll: ScrollHandle::new(),
             revealed: None,
+            order: Vec::new(),
             pins_still: Cell::default(),
             places: Rc::default(),
             landing: None,
@@ -618,10 +621,15 @@ impl Workspace {
         // tab opened), draw once more with or without the list.
         let overflows = self.tabs.scroll.max_offset().x > Pixels::ZERO;
         let width = self.tabs.scroll.bounds().size.width;
+        // Other tabs may be under a pointer that did not move: what it is over shows from the next frame on.
+        let order: Vec<u64> = tabs.iter().map(|t| t.uid).collect();
+        let reordered = order != self.tabs.order;
+        self.tabs.order = order;
         let (scroll, me) = (self.tabs.scroll.clone(), cx.entity_id());
         let measure = canvas(
             move |_, window, _| {
-                let changed = (scroll.max_offset().x > Pixels::ZERO) != overflows
+                let changed = reordered
+                    || (scroll.max_offset().x > Pixels::ZERO) != overflows
                     || scroll.bounds().size.width != width;
                 if changed {
                     window.on_next_frame(move |_, cx| cx.notify(me));

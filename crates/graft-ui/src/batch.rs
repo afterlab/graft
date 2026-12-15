@@ -31,6 +31,16 @@ pub(crate) struct Until {
 }
 
 impl Until {
+    #[cfg(test)]
+    pub(crate) fn of(uid: u64) -> Self {
+        Until {
+            uid,
+            batch: 0,
+            runs: 1,
+            job: None,
+        }
+    }
+
     pub(crate) fn runs(&self) -> u32 {
         self.runs
     }

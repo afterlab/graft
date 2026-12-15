@@ -170,6 +170,10 @@ impl CanvasView {
         }
     }
 
+    pub(crate) fn notice_for_test(&self) -> Option<String> {
+        self.notice.as_ref().map(|n| n.to_string())
+    }
+
     pub(crate) fn show_for_test(&mut self, scope: graft_graph::Scope, cx: &mut Context<Self>) {
         self.show_scope(scope, cx);
     }

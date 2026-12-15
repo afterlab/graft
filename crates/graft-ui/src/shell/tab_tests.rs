@@ -286,6 +286,23 @@ fn running_a_preview_keeps_it_and_its_tab_shows_the_run(cx: &mut TestAppContext)
     assert_eq!(activity(&mut t), TabActivity::Idle);
 }
 
+/// Closing a workflow leaves its runs alone; only the runs that were not queued yet do not come, and that is said.
+#[gpui_kit::test]
+fn run_until_cancelled_ends_with_its_tab(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-until");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a", "b"]);
+    let uid = t.uid("a");
+    t.act(|s, _, _| s.until = Some(crate::batch::Until::of(uid)));
+    t.close(CloseTabs::This, "b");
+    assert!(t.shell.read_with(t.cx, |s, _| s.until.is_some()));
+    t.files(&dir, &["b"]);
+    t.close(CloseTabs::This, "a");
+    assert!(t.shell.read_with(t.cx, |s, _| s.until.is_none()));
+    let said = t.canvas.read_with(t.cx, |c, _| c.notice_for_test());
+    assert!(said.is_some_and(|s| s.contains("Run Until Cancelled ends")));
+}
+
 #[gpui_kit::test]
 fn several_close_after_one_question_and_pinned_ones_stay(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-close");
