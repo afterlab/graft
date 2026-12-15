@@ -1,0 +1,76 @@
+# Hunyuan3D 2.1 (shape and paint)
+
+Image to 3D mesh: Tencent's Hunyuan3D 2.1 shape model. One image of an object goes in; a closed triangle mesh comes out
+(y-up, inside [-1.01, 1.01]^3). Texturing is the second stage, Hunyuan3D paint (below): PBR textures (base colour,
+metallic-roughness) painted from the same image.
+
+## Files
+
+| File | Size | Notes |
+|---|---|---|
+| `hunyuan_3d_v2.1.safetensors` (declared download `hunyuan3d-2.1-shape`) | 7.37 GB | DiT, ShapeVAE and DINOv2 conditioner in one file (fp16) |
+| the release's `hunyuan3d-dit-v2-1/model.fp16.ckpt` | 7.37 GB | same tensors, pickled; read with torch's weights-only loader |
+
+Put the file in any model folder (`mesh_models/` is the usual one); it is detected as kind `mesh_model`, architecture
+`hunyuan3d`. Licence: Tencent Hunyuan 3D 2.1 Community License (not for use in the EU, the UK or South Korea; see the
+licence). The upstream pipeline adds no watermark and neither does Graft.
+
+## Nodes
+
+- **Load Hunyuan3D 2.1** (`LoadHunyuan3D`): the file -> `model` (DiT), `vae` (ShapeVAE), `encoder` (DINOv2). fp16 on a GPU, fp32 on a CPU.
+- **Hunyuan3D encode image** (`Hunyuan3DEncodeImage`): image + mask -> DINOv2 tokens. The object is cropped, centred on
+  white with a 0.15 border and resized to 518 px. Give it a mask (background removal, or a PNG's transparency with
+  `mask_is = background`).
+- **Hunyuan3D shape latent** (`Hunyuan3DShapeLatent`): 50 flow steps, CFG 5 by default; 4096 tokens x 64 channels.
+- **Hunyuan3D decode shape** (`Hunyuan3DDecodeShape`): the ShapeVAE field on a 256^3 grid (384 or 512 for detail),
+  marching cubes at level 0 -> `Mesh`, plus vertex and face counts. Save it with **Save mesh** (GLB or OBJ).
+
+Example: `examples/hunyuan3d-shape.graft` (image -> GLB with a poster).
+
+## Defaults and limits
+
+- One image per run (a batch is refused; map over a list for several).
+- VRAM: the DiT is 3.3 B parameters (6.6 GB in fp16); the three networks load one at a time. Decoding cost grows with
+  the cube of `resolution`; `chunk` trades speed for memory.
+- No mesh simplification or floater removal: the mesh is the raw marching-cubes surface (about 0.3-1 M faces at 256).
+- The DiT and VAE are a clean-room implementation; the conventions the weight layout leaves open are listed in
+  `src/graft_3d/hunyuan3d/SOURCE.md` and checked on real weights with `python -m graft_3d.hunyuan3d.probe <file>`.
+
+## Paint (PBR textures)
+
+### Files
+
+| Files | Size | Notes |
+|---|---|---|
+| the release folder `hunyuan3d-paintpbr-v2-1/` (tencent/Hunyuan3D-2.1) | 4.3 GB used | `model_index.json`, `unet/` (`config.json`, `diffusion_pytorch_model.bin`: multi-view UNet + reference UNet, fp16), `vae/` (`config.json`, `diffusion_pytorch_model.bin`), `scheduler/`. Its `text_encoder/`, `image_encoder/` and `tokenizer/` are not read and may be left out; never copy the folder's `.py` files, Graft does not use them |
+| DINOv2 ViT-g/14 folder (declared download `dinov2-giant`, facebook/dinov2-giant, Apache-2.0) | 4.5 GB | `config.json`, `model.safetensors` |
+| a Real-ESRGAN x4 model (optional, `upscale_models/`) | 64 MB | upscales the painted views before the bake |
+
+Put both folders in a model folder (`mesh_models/` works): the paint folder is detected as kind `mesh_model`,
+architecture `hunyuan3d_paint`; the DINOv2 folder as `image_encoder`, `dinov2`. The paint weights carry the same Tencent
+Hunyuan 3D 2.1 Community License as the shape model.
+
+### Nodes
+
+- **Load Hunyuan3D 2.1 paint** (`LoadHunyuan3DPaint`): the paint folder and the DINOv2 folder -> `paint` (both UNets),
+  `vae`, `encoder` (DINOv2 ViT-g; the shape model's DINOv2-L does not fit).
+- **Hunyuan3D paint views** (`Hunyuan3DPaintViews`): a mesh -> orthographic views around it (fitted to [-1, 1]^3) with its
+  normal and position maps. Default views: front, right, back, left, top, bottom (`azimuth:elevation` pairs, editable);
+  `front` names the mesh axis the object faces (`+z` for the shape model's meshes), so view 0 matches the image prompt.
+- **Hunyuan3D paint** (`Hunyuan3DPaint`): image (+ mask) and the views -> albedo and metallic-roughness views (glTF
+  packing: G roughness, B metallic). 30 DDIM steps (v-prediction, zero-terminal-SNR schedule), CFG 3 on the image prompt.
+  The image is cropped to the object and centred on white, as for the shape model.
+- **Hunyuan3D bake texture** (`Hunyuan3DBakeTexture`): the mesh, its views and the painted (optionally upscaled) views ->
+  the mesh with a UV atlas (xatlas), a base-colour texture and a metallic-roughness texture (2048 px by default), unseen
+  texels filled and seams padded, plus the fraction of texels a view saw. Save it with **Save mesh** as GLB.
+
+Example: `examples/hunyuan3d-paint.graft` (image -> shape -> paint -> Real-ESRGAN x4 -> bake -> PBR GLB with a poster).
+
+### Defaults and limits
+
+- VRAM: the two UNets (about 2 B parameters together, fp16), the VAE and DINOv2 load one at a time; six views and two
+  materials run as one batch of 12 per pass (two passes per step with CFG). The release quotes about 21 GB for texturing.
+- The mesh is not simplified before unwrapping; the raw shape mesh (0.3-1 M faces) unwraps in tens of seconds.
+- No texture inpainting model: texels no view sees (deep concavities) are filled from their neighbours.
+- Clean-room implementation from the reports and the weight layout; the conventions the layout leaves open are listed in
+  `src/graft_3d/hunyuan3d/SOURCE.md` and checked on real weights with `python -m graft_3d.hunyuan3d.paint.probe`.

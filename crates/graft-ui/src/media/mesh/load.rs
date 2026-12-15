@@ -153,7 +153,7 @@ fn group(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -410,8 +410,10 @@ fn texture_from_gltf(data: gltf::image::Data) -> Option<Texture> {
             };
             let bytes: Vec<u8> = data
                 .pixels
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]).to_be_bytes()[0])
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c).to_be_bytes()[0])
                 .collect();
             match channels {
                 4 => image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(w, h, bytes)?),
@@ -496,10 +498,7 @@ fn add_gltf_mesh(
             }
         };
         let tris: Vec<[u32; 3]> = match mode {
-            Mode::Triangles => indices
-                .chunks_exact(3)
-                .map(|c| [c[0], c[1], c[2]])
-                .collect(),
+            Mode::Triangles => indices.as_chunks::<3>().0.to_vec(),
             Mode::TriangleStrip => (2..indices.len())
                 .map(|i| {
                     if i % 2 == 0 {
@@ -584,12 +583,10 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut b = Builder::new();
-    let (mut v, mut vt, mut vn, mut vc): (
-        Vec<[f32; 3]>,
-        Vec<[f32; 2]>,
-        Vec<[f32; 3]>,
-        Vec<[f32; 4]>,
-    ) = Default::default();
+    let mut v: Vec<[f32; 3]> = Vec::new();
+    let mut vt: Vec<[f32; 2]> = Vec::new();
+    let mut vn: Vec<[f32; 3]> = Vec::new();
+    let mut vc: Vec<[f32; 4]> = Vec::new();
     let mut names: HashMap<String, u32> = HashMap::new();
     let mut material = 0u32;
     let mut have_default = false;

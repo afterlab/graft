@@ -1,0 +1,42 @@
+# RelayVSR
+
+Streaming video super-resolution, 4x or 2x, in the restoration pack (`graft.restore`). A large model and a small one
+share the work: the reference model (Wan 2.2 TI2V-5B adapted for super-resolution) makes one reference latent frame in
+one step every `window - 1` frames and at the last frame, and the decoder (a 10-block grouped-query network of about
+32 M parameters) reconstructs every frame from the frame itself, its predecessor and the two references around it. The
+references keep detail and colour steady across the clip, which also damps the flicker generated video tends to have.
+
+## Files
+
+| File | Folder | Size | What |
+| --- | --- | --- | --- |
+| `relayvsr_x4_int8_convrot.safetensors` | `diffusion_models` | 5.2 GB | x4 reference model (int8 ConvRot linears, prompt embedding included) |
+| `relayvsr_flash_vae_x4_fp32.safetensors` | `vae` | 128 MB | x4 decoder |
+| `relayvsr_x2_lightx2v_int8_convrot.safetensors` | `diffusion_models` | 5.2 GB | native x2 reference model (lightx2v/RelayVSR_X2) |
+| `relayvsr_flash_vae_x2_fp32.safetensors` | `vae` | 128 MB | x2 decoder |
+
+All four are declared downloads (Comfy-Org/RelayVSR, Apache-2.0). The release's own files (kopper/RelayVSR
+`wan.safetensors` / `flash.safetensors`, lightx2v/RelayVSR_X2 `wan_x2` / `flash_x2`, bf16, diffusers names) load too.
+The model and the decoder must have the same scale; the x2 and x4 decoders have the same shapes and are told apart by
+their metadata (or an `x2` in the file name).
+
+## Nodes
+
+- **Load RelayVSR model** (`LoadRelayVSRModel`): the reference model; int8 layers keep their storage, auto computes in bf16
+  on a GPU (the release's precision).
+- **Load RelayVSR decoder** (`LoadRelayVSRDecoder`).
+- **RelayVSR upscale video** (`RelayVSRUpscaleVideo`): `window` (16: a reference every 15 frames; larger leaves more frames
+  to the decoder alone), `seed` (the reference noise), `scale` (0 = native; a smaller factor resizes the native result).
+  Frame rate and audio are kept.
+
+## Defaults and limits
+
+- One flow step at t = 1000 with the stored prompt, no CFG, as the release.
+- Inputs are padded to 8 px (x4) or 16 px (x2) and cropped back. The reference model attends to the last 4 reference
+  frames in a 22 x 40 token window (176 x 320 input px at x4), the decoder to its window's two references and the
+  previous frame in 48 x 48 and 24 x 24 token windows; large frames cost linearly, not quadratically.
+- The clip is held in memory (frames in, frames out): load it with Load video clip in memory mode and keep long or very
+  large clips to a range.
+- The RelayVSR model files carry the Wan 2.2 TI2V-5B layout, so the model list may also show plain Wan 2.2 5B files; those
+  are refused with a message (they have no low-quality projection).
+- Example: `examples/relayvsr-upscale-video-x4.graft` (16 frames at 320 x 240 to 1280 x 960). Template: RelayVSR video upscale.

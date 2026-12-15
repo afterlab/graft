@@ -12,6 +12,9 @@ use super::{
     raster::{self, Camera, Frame},
 };
 use crate::canvas::viewport::Lod;
+
+/// The picture's bounds at the last paint and the window's scale then.
+type Stage = (Bounds<Pixels>, f32);
 use crate::media::{
     kind::MediaSource,
     pool,
@@ -98,7 +101,7 @@ pub struct MeshViewer {
     rendering: bool,
     millis: Option<f32>,
     /// The picture's bounds at the last paint (logical px) and the window's scale then.
-    stage: Rc<Cell<Option<(Bounds<Pixels>, f32)>>>,
+    stage: Rc<Cell<Option<Stage>>>,
     drag: Option<(Drag, Point<Pixels>)>,
     retired: Vec<Arc<RenderImage>>,
     events: async_channel::Sender<Event>,

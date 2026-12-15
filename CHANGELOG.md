@@ -5,6 +5,39 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-15
+
+The 3D and Restoration release: image to 3D mesh models with a mesh viewer, and one-step image and video upscaling,
+streaming video super-resolution and face restoration.
+
+### Added
+
+- **3D.** Hunyuan3D 2.1 (shape generation and multi-view PBR texture painting), TRELLIS.2 (the full cascade up to 1024,
+  with a game-ready GLB export: cleaned, simplified, UV-unwrapped and baked without CUDA mesh libraries) and Pixal3D
+  (pixel-aligned image to 3D, single and multi-view). A mesh value, GLB and OBJ export, a rendered preview, voxel to mesh
+  and mesh clean-up nodes come with them, and the app opens GLB, glTF and OBJ outputs in a 3D mesh viewer.
+- **Restoration.** SeedVR2 one-step image and video upscaling, RelayVSR 4x and 2x streaming video super-resolution (with
+  a template), and Restore faces with GFPGAN v1.4 and RestoreFormer++. Video clean-up nodes: deinterlace, deflicker,
+  temporal denoise, stabilise, detect and crop black bars, and perspective and keystone correction.
+- **Model files.** Merge checkpoints and bake LoRAs into a new checkpoint file (with an example); SD 1.x T2I-Adapter
+  pickles load from a `t2i_adapter` folder (read weights-only, never executed).
+- **Interface.** Preferences > Models holds the model folders. A text encoder node lists only the files its family takes,
+  and when a template's encoder is missing it says which one it needs and offers it for download.
+- Each family comes with an example workflow and a family page in `docs/families`.
+
+### Changed
+
+- MCP: `edit_graph` is easier to learn (one name for the node type everywhere), and size inputs take `WxH`.
+- Regional prompts (area, percent and mask conditioning) share one picture on SD 1.x, SDXL, FLUX.1 and Z-Image: each
+  region's part of the picture reads its own prompt in attention instead of being pasted back afterwards.
+- Fast LLM decode on a card is a CUDA graph of the decode step and gives the same text as without it.
+
+### Fixed
+
+- Staged weight copies wait for the current stream, so a block is never read before it has arrived.
+- umT5 scaled-fp8 linears run dequantised, and OpenCLIP text-encoder LoRAs (te2) bake into checkpoints.
+- The CPU PyTorch setup plan no longer includes CUDA wheels on Linux.
+
 ## [0.1.0-alpha.6] - 2026-12-15
 
 The Audio and music release: music generation, stem separation, sound for video, speech synthesis and transcription, with

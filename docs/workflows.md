@@ -242,3 +242,5 @@ bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-so
 `kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices` and `whisper-subtitles` (`graft-tts`). Templates for the audio families
 (`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
 `mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`) are in Library sidebar > Templates.
+
+The 3D and restoration packs bring `hunyuan3d-shape`, `hunyuan3d-paint`, `trellis2-structure-512`, `trellis2-decode-512` and `trellis2-image-to-glb-512` (`graft-3d`), and `seedvr2-upscale-image`, `seedvr2-upscale-video`, `relayvsr-upscale-video-x4` and `sdxl-face-restore` (`graft-restore`). The `relayvsr-video-upscale` template is in Library sidebar > Templates.
