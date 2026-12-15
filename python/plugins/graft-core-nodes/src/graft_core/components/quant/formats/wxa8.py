@@ -26,6 +26,8 @@ import torch
 from graft_core.components.quant.formats.int8 import Int8Weight, rotate
 from graft_core.components.quant.spec import QuantBuffers, UnsupportedFormat
 
+_DECODE_WEIGHTS = 16 * 1024 * 1024  # weights decoded to int8 in one band
+
 
 def _unplane(packed: torch.Tensor, k: int, width: int) -> torch.Tensor:
     """`[N, k*width/8]` bytes -> `[N, k]` codes of `width` bits (column c: byte c // (8/width), bit width*(c % (8/width)))."""
@@ -117,22 +119,29 @@ class WxA8Weight(QuantBuffers):
             w = w + corr.to(device=device, dtype=torch.float32).t().unsqueeze(-1)
         return w.reshape(n, k).to(dtype)
 
-    def decode_int8(self) -> DecodedInt8Weight:
+    @torch.compiler.disable
+    def decode_int8(self, device: Any = None) -> DecodedInt8Weight:
         """The int8 grid of the stored basis (what `_dense_rotated` builds before the channel scale), kept as int8 so the
-        layer runs on `torch._int_mm` with 8-bit storage; the asymmetric correction stays a small side tensor."""
+        layer runs on `torch._int_mm` with 8-bit storage; the asymmetric correction stays a small side tensor. Decoded a
+        band of rows at a time: the codes and levels in between are 4 to 8 bytes per weight."""
+        device = self.weight.device if device is None else torch.device(device)
         n, k = self.shape
         bits, g = self.bits, self.group_size
-        codes = unpack_codes(self.weight, k, bits)
         book = getattr(self, "weight_codebook", None)
-        if book is not None:
-            levels = book.to(torch.float32)[codes.long()]
-        else:
-            levels = codes.to(torch.float32) - float(1 << (bits - 1))
-        grid = (levels.reshape(n, k // g, g) * self.weight_s_rel.to(torch.float32).unsqueeze(-1)).round_().clamp_(-127, 127)
-        tensors = {"weight": grid.reshape(n, k).to(torch.int8), "weight_scale": self.weight_s_channel.to(torch.float32).reshape(n, 1)}
+        book = None if book is None else book.to(device=device, dtype=torch.float32)
+        grid = torch.empty((n, k), dtype=torch.int8, device=device)
+        rows = max(1, _DECODE_WEIGHTS // k)
+        for lo in range(0, n, rows):
+            codes = unpack_codes(self.weight[lo:lo + rows].to(device), k, bits)
+            levels = codes.to(torch.float32) - float(1 << (bits - 1)) if book is None else book[codes]
+            s_rel = self.weight_s_rel[lo:lo + rows].to(device=device, dtype=torch.float32)
+            band = levels.reshape(-1, k // g, g).mul_(s_rel.unsqueeze(-1)).round_().clamp_(-127, 127)
+            grid[lo:lo + rows] = band.reshape(-1, k).to(torch.int8)
+        scale = self.weight_s_channel.to(device=device, dtype=torch.float32).reshape(n, 1)
+        tensors = {"weight": grid, "weight_scale": scale}
         for name in ("weight_correction", "input_scale"):
             if getattr(self, name, None) is not None:
-                tensors[name] = getattr(self, name)
+                tensors[name] = getattr(self, name).to(device)
         return DecodedInt8Weight(self.spec, self.shape, tensors)
 
     @staticmethod

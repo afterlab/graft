@@ -86,6 +86,24 @@ def _decode_caps(device: str | torch.device) -> policy.Capabilities:
     return caps
 
 
+def _decodes_at_load(module: nn.Module, state: Mapping[str, torch.Tensor], device: str | torch.device) -> bool:
+    """Whether the grouped w*a8 linears of `module` become int8 at load, or stay packed because the int8 model would
+    not leave the card room (`policy.decodes_at_load`)."""
+    if not torch.cuda.is_available():
+        return True
+    device = torch.device(device)
+    card = torch.cuda.get_device_properties(device if device.type == "cuda" else torch.cuda.current_device()).total_memory
+    size = 0
+    for name, child in module.named_modules():
+        if type(child) is nn.Linear:
+            weight = state.get(f"{name}.weight")
+            size += child.in_features * child.out_features if hasattr(weight, "decode_int8") else 0
+    if policy.decodes_at_load(size, card):
+        return True
+    policy.log.info("w*a8 weights stay packed: %.1f GB as int8 on a %.1f GB card; each layer is decoded when it runs", size / 1e9, card / 1e9)
+    return False
+
+
 def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
                   *, compute: str | None = None, device: str | torch.device = "cpu"):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
@@ -95,6 +113,7 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
     from graft_core.components.quant import QuantEmbedding, QuantLinear
 
     keep: set[str] = set()
+    decode = _decodes_at_load(module, state, device)
     counts = Counter(id(p) for _, p in module.named_parameters(remove_duplicate=False))
     for name, child in list(module.named_modules()):
         if type(child) is nn.Embedding and is_quant_weight(state.get(f"{name}.weight")):
@@ -118,8 +137,8 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         has_bias = child.bias is not None
         if is_quant_weight(weight):
             weight.fit((child.out_features, child.in_features))
-            if policy.decide(weight.spec, _decode_caps(device), policy.configured_mode(compute),
-                             compute_dtype=compute_dtype) == policy.DECODE and hasattr(weight, "decode_int8"):
+            if decode and hasattr(weight, "decode_int8") and policy.decide(
+                    weight.spec, _decode_caps(device), policy.configured_mode(compute), compute_dtype=compute_dtype) == policy.DECODE:
                 weight = weight.decode_int8()
             new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)
             kind = "quant"
@@ -158,7 +177,7 @@ def load_quantized(
     `storage` re-types the plain floating weights of linears first (fp8 from bf16, bf16 from fp8, ...); GGUF
     blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
     setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
-    when the device can run int8 matmul.
+    when the device can run int8 matmul and the decoded model leaves it room.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """

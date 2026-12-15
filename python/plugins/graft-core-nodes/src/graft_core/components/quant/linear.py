@@ -17,7 +17,6 @@ from torch import nn
 
 from graft_core.components.quant import native, policy
 from graft_core.components.quant.formats.int8 import hadamard, rotate
-from graft_core.components.quant.formats.wxa8 import DecodedInt8Weight
 from graft_core.components.quant.spec import QuantBuffers
 
 
@@ -74,13 +73,14 @@ class QuantLinear(nn.Module):
         return self.qweight.spec
 
     def route(self, device: Any) -> str:
-        """`native` or `dequant` on `device` (cached per device); `decode` layers are int8 by now and run native."""
+        """`native` or `dequant` on `device` (cached per device); `decode` layers run native: int8 since the load, or
+        packed and decoded to int8 by each call."""
         device = torch.device(device)
         route = self._routes.get(device)
         if route is None:
             route = policy.decide(self.qweight.spec, policy.capabilities(device), self.compute, compute_dtype=self.compute_dtype)
-            if route == policy.DECODE:  # native once decoded to int8 at load, per-call dequant while still packed
-                route = policy.NATIVE if isinstance(self.qweight, DecodedInt8Weight) else policy.DEQUANT
+            if route == policy.DECODE:
+                route = policy.NATIVE
             self._routes[device] = route
         return route
 
@@ -105,6 +105,8 @@ class QuantLinear(nn.Module):
         return F.linear(x, weight, bias)
 
     def _native(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype) -> torch.Tensor | None:
+        if hasattr(w, "decode_int8"):  # packed w*a8: the int8 grid for this call only
+            w = w.decode_int8(x.device)
         if not hasattr(w, "weight_scale"):
             return None
         scale, bias = w.weight_scale, self.bias
