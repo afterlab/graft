@@ -175,7 +175,7 @@
           "from": "n_r1:references"
         },
         "text": {
-          "value": "Video 1 continues: the same people and place, the camera keeps moving the way it does in Video 1, the voices and the sound carry on."
+          "value": "<Video 1> continues: the same people and place, the camera keeps moving the way it does in <Video 1>, the voices and the sound carry on."
         }
       }
     },
@@ -344,7 +344,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "Video 1 continues: the same people and place, the camera keeps moving the way it does in Video 1, the voices and the sound carry on.",
+        "default": "<Video 1> continues: the same people and place, the camera keeps moving the way it does in <Video 1>, the voices and the sound carry on.",
         "widget": {
           "prompt": {}
         }

@@ -191,7 +191,7 @@
           "from": "n_r2:references"
         },
         "text": {
-          "value": "Picture 1 stands by a sunlit window and speaks to the camera in the voice of Audio 1, small natural head movements, the camera slowly pushes in. Clear close-up speech, quiet room tone."
+          "value": "The cartoon fox from <Picture 1> stands by a sunlit window, looks at the camera and says in a voice that follows the timbre of <Audio 1>: \"Good morning. The snow came early this year, so I am staying in.\" Small natural head movements, the camera slowly pushes in. Quiet room tone."
         }
       }
     },

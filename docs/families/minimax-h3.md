@@ -48,8 +48,7 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Memory: the encoder needs about 16 GB on the card. Set `residency` on LoadTextEncoder to `unload_after_use` so it
   leaves before the DiT loads; the encode output is cached on disk, so it only loads again when a prompt changes.
   `device = cpu` or `stream` run it on smaller cards (slow).
-- Limits: H3-Image edit pictures and H3 FL2VA keyframes go through the encoder (see below); Ref2VA reference blocks
-  are not wired yet.
+- H3-Image edit pictures, H3 FL2VA keyframes and Ref2VA pictures and videos go through the encoder too (see below).
 
 ## Timestep modulation (pruned files)
 
@@ -103,7 +102,9 @@ the same projection with the time embedder.
   clips, 12 in all; audio never alone) for `TextEncodeMiniMaxH3References` with the latent and both VAEs. The order is
   the meaning: labels `<Picture i>`, `<Video k>`, `<Audio j>` are numbered per kind in list order (a video's sound is
   labelled `<Audio j>` just before its `<Video k>`) and the references sit on the rotary clock in that order. A picture
-  is resized (LANCZOS) to a short edge of 2048, whatever the canvas; a video goes to 24 fps by dropping and repeating
+  is shrunk (LANCZOS) to the clip's pixel area, or with `picture_size` set to `release (2048)` resized to a short edge of
+  2048 as MiniMax does. That size is made for 768p clips: at 640x384 the opening frames came out hazy or dissolved from
+  the prompt's place into the picture's, and a run took almost twice as long. A video goes to 24 fps by dropping and repeating
   frames, is cut to the clip's length and put on the H3 canvas of its own aspect (at least 22 frames; 2 to 15 s
   documented); sound is cut to the clip's length, made stereo and resampled to 32 kHz (Graft's windowed-sinc
   resampler with torchaudio's default kernel; diffusers calls torchaudio). The encoder reads each label, a picture's
@@ -114,6 +115,9 @@ the same projection with the time embedder.
   are the release's): a picture takes one rotary unit, an audio clip its latent count, a video and its sound the larger
   of the two spans; visual reference rows are held at `max(t, 0.999)` with a fixed seeded noise, reference sound rows
   stay clean (t = 1). References never set the canvas or the length: the latent does.
+  In the prompt, say what the picture shows ("the woman from <Picture 1>"): with the bare label the model may invent another
+  subject. The background of a picture tends to come along with its subject. Put spoken words in quotes; without them the
+  model may repeat the words of the voice reference.
 - Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video clip,
   Video frames, Batch to list, List index -1, Frame guide at 0, then Concat videos without the repeated frame), or the
   clip as a Ref2VA video reference with its sound (`h3-continue-clip-ref2va`).

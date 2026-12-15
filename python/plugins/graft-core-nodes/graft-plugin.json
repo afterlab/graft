@@ -10386,7 +10386,7 @@
         {
           "name": "image",
           "ty": "Image",
-          "description": "A picture reference (encoded at a 2048 short edge, whatever the canvas).",
+          "description": "A picture reference.",
           "optional": true,
           "constraints": {}
         },
@@ -14501,6 +14501,22 @@
             "prompt": {}
           },
           "default": ""
+        },
+        {
+          "name": "picture_size",
+          "ty": "String",
+          "description": "The size picture references are encoded at. match clip shrinks them to the clip's pixel area (never enlarges); release uses a 2048 short edge as MiniMax does: more detail for clips at 768 and up, slower, and on small clips the picture can take over the first frames.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "match clip",
+              "release (2048)"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "match clip"
         }
       ],
       "outputs": [
@@ -23612,6 +23628,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "2620e06d94dab8c618fbc524ac3e8bd4d7e150445186317144c4ffbc198e1762",
-  "code_hash": "40fafeccdf6861033bf4df541ff803c4413904d6442ca795e90aa6f4586016fd"
+  "manifest_hash": "475cd28dcdc736974ba2696e2b3dd1b99c60a0da2ab751b7c90899a570e73511",
+  "code_hash": "8a3b6c32ddcbc5c2c77fd30147f85fff9a1767d203f1b63bd5ebaa9548f6c8b3"
 }

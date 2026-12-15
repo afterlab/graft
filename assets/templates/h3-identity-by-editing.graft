@@ -295,7 +295,7 @@
           "from": "n_r1:references"
         },
         "text": {
-          "value": "Picture 1 walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps."
+          "value": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps."
         }
       }
     },
@@ -477,7 +477,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "Picture 1 walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps.",
+        "default": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps.",
         "widget": {
           "prompt": {}
         }

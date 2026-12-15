@@ -7,7 +7,8 @@ soundtrack, optional) and 3 audio clips (never alone). The order labels them in 
 advances the shared audio/video rotary clock, so another order is another request.
 
 Normalisation (diffusers `MiniMaxH3Ref2VASetupStep`): a picture is resized (Lanczos) to a short edge of 2048, both sides
-rounded to 32, whatever the canvas (1:4 to 4:1); a video goes onto 24 fps by dropping and repeating whole frames, is cut to
+rounded to 32, whatever the canvas (1:4 to 4:1), or, with `picture_area`, only shrunk to the clip's own pixel area: on a
+canvas below the release's 768 a 2048 picture has several times the rows of the clip and takes over its first frames; a video goes onto 24 fps by dropping and repeating whole frames, is cut to
 the generated frame count and put (Lanczos) on the H3 canvas of its own aspect; a soundtrack or audio clip is cut to the
 generated duration at its own rate, made stereo and resampled to 32 kHz (Graft's windowed-sinc resampler, torchaudio's
 default kernel; the reference uses torchaudio itself).
@@ -117,20 +118,21 @@ def uint8_frames(pixels: torch.Tensor) -> np.ndarray:
     return np.clip(np.rint(arr * 255.0), 0, 255).astype(np.uint8)
 
 
-def image_size(width: int, height: int, short_edge: int = IMAGE_SHORT_EDGE, multiple: int = C.CANVAS_MULTIPLE) -> tuple[int, int]:
-    """(width, height) a picture reference is encoded at."""
+def image_size(width: int, height: int, short_edge: int = IMAGE_SHORT_EDGE, multiple: int = C.CANVAS_MULTIPLE,
+               area: int | None = None) -> tuple[int, int]:
+    """(width, height) a picture reference is encoded at: the release's short edge, or shrunk to `area` pixels."""
     if width > 4 * height or height > 4 * width:
         raise g.UserError(f"a MiniMax H3 picture reference is within 1:4 and 4:1, got {width}x{height}")
-    scale = short_edge / min(width, height)
+    scale = short_edge / min(width, height) if area is None else min(1.0, math.sqrt(area / (width * height)))
     return max(multiple, round(width * scale / multiple) * multiple), max(multiple, round(height * scale / multiple) * multiple)
 
 
-def normalize_image(pixels: torch.Tensor) -> Any:
+def normalize_image(pixels: torch.Tensor, area: int | None = None) -> Any:
     """A picture [H, W, 3] (float 0..1) -> PIL RGB at its encode size (Lanczos)."""
     from PIL import Image
 
     pic = Image.fromarray(uint8_frames(pixels[None])[0])
-    size = image_size(*pic.size)
+    size = image_size(*pic.size, area=area)
     return pic if pic.size == size else pic.resize(size, Image.Resampling.LANCZOS)
 
 
@@ -185,7 +187,7 @@ class Normalized:
         return self.audio is not None
 
 
-def normalize(refs: H3References, num_frames: int, log: Any = None) -> list[Normalized]:
+def normalize(refs: H3References, num_frames: int, log: Any = None, picture_area: int | None = None) -> list[Normalized]:
     """The references on H3's own rates and sizes for a clip of `num_frames` (17n+5) frames, in packed order."""
     items = list(refs.items)
     if not items:
@@ -199,7 +201,7 @@ def normalize(refs: H3References, num_frames: int, log: Any = None) -> list[Norm
         if r.kind == "image":
             if r.pixels is None:
                 raise g.UserError(f"reference {n} is a picture without pixels")
-            out.append(Normalized("image", image=normalize_image(r.pixels[0])))
+            out.append(Normalized("image", image=normalize_image(r.pixels[0], picture_area)))
         elif r.kind == "video":
             if r.pixels is None or r.pixels.ndim != 4:
                 raise g.UserError(f"reference {n} is a video without frames [F, H, W, 3]")
