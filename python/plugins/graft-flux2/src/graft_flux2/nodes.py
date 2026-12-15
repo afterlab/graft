@@ -12,12 +12,16 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf
 from graft_core.text import encoders
+from graft_core.text import nodes as core_text
 from graft_core.text.api import encode_with
+from graft_core.text.schedule import schedulable
 
 from graft_flux2 import family, rules  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.loaders import LOADER
 from graft_flux2.network import TEXT_ENCODER, UnsupportedTransformer, inspect_transformer
 from graft_flux2.text import DEV_RECIPE, MAX_LENGTH, RECIPE, dev_recipe, klein_recipe
+
+from graft_flux2.flux3 import nodes as _flux3_nodes  # noqa: F401,E402  (the FLUX 3 family and nodes)
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -81,7 +85,7 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     title="Text encode (FLUX.2)",
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "flux2 prompt", "klein prompt", "qwen3 prompt", "prompt", "negative prompt"],
-    description="Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load text encoder, family flux2), the chat template "
+    description="Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load FLUX.2 klein text encoder), the chat template "
                 "with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, "
                 "Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers "
                 "10, 20 and 30. A negative prompt (base models) is a second encode.",
@@ -97,6 +101,7 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_length: int = MAX_LENGTH) -> dict:
     n = int(max_length)
     if clip.descriptor.get("encoder") == "mistral":
@@ -120,7 +125,7 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
     keywords=["CLIPLoader", "flux2 dev text encoder", "mistral 3 small", "mistral_3_small_flux2"],
     description="Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only "
                 "the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about "
-                "12 GB and runs resident in its own phase before the transformer loads. klein uses Load text encoder (family flux2).",
+                "12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
         In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
@@ -137,6 +142,31 @@ def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: st
     layers = max(DEV_RECIPE.taps.layers)
     return {"clip": encoders.load_handle(ctx, file, arch="flux2", slot="text", layers=layers, storage=storage, device=device,
                                          residency=residency, expect=("mistral",))}
+
+
+@g.node(
+    id="LoadFlux2KleinTextEncoder",
+    version="1.0",
+    title="Load FLUX.2 klein text encoder",
+    category="loaders/text-encoders",
+    keywords=["CLIPLoader", "flux2 klein text encoder", "qwen3 4b", "qwen3 8b", "qwen_3_4b", "qwen_3_8b", "load clip"],
+    description="Load the Qwen3 text encoder of FLUX.2 klein: Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed "
+                "safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs "
+                "the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+    inputs=[
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("storage", "String", default="auto", choices=list(core_text.STORAGE), advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("device", "String", default="auto", choices=list(core_text.DEVICES), advanced=True,
+           description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
+        g.residency_input(),
+    ],
+    outputs=[Out("clip", "Clip<flux2>", label="Text encoder")],
+    device="cpu",
+    cache="memory",
+)
+def load_flux2_klein_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+    return core_text.load_text_encoder(ctx, file=file, family="flux2", storage=storage, device=device, vision="off", residency=residency)
 
 
 @g.node(

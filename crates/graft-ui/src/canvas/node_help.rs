@@ -26,8 +26,8 @@ impl CanvasView {
             .resolve(&ty)
             .map_or_else(|| ty.to_string(), |s| s.title.clone());
         match crate::help::node_page(self.editor.catalog(), &ty) {
-            Some(path) => {
-                if let Err(e) = crate::help::show_page(&title, &path, cx) {
+            Some(page) => {
+                if let Err(e) = crate::help::show_page(&title, &page, cx) {
                     self.notice(e);
                 }
             }

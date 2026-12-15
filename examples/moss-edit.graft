@@ -1,0 +1,359 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0032",
+  "meta": {
+    "title": "MOSS-Image edit with the edit LoRA",
+    "description": "Edit one picture with the MOSS edit LoRA on MOSS-Image SFT: the source scaled to one megapixel and encoded, added as the reference of both the prompt and the negative (reference tokens at t = 0, attending only to themselves), the output the size of the source (its latent at denoise 1), 30 Euler steps at CFG 4 with the negative side skipping block 22.",
+    "tags": [
+      "moss",
+      "edit",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMossModel",
+      "title": "MOSS-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        },
+        "uncond_skip_layer": {
+          "value": 22
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3.5-9B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.2 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Give the fox a red knitted scarf. Keep the fox, its pose, the trees, the snow and the composition unchanged."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "MOSS edit LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "moss"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 1
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Source",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_rpos": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference (prompt)",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_rneg": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference (negative)",
+      "inputs": {
+        "conditioning": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_rpos:conditioning"
+        },
+        "negative": {
+          "from": "n_rneg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "moss-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            275
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            400,
+            500
+          ]
+        },
+        "n_load": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            775,
+            575
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            775,
+            1525
+          ]
+        },
+        "n_rpos": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_rneg": {
+          "pos": [
+            1150,
+            225
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            450
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1525,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1525,
+            250
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c44",
+  "meta": {
+    "title": "SD 1.5 tiled upscale",
+    "description": "Upscale a picture two times and re-render it tile by tile with an SD 1.5 checkpoint at denoise 0.3 (512 px tiles, 20 steps, CFG 7), with a band seam fix.",
+    "tags": [
+      "sd15",
+      "upscale",
+      "tiled"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "title": "Checkpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sd15"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "highly detailed, sharp focus, fine texture"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, bad anatomy, watermark, signature, jpeg artifacts"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Image",
+      "inputs": {}
+    },
+    "n_up": {
+      "type": "graft.core@1.0/TiledUpscale",
+      "title": "Tiled upscale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "upscale_by": {
+          "value": 2
+        },
+        "tile_width": {
+          "value": 512
+        },
+        "tile_height": {
+          "value": 512
+        },
+        "tile_padding": {
+          "value": 32
+        },
+        "mask_blur": {
+          "value": 8
+        },
+        "seam_fix": {
+          "value": "band"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 0.3
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "sd15-tiled-upscale"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            600
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            280
+          ]
+        },
+        "n_up": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1200,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

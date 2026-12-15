@@ -10,6 +10,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `sdxl-basic` | the smallest SDXL text-to-image graph |
 | `sdxl-detail-pass` | SDXL group image, SAM 3 finds the people, Detail Pass redraws each at denoise 0.4, then a 2x upscale colour matched back (needs a SAM 3 file) |
 | `sdxl-detail-daemon` | SDXL with a Detail Daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
+| `sdxl-prompt-schedule` | SDXL with a scheduled prompt (`[cabin:castle:0.4]`) and a Variation seed at strength 0.15 |
 | `sdxl-hires-fix` | SDXL with a latent upscale and a second pass |
 | `sdxl-vpred-basic` | smallest complete v-prediction SDXL graph, recipe interface |
 | `sdxl-vpred-ztsnr` | v-prediction with zero-terminal SNR |
@@ -25,11 +26,18 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
 | `anima` | Anima base text to image at 1024x1024: Qwen3 0.6B prompt and negative, 30 er_sde steps, CFG 4.5 |
 | `anima-turbo` | An Anima turbo model or a turbo-style merge: 12 Euler steps at CFG 1 |
+| `krea-2-turbo` | Krea 2 Turbo at 1024x1024, 8 steps, no guidance |
+| `krea-2-raw-turbo-lora` | Krea 2 Raw with the Turbo LoRA, sampled as Turbo (8 steps, no guidance) |
+| `krea-2-edit` | Krea 2 Turbo with a Krea 2 edit LoRA edits `input/source.png` from an instruction (grounded prompt, reference fitted to the output) |
 | `flux2-klein-4b` | FLUX.2 klein 4B: Qwen3-4B text encoder, 1024x1024, 4 steps at CFG 1 |
 | `flux2-klein-edit` | FLUX.2 klein two-reference edit: two pictures as references 1 and 2 (`input/source.png` and a crop of it) |
 | `flux2-klein-9b-gguf` | FLUX.2 klein 9B from a Q4_K_M GGUF with the Qwen3-8B text encoder, 4 steps |
 | `flux2-dev` | FLUX.2 dev from a Q3 GGUF with the Mistral-Small-3 text encoder (4-bit), guidance 4, 20 steps |
 | `flux2-vae-roundtrip` | A picture through the FLUX.2 VAE and its small-decoder variant (encode, decode, save both) |
+| `flux3-klein` | FLUX 3 Image Klein (distilled, Q4_K_M GGUF): Qwen3-VL-4B text encoder, FLUX.2 VAE, 1024x1024, 16 steps at CFG 1 |
+| `flux3-klein-base` | FLUX 3 Image Klein base (Q4_K_M GGUF): 50 steps at CFG 3.5 with an empty negative prompt |
+| `flux3-klein-edit` | FLUX 3 two-reference edit (`input/source.png` and a crop of it) with a layout box that adds an element |
+| `flux3-upsampler` | The FLUX 3 prompt upsampler expands a request and an edit instruction (from the first picture, kept whole and cropped back), both rendered |
 | `sdxl-lora-stack` | two LoRAs as chained Load LoRA nodes, as one LoRA stack and as `<lora:name:w>` prompt tags (Prompt LoRAs): the same picture |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |
@@ -39,8 +47,12 @@ running an example fills each one with an installed file of that kind (pick anot
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
 | `qwen-image` | Qwen-Image 2512 (Q4_K_M GGUF) at 1024x1024, 30 steps, true CFG 4, the transformer at a 12 GB VRAM budget |
 | `qwen-image-lightning` | Qwen-Image with the Lightning 8-step LoRA: 8 steps, CFG 1, fixed shift mu = ln 3 (set the LoRA file) |
-| `qwen-image-vae-round-trip` | Encode and decode a picture with the Wan 2.1 / Qwen-Image VAE; the run log times both |
+| `qwen-image-edit` | Qwen-Image-Edit 2511 (Q4_K_M GGUF) edits a picture by instruction at about 1 MP in its aspect, 20 steps, true CFG 4 |
+| `qwen-image-edit-two-images` | Qwen-Image-Edit 2511 combines two pictures (Picture 1, Picture 2) by instruction |
+| `qwen-image-layered` | Qwen-Image-Layered splits a picture into 4 RGBA layers at the 640 bucket, 30 steps; one transparent PNG per layer |
+| `qwen-image-vae-round-trip` | Encode and decode a picture with the Qwen-Image VAE (Wan 2.1 architecture, its own weights); the run log times both |
 | `qwen-image-21-turbo` | Qwen-Image 2.1 Turbo text to image at 1024x1024, 8 saved sigmas, decoded with alpha and saved as a transparent PNG |
+| `qwen-image-21-edit` | Qwen-Image 2.1 Turbo edit with three condition images: two generated transparent product pictures and the example picture, 8 saved sigmas |
 | `qwen-image-21-turbo-lora` | the Qwen-Image 2.1 base model with a Turbo (step-distillation) LoRA on the Turbo schedule |
 | `h3-image` | MiniMax H3-Image (step-distilled) at 2048x2048: Qwen3-VL-32B text encoder, its own 6-step grid with one output head per step, no guidance |
 | `h3-t2va` | MiniMax H3 text to video with sound: 448x256, 90 frames at 24 fps with stereo 32 kHz audio, 8 steps at CFG 1 (video shift 12, sound shift 3), one MP4 |
@@ -53,16 +65,48 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan22-vae-round-trip` | Encode a picture with the Wan 2.2 VAE and decode it whole and in tiles; the run log gives each plan and time |
 | `wan21-video-vae-tiling` | Encode 49 frames with the Wan 2.1 VAE, decode with the default plan and one latent frame per chunk in tiles (needs graft.media) |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B text to video: 33 frames at 832x480, 20 UniPC steps, CFG 6 (shift 8), saved as mp4 (needs graft.media) |
+| `wan22-s2v-14b` | Wan 2.2 S2V 14B: `input/source.png` speaks `input/speech.wav` (bring a short speech clip), 48 frames at 832x480, 20 UniPC steps, CFG 4.5 (needs graft.media) |
+| `wan22-animate-14b` | Wan 2.2 Animate 14B: `input/source.png` performs the motion of `input/driving.mp4` (bring a clip with one person), pose and face from ONNX YOLOv10m + ViTPose-H, one 77-frame segment at 832x480, 20 steps, CFG 1 (needs graft.media) |
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B: `input/source.png` as the first frame of a 41-frame 1280x704 clip, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-i2v-14b-streamed` | Wan 2.1 I2V 14B with a 10 GB VRAM budget (the rest streams): `input/source.png` as the first frame of 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-flf2v-14b` | Wan 2.1 FLF2V 14B: from `input/source.png` to its centre crop in 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan22-i2v-a14b-4-step` | Wan 2.2 I2V A14B with a 4-step LoRA per expert: 33 frames at 832x480, 4 Euler steps at CFG 1, 2 per expert (needs graft.media) |
 | `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: a depth video made from `input/source.png` (Depth Anything 3 + parallax) drives a 33-frame 832x480 clip, the still as reference (needs graft.control, graft.utils, graft.media) |
 | `wan21-scail2-animate` | SCAIL-2: the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480 (needs graft.control, graft.detect, graft.media) |
+| `wan21-scail2-long` | SCAIL-2 long clip: 61 frames of `input/driving.mp4` in two 33-frame segments, the second continuing from the first's last 5 frames, trimmed and joined (needs graft.control, graft.detect, graft.media) |
 | `wan21-magref-references` | Wan MAGREF: `input/source.png` as the subject on the reference canvas, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
 | `wan-humo-17b` | HuMo 17B: a reference picture and a speech clip (`input/speech.wav`, bring your own) to a 97-frame 832x480 clip at 25 fps with the speech muxed in (needs graft.media) |
 | `wan-humo-1.7b` | HuMo 1.7B: the same graph on the 1.3B-sized model with its scales (text 7, audio 7.5, image 4) (needs graft.media) |
+| `image-captions` | Describe (Qwen3-VL), Caption (Florence-2) and Tag image (WD tagger) of one picture, saved as a `.txt` beside the saved picture and as numbered text files |
+| `prompt-enhancer-qwen-image-21` | the Qwen-Image 2.1 prompt enhancer rewrites a short prompt (greedy), saved with Save text |
 | `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
+| `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
+| `qwen-image-fun-controlnet` | Qwen-Image 2512 (Q4_K_M GGUF) following a canny map through the 2512 Fun ControlNet Union patch on both prompts, true CFG 4 |
+| `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
+| `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 GGUF, memory mode auto) following a Depth Anything 3 depth map through the FLUX.2 dev Fun ControlNet Union patch, 1024x1024, 20 steps, guidance 4 |
+| `h3-fun-controlnet` | MiniMax H3 following a depth video (a parallax dolly-in of `input/source.png`, depth per frame) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 8 steps (needs graft.control, graft.utils, graft.media) |
+| `anima-lllite` | Anima following a Depth Anything 3 depth map through an Anima ControlNet-LLLite depth patch, CFG 4.5 |
+| `flux-dev-attention-backends` | FLUX.1-dev fp8 with a chosen attention backend: FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler |
+| `flux-dev-compile-blocks` | FLUX.1-dev fp8 with regional torch.compile: FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time |
+| `flux-dev-step-cache` | FLUX.1-dev fp8 with a step cache: FLUX.1-dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler: on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added |
+| `flux-pulid` | FLUX.1 dev PuLID: A reference face is rendered first (FLUX.1 dev, fixed seed); Apply PuLID (v0.9 for FLUX, weight 1.0) keeps that face in a new scene, without CFG |
+| `flux-redux-variation` | FLUX.1 Redux image variation: FLUX.1 dev with the Redux style model: a picture goes through SigLIP and Redux and its 729 tokens join the (empty) prompt, so FLUX draws a variation of it. 20 Euler steps, distilled guidance 3.5, strength 1.0 (try 0.5 for a looser variation, or attn_bias) |
+| `krea-2-raw-apg` | Krea 2 Raw at CFG 7 with APG: Krea 2 Raw, 28 steps at a high CFG of 7 with APG (adaptive projected guidance: eta 0, norm cap 5, momentum -0.5) on the model, which keeps colours and contrast from burning; fixed seed 42 |
+| `moss` | MOSS-Image 1024: MOSS-Image SFT text to image at 1024x1024: Qwen3.5-9B prompt and negative, 28 Euler steps on the simple schedule (sigma shift 5), CFG 3 with the negative side skipping block 22, the FLUX.2 small-decoder VAE, fixed seed |
+| `moss-edit` | MOSS-Image edit with the edit LoRA: Edit one picture with the MOSS edit LoRA on MOSS-Image SFT: the source scaled to one megapixel and encoded, added as the reference of both the prompt and the negative (reference tokens at t = 0, attending only to themselves), the output the size of the source (its latent at denoise 1), 30 Euler steps at CFG 4 with the negative side skipping block 22 |
+| `regional-flux-schnell` | FLUX.1 schnell regional prompts: two characters: FLUX.1 schnell fp8 (4 euler steps, one pass) with regional conditioning: a scene prompt and one prompt per half, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the scene prompt fills what the masks leave. 1024x1024, fixed seed |
+| `regional-sdxl` | SDXL regional prompts: two characters: sdxl-basic with regional conditioning: a background prompt for the scene and one prompt per half of the picture, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the background fills what the masks leave. 1024x1024, 30 dpmpp_2m karras steps, CFG 6, fixed seed |
+| `regional-zimage-area` | Z-Image Turbo regional area: Z-Image Turbo (9 euler steps, CFG 0) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
+| `sd15-basic` | SD 1.5 basic text to image: One checkpoint, positive and negative prompts, 512x512, euler_ancestral 20 steps CFG 7, fixed seed, decode, save |
+| `sdxl-instantid` | SDXL InstantID: A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8) |
+| `sdxl-lora` | SDXL with a LoRA (streaming-safe patching): sdxl-basic with one LoRA on the model and the text encoders |
+| `sdxl-named-wires` | SDXL with named wires: sdxl-basic with the checkpoint's model, clip and vae carried by Set and Get (named wires) instead of long links: it compiles to the same plan as the wired graph |
+| `sdxl-pulid` | SDXL PuLID: A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 0.8) keeps that face in a new scene |
+| `sdxl-step-cache` | SDXL with a step cache: sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.1) on the model: while the accumulated change of the UNet input stays under the threshold the call is skipped and the last output residual is reused |
+| `zimage-turbo` | Z-Image Turbo 1024: Z-Image Turbo text to image at 1024x1024: 9 Euler steps on the simple schedule with the release sigma shift 3, CFG 0 (one pass per step), fixed seed; Qwen3-4B text encoder and the FLUX.1 autoencoder |
+| `zimage-turbo-dype-2048` | Z-Image Turbo at 2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder |
+| `zimage-turbo-lora` | Z-Image Turbo with a LoRA: Z-Image Turbo at 1024x1024 with a Z-Image LoRA (PEFT split q/k/v names land in the fused attention) at strength 0.8, 9 steps, CFG 0, fixed seed |
+| `zimage-turbo-nag` | Z-Image Turbo 1024 with NAG: The Z-Image Turbo example with a negative prompt through NAG (normalized attention guidance), which works at the turbo's one-pass CFG: scale 5, tau 2.5, alpha 0.25 |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
 [docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that run no model:

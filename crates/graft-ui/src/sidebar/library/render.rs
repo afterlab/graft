@@ -152,7 +152,7 @@ impl LibraryPanel {
                 .flex()
                 .flex_wrap()
                 .gap(theme::px_space(tk::Space::Xxs)),
-            |d, tag| d.child(chip(crate::display::words(tag), tk::ColorRole::Muted)),
+            |d, tag| d.child(chip(crate::display::tag(tag), tk::ColorRole::Muted)),
         );
         div()
             .id(("library-entry", ix))

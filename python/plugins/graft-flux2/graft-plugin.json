@@ -45,6 +45,24 @@
       "id": "flux2.dev",
       "title": "FLUX.2 dev",
       "parent": "flux2"
+    },
+    {
+      "id": "flux3",
+      "title": "FLUX 3",
+      "latent": {
+        "channels": 128,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "flux3.klein",
+      "title": "FLUX 3 Image Klein",
+      "parent": "flux3"
+    },
+    {
+      "id": "flux3.base",
+      "title": "FLUX 3 Image Klein base",
+      "parent": "flux3"
     }
   ],
   "opaque_types": [],
@@ -131,6 +149,73 @@
       ]
     },
     {
+      "id": "EmptyFlux3Latent",
+      "version": "1.0",
+      "title": "Empty latent (FLUX 3)",
+      "category": "latent/empty",
+      "description": "A zero FLUX 3 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16).",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 1024
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<flux3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:empty_flux3_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "empty latent image",
+        "flux 3 latent",
+        "flux3 latent"
+      ]
+    },
+    {
       "id": "Flux2Guidance",
       "version": "1.0",
       "title": "FLUX.2 guidance",
@@ -181,6 +266,470 @@
         "distilled guidance",
         "flux2 dev guidance",
         "guidance scale"
+      ]
+    },
+    {
+      "id": "Flux3LayoutBox",
+      "version": "1.0",
+      "title": "FLUX 3 layout box",
+      "category": "conditioning/guidance",
+      "description": "Place one element of a FLUX 3 picture: a box (x0, y0, x1, y1 in 0..1) and what goes there. Chain several; the layout goes to the FLUX 3 prompt upsampler (which writes the caption around the boxes and keeps them exactly) or to Text encode (FLUX 3) (cite each box in the prompt as <id>). source target adds a new element; reference N moves or keeps an element of reference picture N (its box in that picture is source_box).",
+      "inputs": [
+        {
+          "name": "layout",
+          "ty": "String",
+          "description": "Boxes so far (chain FLUX 3 layout box nodes).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "id",
+          "ty": "String",
+          "description": "A short id such as cup_1 (empty: obj_<n>).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "description",
+          "ty": "String",
+          "description": "What the element is and looks like.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "box",
+          "ty": "String",
+          "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1 (empty: removed, for a reference element).",
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
+          "constraints": {},
+          "default": "0.25, 0.25, 0.75, 0.75"
+        },
+        {
+          "name": "source",
+          "ty": "String",
+          "description": "target: new content; reference N: from that picture.",
+          "constraints": {
+            "choices": [
+              "target",
+              "reference 1",
+              "reference 2",
+              "reference 3",
+              "reference 4",
+              "reference 5",
+              "reference 6",
+              "reference 7",
+              "reference 8",
+              "reference 9",
+              "reference 10"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "target"
+        },
+        {
+          "name": "source_box",
+          "ty": "String",
+          "description": "Its box in the reference picture (x0, y0, x1, y1 in 0..1), for a reference source.",
+          "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "layout",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:flux3_layout_box",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bbox",
+        "bounding box",
+        "flux3 layout",
+        "layout box",
+        "place object",
+        "region prompt"
+      ]
+    },
+    {
+      "id": "Flux3PromptUpsample",
+      "version": "1.0",
+      "title": "FLUX 3 prompt upsampler",
+      "category": "text/llm",
+      "description": "Expand a short request into the detailed caption FLUX 3 is trained on, with the FLUX 3 upsampler model (one greedy run). With reference pictures it writes the edit instruction from them (the same pictures, in the same order, as the edit's references); with a layout it writes the layout caption, every box cited as <id> and the box table appended, the given boxes kept exactly. Wire the result into Text encode (FLUX 3).",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "Upsampler",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "Reference pictures (each batch item one reference).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "more_images",
+          "ty": "List<Image>",
+          "description": "More references of other sizes, after images.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "layout",
+          "ty": "String",
+          "description": "Boxes from FLUX 3 layout box.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "0: the release's 3584.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192
+          },
+          "default": 0
+        },
+        {
+          "name": "system",
+          "ty": "String",
+          "description": "The system prompt; empty reads the release's system_prompts.json beside the model.",
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:flux3_prompt_upsample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit instruction",
+        "flux3 pup",
+        "layout caption",
+        "prompt enhancer",
+        "prompt upsampler",
+        "rewrite prompt"
+      ]
+    },
+    {
+      "id": "Flux3ReferenceImage",
+      "version": "1.0",
+      "title": "FLUX 3 reference image",
+      "category": "image/transform",
+      "description": "Size a picture as FLUX 3 takes a reference (diffusers' Flux3ImageProcessor, from BFL's pipeline). one: the only reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the 16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then VAE encode (FLUX 3 VAE) and Reference latent.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "references",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "one",
+              "several"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "one"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "crop_x",
+          "ty": "Int"
+        },
+        {
+          "name": "crop_y",
+          "ty": "Int"
+        },
+        {
+          "name": "crop_width",
+          "ty": "Int"
+        },
+        {
+          "name": "crop_height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:flux3_reference_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flux 3 reference",
+        "flux3 edit",
+        "prepare reference",
+        "reference image"
+      ]
+    },
+    {
+      "id": "Flux3VAE",
+      "version": "1.0",
+      "title": "FLUX 3 VAE",
+      "category": "loaders/vae",
+      "description": "Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 latents so VAE encode / decode connect to FLUX 3's sampler and references.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<flux3>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:flux3_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flux 3 vae",
+        "flux2 vae",
+        "vae for flux 3"
+      ]
+    },
+    {
+      "id": "LoadFlux2KleinTextEncoder",
+      "version": "1.0",
+      "title": "Load FLUX.2 klein text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the Qwen3 text encoder of FLUX.2 klein: Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux2>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.nodes:load_flux2_klein_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "flux2 klein text encoder",
+        "load clip",
+        "qwen3 4b",
+        "qwen3 8b",
+        "qwen_3_4b",
+        "qwen_3_8b"
       ]
     },
     {
@@ -305,7 +854,7 @@
       "version": "1.0",
       "title": "Load FLUX.2 text encoder",
       "category": "loaders/text-encoder",
-      "description": "Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load text encoder (family flux2).",
+      "description": "Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
       "inputs": [
         {
           "name": "file",
@@ -405,11 +954,345 @@
       ]
     },
     {
+      "id": "LoadFlux3Model",
+      "version": "1.0",
+      "title": "Load FLUX 3 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a FLUX 3 Image Klein transformer from a single file (bf16 safetensors or GGUF, kept in the file's format). The distilled file (a flow map) samples in 16 Euler steps at CFG 1; the base file in 50 steps at CFG 3.5 with a negative prompt. Use the simple scheduler: on a full schedule it is exactly the release's.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:load_flux3_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "flux 3",
+        "flux 3 image klein",
+        "flux3",
+        "klein",
+        "UNETLoader"
+      ]
+    },
+    {
+      "id": "LoadFlux3TextEncoder",
+      "version": "1.0",
+      "title": "Load FLUX 3 text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the Qwen3-VL-4B text encoder of FLUX 3 (bf16, fp8 or int8 safetensors, or GGUF). Only the 32 layers the conditioning reads are built; the vision tower and lm_head are never loaded.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux3>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:load_flux3_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "flux3 text encoder",
+        "load clip",
+        "qwen3-vl 4b",
+        "qwen3vl_4b"
+      ]
+    },
+    {
+      "id": "LoadFlux3Upsampler",
+      "version": "1.0",
+      "title": "Load FLUX 3 prompt upsampler",
+      "category": "loaders/llm",
+      "description": "Load the FLUX 3 prompt upsampler (a Qwen3.5-9B fine-tune: the GGUF or safetensors file) for the FLUX 3 prompt upsampler node; mmproj is its GGUF vision file, needed to upsample edits from reference pictures. The release's system_prompts.json must be beside the model or the mmproj file.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mmproj",
+          "ty": "ModelFile<text_encoder>",
+          "description": "The upsampler's GGUF vision file (mmproj), for edits.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:load_flux3_upsampler",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flux 3 prompt enhancer",
+        "flux3 pup",
+        "llm loader",
+        "prompt upsampler",
+        "qwen3.5"
+      ]
+    },
+    {
       "id": "TextEncodeFlux2",
       "version": "1.0",
       "title": "Text encode (FLUX.2)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load text encoder, family flux2), the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers 10, 20 and 30. A negative prompt (base models) is a second encode.",
+      "description": "Encode a prompt for FLUX.2. klein: its Qwen3 text encoder (Load FLUX.2 klein text encoder), the chat template with thinking off, padded to max_length tokens, the hidden states of layers 9, 18 and 27 (Qwen3-4B serves klein 4B, Qwen3-8B klein 9B). dev: the Mistral-Small-3 encoder (Load FLUX.2 text encoder), its system + user format, layers 10, 20 and 30. A negative prompt (base models) is a second encode.",
       "inputs": [
         {
           "name": "clip",
@@ -476,6 +1359,88 @@
         "negative prompt",
         "prompt",
         "qwen3 prompt"
+      ]
+    },
+    {
+      "id": "TextEncodeFlux3",
+      "version": "1.0",
+      "title": "Text encode (FLUX 3)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for FLUX 3 with its Qwen3-VL-4B text encoder: the chat template, padded to a multiple of 80 tokens, the hidden states of layers 4, 8, ..., 32. The text is used as written (no weight markup; FLUX 3 reads long, detailed captions: see the FLUX 3 prompt upsampler). A layout (FLUX 3 layout box) is appended as the caption's box table; cite each box in the text as <id>. A negative prompt (base model) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux3>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "layout",
+          "ty": "String",
+          "description": "Boxes from FLUX 3 layout box, written after the text as its box table.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "max_length",
+          "ty": "Int",
+          "description": "Tokens kept per prompt (8192 as the release); longer prompts are cut off.",
+          "advanced": true,
+          "constraints": {
+            "min": 80,
+            "max": 8192,
+            "step": 80
+          },
+          "default": 8192
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_flux2.flux3.nodes:text_encode_flux3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "flux 3 prompt",
+        "flux3 prompt",
+        "layout",
+        "negative prompt",
+        "prompt",
+        "qwen3-vl prompt"
       ]
     }
   ],
@@ -657,8 +1622,134 @@
         }
       ],
       "description": "FLUX.2 dev transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "flux3.klein",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "early_stream_modulations.image.lin.weight",
+          "shape": [
+            9216,
+            3072
+          ]
+        },
+        {
+          "name": "content_mode_blocks.image_cond.0.q_proj.weight",
+          "shape": [
+            3072,
+            3072
+          ]
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            3072,
+            20480
+          ]
+        },
+        {
+          "name": "ref_time_in.in_layer.weight",
+          "shape": [
+            3072,
+            256
+          ]
+        }
+      ],
+      "description": "FLUX 3 Image Klein transformer (distilled flow map)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "flux3.base",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "early_stream_modulations.image.lin.weight",
+          "shape": [
+            9216,
+            3072
+          ]
+        },
+        {
+          "name": "content_mode_blocks.image_cond.0.q_proj.weight",
+          "shape": [
+            3072,
+            3072
+          ]
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            3072,
+            20480
+          ]
+        }
+      ],
+      "description": "FLUX 3 Image Klein base transformer"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "tensors": [
+        {
+          "name": "token_embd.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "blk.31.attn_norm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            32
+          ]
+        }
+      ],
+      "description": "Qwen3.5 9B LLM (GGUF, llama.cpp names), e.g. the FLUX 3 prompt upsampler"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b_mmproj",
+      "tensors": [
+        {
+          "name": "v.patch_embd.weight",
+          "shape": [
+            1152,
+            3,
+            16,
+            16
+          ]
+        },
+        {
+          "name": "v.blk.26.ln1.weight",
+          "shape": [
+            1152
+          ]
+        },
+        {
+          "name": "mm.0.weight",
+          "shape": [
+            4608,
+            4608
+          ]
+        }
+      ],
+      "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
-  "manifest_hash": "5dd43d6c28d5fb1df1b930b378e69d4fa80ba09cbd2309570bc23a1e603bf5bb",
-  "code_hash": "c61c0d211b69751a9fa9773032115f8055fd409a9f5787c4e011c1dcf41c6bd9"
+  "manifest_hash": "e3d63e567e969e9e2c9a40edf9f0a52f1aa29eeade82eb93082725899def1ff6",
+  "code_hash": "a429ce8ea0932113750f04e0eae35b8d9ef15770ecae68496a56dab7e1ced1b8"
 }

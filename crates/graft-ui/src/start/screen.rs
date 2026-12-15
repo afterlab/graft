@@ -122,7 +122,7 @@ impl StartScreen {
     }
 
     fn card(&self, ix: usize, t: &Template, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(crate::display::words(tag), tk::ColorRole::Muted)));
+        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(crate::display::tag(tag), tk::ColorRole::Muted)));
         div()
             .id(("template", ix))
             .w(theme::px_size(tk::Size::StartCardWidth))

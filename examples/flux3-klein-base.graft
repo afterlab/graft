@@ -1,0 +1,191 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f02",
+  "meta": {
+    "title": "FLUX 3 Image Klein base",
+    "description": "The undistilled FLUX 3 Image Klein base (Q4_K_M GGUF): 1024x1024, 50 Euler steps at CFG 3.5 with an empty negative prompt.",
+    "tags": [
+      "flux3",
+      "klein",
+      "base",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.flux2@1.0/LoadFlux3Model",
+      "title": "FLUX 3 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux3.base"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.flux2@1.0/LoadFlux3TextEncoder",
+      "title": "Text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_4b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae3": {
+      "type": "graft.flux2@1.0/Flux3VAE",
+      "title": "FLUX 3 VAE",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Full-color outdoor photograph, early morning in a snowy pine forest. In the foreground, frame-centre, a red fox with a thick russet coat and a white-tipped tail lies curled up asleep on fresh snow, its nose tucked under its tail. Low golden sunlight comes from frame-left and casts long blue shadows across the snow; frost glitters on the fox's fur. In the background, dark green pine trunks fade into a pale mist."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.flux2@1.0/EmptyFlux3Latent",
+      "inputs": {
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 3.5
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux3-klein-base"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

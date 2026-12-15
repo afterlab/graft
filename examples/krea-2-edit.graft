@@ -1,0 +1,326 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "9f79ac95-4a71-4363-8380-c79feb3214a6",
+  "meta": {
+    "title": "Krea 2 reference edit",
+    "description": "Krea 2 Turbo with a Krea 2 edit LoRA edits input/source.png from an instruction: the picture grounds the instruction in the Qwen3-VL encoder and rides along as reference tokens fitted to the 1024x1024 output; 8 steps, no guidance, fixed seed. Pick the edit LoRA in the LoRA loader.",
+    "tags": [
+      "krea-2",
+      "edit",
+      "reference",
+      "lora",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadKrea2",
+      "title": "Krea 2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "krea2"
+          }
+        },
+        "variant": {
+          "value": "turbo"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen3-VL-4B, with its vision tower)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_4b"
+          }
+        },
+        "family": {
+          "value": "krea2"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Qwen-Image)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "krea2"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "Krea 2 edit LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*krea2*edit*",
+            "kind": "lora"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Image to edit",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "title": "Output size",
+      "inputs": {
+        "arch": {
+          "value": "krea2"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeKrea2Edit",
+      "title": "Edit instruction",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "turn the scene into late evening with warm window lights, keep everything else the same"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "grounding_px": {
+          "value": 768
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/Krea2EditReference",
+      "title": "Reference",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "target": {
+          "from": "n_latent:latent"
+        },
+        "fit": {
+          "value": "fit"
+        },
+        "position": {
+          "value": "aligned"
+        },
+        "boost": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_ref:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "krea-2-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            0,
+            575
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            900
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            1125
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            1350
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            350,
+            525
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            750,
+            450
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1550,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1900,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1622,6 +1622,90 @@
       }
     },
     {
+      "id": "LoadPSD",
+      "version": "1.0",
+      "title": "Load PSD",
+      "category": "image/io",
+      "description": "Read a .psd file into its pixel layers, top layer first: the RGB image of each layer, its alpha (1 = opaque), its name and its position on the canvas. Groups and adjustment layers are skipped. A file without layers gives its flattened image as one layer. 8 and 16 bit RGB or grayscale files load; layer sizes can differ, so use the offsets to place them.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/vnd.adobe.photoshop>",
+          "widget": {
+            "file": {
+              "extensions": [
+                "psd"
+              ]
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "names",
+          "ty": "List<String>"
+        },
+        {
+          "name": "offsets_x",
+          "ty": "List<Int>"
+        },
+        {
+          "name": "offsets_y",
+          "ty": "List<Int>"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.psd_nodes:load_psd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "import psd",
+        "layers",
+        "open psd",
+        "photoshop",
+        "psd"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "Parallax",
       "version": "1.0",
       "title": "Parallax",
@@ -3102,6 +3186,118 @@
       }
     },
     {
+      "id": "SaveLayersPSD",
+      "version": "1.0",
+      "title": "Save layers as PSD",
+      "category": "image/io",
+      "description": "Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, top layer first, with the names you give. Pass the layers' alphas when the images carry only RGB. Offsets place layers of different sizes on the canvas; without them every layer sits at the top left. The canvas is the largest extent unless you set a size. Opens in Photoshop, Krita, GIMP, Affinity and Photopea.",
+      "inputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>",
+          "description": "Top layer first.",
+          "constraints": {}
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>",
+          "description": "One alpha per layer (1 = opaque); overrides any alpha in the images.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "names",
+          "ty": "List<String>",
+          "description": "Layer names; missing ones become 'Layer N'.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "offsets_x",
+          "ty": "List<Int>",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "offsets_y",
+          "ty": "List<Int>",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "filename",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Canvas width; 0 = fit the layers.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 30000
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Canvas height; 0 = fit the layers.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 30000
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/vnd.adobe.photoshop>"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.psd_nodes:save_layers_psd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layered",
+        "layers",
+        "photoshop",
+        "psd",
+        "qwen image layered",
+        "save layers"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "Sharpen",
       "version": "1.0",
       "title": "Sharpen",
@@ -4125,6 +4321,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "e8f3b638e8c1bbb91432dc06beecd542d3f414e318bba7e91b238254ae413e7b",
-  "code_hash": "d8a8f260a517b028be29bb2d4129b8bdff0fefa59ae0c3066010d7af3d636e89"
+  "manifest_hash": "be05e1873e62446a8b0d924dbbd662b53475de1dca2f9e40340e629e8969685a",
+  "code_hash": "158d26ce8247a48b4b0a7639ea500e5132a8bcce5e5799e268d6c821a133c9f6"
 }

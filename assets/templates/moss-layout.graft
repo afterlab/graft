@@ -1,0 +1,403 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0037",
+  "meta": {
+    "title": "MOSS-Image layout prompt",
+    "description": "MOSS-Image with a JSON layout prompt (experimental in the release): a summary plus text and object items, each with a box [y_min, x_min, y_max, x_max] in pixels from the image centre (bbox_coord_space abs_centralized, bbox_format yxyx), here for a 1024x1024 canvas. The prompt is passed through unchanged; change the boxes when you change the size.",
+    "tags": [
+      "moss",
+      "layout"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMossModel",
+      "title": "MOSS-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        },
+        "uncond_skip_layer": {
+          "value": 22
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3.5-9B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.2 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "{\n  \"summary\": {\n    \"meta\": [\n      \"poster\"\n    ],\n    \"canvas\": \"single\",\n    \"caption\": \"A minimalist travel poster for a mountain lake at dawn, soft pastel colours, a cream border.\"\n  },\n  \"items\": [\n    {\n      \"label\": \"text\",\n      \"caption\": \"Large dark-green uppercase title centred at the top.\",\n      \"text\": \"LAKE MOSS\",\n      \"bbox\": [\n        -448,\n        -352,\n        -320,\n        352\n      ]\n    },\n    {\n      \"label\": \"object\",\n      \"caption\": \"A small red wooden boat on calm water in the lower centre.\",\n      \"bbox\": [\n        96,\n        -160,\n        288,\n        160\n      ]\n    }\n  ],\n  \"bbox_coord_space\": \"abs_centralized\",\n  \"bbox_format\": \"yxyx\"\n}"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "moss"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 3
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "moss-layout"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "{\n  \"summary\": {\n    \"meta\": [\n      \"poster\"\n    ],\n    \"canvas\": \"single\",\n    \"caption\": \"A minimalist travel poster for a mountain lake at dawn, soft pastel colours, a cream border.\"\n  },\n  \"items\": [\n    {\n      \"label\": \"text\",\n      \"caption\": \"Large dark-green uppercase title centred at the top.\",\n      \"text\": \"LAKE MOSS\",\n      \"bbox\": [\n        -448,\n        -352,\n        -320,\n        352\n      ]\n    },\n    {\n      \"label\": \"object\",\n      \"caption\": \"A small red wooden boat on calm water in the lower centre.\",\n      \"bbox\": [\n        96,\n        -160,\n        288,\n        160\n      ]\n    }\n  ],\n  \"bbox_coord_space\": \"abs_centralized\",\n  \"bbox_format\": \"yxyx\"\n}",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Image",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 1024,
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Image",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 1024,
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_base:cfg"
+        ],
+        "default": 3,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MOSS-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            350
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            400,
+            575
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            775,
+            225
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            775,
+            725
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1150,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

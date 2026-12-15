@@ -99,9 +99,9 @@ def build_vl(encoder: Any, header: dict[str, Any], prefix: str) -> nn.Module:
 def attach(encoder: Any, path: str | Path | None = None) -> Any:
     """Load the vision tower of `path` (default: the file the encoder was built from) next to `encoder.model`, on the
     encoder's device. Idempotent; returns the encoder."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import load_quantized
     from graft_core.loading.meta import LoadError
-    from graft_core.loading.state_dict import read_header
+    from graft_core.text.gguf import read_header, read_quant_state
 
     if getattr(encoder, "visual", None) is not None:
         return encoder

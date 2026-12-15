@@ -1,0 +1,259 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c45",
+  "meta": {
+    "title": "FLUX tiled upscale",
+    "description": "Upscale a picture two times and re-render it tile by tile with FLUX dev or Krea dev at denoise 0.3 (1024 px tiles, 20 steps, guidance 3.5); the FLUX autoencoder encodes and decodes each tile.",
+    "tags": [
+      "flux",
+      "upscale",
+      "tiled"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "title": "FLUX model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "title": "Text encoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "highly detailed, sharp focus, fine texture, natural light"
+        },
+        "t5_text": {
+          "value": "highly detailed, sharp focus, fine texture, natural light"
+        },
+        "guidance": {
+          "value": 3.5
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Image",
+      "inputs": {}
+    },
+    "n_up": {
+      "type": "graft.core@1.0/TiledUpscale",
+      "title": "Tiled upscale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "upscale_by": {
+          "value": 2
+        },
+        "tile_width": {
+          "value": 1024
+        },
+        "tile_height": {
+          "value": 1024
+        },
+        "tile_padding": {
+          "value": 32
+        },
+        "mask_blur": {
+          "value": 8
+        },
+        "seam_fix": {
+          "value": "none"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.3
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "flux-tiled-upscale"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            280
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            0,
+            560
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            600
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            840
+          ]
+        },
+        "n_up": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1200,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

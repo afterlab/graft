@@ -37,7 +37,7 @@ def _image_size(file) -> tuple[int, int] | None:
     keywords=["openpose editor", "pose", "skeleton", "keypoints", "posing"],
     description="Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, "
                 "add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints "
-                "(for example from OpenPose (DWPose)) pass through.",
+                "(for example from OpenPose (DWPose)) pass through, and after a run the editor opens on them.",
     inputs=[
         In("pose", "String", default="", widget=g.w.pose("background"),
            description="OpenPose keypoint JSON (canvas pixels); empty = the linked keypoints."),
@@ -46,8 +46,10 @@ def _image_size(file) -> tuple[int, int] | None:
         In("keypoints", "String", optional=True, link_only=True,
            description="Detected keypoints (OpenPose JSON), used while the pose is empty."),
     ],
-    outputs=[Out("keypoints", "String"), Out("width", "Int"), Out("height", "Int")],
+    outputs=[Out("keypoints", "String"), Out("width", "Int"), Out("height", "Int"),
+             Out("file", "File<application/json>")],  # the keypoints as a file: the app's pose editor reads it
     device="cpu",
+    output_node=True,
 )
 def pose_editor(ctx: g.Context, *, pose: str = "", background=None, keypoints: str | None = None) -> dict:
     size = _image_size(background) or value.DEFAULT_SIZE
@@ -55,7 +57,11 @@ def pose_editor(ctx: g.Context, *, pose: str = "", background=None, keypoints: s
     frames = value.parse(text, size) or [value.Frame(*size)]
     if not any(f.people for f in frames):
         ctx.log.warning("the pose has no person")
-    return {"keypoints": value.dumps(frames), "width": frames[0].width, "height": frames[0].height}
+    text = value.dumps(frames)
+    path = ctx.temp_path(".json")
+    path.write_text(text, encoding="utf-8")
+    file = ctx.emit_file(path, "application/json", meta={"mime": "application/json", "width": frames[0].width, "height": frames[0].height})
+    return {"keypoints": text, "width": frames[0].width, "height": frames[0].height, "file": file}
 
 
 @g.node(

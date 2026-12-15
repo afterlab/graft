@@ -1174,9 +1174,9 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
             }
         }
         let mut rows: HashMap<usize, usize> = HashMap::new();
-        for i in 0..nodes.len() {
-            let r = rows.entry(depth[i]).or_default();
-            pos_of.insert(i, [depth[i] as f64 * 380.0, *r as f64 * 280.0]);
+        for (i, &d) in depth.iter().enumerate().take(nodes.len()) {
+            let r = rows.entry(d).or_default();
+            pos_of.insert(i, [d as f64 * 380.0, *r as f64 * 280.0]);
             *r += 1;
         }
     } else {

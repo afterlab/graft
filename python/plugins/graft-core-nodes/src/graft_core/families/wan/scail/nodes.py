@@ -1,7 +1,11 @@
 """SCAIL-2 nodes: Load SCAIL-2 model and SCAIL-2 animate (reference picture, pose video, character masks and the
 reference's CLIP features as the network's conditioning). Text (TextEncodeWan, family wan21), the Wan 2.1 VAE, Sampler
 and video decode are the shared Wan ones; the pose video comes from a pose preprocessor (OpenPose (DWPose)) run on the
-driving clip's frames."""
+driving clip's frames.
+
+Long clips go segment by segment as SCAIL-2's `generate` does (81 frames, 5 shared): each later segment's animate takes
+the previous segment's decoded frames as `history` (its last `overlap` frames stay clean at the segment's start) and
+`pose_start` = the previous one's + length - overlap; drop the first `overlap` frames of each later segment when joining."""
 
 from __future__ import annotations
 
@@ -114,6 +118,16 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
         In("character_mask", "Mask", optional=True, description="The character on the reference picture (from Remove background or a segmenter)."),
         In("reference_mask", "Image", optional=True, advanced=True, description="Colour-coded reference mask (overrides character_mask)."),
         In("driving_mask", "Image", optional=True, advanced=True, description="Colour-coded driving mask frames (default: the pose in blue)."),
+        In("extra_references", "Image", optional=True, advanced=True,
+           description="More pictures of the character(s) (other views), each with its mask in extra_masks or extra_reference_masks."),
+        In("extra_masks", "Mask", optional=True, advanced=True, description="The character on each extra reference picture (as character_mask)."),
+        In("extra_reference_masks", "Image", optional=True, advanced=True,
+           description="Colour-coded masks of the extra reference pictures, one per picture (overrides extra_masks)."),
+        In("history", "Image", optional=True, advanced=True,
+           description="Long clips: the previous segment's decoded frames; its last overlap frames start this segment unchanged."),
+        In("overlap", "Int", default=5, min=1, max=33, step=4, advanced=True, description="History frames shared with the previous segment (4n+1)."),
+        In("pose_start", "Int", default=0, min=0, max=100000, advanced=True,
+           description="First frame of pose_video and driving_mask for this segment (long clips: previous pose_start + length - overlap)."),
         In("replace", "Bool", default=False, description="Replacement mode."),
         In("width", "Int", default=832, min=64, max=4096, step=32),
         In("height", "Int", default=480, min=64, max=4096, step=32),
@@ -127,7 +141,9 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
 def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                   reference_image: g.ImageValue, pose_video: g.ImageValue, clip_vision: g.ModelFileRef, replace: bool, width: int, height: int,
                   length: int, batch: int, character_mask: g.MaskValue | None = None, reference_mask: g.ImageValue | None = None,
-                  driving_mask: g.ImageValue | None = None) -> dict:
+                  driving_mask: g.ImageValue | None = None, extra_references: g.ImageValue | None = None, extra_masks: g.MaskValue | None = None,
+                  extra_reference_masks: g.ImageValue | None = None, history: g.ImageValue | None = None, overlap: int = 5,
+                  pose_start: int = 0) -> dict:
     if vae.arch != ARCH:
         raise g.UserError(f"SCAIL-2 animate takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
     if width % MULTIPLE or height % MULTIPLE:
@@ -140,6 +156,19 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
     latents = int(shape[2])
     frames = (latents - 1) * 4 + 1
     n = int(pose_video.tensor.shape[0])
+    if pose_start >= n:
+        raise g.UserError(f"pose_start {pose_start} is past the pose video's {n} pictures")
+    if overlap % 4 != 1:
+        raise g.UserError(f"overlap must be 4n+1 frames (1, 5, 9, ...), got {overlap}")
+    held = (overlap - 1) // 4 + 1  # latent frames of the history
+    if history is not None and held >= latents:
+        raise g.UserError(f"{overlap} history frames fill the whole {frames}-frame segment: make length longer or overlap shorter")
+    if extra_references is not None and extra_masks is None and extra_reference_masks is None:
+        raise g.UserError("extra_references need their masks: wire extra_masks (one per picture) or colour-coded extra_reference_masks")
+    if pose_start:
+        pose_video = g.ImageValue(pose_video.tensor[pose_start:])
+        driving_mask = None if driving_mask is None else g.ImageValue(driving_mask.tensor[min(pose_start, int(driving_mask.tensor.shape[0]) - 1):])
+        n -= pose_start
     codec = vae_for(vae.descriptor)
     entry = ctx.models.materialize(vae)
 
@@ -163,17 +192,45 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
         "pose_mask": masks.latent(drive).unsqueeze(0)[:, :, :latents],
         "replace": bool(replace),
     }
+    said = []
+    if extra_references is not None:
+        pics = extra_references.tensor
+        k = int(pics.shape[0])
+        given = extra_reference_masks.tensor if extra_reference_masks is not None else extra_masks.tensor
+        if int(given.shape[0]) != k:
+            raise g.UserError(f"{k} extra reference pictures need {k} masks, got {int(given.shape[0])}")
+        exs, exms = [], []
+        for i in range(k):  # each picture encoded alone, one latent frame each (as SCAIL-2)
+            exs.append(encode(fit(g.ImageValue(pics[i:i + 1]), width, height)[None])[:, :, :1])
+            m = fit(g.ImageValue(given[i:i + 1]), width, height) if extra_reference_masks is not None else \
+                masks.from_mask(_fit_mask(g.MaskValue(given[i:i + 1]), width, height))
+            exms.append(masks.latent(m[None]).unsqueeze(0))
+        scail["extra"], scail["extra_mask"] = torch.cat(exs, dim=2), torch.cat(exms, dim=2)
+        said.append(f"{k} extra reference{'s' if k > 1 else ''}")
+    samples, noise_mask = torch.zeros(shape), None
+    if history is not None:
+        hist = encode(fit_frames(g.ImageValue(history.tensor[-overlap:]), width, height, overlap))[:, :, :held]
+        scail["history"] = hist
+        samples[:, :, :held] = hist
+        noise_mask = torch.ones(1, 1, latents, int(shape[3]), int(shape[4]))
+        noise_mask[:, :, :held] = 0.0  # the sampler keeps the history frames (the network sees them clean)
+        said.append(f"{overlap} history frames ({held} latent)")
+    if pose_start:
+        said.append(f"pose from frame {pose_start}")
     device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
     cv = ctx.models.materialize(handle(_clip_descriptor(ctx, clip_vision, device)))
     with ctx.models.use(cv, device=device), torch.inference_mode():
         clip = clip_features(cv.module, ref[None])
     extras: dict[str, Any] = {KEY: scail, CLIP_KEY: clip}
-    ctx.log.info("SCAIL-2 %s: %d frames %dx%d (%d latent frames), pose video %d pictures%s, reference mask from %s, driving mask from %s",
+    ctx.log.info("SCAIL-2 %s: %d frames %dx%d (%d latent frames), pose video %d pictures%s, reference mask from %s, driving mask from %s%s",
                  "replacement" if replace else "animation", frames, width, height, latents, n, ", last held" if n < frames else "",
-                 "reference_mask" if reference_mask is not None else "character_mask", "driving_mask" if driving_mask is not None else "the pose")
+                 "reference_mask" if reference_mask is not None else "character_mask", "driving_mask" if driving_mask is not None else "the pose",
+                 "".join(f", {s}" for s in said))
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
         return g.ConditioningValue(arch=cond.arch, entries=[_with(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
 
-    return {"positive": add(positive), "negative": add(negative), "latent": g.LatentValue(samples=torch.zeros(shape), arch=ARCH, fps=FPS)}
+    latent = g.LatentValue(samples=samples, arch=ARCH, fps=FPS) if noise_mask is None else \
+        g.LatentValue(samples=samples, arch=ARCH, noise_mask=noise_mask, fps=FPS)
+    return {"positive": add(positive), "negative": add(negative), "latent": latent}
 

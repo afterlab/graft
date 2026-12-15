@@ -372,12 +372,22 @@ _STAGER: dict[str, Any] = {}
 _STAGER_LOCK = threading.Lock()
 
 
+_DIGEST_SLICE = 1 << 22  # words per partial sum: the int64 upcast of a slice is 32 MB, never one of the whole tensor
+
+
 def _digest(torch: Any, t: Any) -> Any:
-    """A device-side checksum of a tensor's bytes (int64 sum of its 32-bit words): changes when a patch writes it."""
+    """A device-side checksum of a tensor's bytes (int64 sum of its 32-bit words): changes when a patch writes it.
+    Summed in slices, since an int64 sum first casts its input to int64 (eight bytes per word of a whole weight)."""
     flat = _flat(torch, t)
     if flat.numel() % 4 == 0 and flat.numel():
         flat = flat.view(torch.int32)
-    return flat.sum(dtype=torch.int64)
+    n = flat.numel()
+    if n <= _DIGEST_SLICE:
+        return flat.sum(dtype=torch.int64)
+    total = torch.zeros((), dtype=torch.int64, device=flat.device)
+    for a in range(0, n, _DIGEST_SLICE):
+        total += flat[a : a + _DIGEST_SLICE].sum(dtype=torch.int64)
+    return total
 
 
 def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) -> tuple[int, int]:

@@ -1,5 +1,6 @@
 """HunyuanVideo 1.5 nodes: LoadHunyuanVideo15Model, LoadHunyuanVideo15TextEncoder, LoadHunyuanVideo15GlyphEncoder,
-TextEncodeHunyuanVideo15, EmptyHunyuanVideo15Latent, HunyuanVideo15ImageToVideo. The VAE loads with the core Load VAE
+TextEncodeHunyuanVideo15, EmptyHunyuanVideo15Latent, HunyuanVideo15ImageToVideo, HunyuanVideo15LatentUpsample,
+HunyuanVideo15SuperResolution. The VAE loads with the core Load VAE
 (it registers in the VAE registry on import), sampling, LoRA and the video VAE nodes are the shared ones. Imports every
 declaration module so one `modules` entry in pyproject collects them all."""
 
@@ -16,7 +17,7 @@ from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError
 from graft_core.sampling import extensions
 
-from graft_hunyuan_video import family, rules, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
+from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
 from graft_hunyuan_video.config import ARCH, FRAMES_RULE, SPATIAL, TEMPORAL, VARIANTS, VISION_TOKENS
 from graft_hunyuan_video.loaders import LOADER
@@ -34,11 +35,11 @@ FPS = 24.0
     title="Load HunyuanVideo 1.5 model",
     category="loaders/diffusion-model",
     keywords=["UNETLoader", "hunyuan video 1.5", "hunyuanvideo", "text to video", "image to video", "diffusion model loader"],
-    description="Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled) from a single "
-                "file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. The variant (and so the flow shift, step "
-                "count and CFG the release uses) is read from the file; set it when the file does not say. 480p: shift 5, "
-                "CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the step-distilled 480p I2V file "
-                "8 to 12 steps at CFG 1.",
+    description="Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled, or the 720p / "
+                "1080p super-resolution one) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. "
+                "The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the "
+                "file does not say. 480p: shift 5, CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the "
+                "step-distilled 480p I2V file 8 to 12 steps at CFG 1; super-resolution shift 2, CFG 1, 6 steps (720p) or 8 (1080p).",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
         In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
@@ -66,7 +67,10 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
     except (NotHunyuanVideo15, WeightsFormatError, ValueError) as err:
         raise g.Unsupported(f"{name}: {err}") from err
     chosen = info.variant if variant == "auto" else variant
-    if info.config.meanflow and "step_distilled" not in chosen:
+    if info.config.super_resolution != chosen.startswith(("720p_sr", "1080p_sr")):
+        ctx.log.warning("%s has a %d-channel input; variant %s is for the %s files", name, info.config.in_channels, chosen,
+                        "super-resolution" if chosen.endswith("sr_distilled") else "text / image to video")
+    elif info.config.meanflow and not chosen.endswith(("step_distilled", "sr_distilled")):
         ctx.log.warning("%s has the MeanFlow time embedder of the step-distilled release; variant %s may not fit it", name, chosen)
     nbytes = estimate_bytes(path, storage_dtype(weight_dtype))
     steps, cfg = family.defaults(chosen)
@@ -280,3 +284,123 @@ def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningVa
     shape = (int(batch), family.LATENT.channels, t, height // SPATIAL, width // SPATIAL)
     return {"positive": _with(positive, extras), "negative": _with(negative, extras),
             "latent": g.LatentValue(samples=torch.zeros(shape), arch=ARCH, fps=FPS)}
+
+
+def _upsampler(ctx: g.Context, file: g.ModelFileRef, residency: str) -> Any:
+    path = ctx.resolve_model(file)
+    key = f"graft.hunyuan_video15.upsampler:{file_identity(file, path)}"
+
+    def load() -> Any:
+        try:
+            return sr.load(path)
+        except (sr.NotUpsampler, WeightsFormatError, ValueError) as err:
+            raise g.Unsupported(f"{file.name or path.name}: {err}") from err
+
+    return ctx.models.get(key, load=load, bytes_hint=path.stat().st_size, label=file.name or path.name, arch=ARCH, residency=residency)
+
+
+def _video_samples(latent: g.LatentValue) -> torch.Tensor:
+    s = latent.samples
+    if s.ndim == 4:
+        s = s.unsqueeze(2)
+    if s.ndim != 5 or s.shape[1] != family.LATENT.channels:
+        raise g.UserError(f"expected a HunyuanVideo 1.5 video latent [B, {family.LATENT.channels}, T, H, W], got {tuple(s.shape)}")
+    return s
+
+
+@g.node(
+    id="HunyuanVideo15LatentUpsample",
+    version="1.0",
+    title="Latent upsample (HunyuanVideo 1.5)",
+    category="latent/upscale",
+    keywords=["HunyuanVideo15LatentUpscaleWithModel", "latent upsampler", "super resolution", "720p", "1080p", "upscale video latent"],
+    description="Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent "
+                "upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for "
+                "1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it "
+                "directly gives a soft preview of the upscale.",
+    inputs=[
+        In("latent", f"Latent<{ARCH}>"),
+        In("upsampler", "ModelFile<latent_upscaler>", widget=g.w.model("latent_upscaler"),
+           description="hunyuanvideo15_latent_upsampler_720p or _1080p."),
+        In("width", "Int", default=1280, min=64, max=4096, step=16),
+        In("height", "Int", default=720, min=64, max=4096, step=16),
+        g.residency_input(),
+    ],
+    outputs=[Out("latent", f"Latent<{ARCH}>")],
+    device="gpu",
+)
+def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, upsampler: g.ModelFileRef, width: int, height: int,
+                                    residency: str = "auto") -> dict:
+    from graft_core.image.tensors import compute_device
+
+    if width % SPATIAL or height % SPATIAL:
+        raise g.UserError(f"HunyuanVideo 1.5 latents need sides that are multiples of {SPATIAL}, got {width}x{height}")
+    samples = _video_samples(latent)
+    entry = _upsampler(ctx, upsampler, residency)
+    device = compute_device(ctx)
+    with ctx.models.use(entry, device=device):
+        out = sr.upsample(entry.module, samples, height // SPATIAL, width // SPATIAL, device)
+    ctx.log.info("HunyuanVideo 1.5 latent upsample (%s): %s -> %s", sr.describe(entry.module), tuple(samples.shape), tuple(out.shape))
+    return {"latent": g.LatentValue(samples=out, arch=ARCH, fps=latent.fps or FPS)}
+
+
+@g.node(
+    id="HunyuanVideo15SuperResolution",
+    version="1.0",
+    title="Super-resolution (HunyuanVideo 1.5)",
+    category="conditioning/video",
+    keywords=["HunyuanVideo15SuperResolution", "super resolution", "sr", "upscale video", "720p", "1080p", "refine"],
+    description="Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from "
+                "Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next "
+                "to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 "
+                "(1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the "
+                "picture; the prompt conditionings may be the ones the first pass used.",
+    inputs=[
+        In("positive", f"Conditioning<{ARCH}>"),
+        In("negative", f"Conditioning<{ARCH}>"),
+        In("latent", f"Latent<{ARCH}>", description="The upsampled latent."),
+        In("noise_augmentation", "Float", default=sr.NOISE_AUGMENTATION, min=0.0, max=1.0, step=0.01,
+           description="How much noise covers the upsampled latent: more lets the model redraw more detail, less keeps it closer."),
+        In("noise_seed", "Int", default=0, min=0, max=2**63 - 1, advanced=True),
+        In("vae", f"Vae<{ARCH}>", label="VAE", requires=["encoder"], optional=True),
+        In("start_image", "Image", optional=True),
+    ],
+    outputs=[Out("positive", f"Conditioning<{ARCH}>"), Out("negative", f"Conditioning<{ARCH}>"), Out("latent", f"Latent<{ARCH}>")],
+    device="gpu",
+    models=["vae"],
+)
+def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, latent: g.LatentValue,
+                                     noise_augmentation: float, noise_seed: int, vae: g.ModelHandle | None = None,
+                                     start_image: g.ImageValue | None = None) -> dict:
+    from graft_core.components.vae.registry import vae_for
+    from graft_core.image.tensors import pil_to_tensor, rgb_of
+
+    samples = _video_samples(latent).float().cpu()
+    b, _, t, h, w = samples.shape
+    low = sr.augment(samples, float(noise_augmentation), int(noise_seed))
+    extras: dict[str, Any] = {sr.SR_KEY: low}
+    if start_image is not None:
+        if vae is None:
+            raise g.UserError("wire the VAE too: the start image is encoded into the first frame of the condition")
+        pic = resize_crop(rgb_of(start_image, "start_image")[0], w * SPATIAL, h * SPATIAL)
+        pixels = pil_to_tensor(pic).permute(2, 0, 1)[None, :, None]
+        entry = ctx.models.materialize(vae)
+        with ctx.models.use(entry):
+            extras[COND_KEY] = vae_for(vae.descriptor).encode(entry.module, pixels, check=ctx.check_cancelled).float().cpu()
+
+    def fit(cond: g.ConditioningValue) -> g.ConditioningValue:
+        entries = []
+        for e in cond.entries:
+            ex = {**e.extras, **extras}
+            old = ex.get(COND_KEY)
+            if old is not None and tuple(torch.as_tensor(old).shape[-2:]) != (h, w):
+                ex.pop(COND_KEY)
+                ctx.log.warning("the conditioning's start image latent is for the first pass's size; wire start_image and the VAE "
+                                "to keep the first frame at %dx%d", w * SPATIAL, h * SPATIAL)
+            entries.append(g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras=ex))
+        return g.ConditioningValue(arch=cond.arch, entries=entries)
+
+    ctx.log.info("HunyuanVideo 1.5 super-resolution: latent %s, noise augmentation %.2f%s", tuple(samples.shape), noise_augmentation,
+                 ", start image" if COND_KEY in extras else "")
+    return {"positive": fit(positive), "negative": fit(negative),
+            "latent": g.LatentValue(samples=torch.zeros(b, samples.shape[1], t, h, w), arch=ARCH, fps=latent.fps or FPS)}

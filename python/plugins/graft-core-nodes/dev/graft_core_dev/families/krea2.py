@@ -2,7 +2,10 @@
 in the release's metadata style, a diffusers-layout copy), a tiny 36-layer Qwen3-VL text encoder (the recipe taps hidden
 states up to 35), a tiny Qwen-Image VAE, LoRAs in the published Turbo LoRA's layout (`diffusion_model.`, lora_down /
 lora_up / alpha, `diff_b`) and ai-toolkit's (`base_model.model.`, lora_A / lora_B), and the chains: Turbo text to
-image, Raw with guidance, LoRA 0 / 1, the ai-toolkit LoRA, the fp8 and diffusers copies, image to image and a hires pass.
+image, Raw with guidance, LoRA 0 / 1, the ai-toolkit LoRA, the fp8 and diffusers copies, image to image and a hires pass;
+reference editing (a tiny Qwen3-VL-4B-shaped encoder with a vision tower): the grounded instruction with and without a
+reference, two references, boost, beside, and Raw guidance with an ungrounded-reference negative (it shares the
+positive's references) against a negative that carries them.
 
 Offline checks beyond check_family (CPU, no weights): `oracle()` compares the network with diffusers'
 Krea2Transformer2DModel and the text recipe with Krea2Pipeline.get_text_hidden_states on tiny weights;
@@ -28,11 +31,15 @@ SIZE = 64  # pixels: an 8 x 8 latent, 4 x 4 tokens
 _IMAGE = {"decode.image": (1, SIZE, SIZE, 3)}
 SHAPES = {name: _IMAGE for name in ("turbo", "raw_cfg", "lora0", "lora1", "lora_aitk", "fp8", "fp8_lora1", "diffusers")}
 SHAPES["img2img"] = {"decode2.image": (1, SIZE, SIZE, 3)}
+EDITS = ("edit", "edit_text_only", "edit_two", "edit_boost", "edit_beside", "edit_cfg", "edit_cfg_negref")
+SHAPES.update({name: {"decode3.image": (1, SIZE, SIZE, 3)} for name in EDITS})
 SHAPES["hires"] = {"decode2.image": (1, SIZE * 3 // 2, SIZE * 3 // 2, 3)}
-EQUAL = [("turbo", "decode.image", "lora0", "decode.image"), ("turbo", "decode.image", "diffusers", "decode.image")]
+EQUAL = [("turbo", "decode.image", "lora0", "decode.image"), ("turbo", "decode.image", "diffusers", "decode.image"),
+         ("edit_cfg", "decode3.image", "edit_cfg_negref", "decode3.image")]
 DIFFERENT = [("turbo", "decode.image", "lora1", "decode.image"), ("turbo", "decode.image", "raw_cfg", "decode.image"),
              ("turbo", "decode.image", "fp8", "decode.image"), ("turbo", "decode.image", "lora_aitk", "decode.image"),
-             ("fp8", "decode.image", "fp8_lora1", "decode.image")]
+             ("fp8", "decode.image", "fp8_lora1", "decode.image"),
+             *[("edit", "decode3.image", other, "decode3.image") for other in ("edit_text_only", "edit_two", "edit_boost", "edit_beside")]]
 SPARSE = {"lora": {"kind": "lora"}}
 
 _TINY = dict(layers=2, inner=256, head_dim=128, kv_heads=1, mlp_hidden=512, in_channels=64, time_dim=256, text_dim=64, text_layers=12,
@@ -95,6 +102,52 @@ def tiny_text_encoder(seed: int):
     return model.eval()
 
 
+def tiny_vl_encoder(seed: int):
+    """Qwen3-VL with the tiny text model of `tiny_text_encoder` (real depth) and a tiny vision tower (vision_check's)."""
+    import torch
+    import transformers
+
+    from graft_core.configs import load_config
+    from graft_core.text.load import fit_mrope
+    from graft_core.text.vision.towers import TOKEN_KEYS, VL_CLASSES
+    from graft_core_dev.text_check import tiny_config as text_config
+
+    tcfg = text_config("qwen3_vl")
+    tcfg.num_hidden_layers = TEXT_LAYERS
+    if getattr(tcfg, "layer_types", None):
+        tcfg.layer_types = [tcfg.layer_types[0]] * TEXT_LAYERS
+    text = tcfg.to_dict()
+    vendor = load_config(VL_CLASSES["qwen3_vl"][2])
+    src = (vendor.get("text_config", vendor).get("rope_parameters") or vendor.get("text_config", vendor).get("rope_scaling") or {})
+    if isinstance(text.get("rope_parameters"), dict) and "mrope_section" in src:
+        text["rope_parameters"] = {**text["rope_parameters"], "mrope_section": list(src["mrope_section"])}
+    fit_mrope(text, text["head_dim"] if text.get("head_dim") else text["hidden_size"] // text["num_attention_heads"])
+    vis = dict(depth=24, hidden_size=64, intermediate_size=96, num_heads=1, out_hidden_size=text["hidden_size"], patch_size=16,
+               temporal_patch_size=2, spatial_merge_size=2, num_position_embeddings=64, deepstack_visual_indexes=[5, 11, 17],
+               hidden_act="gelu_pytorch_tanh")
+    model_cls, config_cls, _folder = VL_CLASSES["qwen3_vl"]
+    cfg = getattr(transformers, config_cls)(text_config=text, vision_config=vis, **{k: vendor[k] for k in TOKEN_KEYS if k in vendor})
+    for c in (cfg, cfg.text_config, cfg.vision_config):
+        c._attn_implementation = "sdpa"
+    torch.manual_seed(seed)
+    model = getattr(transformers, model_cls)(cfg)
+    with torch.no_grad():
+        for name, p in model.named_parameters():
+            p.normal_(1.0, 0.1) if name.endswith(("norm.weight", "norm1.weight", "norm2.weight")) else p.normal_(0.0, 0.08)
+        for p in model.parameters():
+            p.data = p.data.to(torch.bfloat16)
+    return model.eval()
+
+
+def write_vl(model, path: Path) -> Path:
+    from graft_core_dev.tiny.writers import write_safetensors
+
+    state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    out = {f"model.{k}": v for k, v in state.items() if k.startswith(("language_model.", "visual."))}
+    out["lm_head.weight"] = state["language_model.embed_tokens.weight"].clone()
+    return write_safetensors(path, out)
+
+
 def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     import torch
 
@@ -114,6 +167,7 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     te = {f"model.language_model.{k}": v.detach().clone() for k, v in enc.state_dict().items()}
     te["model.visual.patch_embed.proj.weight"] = torch.zeros(8, 3, 2, 16, 16, dtype=torch.bfloat16)
     files["text"] = writers.write_safetensors(root / "tiny-qwen3vl-36l.safetensors", te)
+    files["text_vl"] = write_vl(tiny_vl_encoder(seed), root / "tiny-qwen3vl-36l-vision.safetensors")
     torch.manual_seed(seed + 2)
     vae = wan.WanVAE(wan.WanVaeConfig(16, 8, 8, (1, 2, 4, 4), 1, (False, True, True), 3, 3, 3, False, True))
     files["vae"] = writers.write_safetensors(root / "tiny-qwen-image-vae.safetensors", {k: v.detach().contiguous() for k, v in vae.state_dict().items()})
@@ -177,6 +231,46 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                               "factor": 1.5}},
              sample("sample2", "load.model", "up.latent", denoise=0.5, seed=8), decode("decode2", "sample2.latent")]
     with_lora = [sample("sample", "lora.model", "empty.latent"), decode("decode", "sample.latent")]
+
+    # reference editing: the turbo picture (decode.image) is the source; a 2:1 copy is the subject (the fit protocol's
+    # aspect-mismatch branch: a 64 x 32 reference centred in the 64 x 64 output)
+    def edit_chain(*, refs: int = 1, grounded: int = 1, boost: float = 1.0, position: str = "aligned", cfg: float = 0.0,
+                   neg_ref: bool = False, text_only: bool = False) -> list[dict]:
+        pics = ["decode.image", "big.image"][:max(refs, grounded)]
+        nodes = [{"id": "tev", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text_vl"], "text_encoder", "-"), "family": NAME,
+                                                                     "storage": "auto", "device": "cpu", "vision": "auto"}},
+                 {"id": "big", "node": "ImageScale", "inputs": {"image": {"$from": "decode.image"}, "mode": "to_size", "width": 96, "height": 48,
+                                                                "factor": 1.0, "method": "bicubic", "crop": "none"}}]
+
+        def grounded_cond(gid: str, text: str) -> dict:
+            ins = {"clip": {"$from": "tev.clip"}, "text": text, "image": {"$from": pics[0]}, "grounding_px": 48}
+            if grounded > 1:
+                ins["image_b"] = {"$from": pics[1]}
+            return {"id": gid, "node": "TextEncodeKrea2Edit", "inputs": ins}
+
+        def reference(rid: str, cond: str, pic: str, pos: str = "aligned", bst: float = 1.0) -> dict:
+            return {"id": rid, "node": "Krea2EditReference", "inputs": {"conditioning": {"$from": cond}, "vae": {"$from": "vae.vae"},
+                                                                        "image": {"$from": pic}, "target": {"$from": "empty.latent"},
+                                                                        "fit": "fit", "position": pos, "boost": bst}}
+
+        if text_only:
+            nodes.append({"id": "gpos", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "tev.clip"}, "text": "make the fox blue"}})
+        else:
+            nodes.append(grounded_cond("gpos", "make the fox blue"))
+        last = "gpos.conditioning"
+        for k in range(refs):
+            nodes.append(reference(f"ref{k}", last, pics[k], position if k == refs - 1 else "aligned", boost if k == refs - 1 else 1.0))
+            last = f"ref{k}.conditioning"
+        nodes.append(grounded_cond("gneg", ""))
+        neg = "gneg.conditioning"
+        if neg_ref:
+            nodes.append(reference("nref0", neg, pics[0]))
+            neg = "nref0.conditioning"
+        nodes.append({"id": "sample3", "node": "Sampler", "inputs": {"model": {"$from": "load.model"}, "positive": {"$from": last},
+                                                                    "negative": {"$from": neg}, "latent": {"$from": "empty.latent"}, "seed": 9,
+                                                                    "steps": 3, "cfg": cfg, "sampler": "euler", "scheduler": "simple",
+                                                                    "denoise": 1.0}})
+        return [*nodes, decode("decode3", "sample3.latent")]
     return {
         "turbo": [*load(), *plain],
         "raw_cfg": [*load(variant="raw"), sample("sample", "load.model", "empty.latent", cfg=3.5), decode("decode", "sample.latent")],
@@ -188,6 +282,13 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "diffusers": [*load("diffusers"), *plain],
         "img2img": [*load(), *plain, *second],
         "hires": [*load(), *plain, *hires],
+        "edit": [*load(), *plain, *edit_chain()],
+        "edit_text_only": [*load(), *plain, *edit_chain(text_only=True)],
+        "edit_two": [*load(), *plain, *edit_chain(refs=2, grounded=2)],
+        "edit_boost": [*load(), *plain, *edit_chain(boost=3.0)],
+        "edit_beside": [*load(), *plain, *edit_chain(position="beside")],
+        "edit_cfg": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0)],
+        "edit_cfg_negref": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0, neg_ref=True)],
     }
 
 

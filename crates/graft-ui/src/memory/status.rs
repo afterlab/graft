@@ -48,14 +48,20 @@ impl Shell {
         let compact = self.breakpoint != Breakpoint::Wide;
         // The first device; the card has a row for each.
         let gpu = self.memory.gpu.first().map(|g| {
-            let power = g.power_w.filter(|_| !compact).map(|w| format!(" {w} W")).unwrap_or_default();
+            let power = g
+                .power_w
+                .filter(|_| !compact)
+                .map(|w| format!(" {w} W"))
+                .unwrap_or_default();
             let text = format!("{}% {}°C{power}", g.util, g.temp_c);
             div()
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
                 .child(chrome::status_text("GPU"))
-                .child(chrome::status_value(text).text_color(theme::color(tk::ColorRole::Foreground)))
+                .child(
+                    chrome::status_value(text).text_color(theme::color(tk::ColorRole::Foreground)),
+                )
         });
         let anchor = self.memory.anchor.clone();
         div()
