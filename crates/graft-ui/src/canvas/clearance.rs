@@ -131,3 +131,41 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
     }
     changed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::{Catalog, Editor};
+    use std::collections::{HashMap, HashSet};
+    use std::path::Path;
+
+    /// Every shipped workflow opens with no node lying on another: saved positions leave room for the
+    /// height its nodes have now (a node that gains inputs grows).
+    #[test]
+    fn shipped_workflows_open_without_overlaps() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut dirs = vec![root.join("examples"), root.join("assets/templates")];
+        let packs: Vec<_> = std::fs::read_dir(root.join("python/plugins")).unwrap().flatten().map(|p| p.path()).collect();
+        dirs.extend(packs.iter().map(|p| p.join("examples")));
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let mut bad = Vec::new();
+        for file in dirs.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|f| f.path()) {
+            if file.extension().is_none_or(|e| e != "graft") {
+                continue;
+            }
+            let doc = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            let editor = Editor::new(doc, catalog.clone());
+            let graph = super::super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+            for (i, a) in graph.nodes.iter().enumerate() {
+                for b in &graph.nodes[i + 1..] {
+                    if geometry::node_bounds(a).intersects(&geometry::node_bounds(b)) {
+                        bad.push(format!("{}: {} on {}", file.file_name().unwrap().to_string_lossy(), a.id, b.id));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} overlaps:\n{}", bad.len(), bad.join("\n"));
+    }
+}

@@ -338,20 +338,20 @@
           "pos": [0, 275]
         },
         "n_ae": {
-          "pos": [825, 800]
+          "pos": [825, 875]
         },
         "n_shift": {
           "pos": [350, 50]
         },
         "n_seed": {
-          "pos": [350, 675]
+          "pos": [350, 775]
         },
         "n_fpos": {
-          "pos": [350, 325],
+          "pos": [350, 375],
           "width": 375
         },
         "n_flatent": {
-          "pos": [350, 825]
+          "pos": [350, 925]
         },
         "n_fsamp": {
           "pos": [825, 375]
@@ -386,12 +386,12 @@
       },
       "frames": {
         "f_flux": {
-          "rect": [-25, -25, 1550, 1100],
+          "rect": [-25, -25, 1550, 1275],
           "title": "FLUX base pass",
           "color": "label6"
         },
         "f_sdxl": {
-          "rect": [1575, -25, 1125, 675],
+          "rect": [1575, -25, 1125, 950],
           "title": "SDXL detail pass",
           "color": "label3"
         }

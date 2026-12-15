@@ -611,7 +611,7 @@
           "pos": [0, 900]
         },
         "n_upmodel": {
-          "pos": [0, 1525]
+          "pos": [0, 1775]
         },
         "n_tiled": {
           "pos": [350, 1050]
@@ -632,12 +632,12 @@
       },
       "frames": {
         "f_hires": {
-          "rect": [2325, -25, 750, 500],
+          "rect": [2325, -25, 750, 575],
           "title": "Hires fix",
           "color": "label4"
         },
         "f_detail": {
-          "rect": [-25, 825, 1500, 950],
+          "rect": [-25, 825, 1500, 1225],
           "title": "Detail and upscale",
           "color": "label6"
         }
