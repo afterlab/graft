@@ -323,7 +323,12 @@ fn titled(
         .type_role(tk::TypeRole::UiSmall)
         .text_color(theme::color(tk::ColorRole::Muted))
         .whitespace_nowrap()
-        .child(div().flex_none().child(title.to_owned()))
+        .child(
+            div()
+                .flex_none()
+                .debug_selector(|| format!("scope-{title}"))
+                .child(title.to_owned()),
+        )
         .children(note.map(|n| div().flex_none().child(n)));
     div()
         .flex()
@@ -460,7 +465,13 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
             .top(theme::px_space(tk::Space::S))
             .right(theme::px_space(tk::Space::S))
             .flex()
+            .debug_selector(|| "scopes".into())
             .when(!row, |d| d.flex_col())
+            // Titles wider than their pictures can make a row wider than the pane: it wraps then.
+            .when(row, |d| d.flex_wrap())
+            .when(ctx.bounds.size.width >= px(1.0), |d| {
+                d.max_w(ctx.bounds.size.width - theme::px_space(tk::Space::S) * 2.0)
+            })
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::S))
             .rounded(theme::px_radius(tk::Radius::Small))
@@ -524,4 +535,60 @@ fn items(panel: &Entity<OutputsPanel>) -> Vec<Item> {
         ),
         item("Pixel Readout", |s| s.readout, |s| s.readout = !s.readout),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{Arc, OverlayCtx, RgbaImage, overlay, update};
+    use gpui_kit::{
+        Bounds, IntoElement as _, ParentElement as _, Pixels, Styled as _, TestAppContext, div,
+        point, px, size,
+    };
+
+    /// Every title is drawn in full, and inside the pane, however small the viewer is.
+    #[gpui_kit::test]
+    fn titles_are_whole_in_a_small_viewer(cx: &mut TestAppContext) {
+        const TITLES: [&str; 3] = ["scope-Histogram", "scope-Waveform", "scope-Vectorscope"];
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        update(|s| (s.histogram, s.waveform, s.vectorscope) = (true, true, true));
+        super::overlay::show(true);
+        let cx = cx.add_empty_window();
+        let rgba = Arc::new(RgbaImage::new(16, 9));
+        let mut widths = |w: f32, h: f32| -> Vec<Pixels> {
+            let pane = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
+            let ctx = OverlayCtx {
+                dims: (16, 9),
+                xform: Default::default(),
+                rgba: rgba.clone(),
+                bounds: pane,
+                hover: None,
+            };
+            cx.draw(pane.origin, pane.size, move |_, cx| {
+                let scopes = overlay(&ctx, cx).expect("the scopes are on");
+                div().relative().size_full().child(scopes).into_any_element()
+            });
+            let panel = cx.debug_bounds("scopes").expect("the panel");
+            assert!(panel.left() >= px(0.0), "{w} x {h}: the panel starts at {panel:?}");
+            TITLES
+                .iter()
+                .map(|t| {
+                    let title = cx.debug_bounds(t).expect("a title");
+                    assert!(
+                        title.left() >= panel.left() && title.right() <= panel.right(),
+                        "{w} x {h}: {t} at {title:?} leaves the panel {panel:?}"
+                    );
+                    title.size.width
+                })
+                .collect()
+        };
+        let whole = widths(1600.0, 1000.0);
+        for (w, h) in [(900.0, 500.0), (420.0, 240.0), (300.0, 180.0), (240.0, 420.0)] {
+            assert_eq!(widths(w, h), whole, "titles cut short at {w} x {h}");
+        }
+        update(|s| *s = Default::default());
+    }
 }

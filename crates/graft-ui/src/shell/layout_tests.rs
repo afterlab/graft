@@ -236,3 +236,32 @@ fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!regions(&shell, cx)[1], "nor in the next session");
 }
+
+/// The Workflows panel starts with every model group folded; the group of the workflow on screen is open, and folds
+/// again when a workflow of another group comes on screen.
+#[gpui_kit::test]
+fn the_workflows_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppContext) {
+    let dir = Dir::new("workflows");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    let groups = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |s, cx| s.panels.workflows().read(cx).open_groups())
+    };
+    let show = |title: &str, cx: &mut VisualTestContext| {
+        let doc = serde_json::json!({"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d78",
+            "meta": {"title": title}, "nodes": {}});
+        let doc = serde_json::from_value(doc).expect("a graph");
+        shell.update(cx, |s, cx| {
+            s.panels
+                .graph()
+                .update(cx, |g, cx| g.open_workflow(doc, None, cx))
+        });
+        cx.run_until_parked();
+    };
+    assert!(groups(cx).is_empty(), "{:?}", groups(cx));
+    show("FLUX.1 dev text to image", cx);
+    assert_eq!(groups(cx), ["FLUX.1"]);
+    show("Wan 2.1 text to video", cx);
+    assert_eq!(groups(cx), ["Wan"]);
+    show("Something of my own", cx);
+    assert!(groups(cx).is_empty(), "{:?}", groups(cx));
+}

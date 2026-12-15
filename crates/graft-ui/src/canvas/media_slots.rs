@@ -373,3 +373,67 @@ fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind,
         slot.range = range;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{CanvasView, JobId, OutputRecord};
+    use crate::canvas::CanvasOptions;
+    use gpui_kit::{AppContext as _, Context, TestAppContext};
+    use graft_engine::{OutputKind, RunEvent};
+
+    const GRAPH: &str = r#"{"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d77", "meta": {"title": "Pick"},
+        "nodes": {"n_pick": {"type": "graft.std@1.0/Pick", "inputs": {"pick": {"value": "3"}}}}}"#;
+
+    fn candidates(job: &str) -> RunEvent {
+        let record = |index: u32| OutputRecord {
+            job: JobId(job.into()),
+            node: "n_pick".into(),
+            port: "candidates".into(),
+            index,
+            path: format!("{job}-{index}.png").into(),
+            mime: "image/png".into(),
+            bytes: 1,
+            width: Some(8),
+            height: Some(8),
+            duration_ms: None,
+            kind: OutputKind::Preview,
+            manifest: Default::default(),
+            meta: Default::default(),
+            text: None,
+        };
+        RunEvent::NodeOutputs { job: JobId(job.into()), node: "n_pick".into(), outputs: (0..4).map(record).collect() }
+    }
+
+    /// The card shows the picked candidate large, not the first: after a run, when the pick changes, and after
+    /// the next run. Looking at another candidate by hand stays until then.
+    #[gpui_kit::test]
+    fn a_pick_card_shows_what_is_picked(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let view = cx.new(|cx| CanvasView::with_engine(CanvasOptions::default(), None, cx));
+        let mut step = |f: &dyn Fn(&mut CanvasView, &mut Context<CanvasView>)| {
+            view.update(cx, |v, cx| {
+                f(v, cx);
+                v.sync_media(cx);
+                let slot = v.media_slots.slots.get("n_pick").expect("the card of the Pick node");
+                slot.host.read(cx).shown_still(cx)
+            })
+        };
+        let pick = |n: u32| move |v: &mut CanvasView, cx: &mut Context<CanvasView>| {
+            v.transact(crate::pick::set(v.editor.scope().clone(), "n_pick", n), cx);
+        };
+        step(&|v, cx| v.open_workflow(serde_json::from_str(GRAPH).expect("a graph"), None, cx));
+        assert_eq!(step(&|v, _| v.runs.apply(&candidates("a"))), Some(2), "the pick of the saved graph");
+        assert_eq!(step(&pick(2)), Some(1), "another candidate picked");
+        let look = |v: &mut CanvasView, cx: &mut Context<CanvasView>| {
+            let host = v.media_slots.slots["n_pick"].host.clone();
+            host.update(cx, |h, cx| h.select(3, cx));
+        };
+        assert_eq!(step(&look), Some(3), "looked at by hand");
+        assert_eq!(step(&|v, _| v.runs.apply(&candidates("b"))), Some(1), "the pick again after the next run");
+        assert_eq!(step(&pick(0)), Some(1), "nothing picked: the card stays as it is");
+    }
+}

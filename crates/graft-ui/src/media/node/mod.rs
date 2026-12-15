@@ -309,6 +309,15 @@ impl MediaHost {
         self.selected
     }
 
+    /// The picture a list of stills shows large.
+    #[cfg(test)]
+    pub fn shown_still(&self, cx: &App) -> Option<usize> {
+        match &self.body {
+            Body::Still(v) => Some(v.read(cx).selected()),
+            _ => None,
+        }
+    }
+
     #[cfg(feature = "dev")]
     pub fn len(&self) -> usize {
         self.sources.len()

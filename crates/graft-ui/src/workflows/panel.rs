@@ -124,6 +124,16 @@ impl WorkflowsPanel {
         )
     }
 
+    /// The titles of the groups that are open.
+    #[cfg(test)]
+    pub fn open_groups(&self) -> Vec<String> {
+        let open = |l: Line| match l {
+            Line::Heading(g) if g.open => Some(g.title),
+            _ => None,
+        };
+        self.lines().into_iter().filter_map(open).collect()
+    }
+
     /// Fold or unfold a group. A search shows all it finds, so it leaves the folds alone.
     pub(super) fn fold(&mut self, group: &Group, cx: &mut Context<Self>) {
         if self.query.trim().is_empty() {
