@@ -785,7 +785,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Compare | `graft.std@1.0/Compare` | Compares two Int, Float or String values (strings by Unicode code points). |
 | Not | `graft.std@1.0/Not` | Flips a Bool. |
 | Or | `graft.std@1.0/Or` | True when at least one value is true. |
-| Switch | `graft.std@1.0/Switch` | Passes on values.<index>; only that input is evaluated. |
+| Switch | `graft.std@1.0/Switch` | Passes on the value that index picks, counted from 0; only that input is evaluated. |
 | Xor | `graft.std@1.0/Xor` | True when exactly one of a and b is true. |
 
 ### Math

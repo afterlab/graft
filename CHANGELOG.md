@@ -37,9 +37,28 @@ a first set of project and batch features.
   and examples grouped by model family, folded, with the technical tests at the end. Folding is remembered, the group of
   the workflow on screen is open, and one search covers all of them, folded or not.
 - **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
+- **Parts on the card.** Nodes that take a list (String template, String concat, Switch, Make list, Path join, And, Or,
+  Combine conditioning, Image batch, Batch latents, Wan HuMo and MAGREF, and any plugin's) end with an "Add" row: click
+  it or drop a wire on it, up to the maximum. An x takes a part out and the others move up with their wires and values.
+  Also in the node's menu and with Alt+A and Alt+Shift+A. Parts can be typed on the card, and their labels match what the
+  node uses ("{0}" or the given name, "Index 0").
+- **A subgraph's sockets on its cards.** Inside a subgraph the Inputs and Outputs cards end with "Add input" and "Add
+  output": drop a wire there, pick a free port or pick a type. Sockets can be renamed, moved and removed there and from
+  the node that calls the subgraph; every call keeps its wires and values. Removing one in use first lists what loses a wire.
+- The node search, dropping a wire on the canvas and dropping a node on a wire offer nodes that take a list.
+- **A dropdown on a subgraph's input.** "Text or Dropdown…" in a String socket's menu, inside the subgraph and on its node,
+  makes the input a list of named options, or text again. Options can be typed, pasted one per line, renamed, put in order
+  and removed, and one is the default. Every node that runs the subgraph follows; what happens to values that were picked is
+  listed before it happens.
 
 ### Changed
 
+- The parts of a new node count from 0, as `{0}` and a Switch's index always did. Workflows with parts from 1 open and run
+  as before.
+- Disconnecting a part leaves it empty in its place; an empty part is ignored, or named in plain words where the node
+  needs it.
+- A selected card shows one border, in the selection colour, and its tag tells the state; a skipped node's border is solid.
+- The Interface and Recipe dialog says that it is for the whole workflow when a subgraph is open.
 - Wan files are told apart by what they are (1.3B or 14B, text, image or first/last frame to video, VACE, Fun, HuMo,
   SCAIL-2, Animate, S2V, and the high and low noise experts), so an example takes the right one, with the LoRA of the same
   expert, when all of them are installed. The model browser shows the variant.
@@ -49,6 +68,13 @@ a first set of project and batch features.
 
 ### Fixed
 
+- Connecting the first part of And, Or, Combine conditioning or Batch latents no longer hides the other one.
+- The border of a running node is even all around (it was thinner above the step count), a selected card's border is
+  complete above its tag, and the progress bar meets the border on both sides.
+- A dropdown whose value is not one of its options shows that value and says so. It showed the first option, which was not
+  what ran.
+- Shortcuts such as Ctrl+S work right after opening or leaving a subgraph and after opening, closing or switching workflows,
+  also when the cursor was in a field. They did nothing until a click on the canvas.
 - **Data loss: looking at a workflow could change it** (in every release since 0.1.0-alpha.1). When a node came on screen
   at full detail, by opening a subgraph or zooming in, its one-line fields wrote back what they could show: a text with
   several lines became one line, without its line breaks and tabs, and a number with more decimals than its step was

@@ -85,7 +85,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   installed at another commit lists them (app prompt, `graft run` hint, `check_plugins`); nothing is
   installed without the user agreeing. Documents without `requires`, or with range strings only, open
   and run as before.
-- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
+- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`, counted
+  from 0 (as `{0}` in a String template and a Switch's `index` count). A node shows every position from 0 to the
+  highest one stored, and at least the port's minimum. A part that is there but empty is the constant `null`: it is left
+  out when the graph runs, and named in the error when the node needs it. A document whose parts start at 1 is valid and
+  means what it meant.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.
   Constants are interpreted against the port type ([types.md §5](types.md)).
@@ -170,7 +174,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
 A subgraph has a typed interface (`inputs`: `InterfacePort`, `outputs`: name + type + `from`) and its
 own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` calls it with ordinary
 typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
-inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
+inlines both, and "Unpack Subgraph" in the UI copies the body into the document. Recursion is forbidden.
+
+An input of a call may stay unset when it has a `default` or when every inner port it feeds is optional. An output
+without `from` is a socket nothing is wired to yet: it is an error (`nothing is connected to the output …`) only when
+something reads it. An output may come straight from an input (`$in:<name>`).
 
 A plugin's subgraph node is a whole graph document: its root `interface` inputs are the node's inputs (an
 input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the

@@ -61,6 +61,15 @@ number is refused with `EditError::InvalidSize` (a node resize in the UI is one 
 and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
 locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
 stay editable. Undo and redo replay without the lock check (they restore recorded states).
+`set_subgraph_interface` sets a subgraph's sockets, in order. A socket keeps its wires and values inside the subgraph
+and on every node that runs it (calls, and flow nodes with it as a body) while its name is listed or while
+`renamed_inputs` / `renamed_outputs` (old name → new name) says what it is called now; the wires of a socket that is gone
+end, all in one undo step. It is refused when a flow node with this body could no longer run, with the reason.
+`graft_graph::socket_edit` plans the ops for adding, removing, renaming or moving one socket (unique names, the `state_`
+and `collect_` prefixes of a Loop body, both bodies of an If), and `socket_loss` counts the wires a removal ends.
+`connect`, `disconnect` and `set_route` accept `$out:<output>` as the destination inside a subgraph.
+`add_variadic_port` adds an empty part after the last one; `remove_variadic_port` takes one out and moves the later ones
+up with their wires and values, never below the port's minimum; `disconnect` on a part leaves it empty in its place.
 `collapse_to_subgraph` names each interface input after the inner port it feeds and each output after
 the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash, and lists both in the
 canvas order of the sockets they replace (top to bottom), so the call's wires do not cross. Fragments are

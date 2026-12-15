@@ -48,7 +48,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `list_documents` | The workflow tabs (and the overflow list at the end of the tab row). |
 | `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
-| `edit_graph` | Editing on the canvas: add, connect, set values, move, group, delete (an agent's edits appear live and share the undo history). |
+| `edit_graph` | Editing on the canvas: add, connect, set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
