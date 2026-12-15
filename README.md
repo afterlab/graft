@@ -56,8 +56,7 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
 - **Agents over MCP.** 27 tools for the node catalog, documents, runs, models and plugins. Downloads, installs and
   other risky actions an agent asks for wait for your approval in the app (or follow Preferences > Approvals).
 - **More nodes.** Image adjustments, effects and transforms, text and prompt tools, control flow (Map, Loop, If,
-  Retry), and video and audio nodes (through ffmpeg) that load, trim, preview, compare and save media. There are no
-  video or audio generation models yet.
+  Retry), and video and audio nodes (through ffmpeg) that load, trim, preview, compare and save media.
 
 ## A look around
 

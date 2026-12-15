@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 389 nodes in 10 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (67), `graft.std` (39), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 432 nodes in 14 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (70), `graft.mmaudio` (1), `graft.music` (31), `graft.std` (39), `graft.stems` (3), `graft.tts` (5), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -20,6 +20,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Control](#control)
 - [Video](#video)
 - [Audio](#audio)
+- [Music](#music)
 - [Text and Prompts](#text-and-prompts)
 - [Preview and Compare](#preview-and-compare)
 - [Sweep](#sweep)
@@ -601,6 +602,14 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Reframe | `graft.utils@1.0/Reframe` | Crop a batch of frames to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The crop windows come out as JSON. |
 | Reframe (video) | `graft.utils@1.0/ReframeVideo` | Crop a Video to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The frame rate and audio are kept. The crop windows come out as JSON. |
 
+### Subtitles
+
+| Node | Type | What it does |
+|---|---|---|
+| Add soft subtitles | `graft.media@1.0/MuxSubtitles` | Add the cues to a video file as a selectable subtitle track (soft subtitles). Picture and sound are copied without re-encoding. mp4 stores them as mov_text, mkv as SRT, webm as WebVTT; auto keeps the source's container (mp4/mov -> mp4, webm -> webm, anything else -> mkv). Subtitle tracks the source already has are dropped. Use the burn-in node for subtitles drawn into the picture. |
+| Load subtitles | `graft.media@1.0/LoadSubtitles` | Read an SRT or WebVTT file into cues. The cues output is the JSON string subtitle nodes pass around; text is every cue one after another; segments, starts and ends hold one entry per cue, so a Map node can run a subgraph on each cue. offset moves every time by that many seconds. |
+| Save subtitles | `graft.media@1.0/SaveSubtitles` | Write cues to <prefix>_NNNNN.srt or .vtt in the output folder. |
+
 ### Text and Titles
 
 | Node | Type | What it does |
@@ -657,6 +666,98 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Seconds to latent frames | `graft.media@1.0/SecondsToLatentFrames` | How many latent frames a model family uses for this many seconds of audio (a family's latent rate is fixed by its autoencoder). |
 | VAE decode audio | `graft.media@1.0/VAEDecodeAudio` | Decode an audio latent into audio with an audio VAE (the family's decoder and vocoder, picked by the VAE). |
 | VAE encode audio | `graft.media@1.0/VAEEncodeAudio` | Encode audio into a latent with an audio VAE. The audio is resampled to the VAE's sample rate and, where the VAE needs it, made mono or stereo. |
+
+### Speech
+
+| Node | Type | What it does |
+|---|---|---|
+| Chatterbox speak | `graft.tts@1.0/ChatterboxSpeak` | Speak text with Chatterbox (24 kHz), cloning the voice of a short reference clip. The folder decides the model: English (exaggeration and cfg_weight steer emotion and pacing), Turbo (350M, fast, paralinguistic tags in the text: [laugh], [chuckle], [cough] ...; needs a reference over 5 s; ignores exaggeration, cfg_weight and min_p) and multilingual V3 (23 languages, pick language). Without a reference the model's built-in voice is used. Long text is spoken in pieces at sentence ends. Every clip carries Perth's inaudible watermark, as upstream does; turn watermark off to leave it out. Runs offline. |
+| Kokoro speak | `graft.tts@1.0/KokoroSpeak` | Speak text with Kokoro-82M (24 kHz, English voices). `voice` is one preset (af_heart, bm_george, ...) or a blend (af_heart:0.7,af_bella:0.3; American and British voices are not mixed). `speed` stretches speech; a new line starts a new piece, `pause` seconds of silence go between pieces. Markup [word](/phonemes/) sets a pronunciation. The phonemes that were spoken come out as text. Runs offline. |
+| Perth watermark detect | `graft.tts@1.0/PerthDetect` | Read Perth's watermark score of a clip (the detector Chatterbox's watermark is made for): about 1 when the clip carries the watermark, about 0 when it does not. Speech only; heavy re-encoding or editing lowers the score. |
+| Qwen3-TTS speak | `graft.tts@1.0/Qwen3TTSSpeak` | Speak text with Qwen3-TTS (24 kHz, 12.5 Hz speech tokens, 10 languages). The folder decides the mode: Base clones the voice of a reference clip (3 s or more; with reference_text the model continues the clip, with x_vector_only it keeps only the speaker's timbre), CustomVoice speaks as one of 9 built-in speakers (the 1.7B model also takes an instruct line for style and emotion), VoiceDesign invents a voice from the description in instruct. The speech appears in the Audio preview as it is made (stream). Runs offline. |
+| Whisper speech to text | `graft.tts@1.0/WhisperTranscribe` | Transcribe speech with Whisper (large-v3-turbo files). Timestamps: segment gives Whisper's own segments, word times every word and groups the words into cues (a cue ends at a sentence end, at a pause over one second or at max_chars). cues is the JSON string the subtitle nodes read (Save subtitles, Add soft subtitles); segments, starts and ends hold one entry per cue for a Map node. Language auto detects it per 30 s window; translate renders speech in another language as English (the turbo model was not trained for it; use the full large-v3 files for translation). Runs offline. |
+
+### Stems
+
+| Node | Type | What it does |
+|---|---|---|
+| Recombine stems | `graft.stems@1.0/Recombine` | Mix separated stems back together, each with its own gain in dB (-96 mutes it). Stems that are not connected are left out. With prevent clip a sum above full scale is scaled down as a whole. |
+| Separate stems (Demucs) | `graft.stems@1.0/DemucsStems` | Split a track into drums, bass, other and vocals with Demucs v4 (htdemucs; htdemucs_ft when its four files sit in one folder), or into six with htdemucs_6s, which also fills guitar and piano. With a four-source model guitar and piano are silent. Outputs are 44.1 kHz stereo. Checkpoints are read without importing the demucs package. Runs offline. |
+| Separate stems (RoFormer) | `graft.stems@1.0/SeparateStems` | Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline. |
+
+### Sound for video
+
+| Node | Type | What it does |
+|---|---|---|
+| MMAudio (sound for video) | `graft.mmaudio@1.0/MMAudio` | Make a soundtrack for a video clip that follows what happens on screen, guided by a text prompt. The clip is read at 8 frames per second by CLIP (what is shown) and at 25 by a Synchformer (when things happen); the model writes up to 8 seconds of mono audio (16 kHz or 44.1 kHz, as the chosen model is). The video output is the input clip with the new audio under it, replacing any audio it had; the audio output is the sound alone. The model file needs its four companion files in the same folder (audio VAE, vocoder, Synchformer, DFN5B CLIP). Runs offline; every file is read without running pickled code. |
+
+## Music
+
+### General
+
+| Node | Type | What it does |
+|---|---|---|
+| Format lyrics | `graft.music@1.0/FormatLyrics` | Lyrics with section tags ([Verse], [Chorus], ...) on their own lines, rewritten for a music model: blank lines between sections, line breaks kept, tags in the model's form; empty lyrics become [Instrumental] for ACE-Step. |
+| Music caption | `graft.music@1.0/MusicCaption` | A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its BPM, key, time signature, language and duration as separate values for the model's metas inputs. |
+
+### ACE Flash
+
+| Node | Type | What it does |
+|---|---|---|
+| ACE Flash check score | `graft.music@1.0/AceFlashCheckScore` | Check an ABC score the way ACE Flash reads it: a K: header, complete bars (an unfinished last bar is cut), balanced chord quotes; outputs the score as the model will follow it and its key, metre and tempo. |
+| ACE Flash Generate | `graft.music@1.0/AceFlashGenerate` | A whole song with ACE Music V1 Flash (up to 10 minutes of 48 kHz stereo). The language model writes a plan (tempo, key, metre, length), an optional ABC score, then 25 music tokens per second; the DiT and the decoder render 30.72 s windows as soon as their tokens exist and the preview plays them while the rest is written. A score on the score input is followed instead of writing one (an edited score, or a cover's). |
+| ACE Flash Render | `graft.music@1.0/AceFlashRender` | Render a song's music tokens again with the DiT and the decoder (another seed, sampler or number of steps), without the language model. |
+| Load ACE Flash audio decoder | `graft.music@1.0/LoadAceFlashDecoder` | Load the ACE Music V1 Flash audio decoder (decoder/weights.safetensors): latents to 48 kHz stereo through a predicted spectrum and an inverse STFT. |
+| Load ACE Flash DiT | `graft.music@1.0/LoadAceFlash` | Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders. |
+| Load ACE Flash language model | `graft.music@1.0/LoadAceFlashLM` | Load an ACE Music V1 Flash language-model folder: lm (bf16), lm-int8, lm-int4 (group 32), lm-fp8 or lm-mxfp8, with its tokenizer and loop weights. Loop depth: how many times the 8 core layers run per token (2 as upstream; the model was trained at 1, 2 and 3). |
+
+### ACE-Step
+
+| Node | Type | What it does |
+|---|---|---|
+| ACE-Step audio to codes | `graft.music@1.0/AceStepAudioToCodes` | The 5 Hz audio codes of a clip (VAE latents through the DiT's FSQ tokenizer), for covers driven by codes or editing them. |
+| ACE-Step Generate | `graft.music@1.0/AceStepGenerate` | Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; lego writes one track over the source, extract pulls one track out, complete adds tracks (base / sft models). A reference audio sets the timbre. |
+| ACE-Step plan and audio codes | `graft.music@1.0/AceStepPlan` | The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step Generate. |
+| Load ACE-Step 1.5 | `graft.music@1.0/LoadAceStep` | Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Comfy-Org files share the layout). The variant comes from the config.json beside the file or its name unless set; a silence_latent.pt beside it is used, else the silence latent is made with the VAE. |
+| Load ACE-Step 5 Hz LM | `graft.music@1.0/LoadAceStepLM` | Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary). |
+| Load ACE-Step text encoder | `graft.music@1.0/LoadAceStepTextEncoder` | Load the Qwen3-Embedding-0.6B folder ACE-Step 1.5 encodes captions and lyrics with (weights and tokenizer.json). |
+| Load ACE-Step VAE | `graft.music@1.0/LoadAceStepVAE` | Load the ACE-Step 1.5 audio VAE (Oobleck, 48 kHz stereo, 64 channels at 25 frames per second; the diffusers and the stable-audio-tools layouts). The core Load VAE node loads the same files. |
+
+### MiniMax Music 3
+
+| Node | Type | What it does |
+|---|---|---|
+| Load MiniMax Music 3 | `graft.music@1.0/LoadMiniMaxMusic3` | Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are. |
+| MiniMax Music 3 decode | `graft.music@1.0/MiniMaxMusic3Decode` | Decode MiniMax Music 3 latents to 44.1 kHz stereo audio with the Flow-VAE decoder (in exact tiles, so long songs fit). |
+| MiniMax Music 3 generate | `graft.music@1.0/MiniMaxMusic3Generate` | Generate a song's frames (25 per second) from a music description and lyrics: the global language model writes one semantic code per frame, the local one the seven residual codes; the song ends where the model ends it or at max seconds. |
+| MiniMax Music 3 synthesize | `graft.music@1.0/MiniMaxMusic3Synthesize` | Turn the frames into Flow-VAE latents by flow matching, in 8 s windows blended into each other; decode them with MiniMax Music 3 decode or VAE decode audio. |
+
+### Stable Audio 3
+
+| Node | Type | What it does |
+|---|---|---|
+| Load Stable Audio 3 | `graft.music@1.0/LoadStableAudio3` | Load a Stable Audio 3 checkpoint (small music, small sfx or medium; the file also holds the SAME autoencoder, which Load Stable Audio 3 VAE reads). variant auto takes 'base' from the file name: distilled models sample in 8 ping-pong steps without guidance, base models in about 50 steps with guidance. |
+| Load Stable Audio 3 text encoder | `graft.music@1.0/LoadStableAudio3TextEncoder` | Load the T5Gemma b-b-ul2 encoder (one safetensors file with the tokenizer inside) that Stable Audio 3 reads prompts with. |
+| Load Stable Audio 3 VAE | `graft.music@1.0/LoadStableAudio3VAE` | Load the SAME autoencoder of Stable Audio 3 (44.1 kHz stereo, 256 channels, 4096x), from its own file or from the checkpoint that holds it (pretransform.model.*). The core Load VAE node loads the same files. |
+| Stable Audio 3 Generate | `graft.music@1.0/StableAudio3Generate` | Generate audio with Stable Audio 3 from a prompt (T5Gemma). text2audio makes duration seconds from noise. audio2audio varies the source (init_noise_level: 1 = from scratch, small = close to the source). inpaint regenerates region_start..region_end of the source and keeps the rest; continue keeps the source and writes on to duration seconds. Distilled models: 8 steps, no guidance. Base models: about 50 steps with guidance (negative prompt optional). |
+
+### Tools
+
+| Node | Type | What it does |
+|---|---|---|
+| Detect BPM | `graft.music@1.0/DetectBPM` | Estimate the tempo of a clip and track its beats: BPM, the first beat's time, the beat times (seconds, comma separated) and a 0..1 confidence. Half and double tempo are the usual ambiguities; the range limits them. |
+| Join on beats | `graft.music@1.0/BeatConcat` | Join two clips at a beat or bar of the first: the first is cut at the last whole bar (or beat) before its end, the second starts there, with a crossfade of a number of beats. The tempo comes from Detect BPM or is typed. |
+| Time stretch | `graft.music@1.0/TimeStretch` | Change a clip's speed without changing its pitch (WSOLA). Give a speed factor, or a source and target BPM (target / source is the factor). |
+
+### YuE2
+
+| Node | Type | What it does |
+|---|---|---|
+| Load YuE2 | `graft.music@1.0/LoadYuE2` | Load the YuE2 music model folder (config.json, model.safetensors, qwen.tiktoken) and the YuE2 VAE. |
+| YuE2 decode | `graft.music@1.0/YuE2Decode` | Decode YuE2 latents to 48 kHz stereo audio with the YuE2 VAE (in exact tiles, so long songs fit). |
+| YuE2 plan | `graft.music@1.0/YuE2Plan` | Plan a song: from style tags and lyrics, write its ABC score (cot full: melody with chords; melody: melody only), or take the score given on the abc input. cot off plans no score. |
+| YuE2 semantic tokens | `graft.music@1.0/YuE2Semantic` | Generate the song's semantic codec tokens (25 per second) from a plan; the song ends where the model ends it or at max seconds. |
+| YuE2 synthesize | `graft.music@1.0/YuE2Synthesize` | Turn semantic tokens into VAE latents (one 64-channel frame per token) by flow matching; decode them with YuE2 decode or VAE decode audio. |
 
 ## Text and Prompts
 

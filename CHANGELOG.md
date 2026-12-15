@@ -5,6 +5,26 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-15
+
+The Audio and music release: music generation, stem separation, sound for video, speech synthesis and transcription, with
+the audio tools in the interface to match.
+
+### Added
+
+- **Music models.** ACE-Step 1.5 and ACE Music V1 Flash (with streamed playback), YuE2 (lyrics to song, driven by an
+  editable ABC score), MiniMax Music 3 (caption and lyrics to song) and Stable Audio 3 (small music, small sfx and
+  medium; text, variation, inpaint and continuation). Music caption, lyrics formatting and tempo tools come with them.
+- **Stems and sound for video.** Stem separation (BS-RoFormer, Mel-Band RoFormer and Demucs) with a
+  karaoke and a vocals template, and MMAudio, which generates sound for a video.
+- **Speech.** Kokoro, Chatterbox (with voice cloning) and Qwen3-TTS (with voice cloning) text to speech.
+- **Transcription and subtitles.** Whisper transcription with word timestamps, SRT and WebVTT load and save, a segment
+  list for Map, and a Mux Subtitles node for soft subtitles.
+- **Interface.** Audio waveforms with zoom and regions, A/B audio compare and streamed audio preview; a stems view that
+  plays and mutes each stem; a lyrics editor with a structured music caption form; an ABC score viewer that you edit as
+  text with a live re-render and a sine-wave audition.
+- Each family comes with a template, an example workflow and a family page in `docs/families`.
+
 ## [0.1.0-alpha.5] - 2026-12-15
 
 The Video release: video model families with sound, long-video tools, an editing and delivery toolkit around them, and
