@@ -2,7 +2,7 @@
 
 | File | Upstream | Licence |
 |---|---|---|
-| `fun_union.py` | aigc-apps/VideoX-Fun `videox_fun/models/z_image_transformer2d_control.py`, `qwenimage_transformer2d_control.py`, `qwenimage21_transformer2d_control.py` and the matching control pipelines | Apache-2.0 (`graft_core/configs/LICENSE-Apache-2.0.txt`) |
+| `fun_union.py` | aigc-apps/VideoX-Fun `videox_fun/models/z_image_transformer2d_control.py`, `qwenimage_transformer2d_control.py`, `qwenimage21_transformer2d_control.py`, `flux2_transformer2d_control.py`, `minimax_h3_transformer3d_control.py` and the matching control pipelines | Apache-2.0 (`graft_core/configs/LICENSE-Apache-2.0.txt`) |
 | `lllite.py` | kohya-ss/sd-scripts `networks/control_net_lllite_anima.py` | Apache-2.0 (`graft_core/configs/LICENSE-Apache-2.0.txt`) |
 
 Both are rewrites, not copies. The Fun ControlNet Union control blocks are the family networks' own block classes,
