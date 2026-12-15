@@ -6,7 +6,8 @@ state (embeddings + 24 layers = 25), resampled from the network's 50 Hz to 30 Hz
 
 The file is the transformers layout (`wav2vec2.feature_extractor...`, `wav2vec2.encoder.layers.N...`, `lm_head`), as the
 release folder's model.safetensors and the single-file audio_encoders/wav2vec2_large_english release; the weight-norm
-pair of the positional convolution is renamed to transformers' parametrization names.
+pair of the positional convolution is renamed to transformers' parametrization names. The base layout (chinese-wav2vec2-base
+of InfiniteTalk: no convolution biases, one group norm, the post-norm encoder) is read from the header as well.
 """
 
 from __future__ import annotations
@@ -62,7 +63,13 @@ def config_from(header: dict[str, Any], prefix: str) -> Any:
         shape("encoder.pos_conv_embed.conv.parametrizations.weight.original1")
     kernel = tuple(shape(f"feature_extractor.conv_layers.{i}.conv.weight")[2] for i in convs)
     stride = RELEASE["conv_stride"][: len(convs)] if kernel == RELEASE["conv_kernel"][: len(convs)] else tuple(max(1, k // 2) for k in kernel)
-    cfg = dict(RELEASE, hidden_size=hidden, num_hidden_layers=max(layers) + 1, intermediate_size=shape("encoder.layers.0.feed_forward.intermediate_dense.weight")[0],
+    # wav2vec2-base layouts (chinese-wav2vec2-base of InfiniteTalk, wav2vec2-base): no convolution biases and one group norm
+    # on the first convolution, which go with the post-norm encoder (do_stable_layer_norm false) in every release; the
+    # large ones (this module's RELEASE) have biases, a layer norm per convolution and the pre-norm encoder.
+    group = prefix + "feature_extractor.conv_layers.0.layer_norm.weight" in header and \
+        prefix + "feature_extractor.conv_layers.1.layer_norm.weight" not in header
+    norms = dict(feat_extract_norm="group", do_stable_layer_norm=False) if group else {}
+    cfg = dict(RELEASE, **norms, conv_bias=prefix + "feature_extractor.conv_layers.0.conv.bias" in header, hidden_size=hidden, num_hidden_layers=max(layers) + 1, intermediate_size=shape("encoder.layers.0.feed_forward.intermediate_dense.weight")[0],
                num_attention_heads=max(1, hidden // 64), conv_dim=tuple(shape(f"feature_extractor.conv_layers.{i}.conv.weight")[0] for i in convs),
                conv_kernel=kernel, conv_stride=stride, num_feat_extract_layers=len(convs), num_conv_pos_embeddings=pos[2],
                num_conv_pos_embedding_groups=hidden // pos[1])
