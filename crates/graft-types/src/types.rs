@@ -130,9 +130,12 @@ pub enum Type {
     Image,
     /// Batch tensor `[B,H,W]` float 0..1.
     Mask,
-    /// Declared for product scope.
+    /// Batch tensor `[B,C,S]` float32 -1..1 at a `sample_rate`, optional stem `labels` per channel.
+    /// Clips of different lengths or rates are a `List<Audio>`.
     Audio,
-    /// Declared for product scope.
+    /// Frames `[F,H,W,C]` float32 0..1 (stored as uint8 or fp16 behind it) at `fps`
+    /// (`fps_num/fps_den` when exact), optional `audio: Audio`; the frames may stay on disk as a
+    /// lazy source (a file and a frame range) until a node reads them.
     Video,
     Model(ArchId),
     Clip(ArchId),

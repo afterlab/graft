@@ -147,10 +147,62 @@ pub struct TensorRuleSpec {
     pub shape: Option<Vec<Option<u64>>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+/// The latent an architecture samples (`docs/contracts/types.md` §4): an image latent is
+/// `[B, C, h, w]` (`channels`, `downscale` pixels per cell); a video latent `[B, C, T, h, w]`
+/// (`temporal` frames per latent frame, the exact count by `frames_rule`, e.g. `4n+1`); an audio
+/// latent `[B, C, L]` (`audio_rate` latent frames per second, decoded at `sample_rate`); a joint
+/// latent has one named part each (`parts`), so it never meets an image sampler.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LatentSpec {
     pub channels: u32,
     pub downscale: u32,
+    #[serde(default, skip_serializing_if = "LatentKind::is_image")]
+    pub kind: LatentKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporal: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames_rule: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_rate: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parts: BTreeMap<String, LatentSpec>,
+}
+
+impl LatentSpec {
+    /// An image latent: `channels` per cell, `downscale` pixels per cell side.
+    pub fn image(channels: u32, downscale: u32) -> Self {
+        Self {
+            channels,
+            downscale,
+            kind: LatentKind::Image,
+            temporal: None,
+            frames_rule: None,
+            audio_rate: None,
+            sample_rate: None,
+            parts: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum LatentKind {
+    #[default]
+    Image,
+    Video,
+    Audio,
+    /// Joint audio and video (`LatentSpec.parts`).
+    Av,
+}
+
+impl LatentKind {
+    pub fn is_image(&self) -> bool {
+        *self == Self::Image
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -352,6 +404,14 @@ pub enum BindRule {
     FromInput(PortName),
     /// From the registry's detected architecture of a `ModelFile` input.
     FromModelFile(PortName),
+    /// From a constant string input (`input`) unless it is `auto` or empty, then from the detected architecture of
+    /// the `ModelFile` input `file` (`LoadVAE.family`: an SD 1.x autoencoder looks like an SDXL one).
+    FromInputOrModelFile { input: PortName, file: PortName },
+}
+
+impl BindRule {
+    /// The value of a `FromInputOrModelFile` input that defers to the model file.
+    pub const AUTO: &str = "auto";
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -410,6 +470,56 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+    /// A list of rows the user adds, removes and reorders; each row has one cell per column. On a
+    /// `String` port the value is a JSON array of row objects keyed by column name (`[{"lora": {…},
+    /// "on": true, "model_strength": 1.0}]`, a model cell holding the model reference); on a
+    /// `List<ModelFile<kind>>` port with a single model column it is the list of references.
+    RepeatRows {
+        columns: Vec<RowColumn>,
+        /// A `List<ModelFile<kind>>` input that editors keep equal to the model column's
+        /// references, in row order, for the rows that have one (the engine resolves and hashes
+        /// model files only on model-typed ports). Editors do not show it as its own row.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<PortName>,
+        /// A prompt input whose `<lora:name:weight>` tags editors resolve to installed files and add
+        /// as rows (the rows' model column then lists every file a tag names).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tags_from: Option<PortName>,
+    },
+}
+
+/// One column of a `RepeatRows` widget.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RowColumn {
+    /// The key of the cell in each row object.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub cell: RowCell,
+}
+
+/// The control of one `RepeatRows` cell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RowCell {
+    /// A model picker cell for files of this kind (the value is a model reference or null).
+    Model { kind: ModelKind },
+    /// An on/off toggle.
+    Toggle {
+        #[serde(default = "row_cell_on")]
+        default: bool,
+    },
+    /// A number scrubbed by dragging, within `min..=max` in `step`s.
+    Number {
+        min: f64,
+        max: f64,
+        step: f64,
+        default: f64,
+    },
+}
+
+fn row_cell_on() -> bool {
+    true
 }
 
 impl WidgetHint {

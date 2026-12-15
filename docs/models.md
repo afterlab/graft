@@ -8,9 +8,14 @@ renames or writes model files.
 
 | Family | Files Graft loads |
 |---|---|
+| Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
+| Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder; [family page](families/krea-2.md) |
+| FLUX.1 Krea dev and Kontext dev | the FLUX.1 files below, with reference editing for Kontext; [family page](families/flux1-krea-kontext.md) |
+| Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
-| LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, for SDXL and FLUX (kohya, XLabs and diffusers or ai-toolkit layouts) |
+| LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |
 | ControlNet | SDXL ControlNets (including union models) and FLUX ControlNets, with Canny, depth (Depth Anything V2), line art, soft edge (HED), pose (DWPose) and tile preprocessors |
 | IP-Adapter | SDXL IP-Adapters with a CLIP vision encoder, and the XLabs FLUX IP-Adapter |
 | Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |

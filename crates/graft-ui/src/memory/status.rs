@@ -44,7 +44,25 @@ impl Shell {
             .memory()
             .map(|m| (m.vram, m.ram))
             .unwrap_or_default();
+        self.start_gpu_poll(cx);
         let compact = self.breakpoint != Breakpoint::Wide;
+        // The first device; the card has a row for each.
+        let gpu = self.memory.gpu.first().map(|g| {
+            let power = g
+                .power_w
+                .filter(|_| !compact)
+                .map(|w| format!(" {w} W"))
+                .unwrap_or_default();
+            let text = format!("{}% {}°C{power}", g.util, g.temp_c);
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .child(chrome::status_text("GPU"))
+                .child(
+                    chrome::status_value(text).text_color(theme::color(tk::ColorRole::Foreground)),
+                )
+        });
         let anchor = self.memory.anchor.clone();
         div()
             .id("memory-segment")
@@ -55,6 +73,7 @@ impl Shell {
             .cursor_pointer()
             .child(meter("VRAM", vram, compact))
             .child(meter("RAM", ram, compact))
+            .children(gpu)
             .child(
                 canvas(move |bounds, _, _| anchor.set(bounds), |_, _, _, _| {})
                     .absolute()

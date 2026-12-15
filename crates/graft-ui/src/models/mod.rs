@@ -7,15 +7,18 @@
 //! builds the edit transaction the canvas applies.
 
 mod details;
+pub(crate) mod info;
 mod loader;
+pub(crate) mod manage;
 mod panel;
+pub(crate) mod picker;
 mod render;
 mod view;
 
 pub use loader::{LoaderRequest, ModelDrag, kind_of_loader};
 mod declared;
 mod dialog;
-mod downloads;
+pub(crate) mod downloads;
 mod empty;
 
 pub use dialog::{models_dialog, picker_popover};

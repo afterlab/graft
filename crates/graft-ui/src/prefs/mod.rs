@@ -11,11 +11,15 @@ mod general;
 mod keys;
 mod media;
 mod models;
+mod pages;
+mod performance;
 mod plugins;
 mod python;
 mod shell;
 mod store;
 mod ui;
+
+pub use pages::ExtraPage;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
@@ -36,28 +40,38 @@ pub enum Page {
     General,
     Python,
     Models,
+    Performance,
     Plugins,
     Approvals,
     Agents,
     Media,
     Canvas,
     Keys,
+    /// A page a lane module registered in [`pages::EXTRA`] (the index).
+    Extra(u8),
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [Page::General, Page::Python, Page::Models, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Keys];
+    pub const ALL: [Page; 10] = [Page::General, Page::Python, Page::Models, Page::Performance, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Keys];
+
+    /// The built-in pages, then the registered pages that are enabled.
+    pub fn all() -> Vec<Page> {
+        Page::ALL.into_iter().chain(pages::shown().map(|(i, _)| Page::Extra(i))).collect()
+    }
 
     pub fn title(self) -> &'static str {
         match self {
             Page::General => "General",
             Page::Python => "Python",
             Page::Models => "Models",
+            Page::Performance => "Performance",
             Page::Plugins => "Plugins",
             Page::Approvals => "Approvals",
             Page::Agents => "Agents (MCP)",
             Page::Media => "Media programs",
             Page::Canvas => "Canvas",
             Page::Keys => "Keyboard Shortcuts",
+            Page::Extra(i) => pages::EXTRA.get(i as usize).map_or("", |p| p.title),
         }
     }
 
@@ -65,7 +79,7 @@ impl Page {
     #[cfg(feature = "dev")]
     pub fn parse(s: &str) -> Option<Page> {
         let s = s.to_ascii_lowercase();
-        Page::ALL.into_iter().find(|p| p.title().to_ascii_lowercase().starts_with(&s) || (s == "mcp" && *p == Page::Agents) || (s == "keys" && *p == Page::Keys))
+        Page::all().into_iter().find(|p| p.title().to_ascii_lowercase().starts_with(&s) || (s == "mcp" && *p == Page::Agents) || (s == "keys" && *p == Page::Keys))
     }
 }
 
@@ -109,6 +123,8 @@ pub struct PrefsWindow {
     pub(super) ffmpeg: Entity<InputState>,
     pub(super) ffprobe: Entity<InputState>,
     pub(super) media_status: Option<(String, tk::ColorRole)>,
+    /// The worker and preview settings the Performance page shows.
+    pub(super) perf: performance::Performance,
     /// Which Copy button was pressed last (its row shows "Copied").
     pub(super) copied: Option<&'static str>,
     /// The client the Agents page shows the configuration of.
@@ -148,6 +164,7 @@ impl PrefsWindow {
             ffmpeg,
             ffprobe,
             media_status: None,
+            perf: performance::Performance::read(engine.as_ref().map(|e| &e.config)),
             copied: None,
             agent_client: agents::Client::default(),
             remembered: None,
@@ -166,7 +183,7 @@ impl PrefsWindow {
         self.focus.clone()
     }
 
-    pub(super) fn engine(&self, cx: &App) -> Option<Arc<LocalEngine>> {
+    pub(crate) fn engine(&self, cx: &App) -> Option<Arc<LocalEngine>> {
         self.bridge.read(cx).engine().cloned()
     }
 
@@ -182,13 +199,13 @@ impl PrefsWindow {
         cx.notify();
     }
 
-    pub(super) fn say(&mut self, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
+    pub(crate) fn say(&mut self, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
         self.status = Some((text.into(), ink));
         cx.notify();
     }
 
     /// Writes the user config file, or says why it could not.
-    pub(super) fn save_config(&mut self, cx: &mut Context<Self>, what: &str, change: impl FnOnce(&mut toml_edit::DocumentMut)) -> bool {
+    pub(crate) fn save_config(&mut self, cx: &mut Context<Self>, what: &str, change: impl FnOnce(&mut toml_edit::DocumentMut)) -> bool {
         let Some(file) = self.user_file.clone() else {
             self.say("This system names no config folder, so the change lasts until Graft quits.", tk::ColorRole::Warn, cx);
             return false;
@@ -206,7 +223,7 @@ impl PrefsWindow {
     }
 
     fn sidebar(&self, cx: &mut Context<Self>) -> Div {
-        let rows = Page::ALL.into_iter().enumerate().map(|(i, page)| {
+        let rows = Page::all().into_iter().enumerate().map(|(i, page)| {
             let on = page == self.page;
             div()
                 .id(("prefs-page", i))
@@ -240,12 +257,17 @@ impl PrefsWindow {
             Page::General => self.general_page(cx).into_any_element(),
             Page::Python => self.python_page(cx).into_any_element(),
             Page::Models => self.models_page(cx).into_any_element(),
+            Page::Performance => self.performance_page(cx).into_any_element(),
             Page::Plugins => self.plugins_page(cx).into_any_element(),
             Page::Approvals => self.approvals_page(cx).into_any_element(),
             Page::Agents => self.agents_page(window, cx).into_any_element(),
             Page::Media => self.media_page(cx).into_any_element(),
             Page::Canvas => self.canvas_page(cx).into_any_element(),
             Page::Keys => keys::keys_page().into_any_element(),
+            Page::Extra(i) => match pages::EXTRA.get(i as usize) {
+                Some(p) => (p.render)(self, window, cx),
+                None => div().into_any_element(),
+            },
         }
     }
 }

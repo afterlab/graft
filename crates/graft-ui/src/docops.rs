@@ -155,6 +155,11 @@ impl Shell {
 
     /// The graph a Graft PNG carries opens as a new workflow.
     pub(crate) fn import_png(&mut self, path: &Path, cx: &mut Context<Self>) {
+        // No Graft graph: the canvas reads another tool's settings or says what the PNG is (lane UIQ).
+        if read_png_meta(path).is_ok_and(|m| m.graph.is_none()) {
+            self.graph_do(cx, |c, cx| c.import_image_settings(path, cx));
+            return;
+        }
         let graph = read_png_meta(path)
             .map_err(|e| e.to_string())
             .and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned()))
@@ -187,6 +192,12 @@ impl Shell {
                 rest.push(path.clone());
             }
         }
+        // The canvas takes what it handles (images become nodes); the outputs panel gets the rest.
+        let at = window.mouse_position();
+        let rest = self
+            .panels
+            .graph()
+            .update(cx, |canvas, cx| canvas.drop_files(rest, at, cx));
         if !rest.is_empty() {
             self.show_panel_pub(PanelKind::Outputs, window, cx);
             self.panels.drop_files(&rest, cx);
@@ -206,7 +217,8 @@ impl Shell {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
         };
-        let graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        let mut graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        crate::models::downloads::stamp_models(&engine, &mut graph);
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
         let chosen = preset

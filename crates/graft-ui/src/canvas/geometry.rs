@@ -40,7 +40,57 @@ pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
 
 /// Vertical centre of output row `index`.
 pub fn output_y(node: &CanvasNode, index: usize) -> f32 {
-    node.pos.y + title_band() + index as f32 * row_height() + row_height() / 2.0
+    node.pos.y + rows::body_top() + index as f32 * row_height() + row_height() / 2.0
+}
+
+/// The header's horizontal padding, at both ends.
+pub fn header_pad() -> f32 {
+    tk::space(Space::M)
+}
+
+/// Where the title starts (from the node's left): after the collapse chevron and its gap.
+pub fn title_left() -> f32 {
+    header_pad() + tk::size(Size::IconSmall) + tk::space(Space::S)
+}
+
+/// The room the header's right end takes (from the node's right edge): the info icon of a node with a
+/// description and the lock glyph of a locked one, each with its gap, and the padding.
+pub fn header_tail(node: &CanvasNode) -> f32 {
+    let gap = tk::space(Space::S);
+    let info = if node.summary.is_empty() { 0.0 } else { tk::size(Size::Icon) + gap };
+    let lock = if node.locked || node.unavailable() { tk::size(Size::IconSmall) + gap } else { 0.0 };
+    header_pad() + info + lock
+}
+
+/// A square of side `side` centred on `(x, y)` (graph units).
+fn square(x: f32, y: f32, side: f32) -> Bounds<f32> {
+    Bounds { origin: point(x - side / 2.0, y - side / 2.0), size: size(side, side) }
+}
+
+/// The collapse chevron at the header's left (its press area; the glyph is `IconSmall` inside it).
+pub fn chevron_rect(node: &CanvasNode) -> Bounds<f32> {
+    square(node.pos.x + header_pad() + tk::size(Size::IconSmall) / 2.0, node.pos.y + title_band() / 2.0, tk::size(Size::Icon))
+}
+
+/// The info icon at the header's right end, for a node with a description.
+pub fn info_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    let side = tk::size(Size::Icon);
+    (!node.summary.is_empty()).then(|| square(node.pos.x + node.width - header_pad() - side / 2.0, node.pos.y + title_band() / 2.0, side))
+}
+
+/// Centre of the lock (or missing-plugin) glyph: left of the info icon.
+pub fn lock_center(node: &CanvasNode) -> Point<f32> {
+    let gap = tk::space(Space::S);
+    let info = if node.summary.is_empty() { 0.0 } else { tk::size(Size::Icon) + gap };
+    point(node.pos.x + node.width - header_pad() - info - tk::size(Size::IconSmall) / 2.0, node.pos.y + title_band() / 2.0)
+}
+
+/// The reset-to-default button at the right end of a changed input's caption line (shown on hover).
+pub fn reset_rect(node: &CanvasNode, input: usize) -> Option<Bounds<f32>> {
+    let row = &node.inputs[input];
+    let span = input_span(node, input).filter(|_| !node.collapsed && row.changed && rows::captioned(row))?;
+    let side = tk::size(Size::Icon);
+    Some(square(node.pos.x + node.width - row_inset() - side / 2.0, node.pos.y + span.top + rows::first_line(row) / 2.0, side))
 }
 
 /// The span of input `input` (`None` while folded away).
@@ -89,22 +139,19 @@ pub fn row_inset() -> f32 {
     tk::space(Space::M)
 }
 
-/// The widget area of an input row (right of the label), in graph units: (left, right).
+/// The widget area of an input row (full width under its label), in graph units: (left, right).
 pub fn widget_span(node: &CanvasNode) -> (f32, f32) {
-    let inner = node.width - 2.0 * row_inset();
-    let label = inner * tk::canvas::LABEL_SHARE;
-    let left = node.pos.x + row_inset() + label + tk::space(Space::S);
-    (left, node.pos.x + node.width - row_inset())
+    (node.pos.x + row_inset(), node.pos.x + node.width - row_inset())
 }
 
 /// The narrowest card whose seed field shows every digit of the largest seed: the digits at the
-/// value font, the input's left padding and caret room, the randomise button and the field's
-/// hairlines must fit the widget area (the row minus insets, label share and label gap).
+/// value font, the input's left padding and caret room, the mode and randomise buttons and the
+/// field's hairlines must fit the widget area (the row minus its insets).
 pub fn seed_min_width() -> f32 {
     let f = tk::font(TypeRole::Value);
     let digits = tk::canvas::SEED_DIGITS as f32 * tk::canvas::MONO_ADVANCE * f.size;
     let field = digits + 2.0 * tk::space(Space::Xs) + 2.0 * tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
-    (field + tk::space(Space::S)) / (1.0 - tk::canvas::LABEL_SHARE) + 2.0 * row_inset()
+    field + 2.0 * row_inset()
 }
 
 /// The narrowest a node may be: `NodeMinWidth`, wide enough for a seed field when it has one, and
@@ -121,14 +168,14 @@ fn text_width(text: &str, role: TypeRole) -> f32 {
     text.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE
 }
 
-/// The narrowest a resize may make the node: `min_width`, and room for its content: the title, each
-/// output label and the longest word of each input label in the label column (so no label is cut
-/// mid-word). The content part never asks for more than the default `NodeCardWidth`.
+/// The narrowest a resize may make the node: `min_width`, and room for its content: the title with the
+/// header's chevron and icons, each output label and the longest word of each input label (so no label
+/// is cut mid-word). The content part never asks for more than the default `NodeCardWidth`.
 pub fn resize_min_width(node: &CanvasNode) -> f32 {
-    let title = text_width(&node.title, tk::canvas::NODE_TITLE_TYPE) + 2.0 * tk::space(Space::S);
+    let title = text_width(&node.title, tk::canvas::NODE_TITLE_TYPE) + title_left() + header_tail(node);
     let outputs = node.outputs.iter().map(|p| text_width(&p.label, tk::canvas::NODE_LABEL_TYPE) + 2.0 * row_inset());
     let word = |label: &str| label.split_whitespace().map(|w| text_width(w, tk::canvas::NODE_LABEL_TYPE)).fold(0.0, f32::max);
-    let inputs = node.inputs.iter().map(|r| word(&r.port.label) / tk::canvas::LABEL_SHARE + 2.0 * row_inset());
+    let inputs = node.inputs.iter().map(|r| word(&r.port.label) + 2.0 * row_inset());
     let content = outputs.chain(inputs).fold(title, f32::max).min(tk::size(Size::NodeCardWidth));
     super::snap::round_up(min_width(node).max(content))
 }
@@ -165,17 +212,6 @@ pub fn label_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     let left = node.pos.x + row_inset();
     let right = if rows::captioned(row) { node.pos.x + node.width - row_inset() } else { widget_span(node).0 };
     Bounds::from_corners(point(left, top), point(right, top + rows::first_line(row).min(span.height)))
-}
-
-/// Left edge (from the node's left) of the changed-from-default dot of input `input`: in the gap
-/// between the label and the control, the same column on every row; right after the caption of a
-/// full-width control (a prompt or a curve), whose control column is empty.
-pub fn changed_dot_left(node: &CanvasNode, input: usize) -> f32 {
-    let row = &node.inputs[input];
-    if rows::captioned(row) {
-        return row_inset() + text_width(&row.port.label, tk::canvas::NODE_LABEL_TYPE) + tk::space(Space::Xs);
-    }
-    widget_span(node).0 - node.pos.x - tk::space(Space::S) / 2.0 - tk::size(Size::NodeChangedDot) / 2.0
 }
 
 /// The media slot's content (graph units): the card's width less its padding, under the rows.

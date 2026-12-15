@@ -29,7 +29,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 
 - The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
-- Helpers: `g.arch(bound=None, from_input=…, from_model_file=…)`, `g.tvar()`, `g.seed(mode, value)`,
+- Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`),
   `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
@@ -66,13 +66,30 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   implementation cannot serve); never catch `g.Cancelled`. The mapping to protocol error kinds is in
   [worker-protocol.md](worker-protocol.md).
 
+## 1a. Declarations in code and module globs
+
+Next to `@g.node`, a module may declare at import what `[tool.graft]` otherwise lists; the manifest builder merges them
+after the pyproject entries for the plugin whose modules made them (an arch declared twice is an error):
+
+| Call | Same as |
+|---|---|
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, kind, temporal, frames_rule, audio_rate, sample_rate, parts})` | `archs` |
+| `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
+| `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
+| `g.category_label(path, label)` | `[tool.graft.category_labels]` |
+
+`modules` entries may be globs over the plugin's `src` (`*` one name part, `**` any number):
+`modules = ["graft_core.**.nodes"]` imports every `nodes` module, so a new folder needs no pyproject edit.
+
 ## 2. Value classes (`graft.values`)
 
 | Class | Fields |
 |---|---|
 | `ImageValue` | `tensor` `[B,H,W,C]` float32 0..1, any device |
 | `MaskValue` | `tensor` `[B,H,W]` float32 0..1 |
-| `LatentValue` | `samples` `[B,C,h,w]` in model space (VAE scale/shift applied), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`? |
+| `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `fps`?, `sample_rate`? |
+| `AudioValue` | `waveform` `[B,C,S]` float32 -1..1, `sample_rate`, `labels`? (stem names) |
+| `VideoValue` | `frames` `[F,H,W,C]` float32 0..1 or None, `fps`, `audio: AudioValue`?, `source: VideoSource(path, start, end)`? (frames read on demand), `fps_num`/`fps_den`? |
 | `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |
 | `ModelHandle` | `descriptor`, `key`, `arch` — models, CLIPs, VAEs, upscalers; derive new descriptors, never mutate |
 | `ModelFileRef` | `path`, `sha256`, `name`, `kind`, `arch` |
@@ -114,7 +131,7 @@ Implemented by `graft_worker.models.ModelManager`.
   the call, makes room (offloading LRU unpinned accelerator entries to the CPU), places the entries per the memory
   mode, and unpins on exit; a pinned entry is never moved, whatever the pressure. `device=torch.device("cpu")` runs the
   entries on the CPU (encoders on the CPU) and keeps them off the accelerator.
-- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier plus the pinned host copies group offloading makes:
+- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier plus the pinned host memory streaming holds:
   when loads or reloads exceed it, LRU unpinned entries that have a loader drop to `mmap` (kept-loaded ones never; if
   everything left is pinned a warning is logged and the budget is exceeded rather than failing the task).
   `vram_budget_bytes` emulates a smaller card: free accelerator memory is the budget minus what torch has allocated
@@ -126,25 +143,51 @@ Implemented by `graft_worker.models.ModelManager`.
   the card, at least the reserve) by moving idle non-kept models off, so a large decode after a sampler does not run
   out of memory with the sampler's model resident. `fits(workspace, *entries)` says whether the entries plus the
   workspace fit once every model not in use has moved off; a node switches to a tiled path when it does not.
-- **Pinned host memory.** Diffusers group offloading pins host copies; it runs with `low_cpu_mem_usage` (a group is
-  pinned when it moves in, not the whole model up front). Taking hooks off, unloading, dropping to `mmap` and the end
-  of every task hand torch's cached pinned blocks back (`torch._C._host_emptyCache`); `model_state` reports
-  `pinned_host_bytes`.
+- **Pinned host memory.** Streaming pins a fixed ring of 2–3 slots of the largest block, and whole-module moves a ring
+  of four 32 MB chunks, both page-locked with `cudaHostRegister` at their exact size. The process-wide pinned total is
+  capped: 90 % of RAM minus what disk swap (zram excluded) does not cover of 16 GiB, 45 % of RAM on Windows; past it the
+  buffers stay pageable. Taking hooks off, unloading, dropping to `mmap` and the end of every task hand torch's cached
+  pinned blocks back (`torch._C._host_emptyCache`); `model_state` reports `pinned_host_bytes`.
+- **File-backed weights.** Loaders assign memory-mapped file tensors (safetensors `safe_open`, GGUF mapped
+  copy-on-write), so a model in the `cpu` tier costs page cache, not anonymous RAM. Moving a module to the accelerator
+  reads those tensors' byte ranges from the file with a thread pool into the pinned chunks (copies overlapped with the
+  reads); moving it back frees the device copy and binds the file tensors again when the device copy is unchanged (a
+  device-side digest) and its pages are still the file's. A weight changed on the device (a LoRA merged in place, any
+  other patch) or a tensor that is not file-backed is copied back, so patches survive offloading.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
   and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
-  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading,
-  leaf level when the blocks would take more than half the accelerator memory free at the time,
-  with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
+  through `models/offload.BlockStreamer` (weight streaming with partial residency, below; replace
   `ModelManager.group_offload_hook` to use another). `auto` takes `gpu` when the call's models plus its workspace fit
   in the accelerator's free memory (what other programs hold is not free) plus what this worker's idle models hold,
   minus the reserve (a tenth of the card, at least 512 MiB), never more than the card minus the reserve minus models in use elsewhere, else
   `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
   cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
   `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
-  for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
-  off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
+  for one entry (`none`: the manager only pins and reloads it; the node places it). Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
+- **Weight streaming** (`BlockStreamer`). Blocks are the children of the module's large `ModuleList` / `Sequential`
+  stacks (several, in registration order), else its direct children. The rest of the module, tensors under 64 KB and
+  tensors shared between blocks stay on the accelerator. On every use the entry gets the accelerator memory free now
+  (other programs' share respected) plus what it holds, minus the call's workspace (the auto headroom without one) and
+  the reserve, capped by its budget; idle models leave first while that is less than the whole model. In it the plan
+  keeps the rest, `depth + 1` device slots of the largest block (the block running and the next two copied in) plus the
+  largest dequant/cast output of one layer, and as many whole blocks resident as fit, spread over the model in
+  bit-reversed order. A streamed block's packed bytes (quantised formats stay packed: they are decoded in the layer's
+  forward) go file or CPU tensor → pinned host slot → one H2D copy on a copy stream → device slot; the block's forward
+  pre-hook waits for the copy's event on the compute stream, binds the slot's views, then runs the streamer's
+  `on_upload(index, block)` callbacks (per-block patches) before the forward; its forward hook binds the CPU tensors
+  back and records the event that frees the slot. Host slots are refilled only after their last copy's event, device
+  slots overwritten only after the compute stream's event, and nothing is allocated on the copy stream. The streamed
+  entry stays in the `cpu` tier; what it holds on the accelerator counts as accelerator memory and is taken off first
+  (the hooks come off) when another model needs room. A descriptor's `budget_gb` (decimal GB) caps what its entry may
+  hold on the accelerator, and an entry larger than its budget always streams (`ModelManager.set_budget` sets it in
+  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU).
+- **Text encoders.** A descriptor with a `device` (`auto | gpu | stream | cpu`) is a text encoder: `cpu` runs it on the
+  CPU (`loading.memory.encoder_device`), `stream` always streams it, `gpu` and `auto` place it like any model (whole
+  when it fits the memory free now, else streamed; a large encoder no longer falls back to the CPU).
+  `free_after_encode` (`auto | true | false`): `true` drops it to `mmap` after each use; `auto` does when it is over
+  8 GB and a model over 12 GB is known, and before a model over 12 GB is loaded or placed.
 - **OOM capture.** A `MemoryError` / torch `OutOfMemoryError` leaving `use()` gets a note with the mode, level,
   accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
   every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that

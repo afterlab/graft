@@ -12,7 +12,10 @@ The live modules are diffusers / Hugging Face modules. Files name them in their 
 - Text encoders: Hugging Face CLIP / T5 module names, with or without the `text_model.` wrapper.
 
 A `Source` is one module as the file sees it (a fused qkv); its `targets` are the live modules it feeds, each with
-the source rows it takes (`runs`) unless it takes all of them in order.
+the source rows it takes (`runs`) unless it takes all of them in order. The other way round, a split source (a
+diffusers `to_q`) may feed a slice of a fused live module (`qkv`): its target has `into` = (first row, rows), and the
+adapter's delta lands in those rows only (`split_into_fused`, for families whose network fuses what LoRA files split:
+Z-Image, MOSS).
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import torch
 from torch import nn
 
 from graft_core.configs import load_config
+from graft_core.family.registry import find_family
 from graft_core.loading.keymap import module_map, trace_ldm_unet, underscored
 from graft_core.loading.meta import empty_module
 from graft_core.loading.state_dict import read_header, strip_prefixes
@@ -53,6 +57,7 @@ class Target:
     module: str  # path in the live module
     shape: tuple[int, ...]  # its weight shape
     runs: tuple[tuple[int, int, int], ...] | None = None  # (target row, source row, count); None = all rows in order
+    into: tuple[int, int] | None = None  # a split source's slice of a fused module: (first row, rows)
 
     def source_rows(self) -> torch.Tensor | None:
         if self.runs is None:
@@ -70,11 +75,25 @@ class Source:
 class ComponentIndex:
     component: str
     sources: dict[str, Source] = field(default_factory=dict)  # dotted and underscored path forms
+    styles: dict[str, dict[str, Source]] = field(default_factory=dict)  # file style -> names resolved differently
 
-    def add(self, names: tuple[str, ...], source: Source) -> None:
+    def add(self, names: tuple[str, ...], source: Source, *, style: str | None = None) -> None:
+        table = self.sources if style is None else self.styles.setdefault(style, {})
         for name in names:
-            self.sources.setdefault(name, source)
-            self.sources.setdefault(underscored(name), source)
+            table.setdefault(name, source)
+            table.setdefault(underscored(name), source)
+
+    def get(self, path: str, style: str = "default") -> Source | None:
+        """The source a file path names: the style's own entry first, then the shared one; a dotted path that splits a
+        name at its underscores (`to.q`) is tried in the flattened form too."""
+        for table in (self.styles.get(style), self.sources):
+            if table:
+                hit = table.get(path)
+                if hit is None and "." in path:
+                    hit = table.get(underscored(path))
+                if hit is not None:
+                    return hit
+        return None
 
 
 @dataclass
@@ -82,8 +101,9 @@ class TargetIndex:
     family: str  # sdxl | flux1
     namespaces: dict[str, ComponentIndex]  # "model" | "te1" | "te2" -> index
 
-    def resolve(self, namespace: str, path: str) -> Source | None:
-        """The source module a file path names (an adapter covers its rows from 0), or None."""
+    def resolve(self, namespace: str, path: str, style: str = "default") -> Source | None:
+        """The source module a file path names (an adapter covers its rows from 0), or None. `style`: the file's
+        `keys.file_style`."""
         index = self.namespaces.get(namespace)
         if index is None:
             return None
@@ -93,7 +113,7 @@ class TargetIndex:
                 if m:
                     path = template.format(m.group(1))
                     break
-        return index.sources.get(path)
+        return index.get(path, style)
 
 
 def weight_shapes(model: nn.Module) -> dict[str, tuple[int, ...]]:
@@ -118,6 +138,32 @@ def direct_index(component: str, shapes: Mapping[str, tuple[int, ...]], *, wrapp
             names = (name, name[len(wrapper) + 1:])
         index.add(names, source)
     return index
+
+
+def split_into_fused(index: ComponentIndex, fused: str, parts: tuple[str, ...] = ("to_q", "to_k", "to_v"),
+                     rows: tuple[int, ...] | None = None) -> int:
+    """For every live module named `<prefix>.<fused>` in `index`, add the split names `<prefix>.<part>` (each part
+    taking `rows[i]` rows in order; equal shares by default) as sources that land in their slice of it. Names the index
+    already has are left alone. Returns the number of fused modules found."""
+    found = 0
+    tail = "." + fused
+    for name, source in list(index.sources.items()):
+        if not name.endswith(tail) or len(source.targets) != 1 or source.targets[0].runs is not None:
+            continue
+        target = source.targets[0]
+        if target.module != name:
+            continue  # the underscored alias of a module already seen
+        sizes = rows or (target.shape[0] // len(parts),) * len(parts)
+        if sum(sizes) != target.shape[0]:
+            raise ValueError(f"{name}: parts {sizes} do not add up to its {target.shape[0]} rows")
+        prefix, start = name[: -len(tail)], 0
+        for part, n in zip(parts, sizes):
+            split = f"{prefix}.{part}"
+            if split not in index.sources:
+                index.add((split,), Source(n, [replace(target, into=(start, n))]))
+            start += n
+        found += 1
+    return found
 
 
 # -- SDXL ----------------------------------------------------------------------------------------------------
@@ -218,30 +264,51 @@ def _cached(key: tuple, build: Callable[[], object]):
 
 
 def family_of(arch: str) -> str:
-    return "flux1" if arch.split(".")[0] == "flux1" else arch.split(".")[0]
+    """The family root of `arch` (`flux1.dev` -> `flux1`); an arch no family registered is its first segment."""
+    spec = find_family(arch)
+    return spec.arch if spec is not None else arch.split(".")[0]
+
+
+def _lora_spec(arch: str):
+    spec = find_family(arch)
+    if spec is None or spec.lora is None:
+        raise ValueError(f"no LoRA support for the {arch} architecture")
+    return spec
 
 
 def model_index(arch: str, base: str | Path) -> ComponentIndex:
     """The diffusion network's index; `base` is its weights file (its key list drives the trace)."""
-    family, base = family_of(arch), Path(base)
-    stat = base.stat()
-    key = ("model", arch, str(base), stat.st_size, stat.st_mtime_ns)
-    if family == "sdxl":
-        return _cached(key, lambda: sdxl_unet_index(base, _cached(("shapes", "unet"), _unet_shapes)))
-    if family == "flux1":
-        variant = "schnell" if arch.endswith(".schnell") else "dev"
-        return _cached(key, lambda: flux_transformer_index(base, _cached(("shapes", "flux", variant), lambda: _flux_shapes(variant))))
-    raise ValueError(f"no LoRA support for the {arch} architecture")
+    return _lora_spec(arch).lora(arch, Path(base))["model"]
 
 
 def clip_indexes(arch: str) -> dict[str, ComponentIndex]:
     """Namespace -> text encoder index (te1 = CLIP-L; te2 = CLIP-G for SDXL, T5-XXL for FLUX)."""
-    family = family_of(arch)
+    return _lora_spec(arch).lora(arch, None)
+
+
+def _model_key(arch: str, base: Path) -> tuple:
+    stat = base.stat()
+    return ("model", arch, str(base), stat.st_size, stat.st_mtime_ns)
+
+
+def sdxl_model_index(arch: str, base: Path) -> ComponentIndex:
+    return _cached(_model_key(arch, base), lambda: sdxl_unet_index(base, _cached(("shapes", "unet"), _unet_shapes)))
+
+
+def flux_model_index(arch: str, base: Path) -> ComponentIndex:
+    variant = "schnell" if arch.endswith(".schnell") else "dev"
+    return _cached(_model_key(arch, base), lambda: flux_transformer_index(base, _cached(("shapes", "flux", variant), lambda: _flux_shapes(variant))))
+
+
+def _clip_l_index() -> ComponentIndex:
     clip_l = _cached(("shapes", "clip_l"), lambda: _clip_shapes("clip-l"))
-    out = {"te1": _cached(("clip", "clip_l"), lambda: direct_index("clip_l", clip_l, wrapper="text_model"))}
-    if family == "sdxl":
-        clip_g = _cached(("shapes", "clip_g"), lambda: _clip_shapes("clip-g", with_projection=True))
-        out["te2"] = _cached(("clip", "clip_g"), lambda: direct_index("clip_g", clip_g, wrapper="text_model"))
-    elif family == "flux1":
-        out["te2"] = _cached(("clip", "t5"), lambda: direct_index("t5", _cached(("shapes", "t5"), _t5_shapes)))
-    return out
+    return _cached(("clip", "clip_l"), lambda: direct_index("clip_l", clip_l, wrapper="text_model"))
+
+
+def sdxl_clip_indexes() -> dict[str, ComponentIndex]:
+    clip_g = _cached(("shapes", "clip_g"), lambda: _clip_shapes("clip-g", with_projection=True))
+    return {"te1": _clip_l_index(), "te2": _cached(("clip", "clip_g"), lambda: direct_index("clip_g", clip_g, wrapper="text_model"))}
+
+
+def flux_clip_indexes() -> dict[str, ComponentIndex]:
+    return {"te1": _clip_l_index(), "te2": _cached(("clip", "t5"), lambda: direct_index("t5", _cached(("shapes", "t5"), _t5_shapes)))}

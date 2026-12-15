@@ -120,16 +120,19 @@ def load_sdxl_checkpoint(
     return SdxlCheckpoint(unet, clip_l, clip_g, vae, layout, pred, unet_shapes)
 
 
-def build_unet(ldm: Mapping[str, torch.Tensor], *, device, dtype):
-    """UNet from LDM keys (with the `model.diffusion_model.` prefix) via diffusers' converter."""
+def build_unet(ldm: Mapping[str, torch.Tensor], *, device, dtype, config: dict | None = None):
+    """UNet from LDM keys (with the `model.diffusion_model.` prefix) via diffusers' converter; `config` is the
+    diffusers config of the network (default: SDXL's vendored one). Attention runs through the shared call site."""
     from diffusers import UNet2DConditionModel
     from diffusers.loaders.single_file_utils import convert_ldm_unet_checkpoint
 
-    config = load_config("sdxl", "unet")
+    from graft_core.sdxl.attention import route_through_attention
+
+    config = config or load_config("sdxl", "unet")
     converted = convert_ldm_unet_checkpoint(dict(ldm), config)
     unet = empty_module(lambda: UNet2DConditionModel.from_config(config))
     assign_weights(unet, converted, device=device, dtype=dtype)
-    return unet.eval().requires_grad_(False)
+    return route_through_attention(unet.eval().requires_grad_(False))
 
 
 def build_clip_l(hf: Mapping[str, torch.Tensor], *, device, dtype):
@@ -139,7 +142,7 @@ def build_clip_l(hf: Mapping[str, torch.Tensor], *, device, dtype):
     config = CLIPTextConfig.from_dict(load_config("clip-l"))
     model = empty_module(lambda: CLIPTextModel(config))
     # Position ids are a non-persistent buffer in current transformers; older exports stored them.
-    assign_weights(model, adapt_text_keys(model, hf), device=device, dtype=dtype, ignore_unexpected=(_POSITION_IDS,))
+    assign_weights(model, adapt_text_keys(model, hf), device=device, dtype=dtype, ignore_unexpected=_POSITION_IDS)
     return model.eval().requires_grad_(False)
 
 
@@ -152,7 +155,7 @@ def build_clip_g(open_clip: Mapping[str, torch.Tensor], *, device, dtype):
     model = empty_module(lambda: CLIPTextModelWithProjection(config))
     converted = convert_open_clip_checkpoint(model, dict(open_clip), prefix=CLIP_G_PREFIX)
     assign_weights(
-        model, adapt_text_keys(model, converted), device=device, dtype=dtype, ignore_unexpected=(_POSITION_IDS,)
+        model, adapt_text_keys(model, converted), device=device, dtype=dtype, ignore_unexpected=_POSITION_IDS
     )
     return model.eval().requires_grad_(False)
 

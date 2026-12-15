@@ -77,6 +77,10 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         Some(spec) => {
             inputs.extend(body_rows(spec, node, doc));
             for p in &spec.inputs {
+                // A repeat-rows widget keeps its `files` input in step itself (Z2): it has no row of its own.
+                if spec.inputs.iter().any(|q| matches!(&q.widget, Some(WidgetHint::RepeatRows { files: Some(f), .. }) if f == &p.name)) {
+                    continue;
+                }
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
@@ -335,10 +339,15 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
     }
     let locked = editor.locked_nodes(&scope);
     let linked: HashSet<(NodeId, PortName)> = links.iter().map(|(to, _)| (to.node.clone(), to.port.clone())).collect();
+    // A bypassed or muted frame shows its nodes as bypassed or muted (Z1).
+    let framed = layout.frame_modes();
     let mut nodes: Vec<CanvasNode> = doc_nodes
         .iter()
         .map(|(id, n)| {
             let mut view = node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id), &linked);
+            if let Some(&mode) = framed.get(id) {
+                (view.dimmed, view.bypassed) = (mode == NodeMode::Muted, mode == NodeMode::Bypass);
+            }
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
                 row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
@@ -393,6 +402,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             title: f.title.clone().into(),
             label: label_index(&f.color).unwrap_or(1),
             locked: f.locked,
+            mode: f.mode,
             grown: 0.0,
         })
         .collect();

@@ -5,7 +5,10 @@
 //! changes none; resolves `TextEncodeFlux.max_length = auto` for dev and schnell; refuses a
 //! decoder-only VAE where an encoder is needed (also inside an explicit `Map` body that receives the VAE
 //! as a parameter); compiles a graph with every region kind; advances increment seeds; shows that
-//! side-effect and `cache: none` nodes, everything reading them and every region holding them have no key.
+//! side-effect and `cache: none` nodes, everything reading them and every region holding them have no key;
+//! shows that a run targeting one node (Run to Here) plans exactly that node and what it reads, with the
+//! full run's keys; shows that a bypassed or muted frame compiles exactly like bypassing or muting the nodes
+//! it holds.
 //! `--plugins <dir>` reads the generated manifests from another plugin folder.
 
 mod support;
@@ -152,6 +155,37 @@ fn downstream(plan: &Plan, from: &str) -> BTreeSet<String> {
         };
         if n.inputs.values().any(reads) {
             hit.insert(i);
+        }
+    }
+    hit.into_iter()
+        .map(|i| plan.nodes[i].path.0.clone())
+        .collect()
+}
+
+/// Top-level plan nodes the node `to` reads (transitively), itself included.
+fn upstream(plan: &Plan, to: &str) -> BTreeSet<String> {
+    let mut stack: Vec<usize> = plan
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.path.0 == to)
+        .map(|(i, _)| i)
+        .collect();
+    let mut hit = BTreeSet::new();
+    while let Some(i) = stack.pop() {
+        if !hit.insert(i) {
+            continue;
+        }
+        for v in plan.nodes[i].inputs.values() {
+            match v {
+                PlanInput::Link { node, .. } => stack.push(*node),
+                PlanInput::Lazy(inner) => {
+                    if let PlanInput::Link { node, .. } = **inner {
+                        stack.push(node);
+                    }
+                }
+                _ => {}
+            }
         }
     }
     hit.into_iter()
@@ -492,6 +526,15 @@ fn main() {
         )
         .expect("compiles");
     summary("target n_decode only", &upto);
+    // Run to Here: the targeted plan is exactly the full plan's n_decode and what it reads, with the
+    // same keys, so the run cache gives back every result the full run made.
+    let (full, part) = (keys(&p1), keys(&upto));
+    let same_keys = part.iter().all(|(p, k)| full.get(p) == Some(k));
+    let top: BTreeSet<String> = upto.nodes.iter().map(|n| n.path.0.clone()).collect();
+    println!(
+        "   Run to Here plan == the full plan's n_decode and its ancestors: {}; keys equal: {same_keys}",
+        top == upstream(&p1, "n_decode")
+    );
     let style = [
         ("seed", json!({"mode": "fixed", "value": 42})),
         ("look_strength", json!(1.2)),
@@ -689,4 +732,148 @@ fn main() {
                 )
             });
     }
+
+    section(
+        "13. frame modes: a bypassed or muted frame compiles like bypassing or muting its nodes",
+    );
+    frame_modes(&env, &flux);
+}
+
+/// Frame modes against per-node modes on the FLUX + SDXL detail example: a bypassed frame around the
+/// detail and upscale section, a muted frame around the detail section and its save (a second save
+/// keeps the base pass an output), innermost membership, and an old document loading unchanged.
+fn frame_modes(env: &Env, flux: &GraphDoc) {
+    use graft_graph::{Frame, FrameMode, NodeMode};
+    let root = Scope::Root;
+    let with_frame = |doc: &GraphDoc, rect: [f32; 4], mode: FrameMode| {
+        let mut d = doc.clone();
+        d.scope_layout_mut(&root).frames.insert(
+            FrameId::new("f_detail"),
+            Frame {
+                rect,
+                title: "Detail".into(),
+                color: TokenName::new("label2"),
+                locked: false,
+                mode,
+            },
+        );
+        d
+    };
+    let with_modes = |doc: &GraphDoc, ids: &[&str], mode: NodeMode| {
+        let mut d = doc.clone();
+        for id in ids {
+            d.node_mut(&root, &NodeId::new(*id)).expect("node").mode = mode;
+        }
+        d
+    };
+    let outcome = |r: Result<Plan, graft_graph::Diagnostics>| match r {
+        Ok(p) => (p.render(), keys(&p)),
+        Err(d) => (
+            d.0.iter()
+                .map(|x| format!("{} {}", x.code, x.message))
+                .collect::<Vec<_>>()
+                .join("; "),
+            BTreeMap::new(),
+        ),
+    };
+    // n_face [1300, 0] and n_up [1625, 0]; n_upmodel [1300, 700] and n_save [1900, 0] stay outside.
+    let detail = [1250.0, -50.0, 600.0, 400.0];
+    let held = ["n_face", "n_up"];
+    let framed = with_frame(flux, detail, FrameMode::Bypass);
+    let members: Vec<String> = framed
+        .scope_layout(&root)
+        .expect("layout")
+        .frame_members()
+        .into_iter()
+        .filter(|(_, f)| f.as_str() == "f_detail")
+        .map(|(n, _)| n.to_string())
+        .collect();
+    println!("   f_detail holds {members:?}");
+    let a = outcome(env.compile(&framed, &[], 0));
+    let b = outcome(env.compile(&with_modes(flux, &held, NodeMode::Bypass), &[], 0));
+    if a.1.is_empty() {
+        println!("   both refused: {}", a.0);
+    }
+    println!(
+        "   bypassed frame == bypassing {held:?}: plan {} keys {} ({} nodes keyed)",
+        a.0 == b.0,
+        a.1 == b.1,
+        a.1.len()
+    );
+    // A second save on the base pass keeps an output when the detail section and its save are muted.
+    let mut two = flux.clone();
+    let save = two.nodes[&NodeId::new("n_save")].clone();
+    two.nodes.insert(NodeId::new("n_save2"), save);
+    link(&mut two, "n_save2", "images", "n_fdec:image");
+    let mut pos = two.scope_layout(&root).expect("layout").nodes[&NodeId::new("n_save")].clone();
+    pos.pos = [1900.0, 1200.0];
+    two.scope_layout_mut(&root)
+        .nodes
+        .insert(NodeId::new("n_save2"), pos);
+    let muted_rect = [1250.0, -50.0, 900.0, 850.0];
+    let muted = ["n_face", "n_upmodel", "n_up", "n_save"];
+    let a = outcome(env.compile(&with_frame(&two, muted_rect, FrameMode::Mute), &[], 0));
+    let b = outcome(env.compile(&with_modes(&two, &muted, NodeMode::Muted), &[], 0));
+    println!(
+        "   muted frame == muting {muted:?}: plan {} keys {} ({} nodes keyed)",
+        a.0 == b.0,
+        a.1 == b.1,
+        a.1.len()
+    );
+    // Innermost wins: an active inner frame inside a muted outer one leaves its nodes to the outer
+    // mode; a bypassed inner frame overrides the muted outer one.
+    let mut nested = with_frame(flux, detail, FrameMode::Bypass);
+    nested.scope_layout_mut(&root).frames.insert(
+        FrameId::new("f_outer"),
+        Frame {
+            rect: [1200.0, -100.0, 1000.0, 1000.0],
+            title: "Outer".into(),
+            color: TokenName::new("label4"),
+            locked: false,
+            mode: FrameMode::Mute,
+        },
+    );
+    let modes = nested.frame_modes(&root);
+    println!(
+        "   nested: n_face {:?} (inner bypass), n_save {:?} (outer mute only), n_ckpt {:?}",
+        modes.get(&NodeId::new("n_face")),
+        modes.get(&NodeId::new("n_save")),
+        modes.get(&NodeId::new("n_ckpt"))
+    );
+    // The example's own frames: n_ckpt lies in both, the SDXL frame is the smaller one.
+    let l = flux.scope_layout(&root).expect("layout");
+    println!(
+        "   n_ckpt's innermost frame: {:?}",
+        l.frame_members().get(&NodeId::new("n_ckpt"))
+    );
+    // An old document (no frame modes) loads unchanged and a frame mode round-trips.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/contracts/examples/flux-dev-gguf-sdxl-detail.graft");
+    let text = std::fs::read_to_string(path).expect("example");
+    let raw: Value = serde_json::from_str(&text).expect("json");
+    // Numbers compared as the f32 the layout holds (the file writes -725 and 0.6).
+    fn norm(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => json!(n.as_f64().map(|f| f as f32)),
+            Value::Array(a) => Value::Array(a.iter().map(norm).collect()),
+            Value::Object(o) => {
+                Value::Object(o.iter().map(|(k, v)| (k.clone(), norm(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+    let layout = serde_json::to_value(&flux.layout).expect("layout");
+    println!(
+        "   old document: layout written back unchanged {}, every frame active {}",
+        norm(&layout) == norm(&raw["layout"]),
+        l.frames.values().all(|f| f.mode.is_active())
+    );
+    let json =
+        serde_json::to_value(&framed.scope_layout(&root).expect("layout").frames).expect("frames");
+    let back: BTreeMap<FrameId, Frame> = serde_json::from_value(json.clone()).expect("frames");
+    println!(
+        "   f_detail written as {}, round trip equal {}",
+        json["f_detail"]["mode"],
+        back == framed.scope_layout(&root).expect("layout").frames
+    );
 }

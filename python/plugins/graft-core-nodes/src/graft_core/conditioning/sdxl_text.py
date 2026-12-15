@@ -18,6 +18,7 @@ import torch
 from graft_core.conditioning.prompt import CHUNK_TOKENS, pack_chunks, parse_prompt
 from graft_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer
 from graft_core.loading.sdxl import text_tower
+from graft_core.text.embeddings import EmbeddingTable
 
 WEIGHTINGS = ("comfy", "a1111")
 _PAD = {"clip_l": CLIP_EOS, "clip_g": 0}
@@ -31,9 +32,12 @@ class SdxlText:
     weights: list[list[float]]
 
 
-def tokenize_prompt(text: str) -> list[list[tuple[int, float]]]:
+def tokenize_prompt(text: str, table: EmbeddingTable | None = None) -> list[list[tuple[int, float]]]:
+    """Chunks of (id, weight). `embedding:name` words become placeholder ids collected in `table` (with `table` None
+    the prompt must not use any, so there are no placeholders to resolve)."""
     tok = clip_tokenizer()
-    return pack_chunks(parse_prompt(text), lambda word: tok(word, add_special_tokens=False)["input_ids"])
+    table = table if table is not None else EmbeddingTable()
+    return pack_chunks(parse_prompt(text), lambda word: table.tokenize(word, lambda w: tok(w, add_special_tokens=False)["input_ids"]))
 
 
 def _ids(chunk: list[tuple[int, float]], pad: int) -> tuple[list[int], list[float]]:
@@ -67,7 +71,8 @@ def encode_sdxl(clip_l, clip_g, text: str, *, last_layer: int = -2, weighting: s
         raise ValueError(f"weighting must be one of {WEIGHTINGS}")
     if not -48 <= last_layer <= -1:
         raise ValueError("last_layer must be a negative layer index (-1 = last)")
-    chunks = tokenize_prompt(text)
+    table = EmbeddingTable()
+    chunks = tokenize_prompt(text, table)
     weighted = any(w != 1.0 for chunk in chunks for _, w in chunk)
     batch = chunks + ([[]] if weighted else [])  # the empty prompt rides along for comfy weighting
     feats = []
@@ -78,7 +83,8 @@ def encode_sdxl(clip_l, clip_g, text: str, *, last_layer: int = -2, weighting: s
         rows = [_ids(chunk, _PAD[name]) for chunk in batch]
         ids = torch.tensor([r[0] for r in rows], device=device)
         weights = torch.tensor([r[1] for r in rows], device=device)
-        hidden, final = _run(model, ids, last_layer)
+        with table.inject(text_tower(model), name):
+            hidden, final = _run(model, ids, last_layer)
         if weighted:
             empty = hidden[-1:] if weighting == "comfy" else None
             hidden = _weigh(hidden[:-1], weights[:-1], empty, weighting)

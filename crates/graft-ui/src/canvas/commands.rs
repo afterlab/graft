@@ -72,6 +72,9 @@ impl CanvasView {
     }
 
     pub(super) fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.paste_media(cx) {
+            return;
+        }
         let system = cx.read_from_clipboard().and_then(|c| c.text()).and_then(|t| Fragment::from_json(&t).ok());
         let Some(fragment) = system.or_else(|| self.clipboard.as_deref().and_then(|t| Fragment::from_json(t).ok())) else {
             self.notice("The clipboard holds no Graft nodes");
@@ -193,6 +196,10 @@ impl CanvasView {
     }
 
     pub(super) fn toggle_mode(&mut self, mode: NodeMode, cx: &mut Context<Self>) {
+        // Only frames selected: the frames' modes (Z1).
+        if self.toggle_selected_frames(mode, cx) {
+            return;
+        }
         let ids = self.selected_nodes();
         if ids.is_empty() {
             return;
@@ -274,7 +281,7 @@ impl CanvasView {
         let rect = self.frame_around(b);
         let scope = self.editor.scope().clone();
         let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
-        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")), locked: false };
+        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")), locked: false, mode: Default::default() };
         let label = format!("Frame {}", self.named(&ids));
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {

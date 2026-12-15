@@ -31,7 +31,14 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_utils.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's image helpers and numbering.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+subgraph_nodes = [
+    { id = "XYSeed", version = "1.0", file = "subgraphs/xy-seed.graft.json" },
+    { id = "XYCfg", version = "1.0", file = "subgraphs/xy-cfg.graft.json" },
+    { id = "XYSteps", version = "1.0", file = "subgraphs/xy-steps.graft.json" },
+    { id = "XYLora", version = "1.0", file = "subgraphs/xy-lora.graft.json" },
+]
 
 [tool.graft.category_labels]
 "image" = "Image"
@@ -39,6 +46,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "image/blend" = "Blend and Composite"
 "image/effects" = "Effects"
 "image/io" = "Load and Save"
+"image/size" = "Size"
 "image/transform" = "Transform"
 "text" = "Text and Prompts"
 "text/combine" = "Combine"

@@ -357,6 +357,48 @@ pub struct Frame {
     /// A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Bypass or mute every node the frame holds ([`ScopeLayout::frame_modes`]); written only when
+    /// not active.
+    #[serde(default, skip_serializing_if = "FrameMode::is_active")]
+    pub mode: FrameMode,
+}
+
+/// What a frame does to the nodes it holds. Anything but `Active` overrides their own modes.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameMode {
+    #[default]
+    Active,
+    /// Every node inside is bypassed.
+    Bypass,
+    /// Every node inside is muted.
+    Mute,
+}
+
+impl FrameMode {
+    pub fn is_active(&self) -> bool {
+        *self == Self::Active
+    }
+
+    /// The node mode this frame mode imposes (`None` while active).
+    pub fn node_mode(self) -> Option<NodeMode> {
+        match self {
+            Self::Active => None,
+            Self::Bypass => Some(NodeMode::Bypass),
+            Self::Mute => Some(NodeMode::Muted),
+        }
+    }
+
+    /// "Active", "Bypassed", "Muted".
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Active => "Active",
+            Self::Bypass => "Bypassed",
+            Self::Mute => "Muted",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

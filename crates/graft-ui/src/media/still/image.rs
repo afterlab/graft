@@ -120,10 +120,43 @@ pub fn decode_to(
     } else {
         decoded.into_rgba8()
     };
+    // A picture with transparency is shown over a checkerboard.
+    if kind != MediaKind::Mask && bgra.pixels().any(|p| p.0[3] < u8::MAX) {
+        bgra = over_checkerboard(&bgra);
+    }
     if kind != MediaKind::Mask {
         for pixel in bgra.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
     }
     Ok(Decoded { bgra, original })
+}
+
+/// Checkerboard squares, in texture pixels.
+const CHECK: u32 = 8;
+
+/// The pixels composited over a grey checkerboard, so transparent parts read as transparent.
+pub(crate) fn over_checkerboard(rgba: &RgbaImage) -> RgbaImage {
+    let grey = |role| {
+        let c = graft_tokens::color(role);
+        [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u32)
+    };
+    let (light, dark) = (
+        grey(graft_tokens::ColorRole::ViewerCheckerLight),
+        grey(graft_tokens::ColorRole::ViewerCheckerDark),
+    );
+    let mut out = rgba.clone();
+    for (x, y, p) in out.enumerate_pixels_mut() {
+        let back = if (x / CHECK + y / CHECK).is_multiple_of(2) {
+            light
+        } else {
+            dark
+        };
+        let a = p.0[3] as u32;
+        for c in 0..3 {
+            p.0[c] = ((p.0[c] as u32 * a + back[c] * (255 - a) + 127) / 255) as u8;
+        }
+        p.0[3] = 255;
+    }
+    out
 }

@@ -1,0 +1,272 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c22",
+  "meta": {
+    "title": "Z-Image Turbo with a LoRA",
+    "description": "Z-Image Turbo at 1024x1024 with a Z-Image LoRA (PEFT split q/k/v names land in the fused attention) at strength 0.8, 9 steps, CFG 0, fixed seed.",
+    "tags": [
+      "zimage",
+      "turbo",
+      "lora",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadZImageModel",
+      "title": "Z-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*turbo*",
+            "kind": "diffusion_model",
+            "arch": "zimage"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "zimage"
+          }
+        },
+        "strength_model": {
+          "value": 0.8
+        },
+        "strength_clip": {
+          "value": 0
+        },
+        "apply": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-4B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeZImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cozy reading corner by a window in autumn, a cat asleep on a knitted blanket, warm lamp light, a mug with the words \"GOOD MORNING\", soft film photograph"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "zimage"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 424242
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "zimage-lora"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            750,
+            775
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            625
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            875
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            525
+          ]
+        }
+      }
+    }
+  }
+}

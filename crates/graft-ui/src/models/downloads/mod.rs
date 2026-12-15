@@ -3,7 +3,18 @@
 //! them with per-file progress, speed, Cancel, Retry and Dismiss. The consent prompt itself is the
 //! approval dialog (size, source, licence and its page). The first-run setup screen can host the same
 //! card: it only needs the bridge.
+//!
+//! The same card hosts Get models ([`get`]): the starter models per family (offered on first run, and
+//! in the Models window) and install by Hugging Face repo, Civitai version or link.
+//!
+//! When a workflow opens, the card lists the models it needs that are not installed ([`needs`]), with
+//! the sources the workflow recorded; before a save, [`stamp_models`] records each model's hash, size
+//! and download sources in the workflow (`graft_core::sources::origins`).
 
+mod get;
+mod needs;
+
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_registry::download::{DownloadProgress, DownloadState};
 use graft_tokens as tk;
@@ -12,6 +23,7 @@ use graft_types::fs_util::size_label;
 use crate::bridge::EngineBridge;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{progress_bar, text_button};
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 pub struct DownloadItem {
@@ -118,6 +130,9 @@ pub fn downloads_card(
     models_open: bool,
     cx: &App,
 ) -> Option<AnyElement> {
+    get::set_bridge(bridge);
+    let get_view = get::view().filter(|v| v.read(cx).visible(models_open, cx));
+    let needs_view = needs::view().filter(|v| v.read(cx).visible());
     let board = bridge.read(cx).downloads();
     let shown: Vec<(usize, &DownloadItem)> = board
         .items
@@ -125,12 +140,12 @@ pub fn downloads_card(
         .enumerate()
         .filter(|(_, i)| models_open || !(i.finished || i.failed))
         .collect();
-    if shown.is_empty() {
+    if shown.is_empty() && get_view.is_none() && needs_view.is_none() {
         return None;
     }
     let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
-    for (ix, item) in shown {
-        list = list.child(item_view(ix, item, bridge));
+    for (ix, item) in &shown {
+        list = list.child(item_view(*ix, item, bridge));
     }
     Some(
         div()
@@ -151,17 +166,47 @@ pub fn downloads_card(
             .occlude()
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(
-                div()
-                    .type_role(tk::TypeRole::Title)
-                    .child("Model downloads"),
-            )
-            .child(list)
+            .children(needs_view.map(|v| v.into_any_element()))
+            .children(get_view.map(|v| v.into_any_element()))
+            .when(!shown.is_empty(), |d| {
+                d.child(
+                    div()
+                        .type_role(tk::TypeRole::Title)
+                        .child("Model downloads"),
+                )
+                .child(list)
+            })
             .into_any_element(),
     )
 }
 
+/// What the buttons of a download row do (each gets the window and the app).
+pub(super) type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+
+pub(super) struct Actions {
+    pub retry: Act,
+    pub cancel: Act,
+    pub dismiss: Act,
+}
+
 fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> Div {
+    let (plugin, model) = (item.plugin.clone(), item.model.clone());
+    let act = |f: fn(&mut EngineBridge, &str, &str, &mut Context<EngineBridge>)| -> Act {
+        let (b, plugin, model) = (bridge.clone(), plugin.clone(), model.clone());
+        Rc::new(move |_, cx| b.update(cx, |b, cx| f(b, &plugin, &model, cx)))
+    };
+    item_row(
+        ix,
+        item,
+        Actions {
+            retry: act(|b, p, m, cx| b.download_model_clicked(p, m, cx)),
+            cancel: act(|b, p, m, cx| b.cancel_download(p, m, cx)),
+            dismiss: act(|b, p, m, cx| b.dismiss_download(p, m, cx)),
+        },
+    )
+}
+
+pub(super) fn item_row(ix: usize, item: &DownloadItem, actions: Actions) -> Div {
     let (done, total, rate) = item.progress.as_ref().map_or((0, 0, 0), |p| {
         (p.done_bytes, p.total_bytes, p.bytes_per_sec)
     });
@@ -210,30 +255,30 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
     } else {
         tk::ColorRole::Accent
     };
-    let (plugin, model) = (item.plugin.clone(), item.model.clone());
+    let Actions {
+        retry,
+        cancel,
+        dismiss,
+    } = actions;
     let action = if item.failed {
-        let b = bridge.clone();
-        text_button(("download-retry", ix), "Retry".to_owned(), false, true).on_click(
-            move |_, _, cx| b.update(cx, |b, cx| b.download_model_clicked(&plugin, &model, cx)),
-        )
+        text_button(("download-retry", ix), "Retry".to_owned(), false, true)
+            .on_click(move |_, window, cx| retry(window, cx))
     } else if item.finished {
-        let b = bridge.clone();
+        let dismiss = dismiss.clone();
         text_button(("download-dismiss", ix), "Dismiss".to_owned(), false, true)
-            .on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
+            .on_click(move |_, window, cx| dismiss(window, cx))
     } else {
-        let b = bridge.clone();
         text_button(
             ("download-cancel", ix),
             "Cancel".to_owned(),
             false,
             !item.waiting,
         )
-        .on_click(move |_, _, cx| b.update(cx, |b, cx| b.cancel_download(&plugin, &model, cx)))
+        .on_click(move |_, window, cx| cancel(window, cx))
     };
     let dismiss = item.failed.then(|| {
-        let (b, plugin, model) = (bridge.clone(), item.plugin.clone(), item.model.clone());
         text_button(("download-close", ix), "Dismiss".to_owned(), false, true)
-            .on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
+            .on_click(move |_, window, cx| dismiss(window, cx))
     });
     div()
         .flex()
@@ -303,4 +348,29 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
                 .children(dismiss)
                 .child(action),
         )
+}
+
+// Mount points from C0-ui (SM21).
+pub(crate) fn install(cx: &mut App) {
+    get::install(cx);
+    needs::install(cx);
+}
+
+/// A workflow was opened (a file, a bundle, a PNG, a document another client opened): the card lists
+/// the models it names that are not installed, with download offers.
+pub(crate) fn workflow_opened(doc: &graft_graph::GraphDoc, cx: &mut App) {
+    needs::opened(doc, cx);
+}
+
+/// Before a save or an export: every model reference records the hash, size and download sources of
+/// the file it resolves to.
+pub(crate) fn stamp_models(engine: &graft_core::LocalEngine, doc: &mut graft_graph::GraphDoc) {
+    let n = graft_core::sources::origins::stamp(doc, &engine.models());
+    if n > 0 {
+        tracing::debug!("recorded hashes and sources of {n} model reference(s)");
+    }
+}
+
+pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<gpui_kit::MenuItem> {
+    Vec::new()
 }

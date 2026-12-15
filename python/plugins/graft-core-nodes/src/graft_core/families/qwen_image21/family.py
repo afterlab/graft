@@ -1,0 +1,82 @@
+"""The Qwen-Image 2.1 family spec: a 64-channel latent at /16, flow sampling (base: exponential dynamic shift with a
+0.02 terminal, 40 steps, no CFG; Turbo: its saved sigmas), the Qwen3-VL-8B text slot, the qwen21 VAE, LoRA by the
+network's own (single-file) names, and the header rules of the transformer files."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import graft as g
+
+from graft_core.families.qwen_image21 import config as C
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+
+ARCH = "qwen_image21"
+TITLE = "Qwen-Image 2.1"
+
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+
+# Transformer files: the text-norm marker only 2.1 has, the shared modulation and the input projection; the
+# single-file release (bare names or a model.diffusion_model. prefix, safetensors or GGUF) and diffusers' layout.
+_MARK = [{"name": "txt_in.text_norm.weight", "shape": [None]}, {"name": "modulation.1.weight", "shape": [None, None]},
+         {"name": "img_in.weight", "shape": [None, C.LATENT_CHANNELS]}]
+g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "model.diffusion_model.", "diffusion_model."],
+             tensors=[*_MARK, {"name": "transformer_blocks.0.img_mlp.gate_up.weight"}], description=f"{TITLE} transformer")
+g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "transformer."],
+             tensors=[*_MARK, {"name": "transformer_blocks.0.img_mlp.gate_layer.weight"}], description=f"{TITLE} transformer (diffusers)")
+
+
+def _sampling(arch: str) -> SamplingDefaults:
+    return SamplingDefaults(kind="flow", prediction="flow", shift=dict(C.BASE_SHIFT), steps=C.BASE_STEPS, cfg=1.0, sampler="euler",
+                            scheduler="simple")
+
+
+def _inspect(path: Path) -> Any:
+    from graft_core.families.qwen_image21.inspect import inspect
+
+    return inspect(path)
+
+
+def _load(descriptor: dict) -> Any:
+    from graft_core.families.qwen_image21.loaders import load_transformer
+
+    return load_transformer(descriptor)
+
+
+def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
+    from graft_core.families.qwen_image21.adapter import QwenImage21Adapter
+
+    return QwenImage21Adapter(module, device, descriptor)
+
+
+def _lora(arch: str, base: Path | None) -> dict[str, Any]:
+    from graft_core.families.qwen_image21.lora_keys import lora
+
+    return lora(arch, base)
+
+
+def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
+    """Peak transient bytes of one call: the joint sequence (image tokens + about 300 text tokens) through the widest
+    intermediate (the fused SwiGLU, 6x the width) and the block's other buffers, bf16."""
+    tokens = int(shape[-2]) * int(shape[-1]) + 300
+    return rows * tokens * 4096 * 2 * 12
+
+
+SPEC = FamilySpec(
+    arch=ARCH,
+    title=TITLE,
+    latent=LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.PIXEL_MULTIPLE),
+    sampling=_sampling,
+    adapter=_adapter,
+    inspect=_inspect,
+    load_network=_load,
+    text=(TextSlot("qwen", "decoder_llm", "qwen3vl_8b", {"recipe": "qwen_image21"}),),
+    vae="qwen21",
+    lora=_lora,
+    lora_component="transformer",
+    patch_points=("qwen_image21.pre_blocks", "qwen_image21.block.{i}.post"),
+    activation=_activation,
+)
+
+register(SPEC)

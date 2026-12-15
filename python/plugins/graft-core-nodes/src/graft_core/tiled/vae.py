@@ -35,7 +35,7 @@ class TileCodec:
 
     @torch.inference_mode()
     def encode(self, image: torch.Tensor) -> torch.Tensor:
-        """`[1, 3, H, W]` in 0..1 (H and W multiples of 8) to a model-space latent."""
+        """`[1, 3, H, W]` in 0..1 (H and W multiples of the family's pixel multiple) to a model-space latent."""
         vae = self.vae
         param = next(vae.encoder.parameters())
         x = (image.to(param.device, param.dtype) * 2.0 - 1.0)

@@ -9,10 +9,23 @@ use std::path::Path;
 pub struct FolderHint {
     pub kind: Option<String>,
     pub subtype: Option<String>,
+    /// The lower-cased file name, for the few variants a header cannot tell apart (FLUX.1 Krea dev and Kontext dev
+    /// have the shapes of FLUX.1 dev).
+    pub name: Option<String>,
 }
 
 /// The hint for a root-relative path.
 pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
+    FolderHint {
+        name: relative
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_ascii_lowercase),
+        ..folder_hint_of(layout, relative)
+    }
+}
+
+fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
     if layout == RootLayout::Flat {
         return FolderHint::default();
     }
@@ -36,10 +49,29 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
         "controlnet" => ("controlnet", None),
         "ipadapter" => ("ipadapter", None),
         "clip_vision" => ("clip_vision", None),
+        // Folders of the model families and tools in the release plan; the kind is an open-set string.
+        "embeddings" => ("embedding", None),
+        "facerestore_models" => ("face_restore", None),
+        "style_models" => ("style_model", None),
+        "audio_encoders" => ("audio_encoder", None),
+        "vocoders" => ("vocoder", None),
+        "audio_vae" => ("audio_vae", None),
+        "latent_upscale_models" => ("latent_upscaler", None),
+        "model_patches" => ("model_patch", None),
+        "stem_separators" => ("stem_separator", None),
+        "tts" => ("tts", None),
+        "restoration_models" => ("restoration", None),
+        "frame_interpolation" => ("frame_interp", None),
+        "mesh_models" => ("mesh_model", None),
+        "segmenters" => ("segmenter", None),
+        "matting" => ("matting", None),
+        "captioners" => ("captioner", None),
+        "identity" => ("identity_adapter", None),
         "annotators" => {
             return FolderHint {
                 kind: Some("annotator".into()),
                 subtype: annotator_subtype(relative),
+                name: None,
             };
         }
         "ultralytics" => match parts.next() {
@@ -53,6 +85,7 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
     FolderHint {
         kind: Some(kind.to_owned()),
         subtype: subtype.map(str::to_owned),
+        name: None,
     }
 }
 

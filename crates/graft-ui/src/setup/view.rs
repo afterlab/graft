@@ -182,6 +182,94 @@ impl SetupScreen {
         )
     }
 
+    /// Warnings the user should read before pressing Set up: why the CPU build, the Windows system
+    /// memory fallback.
+    fn warning_lines(&self) -> Vec<Div> {
+        let Some(plan) = self.plan.as_ref().filter(|_| self.stage != Stage::Done) else {
+            return Vec::new();
+        };
+        plan.warnings
+            .iter()
+            .map(|w| {
+                div()
+                    .flex()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(div().flex_none().child(icon(
+                        Icon::Warning,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Warn,
+                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .type_role(tk::TypeRole::UiSmall)
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                            .child(w.clone()),
+                    )
+            })
+            .collect()
+    }
+
+    /// The ffmpeg offer: a button where Graft can download it (Windows), else the install command.
+    fn ffmpeg_offer(&self, cx: &mut Context<Self>) -> Option<Div> {
+        use super::FfmpegState::*;
+        let offer = self.plan.as_ref()?.ffmpeg.clone()?;
+        let (text, ink) = match &self.ffmpeg {
+            Installed => ("ffmpeg installed".to_string(), tk::ColorRole::Ok),
+            Downloading => ("Downloading ffmpeg...".to_string(), tk::ColorRole::Accent),
+            Failed(why) => (
+                format!("ffmpeg download failed: {why}"),
+                tk::ColorRole::Error,
+            ),
+            Offered => (
+                format!(
+                    "ffmpeg is not installed; video and audio nodes need it. {}",
+                    offer.hint
+                ),
+                tk::ColorRole::Muted,
+            ),
+        };
+        let can_click = offer.downloadable && matches!(self.ffmpeg, Offered | Failed(_));
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(div().flex_none().child(icon(
+                    if self.ffmpeg == Installed {
+                        Icon::Check
+                    } else {
+                        Icon::Info
+                    },
+                    tk::Size::IconSmall,
+                    ink,
+                )))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(ink))
+                        .child(text),
+                )
+                .when(can_click, |row| {
+                    row.child(
+                        text_button(
+                            "setup-ffmpeg",
+                            format!("Download ffmpeg ({})", size(offer.bytes)),
+                            false,
+                            true,
+                        )
+                        .flex_none()
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::Border))
+                        .on_click(cx.listener(|this, _, _, cx| this.install_ffmpeg(cx))),
+                    )
+                }),
+        )
+    }
+
     /// A failure: one sentence. What to do and the technical detail are in Details.
     fn failure_line(&self) -> Option<Div> {
         let Stage::Failed(f) = &self.stage else {
@@ -436,7 +524,9 @@ impl SetupScreen {
             .gap(theme::px_space(tk::Space::M))
             .child(self.header().flex_none())
             .child(steps.flex_none())
+            .children(self.warning_lines().into_iter().map(|d| d.flex_none()))
             .children(self.disk_line().map(|d| d.flex_none()))
+            .children(self.ffmpeg_offer(cx).map(|d| d.flex_none()))
             .children(self.failure_line().map(|d| d.flex_none()))
             .children(self.details_panel())
             .child(self.footer(cx).flex_none())

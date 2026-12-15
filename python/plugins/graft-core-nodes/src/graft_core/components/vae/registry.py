@@ -1,0 +1,118 @@
+"""VAE registry: how `LoadVAE`, `VAEEncode` and `VAEDecode` find the code for a VAE file, so a VAE family registers
+from its own folder and the nodes never name it (docs/contracts/families.md).
+
+`register_vae(id, detect=, load=, encode=, decode=, layout=)`:
+
+- `detect(shapes)` gets the file's tensor shapes (VAE prefix stripped) and returns the descriptor fields of a match
+  (`arch`, `latent_channels`, `can_encode`, `label`, anything the loader needs) or None; it may raise `ValueError` with
+  the reason a near miss is not supported (shown when no VAE matches).
+- `load` is the `@g.model_loader` id that rebuilds the module from the descriptor.
+- `encode(module, pixels, *, tile, overlap, check)` / `decode(module, samples, *, tile, overlap, check)`: pixels
+  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents.
+- `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
+
+A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
+built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`) are imported on the first lookup.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+DEFAULT = "kl"
+
+
+@dataclass(frozen=True)
+class VaeEntry:
+    id: str
+    detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None]
+    load: str
+    encode: Callable[..., Any]
+    decode: Callable[..., Any]
+    layout: Callable[[str], Any] | None = None
+
+
+_lock = threading.RLock()
+_vaes: dict[str, VaeEntry] = {}
+BUILTINS = ("graft_core.components.vae.wan",)
+_loaded = False
+
+
+def _builtins() -> None:
+    global _loaded
+    if _loaded:
+        return
+    _loaded = True
+    import importlib
+
+    for name in BUILTINS:
+        importlib.import_module(name)
+
+
+def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> VaeEntry:
+    entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout)
+    with _lock:
+        known = _vaes.get(id)
+        if known is not None and known != entry:
+            raise ValueError(f"VAE {id!r} is registered twice")
+        _vaes[id] = entry
+    return entry
+
+
+def vaes() -> list[VaeEntry]:
+    """Every registered VAE in registration order (the KL autoencoder first)."""
+    _builtins()
+    with _lock:
+        return list(_vaes.values())
+
+
+def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
+    """The VAE entry a descriptor names (`"vae"`, default `"kl"`)."""
+    name = str(descriptor.get("vae") or DEFAULT)
+    _builtins()
+    with _lock:
+        entry = _vaes.get(name)
+    if entry is None:
+        raise LookupError(f"no VAE {name!r} is registered")
+    return entry
+
+
+def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]]:
+    """The first registered VAE whose `detect` claims these shapes, and its descriptor fields. Raises ValueError with
+    the last near-miss reason (the most specific VAE's; the KL autoencoder's is first) when none does."""
+    reasons = []
+    for entry in vaes():
+        try:
+            found = entry.detect(shapes)
+        except ValueError as err:
+            reasons.append(str(err))
+            continue
+        if found is not None:
+            return entry, found
+    raise ValueError(reasons[-1] if reasons else "no registered VAE recognises this file")
+
+
+def _kl_detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
+    from graft_core.loading.vae import vae_layout
+
+    layout = vae_layout(shapes)  # VaeLayoutError is a ValueError
+    return {"arch": "flux1" if layout.latent_channels == 16 else "sdxl", "can_encode": layout.encoder,
+            "latent_channels": layout.latent_channels, "label": layout.kind}
+
+
+def _kl_encode(module, pixels, *, tile=None, overlap=0, check=None):
+    from graft_core.loading import vae as kl
+
+    return kl.encode(module, pixels, tile=tile, overlap=overlap, check=check)
+
+
+def _kl_decode(module, samples, *, tile=None, overlap=0, check=None):
+    from graft_core.loading import vae as kl
+
+    return kl.decode(module, samples, tile=tile, overlap=overlap, check=check)
+
+
+register_vae(DEFAULT, detect=_kl_detect, load="graft_core.kl_vae", encode=_kl_encode, decode=_kl_decode)

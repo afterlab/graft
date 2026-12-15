@@ -11,6 +11,7 @@
 
 pub mod kit;
 pub mod rem;
+pub mod repeat_rows;
 pub mod rich;
 
 use gpui_kit::component::input::{InputState, TextareaState};
@@ -72,6 +73,10 @@ pub enum WidgetState {
 pub enum RowAct {
     /// Open or close a node's "Advanced" fold.
     Fold(u32),
+    /// Collapse a node to its header, or expand it (the header's chevron).
+    Collapse(u32),
+    /// Reset an input to its default (the hover action on a changed row).
+    Reset(Key),
     /// Locate the file or model a node's issue is about (node, issue index).
     Locate(u32, usize),
     /// Download the declared model a node's issue is about (node, issue index).
@@ -88,6 +93,10 @@ pub enum RowAct {
     CurveChannel(Key, usize),
     /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
+    /// Open the model picker for row `n` of a repeat-rows input (`n` = the row count adds a row).
+    PickRow(Key, usize),
+    /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
+    Refresh,
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
@@ -127,7 +136,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
     }
 }
 
@@ -339,6 +348,9 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
 
 /// Build the control for one row in the chosen set.
 pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    if matches!(row.kind, WidgetKind::Rows { .. }) {
+        return repeat_rows::control(&row);
+    }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
         WidgetSet::Rem => rem::control(row, window, cx),

@@ -7,13 +7,21 @@ import math
 import graft as g
 from graft import In, Out
 
+from graft_core.families.sd15 import checkpoint as sd15_ckpt
+from graft_core.families.sd15 import config as sd15_scale
+from graft_core.families.sd15 import load as sd15_load
 from graft_core.loading import sdxl as ckpt_module
 from graft_core.loading.state_dict import WeightsFormatError, read_header
-from graft_core.loading.vae import VaeLayoutError, vae_layout
+from graft_core.components.vae import registry as vae_registry
+from graft_core.family.registry import families, find_family
+from graft_core.loading.vae import vae_layout
 from graft_core.sdxl import descriptors as d
 from graft_core.sdxl.loaders import VAE_PREFIXES, SdxlTextEncoders
 
 _ITEMSIZE = {"fp16": 2, "bf16": 2, "fp32": 4}
+# LoadVAE's family choices: SD 1.x / SDXL (their autoencoders look alike) and every other family whose latents a shared VAE
+# file decodes (FamilySpec.vae; the file's own arch names only the family it was released with).
+VAE_FAMILIES = ["auto", "sdxl", "sd15", *sorted({f.arch for f in families() if f.vae and f.arch not in ("sdxl", "sd15", "flux1")})]
 
 
 def _nbytes(shapes: dict[str, tuple[int, ...]], prefix: str, dtype: str) -> int:
@@ -41,8 +49,9 @@ class OneRead:
     title="Load checkpoint",
     category="loaders/checkpoint",
     keywords=["CheckpointLoaderSimple", "CheckpointLoader", "load model", "checkpoint loader", "sdxl checkpoint"],
-    description="Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type "
-                "(eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
+    description="Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the "
+                "file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: "
+                "or its sidecar YAML) unless set.",
     type_params={"A": g.arch(from_model_file="ckpt")},
     inputs=[
         In("ckpt", "ModelFile<checkpoint>", label="Checkpoint", widget=g.w.model("checkpoint")),
@@ -60,7 +69,11 @@ class OneRead:
 def load_checkpoint(ctx: g.Context, *, ckpt: g.ModelFileRef, prediction: str, dtype: str, residency: str = "auto") -> dict:
     path = ctx.resolve_model(ckpt)
     try:
-        shapes, detected = _inspect(path)
+        shapes = _shapes(path)
+        if sd15_ckpt.claims(shapes):
+            return sd15_load.load_checkpoint(ctx, ref=ckpt, path=path, shapes=shapes, prediction=prediction, dtype=dtype, residency=residency)
+        ckpt_module.check_sdxl(shapes)
+        detected = ckpt_module.detect_prediction(shapes)
     except (ckpt_module.UnsupportedCheckpoint, WeightsFormatError, ValueError) as err:
         raise g.Unsupported(f"{ckpt.name or path.name}: {err}") from err
     pred = detected if prediction == "auto" else ckpt_module.Prediction.parse(prediction)
@@ -87,11 +100,9 @@ def load_checkpoint(ctx: g.Context, *, ckpt: g.ModelFileRef, prediction: str, dt
     return {"model": handles["unet"], "clip": handles["clip"], "vae": handles["vae"]}
 
 
-def _inspect(path):
+def _shapes(path) -> dict[str, tuple[int, ...]]:
     tensors, _ = read_header(path)
-    shapes = {k: v.shape for k, v in tensors.items()}
-    ckpt_module.check_sdxl(shapes)
-    return shapes, ckpt_module.detect_prediction(shapes)
+    return {k: v.shape for k, v in tensors.items()}
 
 
 @g.node(
@@ -101,10 +112,15 @@ def _inspect(path):
     category="loaders/vae",
     keywords=["VAELoader", "vae loader", "autoencoder"],
     description="Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the "
-                "FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
-    type_params={"A": g.arch(from_model_file="vae")},
+                "FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and "
+                "SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); "
+                "choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used.",
+    type_params={"A": g.arch(from_input_or_model_file=("family", "vae"))},
     inputs=[
         In("vae", "ModelFile<vae>", label="VAE", widget=g.w.model("vae")),
+        In("family", "String", default="auto", choices=VAE_FAMILIES, const_only=True,
+           description="Which model family the VAE serves; auto uses the architecture the registry detected for the file "
+                       "(a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set)."),
         In("dtype", "String", default="auto", choices=["auto", "bf16", "fp32"], advanced=True,
            description="auto: bf16 where supported, else fp32 (fp16 overflows in the SD VAE)."),
         g.residency_input(),
@@ -113,7 +129,7 @@ def _inspect(path):
     device="cpu",
     comfy=g.comfy("VAELoader", inputs={"vae_name": "vae"}, outputs=["vae"], widgets=["vae"]),
 )
-def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: str = "auto", residency: str = "auto") -> dict:
     path = ctx.resolve_model(vae)
     try:
         tensors, _ = read_header(path)
@@ -122,17 +138,31 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency:
     prefix = next((p for p in VAE_PREFIXES if any(k.startswith(p) for k in tensors)), "")
     shapes = {k[len(prefix):]: t.shape for k, t in tensors.items() if k.startswith(prefix)}
     try:
-        layout = vae_layout(shapes)
-    except VaeLayoutError as err:
+        entry, found = vae_registry.detect(shapes)
+    except ValueError as err:
         raise g.Unsupported(f"{vae.name or path.name}: {err}") from err
-    arch = "flux1" if layout.latent_channels == 16 else "sdxl"
+    found = dict(found)
+    arch, label = found.pop("arch"), found.pop("label", entry.id)
+    if family != "auto" and arch != "flux1" and found.get("latent_channels") == 4:
+        arch = family  # SD 1.x and SDXL autoencoders are the same network with a different latent scale
+    elif family not in ("auto", arch) and (spec := find_family(family)) is not None and spec.vae:
+        want = spec.layout(family).channels
+        if (spec.vae or vae_registry.DEFAULT) != entry.id or want != found.get("latent_channels"):
+            raise g.UserError(f"{vae.name or path.name} is a {found.get('latent_channels')}-channel {label} VAE; {spec.title} takes "
+                              f"the {spec.vae} VAE with {want} latent channels")
+        arch = family  # a shared autoencoder serving another family (same weights and latent scale)
+    if arch == "sd15":
+        found["scaling_factor"] = sd15_scale.SCALING_FACTOR
+    if entry.id != vae_registry.DEFAULT:
+        found["vae"] = entry.id
     dt = d.vae_dtype(dtype)
-    desc = d.component(d.VAE_LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
-                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True,
-                       can_encode=layout.encoder, latent_channels=layout.latent_channels)
+    desc = d.component(entry.load, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
+                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True, **found)
+    if arch == "sd15":
+        desc["key"] += ":sd15"  # the same file under another family is another module (its latent scale differs)
     desc = g.with_residency(desc, residency)
-    ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, layout.latent_channels, layout.kind)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(d.VAE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
+    ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, desc.get("latent_channels", 0), label)
+    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(entry.load)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
                    residency=residency)
     return {"vae": d.handle(desc)}
 
@@ -144,8 +174,9 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency:
     category="loaders/text-encoders",
     keywords=["CLIPSetLastLayer", "clip skip", "last layer"],
     description="Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, "
-                "-2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
-    type_params={"A": g.arch(bound="sdxl")},
+                "-2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; "
+                "the weights stay shared.",
+    type_params={"A": g.arch()},
     inputs=[In("clip", "Clip<A>", label="CLIP"), In("last_layer", "Int", default=-2, min=-24, max=-1, widget=g.w.slider())],
     outputs=[Out("clip", "Clip<A>", label="CLIP")],
     device="cpu",

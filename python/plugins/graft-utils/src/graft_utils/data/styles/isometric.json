@@ -1,0 +1,5 @@
+{
+  "title": "Isometric",
+  "prompt": "isometric illustration of {prompt}, clean geometry, soft shadows, miniature diorama",
+  "negative": "photo, perspective distortion, blurry, lowres"
+}

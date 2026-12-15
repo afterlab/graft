@@ -75,6 +75,7 @@ icons! {
     SortUp => "sort-ascending",
     Fit => "corners-out",
     Grid => "dots-nine",
+    Star => "star",
 }
 
 impl Icon {

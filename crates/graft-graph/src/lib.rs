@@ -12,6 +12,7 @@ pub mod doc;
 pub mod files;
 pub mod flow;
 pub mod fragment;
+pub mod frames;
 pub mod history;
 pub mod migrate;
 pub mod ops;

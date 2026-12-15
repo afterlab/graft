@@ -28,7 +28,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 |---|---|---|---|
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL today); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
-| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -59,9 +60,15 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/Sampler (1.1) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale; `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8) |
-| core/SamplerAdvanced (1.1) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
+| core/Sampler (1.3) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced), `sigmas: List<Float>` (opt., advanced), `model_2: Model<A>` (opt., advanced), `cfg_2: Float` (advanced, -1 = cfg) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and flow families; CFG rescale and the family's CFG mode (families.md §6); `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8); `model_2` is the second expert of a two-expert model, taking over at the family's boundary with `cfg_2` |
+| core/SamplerAdvanced (1.3) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
+| core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
+| core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
+| core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
+| core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
+| core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
+| core/PerpNegGuidance | `positive`, `empty: Conditioning<A>`, `neg_scale = 1` | `positive: Conditioning<A>` | Perp-Neg extras on the positive entries; needs a negative and CFG > 1 |
 
 **Image**
 
@@ -139,6 +146,11 @@ Shared loader utilities in `graft_core/loading/`:
   "patches": [ { "kind": "lora", "file": { "sha256": "…" }, "strength": 0.8, "targets": "unet" } ] }
 ```
 
+Descriptor keys every family uses the same way (`graft_core.family.descriptor.DESCRIPTOR_KEYS`): `loader, key, arch, family,
+variant, name, bytes, path | components{name: {path, sha256}}, sha256, dtype, storage, compute_dtype, quant{format, ...},
+memory_mode, residency, sampling{...}, latent{...}, patches, patched_key, lora_role, attention, compile`; a VAE
+descriptor names its VAE registry entry with `vae` (default `kl`, families.md §3).
+
 Keys: `base key = (loader, file hash, dtype, quantisation)` names the weights and is the handle's `key` (the model
 manager's entry), also after LoRA patches; the descriptor's `patched_key = base key + sha256(patches, strengths)`
 names the patched weights. The model manager keeps base weights resident and the node that runs the module brings
@@ -154,8 +166,8 @@ network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
 
 | `kind` | fields | default when the block is missing |
 |---|---|---|
-| `discrete` | `prediction: eps \| v`, `ztsnr: bool` | `sdxl`: eps, no ztsnr |
-| `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift}` \| `{mode: fixed, mu}` \| `{mode: none}` | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
+| `discrete` | `prediction: eps \| v`, `ztsnr: bool` | the family's `SamplingDefaults` (families.md §1); `sdxl`: eps, no ztsnr |
+| `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift, base_seq, max_seq, terminal}` \| `{mode: fixed, mu}` \| `{mode: empirical, fn}` \| `{mode: shift, shift}` \| `{mode: sigmas, list}` \| `{mode: logit_normal, mu, std}` \| `{mode: none}` (families.md §6) | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
 
 Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns a handle with the same key
 (same weights) and a new `sampling.shift`.
@@ -180,14 +192,16 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   index from σ_max to σ_min), `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table picks
   `table[−(1 + ⌊k·N/n⌋)]`; on flow models with `1000 % steps == 0` this is exactly the reference grid
   `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
-  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
+  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped), `kl_optimal` (Sabour et al. 2024,
+  σ_i = tan((1 − i/(n−1))·atan σ_max + i/(n−1)·atan σ_min); written in `ext/guiders/solvers.py`); all append 0. `denoise < 1`:
   build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
   On zero-terminal-SNR models the `karras` and `exponential` curves of a run with `denoise < 1` end at the σ_max of
   the table without the rescale (≈ 14.61) instead of ≈ 4518.8, so a low-denoise pass (hires fix, tiled upscale,
   img2img) starts at the same σ as on other SDXL models (karras, 20 steps at 0.3: σ ≈ 0.33). ComfyUI cuts these
   passes from the 4518.8 curve and starts them near σ 10, close to pure noise, which redraws the picture. A full
   run (`denoise = 1`) keeps σ_max ≈ 4518.8.
-- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
+- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution; `res_multistep` and `er_sde` written
+  from their papers): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
@@ -197,8 +211,17 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
-  next sampler of a chain starts on the noising path.
-  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the eight (`uni_pc_bh2`,
+  next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order
+  multistep exponential integrator in data prediction with the exact φ₁/φ₂ coefficients of a line through the last
+  two x0 estimates (first step first order, a final σ of 0 returns x0). `er_sde` (ER-SDE-Solver, Cui et al. 2023):
+  the extended reverse-time SDE solver up to third order with the paper's noise scale φ(r) = r·(e^(r^0.3) + 10) in
+  r = σ/α, its integrals by the trapezoid rule in log r, fresh Gaussian noise from the ancestral generator. Both
+  run in both spaces; on an analytic Gaussian denoiser `res_multistep` converges at order 2 and `er_sde` samples
+  the data's mean and spread. Every sampler drops its step's tensors before the next model call.
+  `heun` (Karras et al. 2022, Algorithm 1 without churn: an Euler step, a second call at the next σ, the mean slope;
+  plain Euler on the last step) and `lcm` (consistency-model multistep: the x0 estimate noised to the next σ with
+  fresh ancestral noise) are written in `ext/guiders/solvers.py` and registered at the end of `samplers.py`.
+  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the twelve (`uni_pc_bh2`,
   `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
   samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
@@ -258,6 +281,20 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for
   p >= 1, otherwise the sigma at model time `1 - p` (discrete: continuous table index `(1 - p)(n - 1)`; flow: the shifted sigma at
   `t = 1 - p`).
+- **Guidance methods** (`graft_core/sampling/ext/guiders/`, method details in `methods.py`'s docstring): sampler hooks on
+  the model descriptor (`guider.apg`, `guider.cfg_zero_star`, `guider.tcfg`, `guider.mahiro`, `guider.fresca`, `guider.pag`,
+  `guider.slg`, `guider.sag`, `guider.freeu`) and extensions from the positive entries' extras (`nag`, `perp_neg`), all
+  through the guider hook after the CFG mix (`GuideStep`; `step.predict(entries, extra, x_in)` runs an extra pass), the
+  network-call wrapper and the attention call site (`components/attention.py` `set_hook`: a per-thread function every
+  `attention()` call goes through while a guider of the run needs it; none installed, the backend is called exactly as
+  before). A "layer" is the i-th self-attention call of a forward (FLUX.1: one per block, double blocks first; UNets:
+  attn1 of each transformer block). Methods that re-mix use the model's CFG mode (standard or cond_anchored). NAG runs
+  a twin row per positive row in the same network call, with the negative context and the positive's pooled vector and
+  extras, and at every attention call combines the tokens whose queries are still equal in both rows (the latent
+  tokens) in both rows, so the twin stays in lock-step; tokens two prompts share exactly at the same position (a common
+  chat-template prefix of a causal text encoder) are combined too. SLG skips whole layers on a family that reads
+  `extra["skip_layers"]` (`SamplingDefaults.uncond_skip_layers` set), else the attention of those layers adds nothing.
+  Every method changes nothing until its node is in the graph.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
@@ -301,8 +338,25 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     `lora_magnitude_vector`) when present: `W' = m·(W + ΔW)/‖W + ΔW‖` (norm per output row for an `[out, 1]`
     magnitude, per input column for `[1, in]`), then `W + s·(W' − W)`. A group with any tensor outside its
     kind's vocabulary is reported unsupported, never merged as a plainer kind.
-  - Application: for fp16/bf16 base weights, deltas are **merged in place** with the originals backed up
-    on CPU (unmerge = restore); for fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+  - More adapters: **OFT** (LyCORIS diag-OFT / kohya: `oft_blocks [n, b, b]`, Cayley rotation of each block of b
+    output rows, norm capped at `alpha · out`, optional `rescale`), **BOFT** (`oft_blocks [m, n, b, b]`, m butterfly
+    stages), **GLoRA** (`W + (W·a1·a2 + b1·b2)·α/r`), **bias-only** (`diff_b` alone) and 1-D `diff` (norm weights) of
+    distillation files. OFT / BOFT / GLoRA depend on the base weight: they merge, or on a side path use the
+    dequantised weight; strength s interpolates the rotation (`s·R + (1 − s)·I`), so 0 is the base exactly.
+  - File layouts: kohya / musubi `lora_unet_` and LyCORIS `lycoris_` (underscored), ai-toolkit `diffusion_model.` /
+    `base_model.model.`, PEFT `lora_A.default`, DiffSynth (no prefix, `.default.`: style `diffsynth`, its fused QKV
+    rows per-head interleaved), dot-format `.lora.down.weight`; a dotted key with no known prefix is the model's.
+    `loras.vocab` holds the reference ↔ diffusers module vocabularies of Z-Image, Qwen-Image, Anima, FLUX.2, FLUX 3,
+    Krea 2 and MiniMax-H3 (ported from diffusers' LoRA converters), fused ↔ split rows and reordered halves included.
+  - Application: for fp16/bf16 base weights, deltas are **merged** with the originals kept by reference (a CPU
+    weight gets a new tensor bound, so memory-mapped file tensors are never written; a device weight remembers the
+    file tensor it came from; only a device weight with no file is copied to the CPU); on CUDA a plain LoRA merges in
+    the weight's fp16/bf16. Streamed models (sequential offload) are patched per block on the accelerator as each
+    block arrives (`BlockStreamer.on_upload`), resident blocks once; a changed streaming plan re-applies. `apply:
+    bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
+    stochastic rounding, one weight at a time and in place on the device (originals kept by reference as for a merge),
+    resident blocks of a streamed model included (streaming blocks take the side path); originals restored on unmerge,
+    and a set that fails part-way is restored before the next apply. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
     once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch
@@ -334,7 +388,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   used for the transformer (GGUF) or the cast-on-call linear (fp16, fp8), keeping weights in the
   file's format (key map below). transformers' gated FFN casts its activations to `wo`'s weight dtype
   before `wo`; with fp8 or GGUF storage that destroys them, so the loader swaps the FFN class for one
-  without that cast (same computation). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
+  without that cast (same computation). `device: auto | gpu | cpu` — `auto` streams the encoders on the accelerator
+  (partial residency, python-sdk.md "Weight streaming") when they do not fit the memory free now, `cpu` keeps them off it;
   encoding results are cached, so a fixed prompt never re-encodes.
 
 - **T5 GGUF key map.** llama.cpp-style T5 GGUF files use llama.cpp tensor names, not Hugging Face
@@ -361,12 +416,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
-  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`; `leaf_level` when the
-  resident modules plus two blocks would take more than half the accelerator memory free at the time),
-  encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  (weight streaming with partial residency: as many transformer blocks resident as fit, the others copied in through a
+  pinned ring and a copy stream while earlier blocks run; python-sdk.md "Weight streaming"), encoders streamed the same
+  way when they do not fit. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
-  only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
-  for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
+  only); its quantisation state cannot follow streaming, so `sequential_offload` runs as `model_offload`
+  for NF4 models (logged). GGUF blocks stream packed and are dequantised in the layer's forward.
   After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
   `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card or do not
   fit the accelerator memory free at the time (another program may hold part of the card).

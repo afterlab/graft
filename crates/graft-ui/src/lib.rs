@@ -17,31 +17,56 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+#[allow(dead_code)]
+mod awake;
 mod batch;
 mod bridge;
 mod chrome;
 #[cfg(feature = "dev")]
 pub mod dev;
+#[allow(dead_code)]
+mod diagnostics;
 mod display;
 mod docops;
 mod editor;
 mod file_dialog;
+#[allow(dead_code)]
+mod help;
+#[allow(dead_code)]
+mod history;
 mod icons;
+#[allow(dead_code)]
+mod import;
 mod interface;
 mod layout_store;
+#[allow(dead_code)]
+mod library;
 mod logs;
 mod memory;
 mod menu;
 mod menubar;
 mod menus;
 mod models;
+mod mounts;
+#[allow(dead_code)]
+mod notify;
 mod panels;
+#[allow(dead_code)]
+mod pick;
 mod plugins;
+#[allow(dead_code)]
+mod privacy;
+#[allow(dead_code)]
+mod queue;
+#[allow(dead_code)]
+mod recipes;
 mod rt;
 mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+#[allow(dead_code)]
+mod sidebar;
 mod theme_map;
 mod titlebar;
 mod unsaved;
@@ -106,12 +131,17 @@ pub fn run_with(launch: Launch) {
             actions::install(cx);
             menus::install(cx);
             viewer::install_keys(cx);
+            mounts::install(cx);
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
+                let media = engine
+                    .config
+                    .media
+                    .with_managed(&engine.config.data_dir.join("bin"));
                 media::ffmpeg::configure(media::MediaConfig {
-                    ffmpeg: engine.config.media.ffmpeg.clone(),
-                    ffprobe: engine.config.media.ffprobe.clone(),
+                    ffmpeg: media.ffmpeg,
+                    ffprobe: media.ffprobe,
                 });
             }
             let data_dir = layout_store::resolve_data_dir(
@@ -150,10 +180,13 @@ pub fn run_with(launch: Launch) {
                     at_launch.before_open(&mut shell, window, cx);
                     // Documents already open in the engine (handed over from a headless session, or opened by an agent
                     // before the window) get their tabs.
+                    shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     for path in open {
                         shell.open_any(path, cx);
                     }
+                    // What the launch-time opens said (a ComfyUI file, a missing file) shows once the window draws.
+                    shell.graph_do(cx, |c, cx| c.release_notices(cx));
                     #[cfg(feature = "dev")]
                     at_launch.after_open(&mut shell, window, cx);
                     shell

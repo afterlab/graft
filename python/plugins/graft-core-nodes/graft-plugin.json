@@ -15,6 +15,7 @@
       "indexes": [
         "cu130",
         "cu128",
+        "cu126",
         "cpu"
       ]
     }
@@ -47,6 +48,11 @@
       "title": "FLUX.1 schnell"
     },
     {
+      "id": "flux1.krea",
+      "parent": "flux1",
+      "title": "FLUX.1 Krea dev"
+    },
+    {
       "id": "flux1.fill",
       "parent": "flux1",
       "title": "FLUX.1 Fill"
@@ -65,6 +71,51 @@
       "id": "flux1.kontext",
       "parent": "flux1",
       "title": "FLUX.1 Kontext"
+    },
+    {
+      "id": "qwen_image",
+      "title": "Wan 2.1 / Qwen-Image VAE",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "qwen_image.layered",
+      "title": "Qwen-Image-Layered RGBA VAE",
+      "parent": "qwen_image"
+    },
+    {
+      "id": "krea2",
+      "title": "Krea 2",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "qwen_image21",
+      "title": "Qwen-Image 2.1",
+      "latent": {
+        "channels": 64,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "sd15",
+      "title": "SD 1.5",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "zimage",
+      "title": "Z-Image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
     }
   ],
   "opaque_types": [
@@ -78,6 +129,110 @@
     }
   ],
   "nodes": [
+    {
+      "id": "AdaptiveProjectedGuidance",
+      "version": "1.0",
+      "title": "APG (adaptive projected guidance)",
+      "category": "sampling/guidance",
+      "description": "Replace the CFG difference by its part orthogonal to the conditional prediction (plus eta times the parallel part), with momentum and a norm cap: high CFG without the over-saturation. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "eta",
+          "ty": "Float",
+          "description": "Weight of the parallel part (0 drops it).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "norm_threshold",
+          "ty": "Float",
+          "description": "Cap on the norm of the guidance difference (0: no cap).",
+          "constraints": {
+            "min": 0.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "momentum",
+          "ty": "Float",
+          "description": "Running-average weight of the previous steps' difference (negative pushes away from them).",
+          "constraints": {
+            "min": -1.5,
+            "max": 0.5,
+            "step": 0.01
+          },
+          "default": -0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:apg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "APG",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "eta",
+          "norm_threshold",
+          "momentum"
+        ]
+      },
+      "keywords": [
+        "adaptive projected guidance",
+        "APG",
+        "high cfg",
+        "oversaturation"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
     {
       "id": "ApplyLUT",
       "version": "1.0",
@@ -155,6 +310,101 @@
       }
     },
     {
+      "id": "ApplyModelPatch",
+      "version": "1.0",
+      "title": "Apply Model Patch",
+      "category": "loaders/patches",
+      "description": "Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "Model patch",
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "kind",
+          "ty": "String",
+          "description": "auto detects the patch kind from the file.",
+          "advanced": true,
+          "constraints": {},
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.patches.nodes:apply_model_patch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "controlnet union",
+        "model patch",
+        "ModelPatchLoader",
+        "patch"
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
+    },
+    {
       "id": "BatchToList",
       "version": "1.0",
       "title": "Batch to list",
@@ -217,11 +467,88 @@
       }
     },
     {
+      "id": "CFGZeroStar",
+      "version": "1.0",
+      "title": "CFG-Zero*",
+      "category": "sampling/guidance",
+      "description": "Scale the unconditional prediction by its least-squares fit to the conditional one before CFG, and give the first steps a zero prediction (flow models). Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "zero_init_steps",
+          "ty": "Int",
+          "description": "Steps at the start with a zero prediction.",
+          "constraints": {
+            "min": 0,
+            "max": 20
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:cfg_zero_star",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CFGZeroStar",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "cfg zero star",
+        "CFG-Zero*",
+        "CFGZeroStar",
+        "optimized scale"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "ClipSetLastLayer",
       "version": "1.0",
       "title": "Set CLIP last layer",
       "category": "loaders/text-encoders",
-      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
+      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "clip",
@@ -256,7 +583,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "sdxl"
+              "bound": null
             }
           },
           "bind": null
@@ -732,7 +1059,7 @@
       "version": "1.0",
       "title": "Empty latent",
       "category": "latent/empty",
-      "description": "A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
       "inputs": [
         {
           "name": "arch",
@@ -741,6 +1068,10 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "krea2",
+              "qwen_image21",
+              "sd15",
+              "zimage",
               "sdxl",
               "flux1"
             ]
@@ -801,6 +1132,17 @@
             "max": 64
           },
           "default": 1
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Video families: pixel frames (the family's frame rule, e.g. 4n+1, rounds them down).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 4096
+          },
+          "default": 33
         }
       ],
       "outputs": [
@@ -928,6 +1270,332 @@
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/guidance": "Guidance"
+      }
+    },
+    {
+      "id": "FluxKontextImageScale",
+      "version": "1.0",
+      "title": "Scale image for Kontext",
+      "category": "image/transform",
+      "description": "Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the reference encodes at a size the model knows.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.flux.kontext:flux_kontext_image_scale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FluxKontextImageScale",
+        "inputs": {},
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "FluxKontextImageScale",
+        "kontext preferred size",
+        "kontext resolution"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "FluxKontextReference",
+      "version": "1.0",
+      "title": "Kontext reference",
+      "category": "conditioning/guidance",
+      "description": "Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<flux1>",
+          "description": "The encoded reference image (VAE Encode).",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.flux.kontext:flux_kontext_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ReferenceLatent",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "edit reference",
+        "FluxKontextMultiReferenceLatentMethod",
+        "kontext reference",
+        "ReferenceLatent"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
+      "id": "FreSca",
+      "version": "1.0",
+      "title": "FreSca (frequency-scaled guidance)",
+      "category": "sampling/guidance",
+      "description": "Scale the CFG difference separately in low and high spatial frequencies. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale_low",
+          "ty": "Float",
+          "constraints": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "scale_high",
+          "ty": "Float",
+          "constraints": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.25
+        },
+        {
+          "name": "freq_cutoff",
+          "ty": "Int",
+          "description": "Half-width of the low-frequency square, in frequency cells of the latent.",
+          "constraints": {
+            "min": 1,
+            "max": 10000
+          },
+          "default": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:fresca",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FreSca",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale_low",
+          "scale_high",
+          "freq_cutoff"
+        ]
+      },
+      "keywords": [
+        "fourier",
+        "frequency guidance",
+        "FreSca"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "FreeU",
+      "version": "1.0",
+      "title": "FreeU",
+      "category": "sampling/guidance",
+      "description": "UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "b1",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.3
+        },
+        {
+          "name": "b2",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.4
+        },
+        {
+          "name": "s1",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 0.9
+        },
+        {
+          "name": "s2",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:freeu",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FreeU",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "b1",
+          "b2",
+          "s1",
+          "s2"
+        ]
+      },
+      "keywords": [
+        "free lunch",
+        "FreeU",
+        "FreeU_V2"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -1236,11 +1904,71 @@
       }
     },
     {
+      "id": "ImageInfo",
+      "version": "1.0",
+      "title": "Image info",
+      "category": "image/info",
+      "description": "The width, height, batch size and channel count of an image, as numbers to wire into other nodes.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:image_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "get size",
+        "image batch size",
+        "image size",
+        "width height"
+      ],
+      "category_labels": {
+        "image": "Image"
+      }
+    },
+    {
       "id": "ImageScale",
       "version": "1.0",
       "title": "Scale image",
       "category": "image/transform",
-      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow. The optional mask is scaled with the image; with no mask the mask output is all ones.",
+      "description": "Resize an image. Modes: to_size (width x height; a zero side keeps the aspect ratio), by_factor, fit_inside (largest size inside the box, aspect kept), fill_crop (covers the box and trims the overflow), longest_side and shortest_side (to size pixels) and megapixels. divisible_by rounds the result to a multiple (nearest, up or down). pad keeps the aspect ratio and letterboxes the picture to the exact size with a colour, the edge pixels or a mirror; pad_mask is 1 over the padding and x, y, content_width and content_height give the picture's box. Lanczos is exact (Pillow, in float); the other methods run on the device. The optional mask follows the same transform (padding is 0); with no mask the mask output is all ones.",
       "inputs": [
         {
           "name": "image",
@@ -1260,7 +1988,12 @@
           "constraints": {
             "choices": [
               "to_size",
-              "by_factor"
+              "by_factor",
+              "fit_inside",
+              "fill_crop",
+              "longest_side",
+              "shortest_side",
+              "megapixels"
             ]
           },
           "widget": {
@@ -1271,6 +2004,7 @@
         {
           "name": "width",
           "ty": "Int",
+          "description": "Target width (to_size, fit_inside, fill_crop).",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1281,6 +2015,7 @@
         {
           "name": "height",
           "ty": "Int",
+          "description": "Target height (to_size, fit_inside, fill_crop).",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1291,12 +2026,35 @@
         {
           "name": "factor",
           "ty": "Float",
+          "description": "For by_factor.",
           "constraints": {
             "min": 0.05,
             "max": 16.0,
             "step": 0.05
           },
           "default": 2.0
+        },
+        {
+          "name": "size",
+          "ty": "Int",
+          "description": "For longest_side and shortest_side.",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "megapixels",
+          "ty": "Float",
+          "description": "For megapixels.",
+          "constraints": {
+            "min": 0.01,
+            "max": 268.0,
+            "step": 0.05
+          },
+          "default": 1.0
         },
         {
           "name": "method",
@@ -1328,6 +2086,66 @@
             "select": {}
           },
           "default": "none"
+        },
+        {
+          "name": "divisible_by",
+          "ty": "Int",
+          "description": "Round the output size to a multiple of this.",
+          "constraints": {
+            "min": 1,
+            "max": 128
+          },
+          "default": 1
+        },
+        {
+          "name": "round",
+          "ty": "String",
+          "description": "How divisible_by rounds.",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "up",
+              "down"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "nearest"
+        },
+        {
+          "name": "pad",
+          "ty": "Bool",
+          "description": "Letterbox the picture, aspect kept, to the exact output size.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "pad_mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "color",
+              "edge",
+              "reflect"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "color"
+        },
+        {
+          "name": "pad_color",
+          "ty": "String",
+          "description": "Padding colour for pad_mode = color.",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#000000"
         }
       ],
       "outputs": [
@@ -1338,6 +2156,26 @@
         {
           "name": "mask",
           "ty": "Mask"
+        },
+        {
+          "name": "pad_mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "x",
+          "ty": "Int"
+        },
+        {
+          "name": "y",
+          "ty": "Int"
+        },
+        {
+          "name": "content_width",
+          "ty": "Int"
+        },
+        {
+          "name": "content_height",
+          "ty": "Int"
         }
       ],
       "type_params": [],
@@ -1373,8 +2211,14 @@
         ]
       },
       "keywords": [
+        "divisible by",
+        "fit",
         "ImageScale",
         "ImageScaleBy",
+        "letterbox",
+        "longest side",
+        "megapixels",
+        "pad",
         "resize",
         "resize image",
         "Scale",
@@ -1384,6 +2228,103 @@
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "JoinImageAlpha",
+      "version": "1.0",
+      "title": "Join image and alpha",
+      "category": "image/blend",
+      "description": "Combine an image with an alpha mask (1 = opaque). With background 'none' the pair is kept (the image is resized-free, the mask is resampled to its size); 'colour' or 'image' composes the cut-out onto that background and returns an opaque result. Decontaminate removes the old background colour from soft edges.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque, 0 = transparent.",
+          "constraints": {}
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "colour",
+              "image"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "colour",
+          "ty": "String",
+          "description": "Hex colour used when background is 'colour'.",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "background_image",
+          "ty": "Image",
+          "description": "Used when background is 'image'; resampled to the image's size.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "decontaminate",
+          "ty": "Bool",
+          "description": "Estimate the foreground colour of soft edges so they carry no halo of the old background.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:join_image_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "background",
+        "composite on colour",
+        "cut out",
+        "rgba",
+        "transparent"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
       }
     },
     {
@@ -1445,6 +2386,91 @@
       "category_labels": {
         "latent": "Latent",
         "latent/batch": "Batch"
+      }
+    },
+    {
+      "id": "LatentInfo",
+      "version": "1.0",
+      "title": "Latent info",
+      "category": "latent/info",
+      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is reported for audio latents, which have a rate).",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "label": "pixel width"
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "label": "pixel height"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "arch",
+          "ty": "String"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:latent_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "frames",
+        "latent batch size",
+        "latent size",
+        "seconds",
+        "width height"
+      ],
+      "category_labels": {
+        "latent": "Latent"
       }
     },
     {
@@ -1632,7 +2658,7 @@
       "version": "1.0",
       "title": "Load checkpoint",
       "category": "loaders/checkpoint",
-      "description": "Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
+      "description": "Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set.",
       "inputs": [
         {
           "name": "ckpt",
@@ -1777,7 +2803,7 @@
       "version": "1.0",
       "title": "Load diffusion model",
       "category": "loaders/diffusion-model",
-      "description": "Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
+      "description": "Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
       "inputs": [
         {
           "name": "file",
@@ -2058,10 +3084,10 @@
     },
     {
       "id": "LoadImage",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load image",
       "category": "image/io",
-      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected). Otherwise mask_from decides: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none), so a saved transparent PNG loads back as the same image and mask pair; 'selection' returns transparent = selected, empty when there is no transparency. AVIF, TIFF and 16-bit grayscale files load too (16-bit colour PNG and TIFF are read at 8 bits).",
       "inputs": [
         {
           "name": "file",
@@ -2081,6 +3107,38 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "description": "convert to sRGB: a file with an embedded colour profile (AdobeRGB, Display P3, CMYK, ...) is converted so it looks the same as in other viewers. ignore: use the stored values as they are.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
+        },
+        {
+          "name": "mask_from",
+          "ty": "String",
+          "description": "alpha: the file's alpha as the mask (1 = opaque). selection: transparent pixels are selected.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "alpha",
+              "selection"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "alpha"
         }
       ],
       "outputs": [
@@ -2135,11 +3193,279 @@
       }
     },
     {
-      "id": "LoadLoRA",
+      "id": "LoadImagesFromFolder",
       "version": "1.0",
+      "title": "Load images from folder",
+      "category": "image/io",
+      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks mark transparent pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all).",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "The folder to read.",
+          "widget": {
+            "text": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "glob",
+          "ty": "String",
+          "description": "File name pattern, for example *.png or portrait_*.",
+          "constraints": {},
+          "default": "*"
+        },
+        {
+          "name": "sort",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "name",
+              "natural",
+              "mtime",
+              "random"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "natural"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Order for sort = random.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "start",
+          "ty": "Int",
+          "description": "Files to skip after sorting.",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "limit",
+          "ty": "Int",
+          "description": "Most files to load; 0 loads all.",
+          "constraints": {
+            "min": 0,
+            "max": 1000000
+          },
+          "default": 0
+        },
+        {
+          "name": "recursive",
+          "ty": "Bool",
+          "description": "Also read the sub-folders.",
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "masks",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "filenames",
+          "ty": "List<String>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.folder:load_images_from_folder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "batch load",
+        "directory",
+        "folder",
+        "image sequence",
+        "load many images"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "LoadKrea2",
+      "version": "1.0",
+      "title": "Load Krea 2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "krea2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "raw"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:load_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "krea 2",
+        "krea-2",
+        "krea2",
+        "load unet",
+        "raw",
+        "turbo",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadLoRA",
+      "version": "1.1",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -2200,12 +3526,13 @@
         {
           "name": "apply",
           "ty": "String",
-          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights; bake also requantises fp8 and int8 weights with the LoRA in (seeded stochastic rounding, base speed; for a LoRA set that stays the same).",
           "advanced": true,
           "constraints": {
             "choices": [
               "auto",
-              "side_path"
+              "side_path",
+              "bake"
             ]
           },
           "widget": {
@@ -2300,6 +3627,329 @@
       }
     },
     {
+      "id": "LoadQwenImage21",
+      "version": "1.0",
+      "title": "Load Qwen-Image 2.1 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-8B file) and Load VAE (the Qwen-Image 2.1 VAE).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "qwen_image21"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "The schedule. auto: turbo when the file name says so, else base. Pick turbo for a base file with the Turbo LoRA, 8step / 5step for a base file with the matching step LoRA (its own sigmas, no shift, CFG 1).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "base",
+              "turbo",
+              "8step",
+              "5step"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "kv_cache",
+          "ty": "Bool",
+          "description": "Keep the text keys and values of the first step for the later ones (same image, less work per step).",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:load_qwen_image21",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "load unet",
+        "qwen image 2.1",
+        "qwen-image-2.1",
+        "turbo",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadTextEncoder",
+      "version": "1.0",
+      "title": "Load text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "krea2",
+              "qwen_image21",
+              "zimage"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "krea2"
+        },
+        {
+          "name": "mmproj",
+          "ty": "ModelFile<text_encoder>",
+          "description": "Vision projector of a GGUF encoder (GGUF text encoders land later).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "vision",
+          "ty": "String",
+          "description": "Load the vision tower of a VL encoder when images are wired (auto); off never loads it.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "off"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "family"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.text.nodes:load_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "file"
+        },
+        "outputs": [
+          "clip"
+        ],
+        "widgets": [
+          "file"
+        ]
+      },
+      "keywords": [
+        "CLIPLoader",
+        "llm text encoder",
+        "load clip",
+        "qwen text encoder",
+        "qwen2.5-vl",
+        "qwen3",
+        "qwen3-vl",
+        "qwen3.5"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/text-encoders": "Text Encoders"
+      }
+    },
+    {
       "id": "LoadUpscaleModel",
       "version": "1.0",
       "title": "Load upscale model",
@@ -2388,7 +4038,7 @@
       "version": "1.0",
       "title": "Load VAE",
       "category": "loaders/vae",
-      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
+      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used.",
       "inputs": [
         {
           "name": "vae",
@@ -2401,6 +4051,26 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "family",
+          "ty": "String",
+          "description": "Which model family the VAE serves; auto uses the architecture the registry detected for the file (a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set).",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "sdxl",
+              "sd15",
+              "krea2",
+              "qwen_image21",
+              "zimage"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         },
         {
           "name": "dtype",
@@ -2455,7 +4125,10 @@
             }
           },
           "bind": {
-            "from_model_file": "vae"
+            "from_input_or_model_file": {
+              "input": "family",
+              "file": "vae"
+            }
           }
         }
       ],
@@ -2495,6 +4168,396 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/vae": "VAE"
+      }
+    },
+    {
+      "id": "LoadZImageModel",
+      "version": "1.0",
+      "title": "Load Z-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "zimage"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Turbo and Base files have the same shapes; auto takes the variant from the file name.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "cfg_normalization",
+          "ty": "Float",
+          "description": "Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference pipeline's cfg_normalization).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_truncation",
+          "ty": "Float",
+          "description": "Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "zimage"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:load_zimage_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "lumina2",
+        "UNETLoader",
+        "z image base",
+        "z image turbo",
+        "z-image",
+        "zimage"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoraStack",
+      "version": "1.0",
+      "title": "LoRA stack",
+      "category": "loaders/lora",
+      "description": "Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "rows",
+          "ty": "String",
+          "label": "LoRAs",
+          "const_only": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "on",
+                  "label": "On",
+                  "cell": {
+                    "toggle": {
+                      "default": true
+                    }
+                  }
+                },
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                },
+                {
+                  "name": "model_strength",
+                  "label": "Model",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                },
+                {
+                  "name": "clip_strength",
+                  "label": "CLIP",
+                  "cell": {
+                    "number": {
+                      "min": -4.0,
+                      "max": 4.0,
+                      "step": 0.05,
+                      "default": 1.0
+                    }
+                  }
+                }
+              ],
+              "files": "loras"
+            }
+          },
+          "constraints": {},
+          "default": "[]"
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "description": "The files of the rows that name a LoRA, in row order (Graft keeps this in step with rows).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "trigger_words",
+          "ty": "List<String>",
+          "label": "Trigger words"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:lora_stack",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "lora stack",
+        "LoraLoaderStack",
+        "multiple loras",
+        "Power Lora Loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "MahiroGuidance",
+      "version": "1.0",
+      "title": "Mahiro guidance",
+      "category": "sampling/guidance",
+      "description": "Pull the CFG result toward the scaled conditional prediction by how much the scaled unconditional prediction agrees with it. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:mahiro",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "Mahiro",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "Mahiro",
+        "mahiro cfg"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
@@ -2638,6 +4701,501 @@
       }
     },
     {
+      "id": "MaskInfo",
+      "version": "1.0",
+      "title": "Mask info",
+      "category": "mask/info",
+      "description": "The width, height and batch size of a mask, as numbers to wire into other nodes.",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "batch",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.info:mask_info",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dimensions",
+        "mask batch size",
+        "mask size",
+        "width height"
+      ],
+      "category_labels": {
+        "mask": "Mask"
+      }
+    },
+    {
+      "id": "ModelSamplingOverride",
+      "version": "1.0",
+      "title": "Model sampling override",
+      "category": "sampling/schedulers",
+      "description": "Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). auto keeps the model's own. Changes the descriptor only.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "prediction",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "eps",
+              "v",
+              "v_ztsnr",
+              "flow"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "shift_mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "none",
+              "fixed",
+              "dynamic",
+              "shift"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "mu when the mode is fixed; the sigma shift s when it is shift.",
+          "constraints": {
+            "min": -4.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "default": 3.0
+        },
+        {
+          "name": "base_shift",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_shift",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:model_sampling_override",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ModelSamplingAuraFlow",
+        "ModelSamplingDiscrete",
+        "ModelSamplingFlux",
+        "ModelSamplingSD3",
+        "shift",
+        "v prediction",
+        "zsnr",
+        "ztsnr"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/schedulers": "Schedulers and Sigmas"
+      }
+    },
+    {
+      "id": "NormalizedAttentionGuidance",
+      "version": "1.0",
+      "title": "NAG (normalized attention guidance)",
+      "category": "sampling/guidance",
+      "description": "A negative prompt that works at CFG 1 (distilled and turbo models): inside every attention layer the result is pushed away from the negative prompt's, with its size capped. Wire the result as the Sampler's positive.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "The prompt to steer away from (its first entry).",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "description": "Extrapolation scale (1: off).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "tau",
+          "ty": "Float",
+          "description": "Cap on the norm ratio to the positive.",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.5
+        },
+        {
+          "name": "alpha",
+          "ty": "Float",
+          "description": "Blend of the guided result.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.25
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:nag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "NAG",
+        "NAGuidance",
+        "negative prompt distilled",
+        "normalized attention guidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "PerpNegGuidance",
+      "version": "1.0",
+      "title": "Perp-Neg",
+      "category": "sampling/guidance",
+      "description": "Use only the part of the negative prompt that does not overlap the positive one (relative to the empty prompt). Wire the result as the Sampler's positive, keep the negative; needs CFG above 1.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "empty",
+          "ty": "Conditioning<A>",
+          "description": "The empty prompt, encoded with the same encoder.",
+          "constraints": {}
+        },
+        {
+          "name": "neg_scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:perp_neg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "Perp-Neg",
+        "perpendicular negative",
+        "PerpNeg",
+        "PerpNegGuider"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "PerturbedAttentionGuidance",
+      "version": "1.0",
+      "title": "PAG (perturbed-attention guidance)",
+      "category": "sampling/guidance",
+      "description": "One more conditional pass per step with the self-attention of some layers replaced by identity; the result is pushed away from it. Works with or without CFG.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "layers",
+          "ty": "String",
+          "description": "auto (a UNet's mid block, else the middle layer), mid, or a comma list of self-attention layer indexes (negative: from the end).",
+          "advanced": true,
+          "constraints": {},
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:pag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "PerturbedAttentionGuidance",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale"
+        ]
+      },
+      "keywords": [
+        "PAG",
+        "perturbed attention",
+        "PerturbedAttentionGuidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "Premultiply",
+      "version": "1.0",
+      "title": "Premultiply alpha",
+      "category": "image/blend",
+      "description": "Multiply the colour by the alpha mask. Images in Graft are straight (not premultiplied) by default; use this before an operation that expects premultiplied colour.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:premultiply_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "multiply by alpha",
+        "premultiplied alpha",
+        "premultiply"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
+      }
+    },
+    {
       "id": "PreviewImage",
       "version": "1.0",
       "title": "Preview image",
@@ -2647,6 +5205,13 @@
         {
           "name": "images",
           "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Transparency, 1 = opaque; kept in the preview file.",
+          "optional": true,
           "constraints": {}
         }
       ],
@@ -2691,11 +5256,231 @@
       }
     },
     {
+      "id": "PromptLoras",
+      "version": "1.0",
+      "title": "Prompt LoRAs",
+      "category": "loaders/lora",
+      "description": "Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:clip_weight>) and outputs the prompt without them, for the text encoder. A tag names a file of LoRA files by its file name without the extension; Graft adds the files of the tags you type to that list. Each LoRA is applied like a Load LoRA node, in tag order.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "loras",
+          "ty": "List<ModelFile<lora>>",
+          "label": "LoRA files",
+          "optional": true,
+          "widget": {
+            "repeat_rows": {
+              "columns": [
+                {
+                  "name": "lora",
+                  "label": "LoRA",
+                  "cell": {
+                    "model": {
+                      "kind": "lora"
+                    }
+                  }
+                }
+              ],
+              "tags_from": "text"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "CLIP"
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "Prompt"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.loras.stack.nodes:prompt_loras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "<lora:",
+        "a1111 lora",
+        "lora tags",
+        "LoraTagLoader",
+        "prompt lora"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "ReferenceLatent",
+      "version": "1.0",
+      "title": "Reference latent",
+      "category": "conditioning/guidance",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "desc",
+          "ty": "String",
+          "description": "What the reference shows (layout families).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "src_bbox",
+          "ty": "String",
+          "description": "The part of the reference meant: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "tgt_bbox",
+          "ty": "String",
+          "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.conditioning.nodes:reference_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit reference",
+        "image reference",
+        "layout box",
+        "multi reference",
+        "reference latent"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
       "id": "Sampler",
-      "version": "1.1",
+      "version": "1.3",
       "title": "Sampler",
       "category": "sampling",
-      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
+      "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model).",
       "inputs": [
         {
           "name": "model",
@@ -2768,7 +5553,11 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -2786,7 +5575,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -2824,6 +5614,36 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         }
       ],
       "outputs": [
@@ -2853,7 +5673,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -2896,7 +5717,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.1",
+      "version": "1.3",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -2972,7 +5793,11 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -2990,7 +5815,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -3028,6 +5854,36 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "model_2",
+          "ty": "Model<A>",
+          "label": "Second expert",
+          "description": "The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "cfg_2",
+          "ty": "Float",
+          "label": "CFG (second expert)",
+          "description": "CFG while the second expert runs; -1 uses CFG.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": -1.0
         },
         {
           "name": "add_noise",
@@ -3095,7 +5951,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "model_2"
         ],
         "chain": true
       },
@@ -3144,10 +6001,10 @@
     },
     {
       "id": "SaveImage",
-      "version": "1.0",
+      "version": "1.2",
       "title": "Save image",
       "category": "image/io",
-      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes.",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel (bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; tiff and avif are also available (avif needs a Pillow build with AVIF).",
       "inputs": [
         {
           "name": "images",
@@ -3157,7 +6014,7 @@
         {
           "name": "filename_prefix",
           "ty": "String",
-          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "description": "May name sub-folders (a/b/name); only plain names are used. Tokens: %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %counter%, %node:<title>.<input>%.",
           "constraints": {},
           "default": "graft"
         },
@@ -3168,7 +6025,9 @@
             "choices": [
               "png",
               "webp",
-              "jpeg"
+              "jpeg",
+              "tiff",
+              "avif"
             ]
           },
           "widget": {
@@ -3179,13 +6038,124 @@
         {
           "name": "quality",
           "ty": "Int",
-          "description": "webp and jpeg quality (100 = lossless webp).",
+          "description": "webp, jpeg and avif quality (100 = lossless webp).",
           "advanced": true,
           "constraints": {
             "min": 1,
             "max": 100
           },
           "default": 95
+        },
+        {
+          "name": "bit_depth",
+          "ty": "String",
+          "description": "Bits per channel. 16 is for png and tiff; other formats stay at 8.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "8",
+              "16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "8"
+        },
+        {
+          "name": "dpi",
+          "ty": "Int",
+          "description": "Print resolution stored in the file; 0 stores none.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 3200
+          },
+          "default": 0
+        },
+        {
+          "name": "icc_profile",
+          "ty": "String",
+          "description": "srgb: embed an sRGB colour profile so other viewers show the same colours. none: no profile (viewers assume sRGB).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "none",
+              "srgb"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Transparency, 1 = opaque. Saved in png and webp; ignored for jpeg.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "metadata",
+          "ty": "String",
+          "description": "graft: the workflow chunks of a png only. graft+a1111: also the A1111 'parameters' text (prompt, Steps, Sampler, CFG scale, Seed, Size, Model hash, LoRA hashes). none: no run data in the file.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "graft",
+              "graft+a1111",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "graft+a1111"
+        },
+        {
+          "name": "ai_label",
+          "ty": "Bool",
+          "description": "Mark the file as AI generated (IPTC digital source type: trained algorithmic media, in XMP).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "content_credentials",
+          "ty": "String",
+          "description": "Add a C2PA content credentials manifest. unsigned: signed with a throwaway key that readers show as an unknown signer. signed: signed with the certificate and key files below. Adds the AI-generated label.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "off",
+              "unsigned",
+              "signed"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "off"
+        },
+        {
+          "name": "credentials_cert",
+          "ty": "String",
+          "description": "PEM certificate chain file for signed content credentials.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "credentials_key",
+          "ty": "String",
+          "description": "PEM private key file for signed content credentials.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -3233,11 +6203,101 @@
       }
     },
     {
-      "id": "SetFlowShift",
+      "id": "SelfAttentionGuidance",
       "version": "1.0",
+      "title": "SAG (self-attention guidance)",
+      "category": "sampling/guidance",
+      "description": "UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": -2.0,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "blur_sigma",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:sag",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SelfAttentionGuidance",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "scale",
+          "blur_sigma"
+        ]
+      },
+      "keywords": [
+        "blur guidance",
+        "SAG",
+        "self attention guidance",
+        "SelfAttentionGuidance"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
+      "id": "SetFlowShift",
+      "version": "1.1",
       "title": "Set flow shift",
       "category": "sampling/schedulers",
-      "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
+      "description": "Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only.",
       "inputs": [
         {
           "name": "model",
@@ -3250,7 +6310,8 @@
           "constraints": {
             "choices": [
               "dynamic",
-              "fixed"
+              "fixed",
+              "sigma_shift"
             ]
           },
           "widget": {
@@ -3281,10 +6342,10 @@
         {
           "name": "shift",
           "ty": "Float",
-          "description": "mu when the mode is fixed.",
+          "description": "mu when the mode is fixed; the sigma shift s when it is sigma_shift.",
           "constraints": {
             "min": -4.0,
-            "max": 8.0,
+            "max": 100.0,
             "step": 0.01
           },
           "default": 1.15
@@ -3301,7 +6362,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "flux1"
+              "bound": null
             }
           },
           "bind": null
@@ -3329,6 +6390,7 @@
       "comfy": null,
       "keywords": [
         "flow shift",
+        "ModelSamplingAuraFlow",
         "ModelSamplingFlux",
         "ModelSamplingSD3",
         "sigma shift"
@@ -3411,6 +6473,120 @@
       }
     },
     {
+      "id": "SkipLayerGuidance",
+      "version": "1.0",
+      "title": "SLG (skip layer guidance)",
+      "category": "sampling/guidance",
+      "description": "Within a window of the schedule, one more conditional pass without some layers; the result is pushed away from it. Layers are skipped whole on networks that take a skip list, else their attention is skipped.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "layers",
+          "ty": "String",
+          "description": "Comma list of layer indexes (negative: from the end).",
+          "constraints": {},
+          "default": "7,8,9"
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start of the window (fraction of the schedule).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "description": "End of the window.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:slg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SkipLayerGuidanceSD3",
+        "inputs": {
+          "start_percent": "start",
+          "end_percent": "end"
+        },
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "layers",
+          "scale",
+          "start",
+          "end"
+        ]
+      },
+      "keywords": [
+        "skip layer guidance",
+        "SkipLayerGuidanceDiT",
+        "SkipLayerGuidanceSD3",
+        "SLG"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "StitchCrops",
       "version": "1.0",
       "title": "Stitch crops",
@@ -3483,6 +6659,72 @@
       }
     },
     {
+      "id": "TangentialDampingCFG",
+      "version": "1.0",
+      "title": "TCFG (tangential damping CFG)",
+      "category": "sampling/guidance",
+      "description": "Keep only the unconditional prediction's component along the main direction shared with the conditional one before CFG. Needs a negative prompt and CFG above 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.guiders.nodes:tcfg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "TCFG",
+        "inputs": {},
+        "outputs": [
+          "model"
+        ],
+        "widgets": []
+      },
+      "keywords": [
+        "tangential damping",
+        "TangentialDampingCFG",
+        "TCFG"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
+      }
+    },
+    {
       "id": "TextEncodeFlux",
       "version": "1.0",
       "title": "Text encode (FLUX)",
@@ -3524,7 +6766,7 @@
         {
           "name": "guidance",
           "ty": "Float",
-          "description": "Distilled guidance (FLUX dev).",
+          "description": "Distilled guidance (FLUX dev 3.5, Krea dev 4.5, Kontext dev 2.5).",
           "constraints": {
             "min": 0.0,
             "max": 100.0,
@@ -3597,6 +6839,421 @@
         "CLIPTextEncodeFlux",
         "flux prompt",
         "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeKrea2",
+      "version": "1.0",
+      "title": "Text encode (Krea 2)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "krea2"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:text_encode_krea2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "krea 2",
+        "krea2",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen3-vl"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeQwenImage21",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image 2.1)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Qwen-Image 2.1 with its Qwen3-VL-8B text encoder (the release's template and layer). Plain text: weight markup is removed. The model samples without guidance; a negative prompt is only read with CFG above 1.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image21"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:text_encode_qwen_image21",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen image 2.1",
+        "qwen3-vl"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeQwenImage21Edit",
+      "version": "1.0",
+      "title": "Text encode with images (Qwen-Image 2.1)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit, combine, restyle). Each picture is resized to about resolution x resolution pixels at its own aspect ratio (sides multiples of 32); that one picture goes to the Qwen3-VL-8B text encoder (alpha composited over white) and through the VAE (with alpha) into the latent tokens the transformer sees. Every picture of a batch is its own condition image, in input order. latent is an empty target sized like the last picture; encode a negative prompt with the same pictures when CFG is above 1.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image1",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "image2",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image3",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image4",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image5",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image6",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha1",
+          "ty": "Mask",
+          "description": "Alpha of image1: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha2",
+          "ty": "Mask",
+          "description": "Alpha of image2: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha3",
+          "ty": "Mask",
+          "description": "Alpha of image3: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha4",
+          "ty": "Mask",
+          "description": "Alpha of image4: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha5",
+          "ty": "Mask",
+          "description": "Alpha of image5: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha6",
+          "ty": "Mask",
+          "description": "Alpha of image6: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Side of the square area each picture and the target latent are sized to (the release uses 1024).",
+          "constraints": {
+            "min": 256,
+            "max": 2048,
+            "step": 32
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image21"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:text_encode_qwen_image21_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "image edit",
+        "instruct edit",
+        "multi reference",
+        "qwen image 2.1 edit",
+        "reference image",
+        "ReferenceLatent",
+        "TextEncodeQwenImageEditPlus",
+        "ti2i"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeSD15",
+      "version": "1.0",
+      "title": "Text encode (SD 1.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<sd15>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "weighting",
+          "ty": "String",
+          "description": "comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "comfy",
+              "a1111"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "comfy"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<sd15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sd15.nodes:text_encode_sd15",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "clip skip",
+        "clip text encode",
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "sd 1.5"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -3755,6 +7412,72 @@
         "negative prompt",
         "positive prompt",
         "prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeZImage",
+      "version": "1.0",
+      "title": "Text encode (Z-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, family zimage): the chat template with thinking on, the second-to-last layer, up to 512 tokens. Chinese and English prompts both work; text to render goes in quotes. A negative prompt (Base with CFG) is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<zimage>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<zimage>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:text_encode_zimage",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "qwen3 prompt",
+        "z-image prompt",
+        "zimage"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -3952,7 +7675,11 @@
               "dpmpp_sde",
               "dpmpp_3m_sde",
               "ddim",
-              "uni_pc"
+              "uni_pc",
+              "res_multistep",
+              "er_sde",
+              "heun",
+              "lcm"
             ]
           },
           "widget": {
@@ -3970,7 +7697,8 @@
               "exponential",
               "sgm_uniform",
               "simple",
-              "beta"
+              "beta",
+              "kl_optimal"
             ]
           },
           "widget": {
@@ -4049,6 +7777,59 @@
       "category_labels": {
         "image": "Image",
         "image/upscale": "Upscale"
+      }
+    },
+    {
+      "id": "Unpremultiply",
+      "version": "1.0",
+      "title": "Unpremultiply alpha",
+      "category": "image/blend",
+      "description": "Divide the colour by the alpha mask where alpha is above zero (the inverse of Premultiply).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha: 1 = opaque.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.alpha:unpremultiply_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "divide by alpha",
+        "straight alpha",
+        "unpremultiply"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
       }
     },
     {
@@ -4245,6 +8026,77 @@
       }
     },
     {
+      "id": "VAEDecodeAlpha",
+      "version": "1.0",
+      "title": "VAE decode with alpha",
+      "category": "latent/vae",
+      "description": "Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_decode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "decode rgba",
+        "latent to transparent image",
+        "layered"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
       "id": "VAEEncode",
       "version": "1.0",
       "title": "VAE encode",
@@ -4345,6 +8197,83 @@
         "latent": "Latent",
         "latent/vae": "VAE Encode and Decode"
       }
+    },
+    {
+      "id": "VAEEncodeAlpha",
+      "version": "1.0",
+      "title": "VAE encode with alpha",
+      "category": "latent/vae",
+      "description": "Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). Alpha is a mask with 1 = opaque; without one the image is opaque. Sides are cropped to the VAE's multiple.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "1 = opaque, 0 = transparent (resized to the image if it differs).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_encode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "encode rgba",
+        "layered",
+        "transparent image to latent"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
     }
   ],
   "subgraph_nodes": [],
@@ -4381,6 +8310,1773 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "d3cffbc1883bc865c8ad1cb43fc539cac4464470f0de70186749a7b7908ab3fc",
-  "code_hash": "2118ac11b240d82143ab37bd48b07a3275a2281e564c5db09667f23eeb3ffe8a"
+  "model_rules": [
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            128,
+            128,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "txtfusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "first.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "blocks.0.attn.gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "krea2",
+      "prefixes": [
+        "",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "text_fusion.projector.weight",
+          "shape": [
+            1,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.attn.to_gate.weight"
+        }
+      ],
+      "description": "Krea 2 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image21",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "txt_in.text_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "modulation.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.img_mlp.gate_up.weight"
+        }
+      ],
+      "description": "Qwen-Image 2.1 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image21",
+      "prefixes": [
+        "",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_in.text_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "modulation.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.img_mlp.gate_layer.weight"
+        }
+      ],
+      "description": "Qwen-Image 2.1 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.q_norm.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "x_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "cap_pad_token",
+          "shape": [
+            1,
+            3840
+          ]
+        },
+        {
+          "name": "layers.29.attention_norm1.weight",
+          "shape": [
+            3840
+          ]
+        },
+        {
+          "name": "noise_refiner.0.attention.norm_q.weight",
+          "shape": [
+            128
+          ]
+        }
+      ],
+      "description": "Z-Image DiT (S3-DiT, 30 layers, 3840 wide)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.default.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (PEFT, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "prefixes": [
+        "diffusion_model.",
+        "base_model.model.diffusion_model.",
+        "transformer.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "layers.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "context_refiner.0.attention.to_q.lora_A.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (diffusers, split q/k/v)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_to_q.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya)"
+    },
+    {
+      "kind": "lora",
+      "arch": "zimage",
+      "tensors": [
+        {
+          "name": "lora_unet_layers_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        },
+        {
+          "name": "lora_unet_context_refiner_0_attention_qkv.lora_down.weight",
+          "shape": [
+            null,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image LoRA (kohya, fused qkv)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "language_model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_proj.bias"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_proj.bias"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_32b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_32b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_14b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "layers.39.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_14b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_8b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_8b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_4b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_06b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            1024
+          ]
+        },
+        {
+          "name": "layers.27.input_layernorm.weight",
+          "shape": [
+            1024
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_06b)"
+    }
+  ],
+  "manifest_hash": "6e5057b46750c6cda0df8ad0024dd654d907f86fc310388262622d0205212e99",
+  "code_hash": "14718ba69993042388564b0a0105788aca4d9ef5d4dcb14e53065bd42c3141f4"
 }

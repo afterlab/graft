@@ -174,6 +174,31 @@
           "required": [
             "from_model_file"
           ]
+        },
+        {
+          "description": "From a constant string input (`input`) unless it is `auto` or empty, then from the detected architecture of\nthe `ModelFile` input `file` (`LoadVAE.family`: an SD 1.x autoencoder looks like an SDXL one).",
+          "type": "object",
+          "properties": {
+            "from_input_or_model_file": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "input": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input",
+                "file"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from_input_or_model_file"
+          ]
         }
       ]
     },
@@ -485,9 +510,34 @@
         "entry"
       ]
     },
+    "LatentKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "image",
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "description": "Joint audio and video (`LatentSpec.parts`).",
+          "type": "string",
+          "const": "av"
+        }
+      ]
+    },
     "LatentSpec": {
+      "description": "The latent an architecture samples (`docs/contracts/types.md` §4): an image latent is\n`[B, C, h, w]` (`channels`, `downscale` pixels per cell); a video latent `[B, C, T, h, w]`\n(`temporal` frames per latent frame, the exact count by `frames_rule`, e.g. `4n+1`); an audio\nlatent `[B, C, L]` (`audio_rate` latent frames per second, decoded at `sample_rate`); a joint\nlatent has one named part each (`parts`), so it never meets an image sampler.",
       "type": "object",
       "properties": {
+        "audio_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "channels": {
           "type": "integer",
           "format": "uint32",
@@ -495,6 +545,37 @@
         },
         "downscale": {
           "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "frames_rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/LatentKind"
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/LatentSpec"
+          }
+        },
+        "sample_rate": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temporal": {
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint32",
           "minimum": 0
         }
@@ -1186,6 +1267,111 @@
         }
       }
     },
+    "RowCell": {
+      "description": "The control of one `RepeatRows` cell.",
+      "oneOf": [
+        {
+          "description": "A model picker cell for files of this kind (the value is a model reference or null).",
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ]
+        },
+        {
+          "description": "An on/off toggle.",
+          "type": "object",
+          "properties": {
+            "toggle": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "toggle"
+          ]
+        },
+        {
+          "description": "A number scrubbed by dragging, within `min..=max` in `step`s.",
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "max": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "min": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "step": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "required": [
+                "min",
+                "max",
+                "step",
+                "default"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "number"
+          ]
+        }
+      ]
+    },
+    "RowColumn": {
+      "description": "One column of a `RepeatRows` widget.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/RowCell"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The key of the cell in each row object.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "cell"
+      ]
+    },
     "SubgraphNodeSpec": {
       "type": "object",
       "properties": {
@@ -1601,6 +1787,44 @@
           "additionalProperties": false,
           "required": [
             "text_file"
+          ]
+        },
+        {
+          "description": "A list of rows the user adds, removes and reorders; each row has one cell per column. On a\n`String` port the value is a JSON array of row objects keyed by column name (`[{\"lora\": {…},\n\"on\": true, \"model_strength\": 1.0}]`, a model cell holding the model reference); on a\n`List<ModelFile<kind>>` port with a single model column it is the list of references.",
+          "type": "object",
+          "properties": {
+            "repeat_rows": {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RowColumn"
+                  }
+                },
+                "files": {
+                  "description": "A `List<ModelFile<kind>>` input that editors keep equal to the model column's\nreferences, in row order, for the rows that have one (the engine resolves and hashes\nmodel files only on model-typed ports). Editors do not show it as its own row.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags_from": {
+                  "description": "A prompt input whose `<lora:name:weight>` tags editors resolve to installed files and add\nas rows (the rows' model column then lists every file a tag names).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "columns"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "repeat_rows"
           ]
         }
       ]

@@ -1,5 +1,6 @@
 //! The default dock arrangement: the graph fills the window and one bottom dock holds the Queue,
-//! Outputs and Log tabs (collapsible, resizable, remembered). There are no side docks. The dock starts
+//! Outputs and Log tabs (collapsible, resizable, remembered). A left or right dock exists only when a lane enabled a sidebar entry on that side
+//! (`crate::sidebar`). The bottom dock starts
 //! collapsed to its tab strip and opens at the first job or log error.
 //!
 //! Models is not a dock panel: it is the Models dialog (Window menu) and the loader pickers.
@@ -9,6 +10,7 @@ use gpui_kit::*;
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
 use crate::panels::{PanelKind, PanelSet};
+use crate::sidebar::{self, Side};
 
 fn tabs(panels: &PanelSet, kinds: &[PanelKind], cx: &App) -> DockLayout {
     kinds.iter().fold(DockLayout::tabs(), |layout, kind| {
@@ -44,8 +46,22 @@ pub fn install_default(
         cx,
     );
     area.set_dock_collapsible(DockPlacement::Bottom, true, window, cx);
-    area.remove_dock(DockPlacement::Left, window, cx);
-    area.remove_dock(DockPlacement::Right, window, cx);
+    for side in [Side::Left, Side::Right] {
+        let placement = side.placement();
+        let views: Vec<_> = sidebar::on(side)
+            .filter_map(|e| panels.sidebar(e.name))
+            .collect();
+        if views.is_empty() {
+            area.remove_dock(placement, window, cx);
+            continue;
+        }
+        let layout = views
+            .into_iter()
+            .fold(DockLayout::tabs(), |l, v| l.panel_view(v, cx));
+        area.set_dock(placement, layout, window, cx);
+        area.set_dock_size(placement, px(tk::dock::SIDEBAR_WIDTH), window, cx);
+        area.set_dock_collapsible(placement, true, window, cx);
+    }
     // Nothing to show yet: only the tab strip until there is a job or a log error.
     if area.is_dock_open(DockPlacement::Bottom) {
         area.toggle_dock(DockPlacement::Bottom, window, cx);

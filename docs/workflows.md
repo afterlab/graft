@@ -131,5 +131,28 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `flux-dev-gguf-sdxl-detail` | a FLUX base pass, an SDXL face detail pass and a model upscale |
 | `flux-free-vram-sdxl` | a FLUX base pass, Free VRAM, then an SDXL img2img refine |
 | `flux-inpaint` | FLUX masked inpainting with a grown, feathered mask |
+| `flux-krea-dev` | FLUX.1 Krea dev at 1024x1024, 28 steps, guidance 4.5 |
+| `flux-kontext-edit` | FLUX.1 Kontext dev edits a picture from an instruction |
+| `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
+| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 0 |
+| `zimage-turbo-lora` | Z-Image Turbo with a Z-Image LoRA at strength 0.8 |
+| `sdxl-lora` | SDXL with one LoRA |
+| `sdxl-lora-stack` | SDXL with a LoRA Stack node |
+| `sd15-basic` | the smallest Stable Diffusion 1.5 text-to-image graph |
+| `zimage-turbo-nag` | Z-Image Turbo with NAG guidance, giving a negative prompt at CFG 0 |
+| `krea-2-turbo` | Krea 2 Turbo, few steps |
+| `krea-2-raw-turbo-lora` | Krea 2 Raw with the Turbo LoRA |
+| `krea-2-raw-apg` | Krea 2 Raw with APG guidance |
+| `qwen-image-21-turbo` | Qwen-Image 2.1 Turbo text-to-image |
+| `qwen-image-21-turbo-lora` | Qwen-Image 2.1 with a step LoRA |
+| `qwen-image-21-edit` | Qwen-Image 2.1 edit with condition images |
+| `qwen-image-21-vae-alpha` | an image with alpha through the Qwen-Image 2.1 RGBA VAE |
+| `qwen-image-vae-round-trip` | a Qwen-Image VAE (Wan 2.1 architecture) encode and decode round trip |
+| `folder-batch` | Load Images from Folder: one run per image of a folder |
+| `image-scale-letterbox` | Scale Image to a size with letterbox bars |
+| `image-scale-megapixels` | Scale Image to a megapixel count |
+
+Each image family also ships text to image, image to image, hires fix and tiled upscale templates (Library sidebar >
+Templates, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

@@ -5,6 +5,7 @@
 use gpui_kit::*;
 
 use crate::actions::*;
+use crate::mounts::Section;
 use crate::prefs::Page;
 use crate::start::Recent;
 
@@ -113,7 +114,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         1 => "Cancel Run (1 job)".to_owned(),
         n => format!("Cancel Run ({n} jobs)"),
     };
-    vec![
+    let mut menus = vec![
         menu(
             "File",
             vec![
@@ -214,6 +215,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             vec![
                 MenuItem::action(run_label(live, count), RunGraph),
                 item("Run Until Cancelled", RunUntilCancelled),
+                item("Run to Selected", RunToSelected),
                 MenuItem::action(cancel, CancelRun),
                 sep(),
                 MenuItem::submenu(run_count_menu(count)),
@@ -259,5 +261,37 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("About Graft", ShowAbout),
             ],
         ),
-    ]
+    ];
+    for menu in &mut menus {
+        let section = match menu.name.as_ref() {
+            "File" => Section::File,
+            "Edit" => Section::Edit,
+            "View" => Section::View,
+            "Graph" => Section::Graph,
+            "Run" => Section::Run,
+            "Window" => Section::Window,
+            _ => Section::Help,
+        };
+        // The sidebars exist only when a lane enabled an entry on that side.
+        if section == Section::View {
+            if crate::sidebar::on(crate::sidebar::Side::Left)
+                .next()
+                .is_some()
+            {
+                menu.items.push(item("Left Sidebar", ToggleLeftSidebar));
+            }
+            if crate::sidebar::on(crate::sidebar::Side::Right)
+                .next()
+                .is_some()
+            {
+                menu.items.push(item("Right Sidebar", ToggleRightSidebar));
+            }
+        }
+        let more = crate::mounts::menu_items(section);
+        if !more.is_empty() {
+            menu.items.push(sep());
+            menu.items.extend(more);
+        }
+    }
+    menus
 }

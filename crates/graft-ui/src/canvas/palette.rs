@@ -46,6 +46,9 @@ pub struct Palette {
     pub highlight: usize,
     /// The category tree of the allowed nodes and which categories are open (browse view).
     tree: CatTree,
+    /// The starred nodes and the recently added ones (not starred) the browse view lists first.
+    pinned: Vec<usize>,
+    used: Vec<usize>,
     expanded: HashSet<usize>,
     /// The visible rows: the tree while the query is empty, else the matches.
     rows: Vec<Row>,
@@ -59,6 +62,8 @@ pub struct Palette {
 /// One palette row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Row {
+    /// A title over the starred and recent nodes (not pickable).
+    Heading(&'static str),
     Cat { id: usize, depth: usize },
     Entry { ix: usize, depth: usize },
     /// A node of the graph (find mode).
@@ -79,8 +84,30 @@ impl Palette {
             out.extend(cat.entries.iter().map(|&ix| Row::Entry { ix, depth }));
         }
         let mut out = Vec::new();
+        for (title, list) in [("Favourites", &self.pinned), ("Recent", &self.used)] {
+            if !list.is_empty() {
+                out.push(Row::Heading(title));
+                out.extend(list.iter().map(|&ix| Row::Entry { ix, depth: 0 }));
+            }
+        }
+        if !out.is_empty() {
+            out.push(Row::Heading("All nodes"));
+        }
         walk(self, 0, 0, &mut out);
         out
+    }
+
+    /// The first row a key can light (past the headings).
+    fn first_row(&self) -> usize {
+        self.rows.iter().position(|r| !matches!(r, Row::Heading(_))).unwrap_or(0)
+    }
+
+    /// The starred nodes and the recent ones that the link allows, in the order they were starred or used.
+    fn pins(entries: &[Entry], allowed: &[usize]) -> (Vec<usize>, Vec<usize>) {
+        let find = |id: &String| allowed.iter().copied().find(|&i| entries[i].ty.to_string() == *id);
+        let pinned: Vec<usize> = crate::library::favourites().iter().filter_map(find).collect();
+        let used = crate::library::recents().iter().filter_map(find).filter(|i| !pinned.contains(i)).collect();
+        (pinned, used)
     }
 
     fn rebuild(&mut self, browsing: bool) {
@@ -157,7 +184,7 @@ fn arch_presets(spec: &NodeSpec, port: &TypeExpr, t: &Type) -> BTreeMap<PortName
     let mut out = BTreeMap::new();
     let (TypeExpr::ArchVar { var, .. }, Some((_, arch))) = (port, t.arch_parts()) else { return out };
     for tp in spec.type_params.iter().filter(|tp| tp.name == *var) {
-        let Some(BindRule::FromInput(input)) = &tp.bind else { continue };
+        let Some(BindRule::FromInput(input) | BindRule::FromInputOrModelFile { input, .. }) = &tp.bind else { continue };
         let Some(p) = spec.inputs.iter().find(|p| p.name == *input) else { continue };
         let pick = p.constraints.choices.iter().filter(|c| arch.is_within(&ArchId::new(c.as_str()))).max_by_key(|c| c.len());
         if let Some(choice) = pick {
@@ -247,8 +274,10 @@ impl CanvasView {
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
         let graph_at = self.viewport.to_graph(at, canvas);
         let tree = CatTree::build(entries, allowed.iter().copied());
-        let mut palette = Palette { at, graph_at, link, src, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, expanded: HashSet::new(), rows: Vec::new(), browsing: true, find, scroll: ScrollHandle::new() };
+        let (pinned, used) = if find.is_some() { Default::default() } else { Palette::pins(entries, &allowed) };
+        let mut palette = Palette { at, graph_at, link, src, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, pinned, used, expanded: HashSet::new(), rows: Vec::new(), browsing: true, find, scroll: ScrollHandle::new() };
         palette.rebuild(true);
+        palette.highlight = palette.first_row();
         self.palette = Some(palette);
         cx.notify();
     }
@@ -299,8 +328,8 @@ impl CanvasView {
         }
         p.matches = scored.into_iter().map(|(_, i)| i).collect();
         p.rebuild(q.trim().is_empty());
-        p.highlight = 0;
-        p.scroll.scroll_to_item(0);
+        p.highlight = p.first_row();
+        p.scroll.scroll_to_item(p.highlight);
         let first = p.seen_query.is_none();
         p.seen_query = Some(q.clone());
         if !first {
@@ -313,7 +342,12 @@ impl CanvasView {
 
     fn palette_move(&mut self, d: isize, cx: &mut Context<Self>) {
         if let Some(p) = self.palette.as_mut().filter(|p| !p.rows.is_empty()) {
-            p.highlight = (p.highlight as isize + d).rem_euclid(p.rows.len() as isize) as usize;
+            let n = p.rows.len() as isize;
+            p.highlight = (p.highlight as isize + d).rem_euclid(n) as usize;
+            // Headings are not stops.
+            while matches!(p.rows[p.highlight], Row::Heading(_)) {
+                p.highlight = (p.highlight as isize + d.signum()).rem_euclid(n) as usize;
+            }
             p.scroll.scroll_to_item(p.highlight);
             cx.notify();
         }
@@ -336,7 +370,7 @@ impl CanvasView {
                 return true;
             }
             Row::Cat { depth, .. } | Row::Entry { depth, .. } => depth,
-            Row::Node { .. } => 0,
+            Row::Node { .. } | Row::Heading(_) => 0,
         };
         if open || depth == 0 {
             return false;
@@ -364,6 +398,7 @@ impl CanvasView {
                 let Some(p) = self.palette.take() else { return };
                 window.focus(&self.focus, cx);
                 let entry = self.editor.catalog().entries()[ix].clone();
+                crate::library::note_used(&entry.ty.to_string());
                 self.add_from_palette(&entry, p.graph_at, p.link, cx);
             }
             Some(Row::Node { at }) => {
@@ -371,8 +406,22 @@ impl CanvasView {
                 window.focus(&self.focus, cx);
                 self.show_node(&id, cx);
             }
-            None => {}
+            Some(Row::Heading(_)) | None => {}
         }
+    }
+
+    /// Star or unstar the node type of palette row `ix` (a catalog index) and list it first (or not) at once.
+    fn palette_star(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let entries = self.editor.catalog().entries();
+        crate::library::toggle_favourite(&entries[ix].ty.to_string());
+        let Some(p) = self.palette.as_mut() else { return };
+        let lit = p.rows.get(p.highlight).copied();
+        (p.pinned, p.used) = Palette::pins(entries, &p.allowed);
+        if p.browsing {
+            p.rebuild(true);
+            p.highlight = lit.and_then(|l| p.rows.iter().position(|r| *r == l)).unwrap_or_else(|| p.first_row());
+        }
+        cx.notify();
     }
 
     /// One transaction: the node (wired to the pending link, or inserted on it); then it is selected.
@@ -500,7 +549,19 @@ impl CanvasView {
                 .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
                 .on_click(cx.listener(move |this, _, window, cx| this.palette_pick(Some(row), window, cx)));
             let indent = |depth: usize| px_space(Space::M) * depth as f32;
-            match *r {
+            (match *r {
+                Row::Heading(title) => {
+                    return div()
+                        .h(px_size(Size::ListRow))
+                        .flex_none()
+                        .px(px_space(Space::S))
+                        .flex()
+                        .items_center()
+                        .type_role(TypeRole::UiSmall)
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child(title)
+                        .into_any_element();
+                }
                 Row::Cat { id, depth } => {
                     let caret = if p.expanded.contains(&id) { Icon::CaretDown } else { Icon::CaretRight };
                     line.child(
@@ -520,8 +581,21 @@ impl CanvasView {
                     let tail = if p.browsing { crate::display::prose(&spec.description, &super::project::port_ids(spec)) } else { crate::display::category_of(spec) };
                     // A node under a category lines up with the category's title, past its caret.
                     let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
+                    let starred = crate::library::is_favourite(&entries[ix].ty.to_string());
+                    // The star stops the row's own click: it only toggles the favourite.
+                    let star = div()
+                        .id(ElementId::NamedInteger("palette-star".into(), row as u64))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.palette_star(ix, cx);
+                        }))
+                        .child(icon(Icon::Star, Size::IconSmall, if starred { ColorRole::Accent } else { ColorRole::Faint }));
                     line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(crate::display::title(&spec.title)))
-                        .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
+                        .child(div().flex().items_center().gap(px_space(Space::S)).child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail)).child(star))
                 }
                 Row::Node { at } => {
                     let n = &p.find.as_ref().expect("node rows only in find mode")[at];
@@ -529,7 +603,8 @@ impl CanvasView {
                     line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).child(n.title.clone()))
                         .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(kind))
                 }
-            }
+            })
+            .into_any_element()
         });
         let empty = p.rows.is_empty().then(|| {
             div().h(px_size(Size::ListRow)).px(px_space(Space::S)).flex().items_center().text_color(theme::color(ColorRole::Faint)).child("No node matches")

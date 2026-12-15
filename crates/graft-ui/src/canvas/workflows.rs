@@ -246,6 +246,7 @@ impl CanvasView {
 
     /// A workflow that records plugins: the shell checks them (and offers to install what is missing).
     fn check_plugins(doc: &GraphDoc, path: Option<&Path>, cx: &mut Context<Self>) {
+        crate::models::downloads::workflow_opened(doc, cx);
         if doc.requires.plugins.is_empty() {
             return;
         }
@@ -422,6 +423,13 @@ impl CanvasView {
                 true
             }
             Err(e) => {
+                // A ComfyUI file is said to be one (seam: lane UIQ's importer), not a parse error; its prompt and
+                // settings open as a new workflow when it has them.
+                if let Some(doc) = crate::import::comfy::recognise_file(&path) {
+                    self.open_comfy(&doc, &crate::import::file_label(&path), cx);
+                    cx.notify();
+                    return doc.settings.is_some();
+                }
                 self.notice(format!("Could not open the graph: {e}"));
                 cx.notify();
                 false
@@ -498,6 +506,7 @@ impl CanvasView {
         // The plugins it uses are recorded as installed now (source, version, commit).
         if let Some(engine) = &self.engine {
             engine.stamp_requires(&mut doc);
+            crate::models::downloads::stamp_models(engine, &mut doc);
         }
         let (title, text, target) = (doc.meta.title.clone(), doc.to_json_pretty(), path.clone());
         let write = cx.background_executor().spawn(async move {

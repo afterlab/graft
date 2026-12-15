@@ -48,6 +48,8 @@ actions!(
         ValidateGraph,
         // Layout.
         ToggleBottomDock,
+        ToggleLeftSidebar,
+        ToggleRightSidebar,
         ResetLayout,
         ShowGraph,
         ShowOutputs,
@@ -69,6 +71,7 @@ actions!(
         // Run.
         RunGraph,
         RunUntilCancelled,
+        RunToSelected,
         CancelRun,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
@@ -148,6 +151,13 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
+/// Open this graph as a new workflow tab (the Library sidebar's templates; nothing is on disk yet).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenGraph {
+    pub graph: std::sync::Arc<graft_graph::GraphDoc>,
+}
+
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
 pub struct Shortcut {
     pub keys: &'static str,
@@ -191,6 +201,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
@@ -225,21 +236,22 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
     shortcut!("secondary-alt-d", Some(ctx::CANVAS), "Show grid", ToggleGrid),
+    shortcut!("secondary-h", Some(ctx::CANVAS), "Undo history", ToggleHistory),
     shortcut!("left", Some(ctx::CANVAS_KEYS), "Nudge left", NudgeLeft),
     shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
     shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
     shortcut!("down", Some(ctx::CANVAS_KEYS), "Nudge down", NudgeDown),
 ];
 
-// The development examples' canvas harness (`--features dev`): the history list and the frame-time overlay.
+// View > Undo History: the list of edits on the canvas (Ctrl+H).
+actions!(graft, [ToggleHistory]);
+
+// The development examples' canvas harness (`--features dev`): the frame-time overlay.
 #[cfg(feature = "dev")]
-actions!(graft, [ToggleHistory, ToggleFrameOverlay]);
+actions!(graft, [ToggleFrameOverlay]);
 
 #[cfg(feature = "dev")]
-const DEV_SHORTCUTS: &[Shortcut] = &[
-    shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
-    shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
-];
+const DEV_SHORTCUTS: &[Shortcut] = &[shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay)];
 
 /// A keymap string ("secondary-shift-z") as a menu shows it ("Ctrl+Shift+Z").
 pub fn keys_text(keys: &str) -> String {

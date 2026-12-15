@@ -165,6 +165,33 @@ class w:
         """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
         return {"text_file": {"extensions": list(extensions)}}
 
+    @staticmethod
+    def rows(*columns: dict[str, Any], files: str | None = None, tags_from: str | None = None) -> dict[str, Any]:
+        """Rows the user adds, removes and reorders, one cell per column (`w.row_model`, `w.row_toggle`,
+        `w.row_number`). On a `String` port the value is a JSON array of row objects keyed by column name;
+        on a `List<ModelFile<kind>>` port with one model column, the list of references. `files`: a
+        `List<ModelFile<kind>>` input editors keep equal to the model column (the engine resolves model
+        files only on model-typed ports). `tags_from`: a prompt input whose `<lora:name:w>` tags editors
+        add as rows."""
+        hint: dict[str, Any] = {"columns": list(columns)}
+        if files:
+            hint["files"] = files
+        if tags_from:
+            hint["tags_from"] = tags_from
+        return {"repeat_rows": hint}
+
+    @staticmethod
+    def row_model(name: str, kind: str, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"model": {"kind": kind}}}
+
+    @staticmethod
+    def row_toggle(name: str, default: bool = True, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"toggle": {"default": default}}}
+
+    @staticmethod
+    def row_number(name: str, *, min: float, max: float, step: float, default: float, label: str | None = None) -> dict[str, Any]:
+        return {"name": name, "label": label, "cell": {"number": {"min": min, "max": max, "step": step, "default": default}}}
+
 
 class views:
     """The closed set of node views (`NodeSpec.view`)."""
@@ -183,9 +210,13 @@ class views:
         return {"compare": view}
 
 
-def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None) -> dict[str, Any]:
-    """An architecture type parameter, optionally bound from a constant input or a model file."""
-    bind = {"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else None
+def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None,
+         from_input_or_model_file: tuple[str, str] | None = None) -> dict[str, Any]:
+    """An architecture type parameter, optionally bound from a constant input or a model file.
+    `from_input_or_model_file=(input, file)`: the constant input names the arch unless it is `auto`, then the model file's."""
+    bind = ({"from_input": from_input} if from_input else {"from_model_file": from_model_file} if from_model_file else
+            {"from_input_or_model_file": {"input": from_input_or_model_file[0], "file": from_input_or_model_file[1]}}
+            if from_input_or_model_file else None)
     return {"kind": {"arch": {"bound": bound}}, "bind": bind}
 
 
@@ -273,3 +304,64 @@ def node(
 def declarations() -> list[Declaration]:
     return [Declaration(spec=d["spec"], fn=d["fn"]) for d in _REGISTRY]
 
+
+
+# Plugin-level declarations a module makes at import, next to its nodes (python-sdk.md, "Declarations in code"): the
+# manifest builder merges them with the [tool.graft] tables of pyproject.toml, for the plugin whose modules made them.
+_PLUGIN_DECLS: dict[str, list[tuple[str, Any]]] = {"archs": [], "model_rules": [], "models": [], "category_labels": []}
+
+
+def _caller_module(depth: int = 2) -> str:
+    import sys
+
+    return str(sys._getframe(depth).f_globals.get("__name__", ""))
+
+
+def _record(table: str, value: Any) -> Any:
+    _PLUGIN_DECLS[table].append((_caller_module(3), value))
+    return value
+
+
+def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale` and,
+    for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
+    `sample_rate`, `parts` ({name: LatentSpec})."""
+    spec: dict[str, Any] = {"id": id, "title": title}
+    if parent:
+        spec["parent"] = parent
+    if latent:
+        spec["latent"] = dict(latent)
+    return _record("archs", spec)
+
+
+def model_rule(kind: str, *, tensors: list[dict[str, Any]] | None = None, arch: str | None = None, subtype: str | None = None,
+               capabilities: list[str] | None = None, prefixes: list[str] | None = None, description: str = "", folder: bool = False,
+               config: dict[str, Any] | None = None, files: list[str] | None = None) -> dict[str, Any]:
+    """Declare a header rule (as `[[tool.graft.model_rules]]`); a shape entry of None or -1 is any size."""
+    rule: dict[str, Any] = {"kind": kind}
+    for key, value in (("arch", arch), ("subtype", subtype), ("capabilities", capabilities), ("prefixes", prefixes),
+                       ("tensors", tensors), ("description", description), ("folder", folder), ("config", config), ("files", files)):
+        if not _is_empty(value):
+            rule[key] = value
+    if rule.get("tensors"):
+        rule["tensors"] = [{**t, **({"shape": [-1 if d is None else d for d in t["shape"]]} if "shape" in t else {})} for t in rule["tensors"]]
+    return _record("model_rules", rule)
+
+
+def declare_model(**keys: Any) -> dict[str, Any]:
+    """Declare a model Graft downloads for the user (the keys of `[[tool.graft.models]]`, `graft.model_decl`)."""
+    return _record("models", dict(keys))
+
+
+def category_label(path: str, label: str) -> None:
+    """A display label for a category path or segment (as `[tool.graft.category_labels]`)."""
+    _record("category_labels", (path, label))
+
+
+def plugin_declarations(prefixes: tuple[str, ...]) -> dict[str, list[Any]]:
+    """The declarations made by modules under `prefixes` (top-level package names), in declaration order."""
+
+    def mine(module: str) -> bool:
+        return module.split(".")[0] in prefixes
+
+    return {table: [value for module, value in items if mine(module)] for table, items in _PLUGIN_DECLS.items()}

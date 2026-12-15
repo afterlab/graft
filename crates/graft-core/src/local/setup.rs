@@ -21,12 +21,24 @@ impl LocalEngine {
     /// engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
         let envs = self.runtime.workers.envs.clone();
+        let configured = self
+            .config
+            .media
+            .ffmpeg
+            .as_ref()
+            .is_some_and(|p| p.is_file());
         match self
             .handle
             .spawn(async move { envs.setup_plan(true, None).await })
             .await
         {
-            Ok(plan) => plan,
+            Ok(mut plan) => {
+                // An ffmpeg named in the config needs no offer.
+                if configured {
+                    plan.ffmpeg = None;
+                }
+                plan
+            }
             Err(e) => {
                 tracing::warn!("setup plan: {e}");
                 SetupPlan {
@@ -37,6 +49,7 @@ impl LocalEngine {
                     disk_free: None,
                     disk_path: self.config.data_dir.clone(),
                     notes: vec![e.to_string()],
+                    ..Default::default()
                 }
             }
         }
@@ -47,6 +60,32 @@ impl LocalEngine {
     pub fn start_env_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
         let envs = self.runtime.workers.envs.clone();
         self.handle.spawn(async move { envs.setup(None).await })
+    }
+
+    /// Download ffmpeg (Windows) into Graft's folder, and hand it to the running workers and the
+    /// media viewers' config. The paths are returned for the app to configure its own viewers.
+    pub fn install_ffmpeg(
+        &self,
+    ) -> tokio::task::JoinHandle<Result<(std::path::PathBuf, std::path::PathBuf), SetupFailure>>
+    {
+        let envs = self.runtime.workers.envs.clone();
+        let live = self.runtime.workers.config.live_env.clone();
+        let host_env = self.config.media.clone();
+        self.handle.spawn(async move {
+            let (ffmpeg, ffprobe) = envs.install_ffmpeg().await?;
+            let mut media = host_env;
+            media.ffmpeg.get_or_insert(ffmpeg.clone());
+            media.ffprobe.get_or_insert(ffprobe.clone());
+            let mut live = crate::util::lock(&live);
+            let kept: Vec<_> = live
+                .iter()
+                .filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str()))
+                .cloned()
+                .collect();
+            *live = media.worker_env(|var| std::env::var_os(var));
+            live.extend(kept);
+            Ok((ffmpeg, ffprobe))
+        })
     }
 
     /// Structured per-step progress of every environment build.

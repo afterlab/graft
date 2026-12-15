@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 108 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (24). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 154 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (74), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (34). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -22,6 +22,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Audio](#audio)
 - [Text and Prompts](#text-and-prompts)
 - [Preview and Compare](#preview-and-compare)
+- [Sweep](#sweep)
 - [Utilities](#utilities)
 
 ## Loaders
@@ -37,18 +38,30 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Load Diffusion Model | `graft.core@1.0/LoadDiffusionModel` | Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). |
+| Load Krea 2 model | `graft.core@1.0/LoadKrea2` | Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. |
+| Load Qwen-Image 2.1 model | `graft.core@1.0/LoadQwenImage21` | Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the other quantised formats stay as stored, GGUF stays GGUF. |
+| Load Z-Image model | `graft.core@1.0/LoadZImageModel` | Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. |
 
 ### LoRA
 
 | Node | Type | What it does |
 |---|---|---|
-| Load LoRA | `graft.core@1.0/LoadLoRA` | Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). |
+| Load LoRA | `graft.core@1.1/LoadLoRA` | Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). |
+| LoRA stack | `graft.core@1.0/LoraStack` | Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. |
+| Prompt LoRAs | `graft.core@1.0/PromptLoras` | Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:clip_weight>) and outputs the prompt without them, for the text encoder. |
+
+### Patches
+
+| Node | Type | What it does |
+|---|---|---|
+| Apply Model Patch | `graft.core@1.0/ApplyModelPatch` | Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. |
 
 ### Text Encoders
 
 | Node | Type | What it does |
 |---|---|---|
 | Load FLUX Text Encoders | `graft.core@1.0/LoadFluxTextEncoders` | Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. |
+| Load text encoder | `graft.core@1.0/LoadTextEncoder` | Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors) for a model family. |
 | Set CLIP Last Layer | `graft.core@1.0/ClipSetLastLayer` | Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). |
 
 ### Upscale Model
@@ -69,19 +82,36 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Sampler | `graft.core@1.1/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow). |
+| Sampler | `graft.core@1.3/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow). |
 
 ### Advanced
 
 | Node | Type | What it does |
 |---|---|---|
-| Sampler (Advanced) | `graft.core@1.1/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
+| Sampler (Advanced) | `graft.core@1.3/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
+
+### Guidance
+
+| Node | Type | What it does |
+|---|---|---|
+| APG (adaptive projected guidance) | `graft.core@1.0/AdaptiveProjectedGuidance` | Replace the CFG difference by its part orthogonal to the conditional prediction (plus eta times the parallel part), with momentum and a norm cap: high CFG without the over-saturation. |
+| CFG-Zero* | `graft.core@1.0/CFGZeroStar` | Scale the unconditional prediction by its least-squares fit to the conditional one before CFG, and give the first steps a zero prediction (flow models). |
+| FreeU | `graft.core@1.0/FreeU` | UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). |
+| FreSca (frequency-scaled guidance) | `graft.core@1.0/FreSca` | Scale the CFG difference separately in low and high spatial frequencies. |
+| Mahiro guidance | `graft.core@1.0/MahiroGuidance` | Pull the CFG result toward the scaled conditional prediction by how much the scaled unconditional prediction agrees with it. |
+| NAG (normalized attention guidance) | `graft.core@1.0/NormalizedAttentionGuidance` | A negative prompt that works at CFG 1 (distilled and turbo models): inside every attention layer the result is pushed away from the negative prompt's, with its size capped. |
+| PAG (perturbed-attention guidance) | `graft.core@1.0/PerturbedAttentionGuidance` | One more conditional pass per step with the self-attention of some layers replaced by identity; the result is pushed away from it. |
+| Perp-Neg | `graft.core@1.0/PerpNegGuidance` | Use only the part of the negative prompt that does not overlap the positive one (relative to the empty prompt). |
+| SAG (self-attention guidance) | `graft.core@1.0/SelfAttentionGuidance` | UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction. |
+| SLG (skip layer guidance) | `graft.core@1.0/SkipLayerGuidance` | Within a window of the schedule, one more conditional pass without some layers; the result is pushed away from it. |
+| TCFG (tangential damping CFG) | `graft.core@1.0/TangentialDampingCFG` | Keep only the unconditional prediction's component along the main direction shared with the conditional one before CFG. |
 
 ### Schedulers and Sigmas
 
 | Node | Type | What it does |
 |---|---|---|
-| Set Flow Shift | `graft.core@1.0/SetFlowShift` | Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). |
+| Model sampling override | `graft.core@1.0/ModelSamplingOverride` | Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). |
+| Set Flow Shift | `graft.core@1.1/SetFlowShift` | Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). |
 
 ## Conditioning
 
@@ -103,6 +133,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | FLUX Guidance | `graft.core@1.0/FluxGuidance` | Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it). |
+| Kontext reference | `graft.core@1.0/FluxKontextReference` | Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. |
+| Reference latent | `graft.core@1.0/ReferenceLatent` | Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). |
 
 ### IP-Adapter
 
@@ -115,7 +147,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Text Encode (FLUX) | `graft.core@1.0/TextEncodeFlux` | Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). |
+| Text encode (Krea 2) | `graft.core@1.0/TextEncodeKrea2` | Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). |
+| Text encode (Qwen-Image 2.1) | `graft.core@1.0/TextEncodeQwenImage21` | Encode a prompt for Qwen-Image 2.1 with its Qwen3-VL-8B text encoder (the release's template and layer). |
+| Text encode (SD 1.5) | `graft.core@1.0/TextEncodeSD15` | Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. |
 | Text Encode (SDXL) | `graft.core@1.0/TextEncodeSDXL` | Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, and the size / crop / target micro-conditioning. |
+| Text encode (Z-Image) | `graft.core@1.0/TextEncodeZImage` | Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, family zimage): the chat template with thinking on, the second-to-last layer, up to 512 tokens. |
+| Text encode with images (Qwen-Image 2.1) | `graft.core@1.0/TextEncodeQwenImage21Edit` | Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit, combine, restyle). |
 
 ## Latent
 
@@ -130,6 +167,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Empty Latent | `graft.core@1.0/EmptyLatent` | A zero latent of the given size for text-to-image. |
+
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Latent info | `graft.core@1.0/LatentInfo` | The size of a latent in pixels, its batch size, channel count and architecture. |
 
 ### Inpaint
 
@@ -148,7 +191,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | VAE Decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. |
+| VAE decode with alpha | `graft.core@1.0/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
 | VAE Encode | `graft.core@1.0/VAEEncode` | Encode an image into a latent (the distribution mean, so it is deterministic). |
+| VAE encode with alpha | `graft.core@1.0/VAEEncodeAlpha` | Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). |
 
 ## Image
 
@@ -175,7 +220,10 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Blend Images | `graft.utils@1.0/Blend` | Blend the whole of image B over image A with a blend mode and an opacity, in float. |
+| Join image and alpha | `graft.core@1.0/JoinImageAlpha` | Combine an image with an alpha mask (1 = opaque). |
 | Paste Image | `graft.core@1.0/ImageComposite` | Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). |
+| Premultiply alpha | `graft.core@1.0/Premultiply` | Multiply the colour by the alpha mask. |
+| Unpremultiply alpha | `graft.core@1.0/Unpremultiply` | Divide the colour by the alpha mask where alpha is above zero (the inverse of Premultiply). |
 
 ### Effects
 
@@ -193,13 +241,26 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Sharpen | `graft.utils@1.0/Sharpen` | A fixed sharpen kernel, or an unsharp mask with radius, percent and threshold. |
 | Vignette | `graft.utils@1.0/Vignette` | Darken towards the corners. |
 
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Image info | `graft.core@1.0/ImageInfo` | The width, height, batch size and channel count of an image, as numbers to wire into other nodes. |
+
 ### Load and Save
 
 | Node | Type | What it does |
 |---|---|---|
 | Compress and Save | `graft.utils@1.0/CompressAndSave` | Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. |
-| Load Image | `graft.core@1.0/LoadImage` | Read an image file. |
-| Save Image | `graft.core@1.0/SaveImage` | Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. |
+| Load Image | `graft.core@1.1/LoadImage` | Read an image file. |
+| Load images from folder | `graft.core@1.0/LoadImagesFromFolder` | Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. |
+| Save Image | `graft.core@1.2/SaveImage` | Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. |
+
+### Size
+
+| Node | Type | What it does |
+|---|---|---|
+| Resolution preset | `graft.utils@1.0/ResolutionPreset` | Width and height for a model family from an aspect ratio and a size in megapixels (1 = 1024x1024 pixels), both sides rounded to the family's pixel multiple (8 for SD 1.5 and SDXL, 16 for the transformer families). |
 
 ### Transform
 
@@ -207,10 +268,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Crop Image | `graft.core@1.0/ImageCrop` | Cut a rectangle out of an image, losslessly, with an optional mask cut the same way. |
 | Flip | `graft.utils@1.0/Flip` | Mirror the image horizontally, vertically or both. |
+| Image concat | `graft.utils@1.0/ImageConcat` | Join a list of images into one, side by side (right) or stacked (down). |
+| Image grid | `graft.utils@1.0/ImageGrid` | Lay a list of images out in rows of `columns`, left to right then top to bottom. |
 | Rotate | `graft.utils@1.0/Rotate` | Rotate counter-clockwise by an angle in degrees around the centre. |
 | Scale Image | `graft.core@1.0/ImageScale` | Resize an image to a size or by a factor, with an optional mask scaled the same way. |
+| Scale image for Kontext | `graft.core@1.0/FluxKontextImageScale` | Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the reference encodes at a size the model knows. |
+| Sweep values | `graft.utils@1.0/SweepValues` | Turn two comma-separated lists of numbers (the x and y axis of a sweep) into the lists a Map node needs: one entry per grid cell, row by row (every y with every x). |
 | Transform | `graft.utils@1.0/Transform` | Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) and translate on a same-size black canvas, in that order. |
 | Translate | `graft.utils@1.0/Translate` | Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut. |
+| XY grid | `graft.utils@1.0/XYGrid` | An image grid with a label above every column and beside every row, for comparing a sweep. |
 
 ### Upscale
 
@@ -221,13 +287,23 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 ## Mask
 
+### General
+
 | Node | Type | What it does |
 |---|---|---|
 | Feather Mask | `graft.core@1.0/MaskFeather` | Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2). |
 | Grow Mask | `graft.core@1.0/MaskGrow` | Grow a mask by a number of pixels, or shrink it with a negative number. |
 | Split Detections | `graft.detect@1.0/SplitDetections` | One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, keeping at most `limit` (0 keeps all). |
 
+### Info
+
+| Node | Type | What it does |
+|---|---|---|
+| Mask info | `graft.core@1.0/MaskInfo` | The width, height and batch size of a mask, as numbers to wire into other nodes. |
+
 ## Detail and Restore
+
+### General
 
 | Node | Type | What it does |
 |---|---|---|
@@ -297,6 +373,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Random Choice | `graft.std@1.0/RandomChoice` | Picks entries from a bank given as text and/or as a file (one entry per line; entries separated by --- may span lines). |
 | Random Line from File | `graft.utils@1.0/RandomLineFromFile` | Pick one non-blank line of a text file. |
 | Round Robin | `graft.utils@1.0/RoundRobin` | Walk through a list, giving every item the same number of runs before moving to the next. |
+| Style preset | `graft.utils@1.0/StylePreset` | Wrap a prompt in a named style (a template with a negative prompt). |
 | Tag Selector | `graft.utils@1.0/TagSelector` | Look a key up in a table of sections. |
 | Wildcard | `graft.std@1.0/Wildcard` | Expands {a\|b\|c} alternatives and __bank__ references with a seeded random stream. |
 
@@ -320,6 +397,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Compare Images | `graft.media@1.0/CompareImages` | Show image batch A against image batch B in a compare viewer (wipe, side by side, difference or onion skin). |
 | Compare Videos | `graft.media@1.0/CompareVideos` | Encode two frame batches as preview videos (as Preview video does) and show them in a compare viewer (wipe or side by side), played in sync by time. |
+
+## Sweep
+
+| Node | Type | What it does |
+|---|---|---|
+| XY sweep: CFG and steps | `graft.utils@1.0/XYCfg` | One image per CFG scale (x) and step count (y) in a labelled grid. |
+| XY sweep: LoRA strength | `graft.utils@1.0/XYLora` | One image per LoRA strength (x) and CFG scale (y) in a labelled grid. |
+| XY sweep: seed | `graft.utils@1.0/XYSeed` | One image per seed (x) and CFG scale (y) in a labelled grid. |
+| XY sweep: steps | `graft.utils@1.0/XYSteps` | One image per step count (x) and CFG scale (y) in a labelled grid. |
 
 ## Utilities
 

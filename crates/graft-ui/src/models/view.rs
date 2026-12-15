@@ -39,6 +39,10 @@ pub fn arch_label(id: &str) -> String {
         "sdxl" => "SDXL".to_owned(),
         "sd15" => "SD 1.5".to_owned(),
         "flux1" => "FLUX".to_owned(),
+        "zimage" => "Z-Image".to_owned(),
+        "qwen_image21" => "Qwen-Image 2.1".to_owned(),
+        "qwen_image" => "Qwen-Image".to_owned(),
+        "krea2" => "Krea 2".to_owned(),
         other => other.to_uppercase(),
     };
     match variant {
@@ -148,6 +152,11 @@ impl Row {
                 .join(" ")
         )
         .to_lowercase();
+        // Z2: a LoRA is also found by its trigger words and base model (sidecars, cached per file).
+        let search = format!(
+            "{search} {}",
+            super::picker::lora::search_words(&kind, &entry.path)
+        );
         Self {
             kind,
             folder,

@@ -8,7 +8,7 @@ dependencies = [
     "torch>=2.9",
     "torchvision>=0.24",
     "diffusers==0.43.*",
-    "transformers>=4.57",
+    "transformers==5.27.*",
     "accelerate>=1.10",
     "safetensors>=0.6",
     "gguf>=0.17",
@@ -17,6 +17,7 @@ dependencies = [
     "scipy>=1.15",
     "pillow>=11",
     "numpy>=2.2",
+    "c2pa-python>=0.30",
     "bitsandbytes>=0.48; sys_platform == 'linux' or sys_platform == 'win32'",
 ]
 
@@ -36,13 +37,15 @@ name = "graft.core"
 title = "Graft core nodes"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
-modules = ["graft_core.sdxl.nodes", "graft_core.flux.nodes", "graft_core.loras.nodes", "graft_core.conditioning.nodes", "graft_core.latent.nodes", "graft_core.sampling.nodes", "graft_core.image.nodes", "graft_core.tiled.nodes", "graft_core.mask.nodes"]
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+# A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
+modules = ["graft_core.**.nodes"]
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 archs = [
     { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },
     { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8 } },
     { id = "flux1.dev", parent = "flux1", title = "FLUX.1 dev" },
     { id = "flux1.schnell", parent = "flux1", title = "FLUX.1 schnell" },
+    { id = "flux1.krea", parent = "flux1", title = "FLUX.1 Krea dev" },
     { id = "flux1.fill", parent = "flux1", title = "FLUX.1 Fill" },
     { id = "flux1.depth", parent = "flux1", title = "FLUX.1 Depth" },
     { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },

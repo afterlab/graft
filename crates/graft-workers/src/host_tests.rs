@@ -15,6 +15,16 @@ fn turn() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
+fn compute_capability_and_sysmem_fallback_tables() {
+    assert_eq!(parse_compute_cap("6.1\n8.9\n"), Some((6, 1)));
+    assert_eq!(parse_compute_cap("[N/A]\n"), None);
+    assert!(sysmem_fallback_warning("581.57", true).is_some());
+    assert!(sysmem_fallback_warning("536.40", true).is_some());
+    assert!(sysmem_fallback_warning("536.23", true).is_none());
+    assert!(sysmem_fallback_warning("581.57", false).is_none());
+}
+
+#[test]
 fn parses_driver_and_memory_lines() {
     assert_eq!(parse_driver("581.57\n"), Some((581, "581.57".into())));
     assert_eq!(
