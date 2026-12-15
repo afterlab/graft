@@ -15,6 +15,12 @@ keep working, so a streamed model compiles the same way. Rope and norm helpers a
 
 Shapes: dynamic shapes are on by default, so a new size or frame count does not recompile every run.
 
+Same seed, same picture. Python state a block reads while it is traced becomes a guard: the quantised linears' route cache,
+the device-capability cache and the convrot rotation matrices were filled by the first traced call, so the next call (and the first of the next run)
+failed that guard and ran a second graph with other fused kernels. `using()` settles those caches before any trace, so every
+run of a worker runs the same graphs. Inductor also rounds fused intermediates to the dtype eager stores them in
+(`emulate_precision_casts`), so a compiled step stays within rounding of the eager one instead of drifting over the steps.
+
 Safe fallback: no Triton for a CUDA run, a compile error of any kind (graph break that fails, an operation or quant format that does
 not trace, inductor or compiler missing) and a recompile limit all end in the eager forward for that block class, logged once;
 errors the eager forward also raises (out of memory included) surface as they would without this module. The compile cost of the
@@ -38,6 +44,7 @@ import torch
 from torch import nn
 
 from graft_core.components import attention
+from graft_core.components.quant import linear as quant_linear
 
 log = logging.getLogger("graft.compile")
 
@@ -143,6 +150,10 @@ def _configure_dynamo() -> None:
             setattr(dc, name, max(getattr(dc, name), RECOMPILE_LIMIT))
     if hasattr(dc, "accumulated_recompile_limit"):
         dc.accumulated_recompile_limit = max(dc.accumulated_recompile_limit, RECOMPILE_LIMIT * 8)
+    import torch._inductor.config as ic
+
+    if hasattr(ic, "emulate_precision_casts"):
+        ic.emulate_precision_casts = True
     if "TORCHINDUCTOR_CACHE_DIR" not in os.environ and os.environ.get("GRAFT_DATA_DIR"):
         os.environ["TORCHINDUCTOR_CACHE_DIR"] = os.path.join(os.environ["GRAFT_DATA_DIR"], "cache", "inductor")
 
@@ -224,8 +235,10 @@ def using(module: nn.Module, descriptor: dict[str, Any] | None = None) -> Iterat
         yield
         return
     _configure_dynamo()
-    if torch.cuda.is_available():
-        attention.prime(torch.device("cuda", torch.cuda.current_device()))
+    device = torch.device("cuda", torch.cuda.current_device()) if torch.cuda.is_available() else torch.device("cpu")
+    if device.type == "cuda":
+        attention.prime(device)
+    quant_linear.settle(module, device)  # before any trace: see "Same seed, same picture"
     run = _Run()
     start = _graphs()
     saved = [(b, b.__dict__.get("forward")) for b in blocks]

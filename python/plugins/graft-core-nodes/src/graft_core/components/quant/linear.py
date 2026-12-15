@@ -16,7 +16,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from graft_core.components.quant import native, policy
-from graft_core.components.quant.formats.int8 import rotate
+from graft_core.components.quant.formats.int8 import hadamard, rotate
 from graft_core.components.quant.formats.wxa8 import DecodedInt8Weight
 from graft_core.components.quant.spec import QuantBuffers
 
@@ -114,3 +114,19 @@ class QuantLinear(nn.Module):
 
     def extra_repr(self) -> str:
         return f"in_features={self.in_features}, out_features={self.out_features}, bias={self.bias is not None}, compute={self.compute_dtype}"
+
+
+def settle(module: nn.Module, device: Any) -> int:
+    """Fill the caches every quantised linear in `module` reads in its forward, for `device`: its route (with it the device's
+    capabilities) and the input rotation of convrot formats; returns how many layers. Regional compile calls this before the
+    first traced call: a cache filled inside a trace leaves a guard on its empty state, so a later call recompiles into a
+    different graph, and the first run of a worker gave another picture for the same seed than the runs after it."""
+    device = torch.device(device)
+    n = 0
+    for m in module.modules():
+        if isinstance(m, QuantLinear):
+            m.route(device)
+            if m.qweight.convrot and m.qweight.rotated_forward:
+                hadamard(m.qweight.convrot, device, torch.float32)  # the forward rotates a float32 input
+            n += 1
+    return n
