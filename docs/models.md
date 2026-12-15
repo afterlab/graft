@@ -54,7 +54,7 @@ layout = "flat"
 | Key | Meaning |
 |---|---|
 | `path` | the folder; everything below it is indexed |
-| `layout` | `comfy` (default): the first folder name hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `luts`). `flat`: the header alone decides |
+| `layout` | `comfy` (default): the folder name at the top, or one folder down when the root holds one models folder per family (`ltx/vae`), hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `frame_interpolation`, `luts`). `flat`: the header alone decides |
 | `read_only` | `true` (default); Graft never writes to a model folder either way |
 
 The header decides the architecture in both layouts; the folder only decides the kind of files whose format is
