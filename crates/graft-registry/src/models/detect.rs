@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 12;
+pub(crate) const DETECT_VERSION: u32 = 13;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -96,7 +96,18 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     "pickle in a t2i_adapter folder: SD 1.x T2I-Adapter (never parsed here; read weights-only)",
                 )
                 .arch("sd15"),
-                _ => d.unsupported("pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders (never parsed)"),
+                // The EVA02-CLIP releases (PuLID's face encoder) are pickles only, read weights-only by the control plugin.
+                ("clip_vision", _) if hint.name.as_deref().is_some_and(is_eva02_clip) => {
+                    let mut d = Detected::new(
+                        "clip_vision",
+                        "pickle in clip_vision named EVA02-CLIP: PuLID's face encoder (never parsed here; read weights-only)",
+                    );
+                    d.subtype = Some("eva02_clip".into());
+                    return d;
+                }
+                _ => d.unsupported(
+                    "pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders, and not an EVA02-CLIP file in clip_vision (never parsed)",
+                ),
             }
         }
         FileFormat::Onnx => {
@@ -115,6 +126,11 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
     };
     d.subtype = hint.subtype.clone();
     d
+}
+
+/// `EVA02_CLIP_L_336_psz14_s6B.pt` and its siblings, by the lower-cased file name.
+fn is_eva02_clip(name: &str) -> bool {
+    name.replace('-', "_").starts_with("eva02_clip")
 }
 
 fn unrecognised(h: &Header, hint: &FolderHint) -> Detected {
@@ -383,8 +399,8 @@ impl EncoderKeys {
 #[cfg(test)]
 mod pickle_tests {
     use super::*;
-    use crate::models::RootLayout;
     use crate::models::hint::folder_hint;
+    use crate::models::{ModelEntry, RootLayout};
     use std::path::Path;
 
     #[test]
@@ -419,5 +435,47 @@ mod pickle_tests {
                 .unsupported
                 .is_some()
         );
+    }
+
+    fn entry(path: &str) -> ModelEntry {
+        let hint = folder_hint(RootLayout::Comfy, Path::new(path));
+        ModelEntry {
+            path: path.into(),
+            name: path.into(),
+            size: 1,
+            mtime_ns: 0,
+            sha256: None,
+            format: FileFormat::Pickle,
+            detected: detect(FileFormat::Pickle, None, &hint),
+            folder: None,
+        }
+    }
+
+    #[test]
+    fn eva02_clip_pickles_fill_the_pulid_slot() {
+        let eva = entry("clip_vision/EVA02_CLIP_L_336_psz14_s6B.pt");
+        assert_eq!(eva.detected.kind.as_str(), "clip_vision");
+        assert_eq!(eva.detected.subtype.as_deref(), Some("eva02_clip"));
+        assert!(eva.detected.unsupported.is_none());
+        // any other pickle there, and the same file elsewhere, stays unsupported
+        for path in [
+            "clip_vision/pytorch_model.bin",
+            "checkpoints/EVA02_CLIP_L_336_psz14_s6B.pt",
+        ] {
+            assert!(entry(path).detected.unsupported.is_some(), "{path}");
+        }
+        for example in ["sdxl-pulid", "flux-pulid"] {
+            let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../examples/{example}.graft"));
+            let text = std::fs::read_to_string(&file).expect("the example");
+            let mut graph: graft_graph::GraphDoc = serde_json::from_str(&text).expect("a graph");
+            crate::fill_open_slots(
+                &mut graph,
+                &[entry("clip_vision/pytorch_model.bin"), eva.clone()],
+            );
+            let filled = serde_json::to_string(&graph).expect("json");
+            assert!(filled.contains(&eva.name), "{example}");
+            assert!(!filled.contains("*eva*"), "{example}");
+        }
     }
 }

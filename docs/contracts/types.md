@@ -192,8 +192,8 @@ the name order. A slot nothing fits stays as written: `model.missing`, "no insta
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
-parsed by the registry; their kind comes from the folder (detector, SAM, upscale and annotator folders,
-unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
+parsed by the registry; their kind comes from the folder (detector, SAM, upscale, annotator and `t2i_adapter`
+folders, and files named `EVA02_CLIP*` in `clip_vision`; unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
 model file: no approval is asked in the app, the CLI or MCP. `.onnx` graphs are never parsed either (they run
 no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
 Model folders (a folder, not a root, with a `config.json` or `model_index.json` and at least one weights
