@@ -1861,7 +1861,7 @@
       "version": "1.0",
       "title": "Conditioning set area",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -1982,7 +1982,7 @@
       "version": "1.0",
       "title": "Conditioning set area (percent)",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -2103,7 +2103,7 @@
       "version": "1.0",
       "title": "Conditioning set mask",
       "category": "conditioning",
-      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's bounding box only (more detail for small regions); default lets it see the whole picture.",
+      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the mask's bounding box only on other models (more detail for small regions); default lets it see the whole picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -2858,7 +2858,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -5609,7 +5609,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -23164,6 +23164,6 @@
       }
     }
   ],
-  "manifest_hash": "152ba10c78858011da990b30dbc089f8d510e3f5f8074ef3a1c9a6576e7b9d64",
-  "code_hash": "1166e48735d868b705e7fe21bde728b81c7867b44c24c2fdf426737d7a26f796"
+  "manifest_hash": "03450b7137f718a713e1ff4a2e00639caadac381c600aad6eaa24bde290cee04",
+  "code_hash": "84306f46286e1eabe41067a17e30630a2fe30f6497dfb0fd97b854cb880ba3d7"
 }
