@@ -5,6 +5,41 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-15
+
+The Video release: video model families with sound, long-video tools, an editing and delivery toolkit around them, and
+a first set of project and batch features.
+
+### Added
+
+- **Video models.** Wan 2.1 and Wan 2.2 (text, image and first/last frame to video, the 14B models streamed from
+  disk, the 4-step LoRA pairs); Wan 2.2 Fun Control and Fun Control-Camera, SCAIL-2 (with long-clip segments),
+  VACE reference and control, S2V (speech to video), Animate and Animate-2, MAGREF and HuMo; InfiniteTalk and
+  MultiTalk talking video; LTX-2.5 (the audio-video transformer with its VAEs, latent upscalers, frame guides and
+  DFR passes); HunyuanVideo 1.5 (text and image to video, and the 720p and 1080p super-resolution stage); and MiniMax
+  H3 with sound (text, first/last frame, reference-to-video, continuation and Regenerate-2K) with H3-Image.
+  Each comes with templates, example workflows and a family page in `docs/families`.
+- **Control for new families.** Fun ControlNet Union patches for FLUX.2 dev and MiniMax H3.
+- **Video to video.** Partial-denoise video to video for Wan, HunyuanVideo and LTX ([video-to-video.md](docs/video-to-video.md)).
+- **Joint audio-video sampling,** and typed Audio and Video load, save and preview nodes with audio editing, loudness,
+  audio tags and audio latent helpers.
+- **Long video.** Lazy video clips and chunked processing with resume, a Wan 2.2 VAE with chunked, tiled causal
+  runs, context windows and segments, image sequences and timecode nodes, and taehv tiny video previews.
+- **Delivery and editing.** Save Video as mp4, webm, gif, animated webp, apng or ProRes (alpha, loop, ping-pong,
+  encode presets), Remux Video, RIFE and FILM frame interpolation, video edit nodes with OpenTimelineIO and EDL
+  export, titles, lower thirds and subtitle burn-in, auto-reframe to 9:16, 4:5 and 1:1 that follows a subject, 2.5D
+  parallax camera moves from a depth map, and a GLSL shader node for images and video.
+- **Interface.** A frame guides overlay in the viewer; histogram, waveform, vectorscope and pixel readout scopes; run a
+  recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
+  Character and Save Character nodes; project folders, where a workflow saved in a project writes to its own
+  outputs folder.
+- **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
+
+### Fixed
+
+- S2V and Animate LoRA skips and regional crops.
+- The interpolation network runs in the compute dtype on the GPU.
+
 ## [0.1.0-alpha.4] - 2026-12-15
 
 The Image models, control and speed release: more image model families, ComfyUI workflow import, the control and
