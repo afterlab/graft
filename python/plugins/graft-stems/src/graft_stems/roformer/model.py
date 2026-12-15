@@ -3,7 +3,7 @@
 The network layout and the computation are those of lucidrains/BS-RoFormer and ZFTurbo/Music-Source-Separation-Training (both MIT,
 licences at the pack root), written as one module so that the tensor names of the released checkpoints load unchanged. Differences
 from upstream: no training paths (losses, checkpointing, PoPE), no beartype/einops-layers/librosa/rotary-embedding-torch
-dependencies (the mel filter bank and rotary embedding are computed here), attention always uses torch's scaled dot product, and the
+dependencies (the mel filter bank and rotary embedding are computed here), attention goes through Graft's shared attention(), and the
 optional parts the checkpoints disagree on (per-head attention gates, the transformers' output norm, the final norm) are switches
 that the loader sets from the tensor names."""
 
@@ -17,6 +17,8 @@ import torch
 import torch.nn.functional as F
 from einops import rearrange
 from torch import nn
+
+from graft_core.components.attention import attention
 
 DEFAULT_FREQS_PER_BANDS = (
     (2,) * 24 + (4,) * 12 + (12,) * 8 + (24,) * 8 + (48,) * 8 + (128, 129)
@@ -106,7 +108,7 @@ class Attention(nn.Module):
         x = self.norm(x)
         q, k, v = rearrange(self.to_qkv(x), "b n (qkv h d) -> qkv b h n d", qkv=3, h=self.heads)
         q, k = self.rotary_embed(q), self.rotary_embed(k)
-        out = F.scaled_dot_product_attention(q, k, v)
+        out = attention(q, k, v)
         if self.to_gates is not None:
             out = out * rearrange(self.to_gates(x), "b n h -> b h n 1").sigmoid()
         return self.to_out(rearrange(out, "b h n d -> b n (h d)"))

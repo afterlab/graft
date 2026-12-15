@@ -11,6 +11,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.components.attention import attention
+
 from .config import CodecConfig, LMConfig, ModelConfig, SpeakerConfig
 
 # ---------------------------------------------------------------- decoder-only LM pieces
@@ -80,7 +82,7 @@ class Attention(nn.Module):
         if cache is not None:
             k, v = cache.update(layer, k, v)
         # a multi-token step only ever runs on an empty cache (prefill), so it is plain causal attention
-        out = F.scaled_dot_product_attention(q, k, v, is_causal=t > 1, enable_gqa=self.heads != self.kv_heads)
+        out = attention(q, k, v, causal=t > 1, kv_heads=self.kv_heads)
         return self.o_proj(out.transpose(1, 2).reshape(b, t, -1))
 
 
@@ -393,7 +395,7 @@ class CodecAttention(nn.Module):
         k = self.k_proj(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
         q, k = q * cos + rotate_half(q) * sin, k * cos + rotate_half(k) * sin
-        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=self.heads != self.kv_heads)
+        out = attention(q, k, v, mask=mask, kv_heads=self.kv_heads)
         return self.o_proj(out.transpose(1, 2).reshape(b, t, -1))
 
 

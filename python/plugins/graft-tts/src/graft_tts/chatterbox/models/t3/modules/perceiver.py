@@ -5,7 +5,8 @@ import math
 
 import torch
 from torch import nn
-import torch.nn.functional as F
+
+from graft_core.components.attention import attention
 
 
 class RelativePositionBias(nn.Module):
@@ -89,7 +90,7 @@ class AttentionQKV(nn.Module):
         return torch.einsum("bhts,bhls->bhlt", attn, v)
 
     def flash_attention(self, q, k, v, mask=None):
-        return F.scaled_dot_product_attention(q, k, v, attn_mask=mask, dropout_p=self.dropout_rate if self.training else 0.)
+        return attention(q, k, v, mask=mask)  # inference only: no attention dropout
 
     def split_heads(self, x):
         bs, length, _ = x.shape

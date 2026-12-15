@@ -2,9 +2,9 @@ from typing import Optional
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from einops import rearrange
 from einops.layers.torch import Rearrange
+from graft_core.components.attention import attention as shared_attention
 
 from graft_mmaudio.net.rotary_embeddings import apply_rope
 from graft_mmaudio.net.low_level import MLP, ChannelLastConv1d, ConvMLP
@@ -21,7 +21,7 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor):
     q = q.contiguous()
     k = k.contiguous()
     v = v.contiguous()
-    out = F.scaled_dot_product_attention(q, k, v)
+    out = shared_attention(q, k, v)
     out = rearrange(out, 'b h n d -> b n (h d)').contiguous()
     return out
 

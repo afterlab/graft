@@ -9,6 +9,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from graft_core.components.attention import attention
+
 
 class Attention(nn.Module):
     """Multi-head attention (diffusers layout: to_q, to_k, to_v, to_out.0), self or cross."""
@@ -32,7 +34,7 @@ class Attention(nn.Module):
         q, k, v = (t.reshape(b, -1, self.heads, t.shape[-1] // self.heads).transpose(1, 2) for t in (q, k, v))
         if attention_mask is not None and attention_mask.dim() == 3:
             attention_mask = attention_mask[:, None]
-        out = F.scaled_dot_product_attention(q, k, v, attn_mask=attention_mask)
+        out = attention(q, k, v, mask=attention_mask)
         out = out.transpose(1, 2).reshape(b, n, -1).to(q.dtype)
         for layer in self.to_out:
             out = layer(out)

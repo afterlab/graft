@@ -2,7 +2,7 @@
 
 - Network (`dit.py`), autoencoder (`same.py`, `blocks.py`), conditioning and sampling (`pipeline.py`): re-expressed from
   Stability-AI/stable-audio-3 (MIT), `models/{dit,transformer,autoencoders,bottleneck,pretransforms,conditioners}.py`. Tensor names are
-  the checkpoint's. Attention is torch's `scaled_dot_product_attention`, with no flash-attention path.
+  the checkpoint's. Attention goes through Graft's shared `attention()` (sdpa by default).
 - Checked on tiny random weights against diffusers' `StableAudio3DiTModel` (Apache-2.0; differential attention, adaLN, memory
   tokens, partial rotary, the local-additive path: identical output) and against the reference SAME code of ComfyUI's
   `vae_sa3.py` (small and large layouts, encoder and decoder: float rounding, mask noise off).

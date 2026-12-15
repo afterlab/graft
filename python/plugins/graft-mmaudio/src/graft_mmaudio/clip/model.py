@@ -13,6 +13,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.components.attention import attention
+
 
 @dataclass(frozen=True)
 class ClipConfig:
@@ -42,7 +44,7 @@ class Attention(nn.MultiheadAttention):
         b, n, d = x.shape
         q, k, v = F.linear(x, self.in_proj_weight, self.in_proj_bias).chunk(3, dim=-1)
         q, k, v = (t.view(b, n, self.num_heads, d // self.num_heads).transpose(1, 2) for t in (q, k, v))
-        o = F.scaled_dot_product_attention(q, k, v, is_causal=causal)
+        o = attention(q, k, v, causal=causal)
         return self.out_proj(o.transpose(1, 2).reshape(b, n, d))
 
 

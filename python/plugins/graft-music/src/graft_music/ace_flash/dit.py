@@ -19,6 +19,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from graft_core.components.attention import attention
+
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash.timeline import LATENT_DIM, WINDOW_FRAMES
 
@@ -78,8 +80,8 @@ def _refiner_layer(layer, hidden, positions, mask, reverse, audio_start):
     values = layer.refiner_value.unflatten(-1, (heads, width)).transpose(0, 1).to(query.dtype)
     audio_q = query[:, audio_start:].transpose(1, 2)
     b = audio_q.shape[0]
-    update = F.scaled_dot_product_attention(audio_q.contiguous(), keys.unsqueeze(0).expand(b, -1, -1, -1).contiguous(),
-                                            values.unsqueeze(0).expand(b, -1, -1, -1).contiguous())
+    update = attention(audio_q.contiguous(), keys.unsqueeze(0).expand(b, -1, -1, -1).contiguous(),
+                       values.unsqueeze(0).expand(b, -1, -1, -1).contiguous())
     update = update.transpose(1, 2).flatten(2)
     audio = mixed[:, audio_start:] + (layer.refiner_scale.float() * update.float()).to(mixed.dtype)
     residual = hidden + torch.cat((mixed[:, :audio_start], audio), dim=1)

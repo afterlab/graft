@@ -15,6 +15,28 @@ import numpy as np
 import math
 from einops import rearrange
 
+from graft_core.components.attention import attention
+
+
+class SharedMultiheadAttention(nn.MultiheadAttention):
+    """nn.MultiheadAttention's parameters (in_proj_weight, in_proj_bias, out_proj) with the attention call through Graft's
+    shared attention(). Inference only (no attention dropout); a call with a mask runs torch's own path."""
+
+    def forward(self, query, key, value, key_padding_mask=None, need_weights=False, attn_mask=None,
+                average_attn_weights=True, is_causal=False):
+        if key_padding_mask is not None or attn_mask is not None or need_weights or not self._qkv_same_embed_dim:
+            return super().forward(query, key, value, key_padding_mask=key_padding_mask, need_weights=need_weights,
+                                   attn_mask=attn_mask, average_attn_weights=average_attn_weights, is_causal=is_causal)
+        if not self.batch_first:
+            query, key, value = (t.transpose(0, 1) for t in (query, key, value))
+        b, n, d = query.shape
+        w, bias = self.in_proj_weight, self.in_proj_bias
+        q, k, v = (F.linear(t, w[i * d:(i + 1) * d], None if bias is None else bias[i * d:(i + 1) * d])
+                   for i, t in enumerate((query, key, value)))
+        q, k, v = (t.unflatten(-1, (self.num_heads, d // self.num_heads)).transpose(1, 2) for t in (q, k, v))
+        out = self.out_proj(attention(q, k, v, causal=is_causal).transpose(1, 2).reshape(b, n, d))
+        return (out if self.batch_first else out.transpose(0, 1)), None
+
 
 def create_sin_embedding(
     length: int, dim: int, shift: int = 0, device="cpu", max_period=10000
@@ -306,6 +328,7 @@ class MyTransformerEncoderLayer(nn.TransformerEncoderLayer):
             device=device,
             dtype=dtype,
         )
+        self.self_attn = SharedMultiheadAttention(d_model, nhead, dropout=dropout, batch_first=batch_first, **factory_kwargs)
         self.sparse = sparse
         self.auto_sparsity = auto_sparsity
         if sparse:
@@ -415,7 +438,7 @@ class CrossTransformerEncoderLayer(nn.Module):
             self.sparsity = sparsity
 
         self.cross_attn: nn.Module
-        self.cross_attn = nn.MultiheadAttention(
+        self.cross_attn = SharedMultiheadAttention(
             d_model, nhead, dropout=dropout, batch_first=batch_first)
         # Implementation of Feedforward model
         self.linear1 = nn.Linear(d_model, dim_feedforward, **factory_kwargs)
@@ -788,7 +811,9 @@ class MultiheadAttention(nn.Module):
         if self.auto_sparsity:
             assert attn_mask is None
             x = dynamic_sparse_attention(q, k, v, sparsity=self.auto_sparsity)
-        else:
+        elif attn_mask is None:
+            x = attention(*(t.unflatten(0, (B, self.num_heads)) for t in (q, k, v))).flatten(0, 1)
+        else:  # a sparse xformers mask: the shared attention takes dense masks only
             x = scaled_dot_product_attention(q, k, v, attn_mask, dropout=self.attn_drop)
         x = x.reshape(B, self.num_heads, N_q, C // self.num_heads)
 

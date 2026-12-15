@@ -3,7 +3,7 @@
 Re-expressed from Stability-AI/stable-audio-3 (MIT, `stable_audio_3/models/transformer.py`): the same tensor names, only the
 paths the released models use (RMS / dynamic-tanh norms, plain or differential attention with rotary positions, optional
 cross attention, GLU feed-forward with SiLU or sine gate, adaLN-style global conditioning, local additive conditioning).
-Attention is torch's scaled_dot_product_attention; a key padding mask is a true mask (what upstream's flash varlen path
+Attention goes through Graft's shared attention(); a key padding mask is a true mask (what upstream's flash varlen path
 computes), a sliding window runs in chunks with a key halo (upstream's no-flash fallback) so the mask stays small.
 """
 
@@ -14,6 +14,8 @@ import math
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+from graft_core.components.attention import attention
 
 ROPE_BASE = 10000.0
 WINDOW_CHUNK = 1024
@@ -73,7 +75,7 @@ def _band_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, left: int
         ki = torch.arange(ks, ke, device=q.device)
         delta = ki[None, :] - qi[:, None]
         ok = (delta >= -left) & (delta <= right)
-        outs.append(F.scaled_dot_product_attention(q[:, :, s:e], k[:, :, ks:ke], v[:, :, ks:ke], attn_mask=ok))
+        outs.append(attention(q[:, :, s:e], k[:, :, ks:ke], v[:, :, ks:ke], mask=ok))
     return torch.cat(outs, dim=2)
 
 
@@ -144,7 +146,7 @@ class Attention(nn.Module):
                 if mask is not None:
                     raise ValueError("a key mask and a sliding window are not combined")
                 return _band_attention(a, b, v, window[0], window[1])
-            return F.scaled_dot_product_attention(a, b, v, attn_mask=mask)
+            return attention(a, b, v, mask=mask)
 
         out = attend(q, k)
         if qd is not None:

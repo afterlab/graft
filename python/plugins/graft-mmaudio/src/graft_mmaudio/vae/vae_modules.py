@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
+from graft_core.components.attention import attention
 
 from graft_mmaudio.vae.edm2_utils import (MPConv1D, mp_silu, mp_sum, normalize)
 
@@ -71,7 +72,7 @@ class AttnBlock1D(nn.Module):
         k = rearrange(k, 'b h c l -> b h l c')
         v = rearrange(v, 'b h c l -> b h l c')
 
-        h = F.scaled_dot_product_attention(q, k, v)
+        h = attention(q, k, v)
         h = rearrange(h, 'b h l c -> b (h c) l')
 
         h = self.proj_out(h)

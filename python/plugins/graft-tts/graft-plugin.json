@@ -5,7 +5,9 @@
   "title": "Graft speech",
   "license": "",
   "sdk": ">=0.1, <0.2",
-  "requires": {},
+  "requires": {
+    "graft.core": "^0.1"
+  },
   "environment": {
     "kind": "python",
     "python": "3.13",
@@ -2119,5 +2121,5 @@
     }
   ],
   "manifest_hash": "2ad8bf830727a4a4ef0de3e00460399d5c7096c7067a3568c376ec4e1a444430",
-  "code_hash": "3ada08a55d940a65975518f3bbc5539a895400a33471293b4c1f474c9b75f99a"
+  "code_hash": "b92496ae50e4d77ac422b1fca687b6d62c71fe4161d383ab2bc01d333865d87a"
 }

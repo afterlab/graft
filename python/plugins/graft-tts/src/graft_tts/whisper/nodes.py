@@ -11,7 +11,7 @@ from graft import In, Out
 
 from graft_tts.whisper import pipeline
 
-# A folder with the Whisper files is an stt model of arch whisper.
+# A folder with the Whisper files is an stt model of arch whisper_stt.
 g.model_rule("stt", folder=True, arch="whisper_stt", files=["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"],
              description="Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)")
 
