@@ -68,7 +68,7 @@ impl Rig {
         let outs = values
             .into_iter()
             .enumerate()
-            .map(|(i, v)| (PortName::new(&format!("out{i}")), v))
+            .map(|(i, v)| (PortName::new(format!("out{i}")), v))
             .collect();
         self.cache.put(&key(n), Arc::new(outs));
     }
