@@ -9304,6 +9304,146 @@
       }
     },
     {
+      "id": "LoadWanVace",
+      "version": "1.0",
+      "title": "Load Wan VACE model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "expert",
+          "ty": "String",
+          "description": "auto: a Wan 2.2 A14B expert when the file name says high_noise / low_noise (or Wan 2.2), else Wan 2.1.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "wan2.1",
+              "wan2.2_high_noise",
+              "wan2.2_low_noise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the network's plain linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:load_wan_vace",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control video",
+        "reference to video",
+        "UNETLoader",
+        "vace",
+        "vace fun",
+        "wan vace",
+        "wan2.1 vace",
+        "wan2.2 vace fun",
+        "WanVaceToVideo"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadZImageModel",
       "version": "1.0",
       "title": "Load Z-Image model",
@@ -18419,6 +18559,245 @@
         "conditioning": "Conditioning",
         "video": "Video"
       }
+    },
+    {
+      "id": "WanVace",
+      "version": "1.0",
+      "title": "Wan VACE",
+      "category": "conditioning/video",
+      "description": "The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_video: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "control_video",
+          "ty": "Image",
+          "description": "Control frames, scaled to cover the size and centre-cropped; fewer than length: the rest is gray (no control).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_image",
+          "ty": "Image",
+          "description": "Reference pictures (a batch: one reference each).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Pixel frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "description": "Scale of the VACE hints (the reference's context scale).",
+          "constraints": {
+            "min": 0.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "reference_fit",
+          "ty": "String",
+          "description": "pad: the whole picture on white, as the reference does; crop: cover the size and centre-crop.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "pad",
+              "crop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "pad"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:wan_vace",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control video",
+        "depth video",
+        "pose video",
+        "reference to video",
+        "subject reference",
+        "vace",
+        "video to video",
+        "wan vace",
+        "WanVaceToVideo"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
+      "id": "WanVaceTrimLatent",
+      "version": "1.0",
+      "title": "Wan VACE trim references",
+      "category": "latent/video",
+      "description": "Drop the reference pictures' latent frames that Wan VACE puts before the clip, so VAE decode video gives only the generated frames. Takes the positive conditioning of the same Wan VACE node (no references: unchanged).",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.vace.nodes:wan_vace_trim_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "drop reference frames",
+        "trim latent",
+        "TrimVideoLatent",
+        "vace",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "video": "Video"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -21782,6 +22161,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "8646e31d5ee2c6a3d37c4b19d0c15f7b4dbe540094788a720c7374c58e93d127",
-  "code_hash": "4b71be57222a85377cdd4cf3d3d3eaa510da62ed0c3e55d80233272bd1d4c6c5"
+  "manifest_hash": "6f3a1ea4d354df02b833fdf73597bd6872ace7f7c45a6bc766e2d9b25c56c6c8",
+  "code_hash": "fd7d00ef583d6567af37cbbdff51be8a97af22815bc5f4476b0111bc925dc1fd"
 }
