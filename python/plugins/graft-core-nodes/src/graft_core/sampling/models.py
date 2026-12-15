@@ -78,6 +78,7 @@ class UnetAdapter:
     latent's own size, no crop)."""
 
     batch_tokens = "repeat"
+    regional_attention = "cross"  # regional prompts couple at the cross-attention calls (sampling/ext/regional)
 
     def __init__(self, unet: torch.nn.Module, device: torch.device):
         self.unet, self.device = unet, device
@@ -89,8 +90,8 @@ class UnetAdapter:
         dev, dt = self.device, self.dtype
         context = context_of(entries, b, self.batch_tokens)[0].to(dev, dt)
         pooled = torch.cat([_expand(e.pooled, b) for e in entries]).to(dev, dt)
-        ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).reshape(-1, 6), b)
-                         for e in entries]).to(dev, dt)
+        ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).to(dev, dt).reshape(-1, 6), b)
+                         for e in entries])
         timestep = t.to(dev).float().expand(x_in.shape[0])
         out = self.unet(x_in.to(dt), timestep, encoder_hidden_states=context,
                         added_cond_kwargs={"text_embeds": pooled, "time_ids": ids}, **(extra or {}))
@@ -100,6 +101,8 @@ class UnetAdapter:
 class FluxAdapter:
     """FLUX.1 transformer: T5 sequence [B, L, 4096], CLIP-L pooled [B, 768], the distilled guidance from the
     entry (dev only; schnell has no guidance embedder), latents packed 2x2 with image ids."""
+
+    regional_attention = "text_first"  # joint attention over [text, image (2x2 packed), references]
 
     def __init__(self, transformer: torch.nn.Module, device: torch.device, *, guidance: bool, dtype: torch.dtype = torch.bfloat16):
         self.transformer, self.device, self.guidance, self.dtype = transformer, device, guidance, dtype

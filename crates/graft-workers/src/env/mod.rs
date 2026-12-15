@@ -361,6 +361,9 @@ impl EnvManager {
             }
             Err(e) => {
                 self.phase(env, "failed");
+                // The whole error (uv's output tail with its exit code, the I/O error) goes to the log
+                // (`graft.log` in the app), not only the dialog's one line.
+                tracing::error!(target: "graft_workers::setup", "Python setup of environment {env} failed: {e}");
                 // An environment that was never built stays "not set up" (Missing): the failed attempt is
                 // the caller's error to report, not a state of an environment that does not exist yet.
                 let never_built = read_state(&info.dir).is_none();
@@ -391,7 +394,7 @@ impl EnvManager {
             .await;
         match &result {
             Ok(_) => track.finished(),
-            Err(e) => track.failed(&self.to_failure(EnvError::Uv(e.to_string())).title),
+            Err(e) => track.failed(&self.to_failure(EnvError::Uv(e.to_string())).headline()),
         }
         result
     }
@@ -502,9 +505,18 @@ impl EnvManager {
                     if !transient || attempt >= NET_ATTEMPTS || !self.downloads_allowed(&info.id) {
                         return Err(err);
                     }
-                    let wait = Duration::from_secs([5, 15, 30][(attempt as usize - 1).min(2)]);
+                    let wait = if cfg!(test) {
+                        Duration::ZERO
+                    } else {
+                        Duration::from_secs([5, 15, 30][(attempt as usize - 1).min(2)])
+                    };
+                    let why = match &err {
+                        EnvError::Setup(f) => format!(" ({})", f.reason()),
+                        _ => String::new(),
+                    };
+                    tracing::warn!(target: "graft_workers::setup", "Python setup of environment {}: {step} failed{why}; retrying in {} s, attempt {} of {NET_ATTEMPTS}", info.id, wait.as_secs(), attempt + 1);
                     let note = format!(
-                        "Connection lost during {step}; retrying in {} s (attempt {} of {NET_ATTEMPTS}). Finished downloads are kept.",
+                        "Connection lost during {step}{why}; retrying in {} s (attempt {} of {NET_ATTEMPTS}). Finished downloads are kept.",
                         wait.as_secs(),
                         attempt + 1
                     );
@@ -616,5 +628,109 @@ fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure, data_dir: &Path)
     match failure::classify(failure::error_part(&f.tail)) {
         FailureKind::Other | FailureKind::Conflict => EnvError::Uv(f.tail),
         kind => EnvError::Setup(failure::failure(kind, f.tail, data_dir)),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod retry_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn fake_uv(dir: &Path, script: &str) -> PathBuf {
+        let path = dir.join("uv");
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn info(dir: &Path) -> EnvInfo {
+        EnvInfo {
+            id: EnvId("test".into()),
+            dir: dir.to_path_buf(),
+            python: dir.join("python"),
+            group: "core".into(),
+            kind: WorkerKind::Python,
+            python_version: "3.13".into(),
+            plugins: Vec::new(),
+            torch_indexes: Vec::new(),
+            torch_index: None,
+            lock_hash: String::new(),
+            notes: Vec::new(),
+            state: EnvState::Missing,
+        }
+    }
+
+    // Drops the download on its first try, finishes on the second (a count file beside the script).
+    const DROPS_ONCE: &str = r#"n=$(cat "$0.count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$0.count"
+if [ $n -lt 2 ]; then echo "Downloading torch" ; echo "error: Failed to download \`torch\`" >&2; echo "  Caused by: error decoding response body" >&2; exit 2; fi
+exit 0"#;
+    const ALWAYS_503: &str = r#"n=$(cat "$0.count" 2>/dev/null || echo 0); echo $((n+1)) > "$0.count"
+echo "error: Failed to fetch: \`https://example.invalid/simple/torch/\`" >&2
+echo "  Caused by: HTTP status server error (503 Service Unavailable) for url (https://example.invalid/simple/torch/)" >&2
+exit 2"#;
+
+    async fn run(tag: &str, script: &str) -> (Result<(), EnvError>, u32, Vec<String>) {
+        let dir = std::env::temp_dir().join(format!("graft-retry-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = fake_uv(&dir, script);
+        let manager = EnvManager::new(UvLocator::default(), dir.clone());
+        let info = info(&dir);
+        manager.allow_downloads(&info.id);
+        let track = progress::Tracker::new(&manager, info.id.clone());
+        let lines = std::sync::Mutex::new(Vec::new());
+        let on_line = |l: &str| crate::lock(&lines).push(l.to_string());
+        let uv = Uv {
+            exe: exe.clone(),
+            vars: Vec::new(),
+        };
+        let result = manager
+            .run_retrying(
+                &uv,
+                &["sync", "--frozen"],
+                &dir,
+                &on_line,
+                &track,
+                &info,
+                "sync",
+            )
+            .await;
+        let count = std::fs::read_to_string(dir.join("uv.count"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        (result, count, lines.into_inner().unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_dropped_download_is_retried_by_itself() {
+        let (result, count, lines) = run("once", DROPS_ONCE).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(count, 2);
+        assert!(
+            lines.iter().any(|l| l.starts_with("Connection lost during sync (error decoding response body")),
+            "{lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failure_that_stays_names_its_cause() {
+        let (result, count, _) = run("503", ALWAYS_503).await;
+        assert_eq!(count, NET_ATTEMPTS);
+        let Err(EnvError::Setup(f)) = result else {
+            panic!("{result:?}")
+        };
+        assert_eq!(f.kind, FailureKind::Interrupted);
+        let headline = f.headline();
+        assert!(
+            headline.contains("503") && headline.ends_with("(uv sync --frozen, exit status: 2)"),
+            "{headline}"
+        );
+        assert!(
+            f.detail
+                .contains("HTTP status server error (503 Service Unavailable)")
+        );
     }
 }

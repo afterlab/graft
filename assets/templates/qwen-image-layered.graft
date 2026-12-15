@@ -1,0 +1,315 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "50f53ae5-e973-44ad-ade5-44dc3ffb045e",
+  "meta": {
+    "title": "Qwen-Image-Layered",
+    "description": "Split a picture into RGBA layers with Qwen-Image-Layered: a VL model captions the picture with the Layered caption preset (or disconnect it and write the caption), choose the number of layers (4 by default) and the 640 or 1024 bucket; 50 steps, true CFG 4. Every layer is saved as a transparent PNG.",
+    "tags": [
+      "qwen-image",
+      "layered",
+      "rgba"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image.layered"
+          }
+        },
+        "variant": {
+          "value": "layered"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image.layered"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {}
+    },
+    "n_llm": {
+      "type": "graft.core@1.0/LoadLLM",
+      "title": "Caption model (Qwen2.5-VL / Qwen3-VL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        }
+      }
+    },
+    "n_caption": {
+      "type": "graft.core@1.0/Describe",
+      "title": "Caption of the picture",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "images": {
+          "from": "n_img:image"
+        },
+        "preset": {
+          "value": "qwen_image_layered_caption"
+        },
+        "greedy": {
+          "value": true
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Prompt (the caption)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "from": "n_caption:text"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_in": {
+      "type": "graft.core@1.0/QwenImageLayeredInput",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_img:image"
+        },
+        "layers": {
+          "value": 4
+        },
+        "resolution": {
+          "value": "640"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_in:positive"
+        },
+        "negative": {
+          "from": "n_in:negative"
+        },
+        "latent": {
+          "from": "n_in:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/QwenImageLayeredDecode",
+      "title": "RGBA layers",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:layers"
+        },
+        "alpha": {
+          "from": "n_decode:alphas"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-layered"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_img": {
+          "pos": [
+            400,
+            250
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            625
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_in": {
+          "pos": [
+            775,
+            250
+          ]
+        },
+        "n_base": {
+          "pos": [
+            775,
+            650
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1150,
+            250
+          ]
+        },
+        "n_llm": {
+          "pos": [
+            0,
+            725
+          ]
+        },
+        "n_caption": {
+          "pos": [
+            400,
+            875
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,9 +1,10 @@
-//! Importers (lane UIQ): settings other tools write into their images, ComfyUI files recognised and
-//! explained, and the canvas's image drop and paste (`canvas::{drop,paste}`).
+//! Importers (lane UIQ): settings other tools write into their images, ComfyUI workflows converted
+//! into Graft graphs, and the canvas's image drop and paste (`canvas::{drop,paste}`).
 //!
 //! - `a1111`: the A1111 / Forge / Civitai "parameters" text.
 //! - `exif`: where JPEG and WebP files keep that text.
 //! - `comfy`: ComfyUI workflow and API JSON, as files, text or PNG chunks.
+//! - `comfy_graph`: a ComfyUI workflow rebuilt with Graft nodes, with a report of what was not.
 //! - `graph`: the Graft graph built from the settings for the matching family.
 //!
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
@@ -11,6 +12,7 @@
 
 pub(crate) mod a1111;
 pub(crate) mod comfy;
+pub(crate) mod comfy_graph;
 pub(crate) mod exif;
 pub(crate) mod graph;
 
@@ -105,16 +107,50 @@ pub(crate) fn inspect_bytes(bytes: &[u8]) -> Found {
     )
 }
 
-/// Whether a Graft node declares ComfyUI class type 't' (its import alias or a search keyword).
-fn comfy_known(catalog: &Catalog, t: &str) -> bool {
-    catalog.entries().iter().any(|e| {
-        e.spec.comfy.as_ref().is_some_and(|c| c.class_type == t)
-            || e.spec.keywords.iter().any(|k| k == t)
-    })
+/// A ComfyUI workflow rebuilt as a Graft graph, with what could not be carried over.
+pub(crate) struct ComfyImported {
+    pub doc: graft_graph::GraphDoc,
+    pub converted: usize,
+    pub total: usize,
+    pub report: Vec<String>,
 }
 
-pub(crate) fn explain_comfy(what: &str, doc: &comfy::ComfyDoc, catalog: &Catalog) -> String {
-    comfy::explain(what, doc, |t| comfy_known(catalog, t))
+/// The ComfyUI workflow 'doc' (from 'source', a file name or "the clipboard") converted with the
+/// installed nodes; model files are looked up in the registry.
+pub(crate) fn import_comfy(
+    doc: &comfy::ComfyDoc,
+    source: &str,
+    catalog: &Catalog,
+    models: Option<&ModelRegistry>,
+) -> Result<ComfyImported, String> {
+    let types: Vec<comfy_graph::NodeType> = catalog
+        .entries()
+        .iter()
+        .filter_map(|e| {
+            Some(comfy_graph::NodeType {
+                ty: e.ty.to_string(),
+                spec: serde_json::to_value(&e.spec).ok()?,
+            })
+        })
+        .collect();
+    let model = |kind: &str, name: &str| {
+        find_model(models, &[kind], name, None).map(|e| comfy_graph::ModelHit {
+            arch: e.detected.arch.as_ref().map(|a| a.as_str().to_owned()),
+            reference: ref_of(&e),
+        })
+    };
+    let env = comfy_graph::Env {
+        types: &types,
+        model: &model,
+    };
+    let c = comfy_graph::convert(&doc.value, source, &env)?;
+    let doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    Ok(ComfyImported {
+        doc,
+        converted: c.converted,
+        total: c.total,
+        report: c.report,
+    })
 }
 
 pub(crate) fn file_label(path: &Path) -> String {

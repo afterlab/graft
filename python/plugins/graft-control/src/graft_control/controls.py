@@ -25,11 +25,13 @@ import torch
 from graft_control.hint import RESIZE_MODES
 
 KEY = "control"
-FAMILIES = ("sdxl", "sdxl_union", "flux_xlabs", "flux_diffusers")
+FAMILIES = ("sdxl", "sdxl_union", "sd15", "t2i_adapter", "flux_xlabs", "flux_diffusers")
 UNION_FAMILIES = ("sdxl_union",)
-# Control types of the eight-type SDXL union releases (index = position in their task embedding).
-UNION_TYPES = {"openpose": 0, "depth": 1, "hed": 2, "softedge": 2, "canny": 3, "lineart": 3, "normal": 4,
-               "segment": 5, "tile": 6, "repaint": 7}
+# Control types of the eight-type SDXL union releases, ProMax included (index = position in their task embedding):
+# 0 openpose, 1 depth, 2 thick lines (hed, pidinet, scribble, ted at 512), 3 thin lines (canny, lineart, anime line art,
+# mlsd, ted at 1280), 4 normal, 5 segmentation, 6 tile, 7 repaint. The extra names match the preprocessor modes.
+UNION_TYPES = {"openpose": 0, "depth": 1, "hed": 2, "softedge": 2, "scribble": 2, "pidinet": 2, "canny": 3, "lineart": 3,
+               "lineart_anime": 3, "mlsd": 3, "normal": 4, "segment": 5, "seg": 5, "tile": 6, "repaint": 7}
 # Modes of the FLUX diffusers-layout union releases that carry a mode embedder (index = row of
 # `controlnet_mode_embedder`): canny 0, tile 1, depth 2, blur 3, pose 4, gray 5, low quality 6. The names of this
 # node's `control_type` that have a mode there; a union release without the embedder takes no type at all.
@@ -57,7 +59,7 @@ class Control:
 
 def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) -> int | None:
     """The union type index for a `control_type` input; None for single-type models (`auto` on a union
-    model is an error, a type on a single-type model is ignored with a log line). `modes` is the mode count of
+    model is an error, a type on a single-type model is not needed, which a log line says). `modes` is the mode count of
     a FLUX diffusers-layout union ControlNet (0 when it has no mode embedder: it reads the map as it is)."""
     name = (name or "auto").strip().lower()
     if family == "flux_diffusers" and modes:
@@ -67,8 +69,8 @@ def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) 
         return table[name]
     if family not in UNION_FAMILIES:
         if name != "auto" and log is not None:
-            why = "takes no control type (it reads the map itself)" if family == "flux_diffusers" else "has a single type"
-            log.info("control_type %s ignored: this ControlNet %s", name, why)
+            why = "tells the kind from the map itself" if family == "flux_diffusers" else "was trained for one kind of map"
+            log.info("control_type %s is not needed here: this ControlNet %s (only union ControlNets take a type)", name, why)
         return None
     if name == "auto":
         raise g.UserError(f"this union ControlNet needs a control_type, one of {sorted(UNION_TYPES)}")

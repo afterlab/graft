@@ -2,13 +2,19 @@
 
 use crate::Rgba;
 use graft_types::Type;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ColorRole {
     Background,
     Canvas,
     SurfaceSunken,
+    /// Panels: both sidebars and the bottom panel (also dialogs and cards).
     Surface,
+    /// The menu row and the status bar.
+    Chrome,
+    /// A lit or hovered item on the chrome: the panel buttons of the status bar.
+    ChromeLit,
     SurfaceRaised,
     Field,
     Foreground,
@@ -16,6 +22,8 @@ pub enum ColorRole {
     Muted,
     Faint,
     Border,
+    /// The one line between two neighbouring regions of the window.
+    Divider,
     BorderHover,
     BorderActive,
     Accent,
@@ -33,19 +41,71 @@ pub enum ColorRole {
     Label(u8),
 }
 
+static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
+
+/// Switch the interface colours to the high-contrast set (pure black surfaces, white ink, bright
+/// borders and accent). Takes effect for every colour read after the call.
+pub fn set_high_contrast(on: bool) {
+    HIGH_CONTRAST.store(on, Ordering::Relaxed);
+}
+
+pub fn high_contrast() -> bool {
+    HIGH_CONTRAST.load(Ordering::Relaxed)
+}
+
 pub fn color(role: ColorRole) -> Rgba {
+    if high_contrast() {
+        if let Some(hex) = high_contrast_hex(role) {
+            return Rgba::hex(hex);
+        }
+    }
+    base_color(role)
+}
+
+/// The high-contrast replacements; roles not listed keep their normal value. Every ink against every
+/// surface here is at least 7:1 (WCAG AAA); borders are 3:1 or more against the surfaces.
+fn high_contrast_hex(role: ColorRole) -> Option<u32> {
+    use ColorRole::*;
+    Some(match role {
+        Background | Canvas | SurfaceSunken | CanvasBlack => 0x000000,
+        Surface => 0x121212,
+        Chrome => 0x262626,
+        ChromeLit => 0x595959,
+        SurfaceRaised => 0x1a1a1a,
+        Field => 0x1f1f1f,
+        OnAccent => 0x000000,
+        Muted => 0xe6e6e6,
+        Faint => 0xc4c4c4,
+        Border => 0x9a9a9a,
+        Divider => 0xffffff,
+        BorderHover => 0xd0d0d0,
+        BorderActive => 0xffffff,
+        Accent => 0x5cb8ff,
+        AccentHover => 0x94d0ff,
+        AccentPressed => 0x3d9be6,
+        Ok => 0x5cff8a,
+        Warn => 0xffc94d,
+        Error => 0xff7b73,
+        _ => return None,
+    })
+}
+
+fn base_color(role: ColorRole) -> Rgba {
     use ColorRole::*;
     Rgba::hex(match role {
         Background => 0x111111,
-        Canvas => 0x101010,
+        Canvas => 0x0d0d0d,
         SurfaceSunken => 0x0b0b0b,
-        Surface => 0x181818,
+        Surface => 0x1a1a1a,
+        Chrome => 0x242424,
+        ChromeLit => 0x3a3a3a,
         SurfaceRaised => 0x222222,
         Field => 0x2b2b2b,
         Foreground | OnAccent | CanvasWhite => 0xffffff,
         Muted => 0x999999,
         Faint => 0x666666,
         Border => 0x2e2e2e,
+        Divider => 0x424242,
         BorderHover => 0x4a4a4a,
         BorderActive => 0x626262,
         Accent => 0x0a78c8,

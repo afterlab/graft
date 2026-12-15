@@ -1,0 +1,414 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000202",
+  "meta": {
+    "title": "FLUX.2 klein image to image",
+    "description": "A picture scaled to one megapixel (sides multiples of 16), encoded with the FLUX.2 VAE and sampled again at denoise 0.6, 4 steps at CFG 1.",
+    "tags": [
+      "flux2",
+      "klein",
+      "img2img"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.flux2@1.0/LoadFlux2Model",
+      "title": "FLUX.2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux2.klein4b"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.flux2@1.0/LoadFlux2KleinTextEncoder",
+      "title": "Text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {},
+      "title": "Picture"
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Scale to 1 MP",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.flux2@1.0/TextEncodeFlux2",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the same scene as a watercolour painting, soft washes, paper texture"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.flux2@1.0/TextEncodeFlux2",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux2-klein-img2img"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Picture",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "the same scene as a watercolour painting, soft washes, paper texture",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "denoise",
+        "type": "Float",
+        "label": "Denoise",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:denoise"
+        ],
+        "default": 0.6,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "FLUX.2 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "flux2"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            350,
+            750
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            700,
+            750
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            500
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1050,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1400,
+            150
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1750,
+            100
+          ]
+        }
+      }
+    }
+  }
+}

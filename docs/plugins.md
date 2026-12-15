@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core-nodes`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
@@ -51,6 +51,7 @@ acme.hello/
   src/acme_hello/...      node code, loaded by path (the plugin is not pip-installed)
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
   subgraphs/*.graft  optional: node types implemented by a graph
+  docs/nodes/<id>.md optional: the help page of node <id> (see Node help pages)
   example.graft      example graphs (graft run them)
 ```
 
@@ -68,6 +69,23 @@ acme.hello/
 | `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
 | `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
 | `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
+
+## Node help pages
+
+A plugin can ship one Markdown page per node as `docs/nodes/<id>.md` (`<id>` is the node's id, for a subgraph node its
+`subgraph_nodes` id). The app shows it in a dialog: select the node and press F1, choose Help > Node Help, or use Node
+Help in the node's context menu (the row appears only when a page exists). The page can use headings (`#` to `###`),
+bullets, quotes, code fences and `**bold**`, `*italic*` and `code` marks; keep it short (at most 256 KiB). The folder
+is part of the plugin's source tree, so editing a page changes its implementation hash.
+Pages of `hello-image` and your own plugins show the same way.
+
+## Publishing a subgraph
+
+Convert nodes to a subgraph, then right-click the subgraph node > Publish to My Nodes (or Graph > Publish Subgraph to My
+Nodes while a subgraph tab is open). The subgraph becomes a node of your own pack `user.pack` in the data folder's
+`plugins/user.pack`: its inputs and outputs become the node's ports, and a starter help page is written to
+`docs/nodes/<Id>.md`. Window > Reload Plugins adds it to Add Node under "My nodes". Publishing a subgraph with the
+same title again replaces the node. The pack is a plain plugin folder: copy it, or put it in git and install it from there.
 
 ## Declaring nodes
 

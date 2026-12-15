@@ -10,16 +10,22 @@ renames or writes model files.
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
-| Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder; [family page](families/krea-2.md) |
+| Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
+| Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
+| Anima | the Cosmos-Predict2 2B anime model (its LLM adapter is inside the file), the Qwen3 0.6B text encoder and the Qwen-Image VAE; [family page](families/anima.md) |
+| MOSS-Image | the 5B DiT (Base, SFT and fine-tunes), the Qwen3.5-9B text encoder and the FLUX.2 VAE, with edit LoRAs; [family page](families/moss.md) |
+| FLUX.2 (klein 4B and 9B, dev) | transformers as bf16, fp8 or GGUF, the Qwen3 or Mistral-Small-3 text encoder and the FLUX.2 VAE (and its small decoder), with reference editing; [family page](families/flux2.md) |
+| FLUX 3 Image Klein | distilled and base transformers (GGUF), the Qwen3-VL-4B text encoder, the FLUX.2 VAE, layout boxes and the prompt upsampler; [family page](families/flux3.md) |
 | FLUX.1 Krea dev and Kontext dev | the FLUX.1 files below, with reference editing for Kontext; [family page](families/flux1-krea-kontext.md) |
 | Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |
-| ControlNet | SDXL ControlNets (including union models) and FLUX ControlNets, with Canny, depth (Depth Anything V2), line art, soft edge (HED), pose (DWPose) and tile preprocessors |
-| IP-Adapter | SDXL IP-Adapters with a CLIP vision encoder, and the XLabs FLUX IP-Adapter |
+| ControlNet | SDXL ControlNets (including union models) and FLUX ControlNets, Fun ControlNet Union patches (Z-Image, Qwen-Image) and the Anima LLLite depth patch, with Canny, depth (Depth Anything V2 and 3), normal, line art, soft edge (HED), scribble, M-LSD, segmentation, pose (DWPose, with a 2D pose editor) and tile preprocessors |
+| IP-Adapter and identity | SDXL IP-Adapters with a CLIP vision encoder, the XLabs FLUX IP-Adapter, InstantID and PuLID (SDXL and FLUX, with ArcFace face similarity), and FLUX Redux style models |
 | Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |
-| Detection | ultralytics box and segmentation detectors, Segment Anything |
+| Detection | ultralytics box and segmentation detectors, Segment Anything, SAM 3 (text prompts, exemplars, video tracking) and BiRefNet background removal |
+| Language and caption models | GGUF or safetensors LLM and vision-language models for prompt enhancing, Describe, Florence-2 captions and the WD tagger; see [Captions and prompt enhancers](captioning.md) |
 | Colour | `.cube` LUTs |
 
 Other families (for example other diffusion transformers saved as checkpoints) are indexed and listed as

@@ -1,4 +1,4 @@
-//! The output viewer: gallery over finished outputs and their manifests, the viewer with
+//! The Outputs panel (right sidebar): the finished outputs and their manifests, the viewer with
 //! compare modes (side by side, wipe, difference), manifest diff, reuse seed, PNG drop that restores
 //! the graph, the mask painter, and "open with the system app" for outputs without a viewer.
 //!
@@ -7,7 +7,7 @@
 //! [`ViewerEvent`]s; it never edits a graph itself.
 
 mod actions;
-mod gallery;
+mod grid;
 mod guides;
 mod item;
 mod keys;

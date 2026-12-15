@@ -14,7 +14,7 @@
 //! | `palette`, `find`, `context`, `panes`, `decor` | add-node palette and its find mode (nodes of the graph), context menus, tabs/history/notice, editing paint |
 //! | `align` | Graph > Align to Grid: the selection (or everything) onto the grid in one step |
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, bypass, mute, convert, remove, delete with contents, colour) and the rename field |
-//! | `frames_panel` | the Frames sidebar: the scope's frames with their modes, jump-to and multi-select toggles |
+//! | `frames_panel` | the Frames panel: the scope's frames with their modes, jump-to and multi-select toggles |
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
@@ -56,6 +56,7 @@ mod header;
 #[cfg(feature = "dev")]
 mod harness;
 mod frame_commands;
+mod notes;
 pub(crate) mod frames_panel;
 #[cfg(feature = "dev")]
 mod fixture;
@@ -77,6 +78,7 @@ mod menu_tree;
 mod minimap;
 pub mod model;
 mod node_commands;
+mod node_help;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -110,11 +112,12 @@ mod zoom_controls;
 
 pub use blocked::{BlockAction, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use notes::markdown;
 pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
 #[cfg(feature = "dev")]
 pub use controls::WidgetSet;
-pub use events::{CanvasEvent, InputTarget};
+pub use events::{CanvasEvent, InputTarget, ModelName};
 pub use jobs::RunTicket;
 pub use run_dock::RunDock;
 pub use wires::WireStyle;

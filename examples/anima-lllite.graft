@@ -1,0 +1,427 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c54",
+  "meta": {
+    "title": "Anima with ControlNet-LLLite (depth)",
+    "description": "Anima at 1024x1024 following a Depth Anything 3 depth map of the input picture through an Anima ControlNet-LLLite depth patch (strength 1, the map read in pixels): 30 er_sde steps, CFG 4.5, fixed seed. The depth map is saved next to the picture.",
+    "tags": [
+      "anima",
+      "controlnet",
+      "lllite",
+      "depth",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadAnimaModel",
+      "title": "Anima model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "anima"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3 0.6B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_06b"
+          }
+        },
+        "family": {
+          "value": "anima"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vaefile": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Qwen-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/AnimaVAE",
+      "inputs": {
+        "vae": {
+          "from": "n_vaefile:vae"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeAnima",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "masterpiece, best quality, score_7, safe, no humans, a red fox standing in fresh snow, snowy pine trees, mountains, winter, blue sky, outdoors, soft light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeAnima",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Control picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "mapping": {
+          "value": "inverse"
+        },
+        "normalise": {
+          "value": "percentile"
+        },
+        "near_white": {
+          "value": true
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_control": {
+      "type": "graft.core@1.0/ApplyControlPatch",
+      "title": "Control patch",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "patch": {
+          "value": {
+            "name": "*lllite-depth*",
+            "kind": "model_patch",
+            "arch": "anima"
+          }
+        },
+        "image": {
+          "from": "n_map:map"
+        },
+        "strength": {
+          "value": 1
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "resize": {
+          "value": "crop"
+        }
+      }
+    },
+    "n_save_map": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save control map",
+      "inputs": {
+        "images": {
+          "from": "n_map:map"
+        },
+        "filename_prefix": {
+          "value": "anima-lllite-depth-map"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "anima"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_control:positive"
+        },
+        "negative": {
+          "from": "n_control:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "sampler": {
+          "value": "er_sde"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "anima-lllite-depth"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vaefile": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            275
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            400,
+            525
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            775,
+            350
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1525,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1900,
+            0
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            700
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            350,
+            775
+          ]
+        },
+        "n_map": {
+          "pos": [
+            700,
+            800
+          ]
+        },
+        "n_control": {
+          "pos": [
+            1050,
+            700
+          ]
+        },
+        "n_save_map": {
+          "pos": [
+            1050,
+            1150
+          ]
+        }
+      }
+    }
+  }
+}

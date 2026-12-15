@@ -5,8 +5,13 @@ image, with typed wires, per-node caching and a canvas, so most of what you know
 what is named differently and what works differently. Node details are in [Nodes](nodes.md), the file format in
 [Workflows](workflows.md).
 
-Graft opens its own `.graft` files. A ComfyUI workflow is rebuilt on the canvas with the nodes below, and Add Node
-(Space) finds a node by its ComfyUI class name, so typing `KSampler` or `VAEDecode` leads to the Graft node.
+Graft converts ComfyUI workflows: open a ComfyUI `.json` (UI or API format) with File > Open, drop a ComfyUI PNG
+on the canvas, or paste a copied workflow. Each node becomes the Graft node in the table below that fits the model
+family of the workflow; reroutes and primitive nodes become wires and values, notes and groups become sticky notes
+and frames. A node Graft has no counterpart for becomes a sticky note with its values, and the note at the top of
+the converted graph lists everything that was not carried over (missing models, values Graft does not offer).
+Add Node (Space) also finds a node by its ComfyUI class name, so typing `KSampler` or `VAEDecode` leads to the
+Graft node.
 
 ## Your model folders work as they are
 
@@ -64,7 +69,7 @@ the architecture.
   Unload All Models give memory back without quitting.
 - **The workflow travels with the image.** Every PNG from Save Image carries the graph and a run manifest (models
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
-- **Several workflows, one window.** Each workflow is a tab; File > Open, the Library sidebar and the start screen
+- **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows panel and the start screen
   open more.
 - **Run count.** The number beside the Run button queues that many runs, each with its own seeds.
 
@@ -76,8 +81,8 @@ the architecture.
 | Find a node already in the graph | Ctrl+F |
 | Queue a run | Ctrl+Enter or the play button of the Run widget |
 | Cancel | Ctrl+. or Esc on the canvas |
-| A starter graph | Library sidebar > Templates, or the start screen |
-| Your own and the example workflows | Library sidebar > Workflows |
-| Past results | the Gallery sidebar and the Outputs panel |
+| A starter graph | the Workflows panel (Ctrl+6) under Templates, or the start screen |
+| Your own and the example workflows | the Workflows panel (Ctrl+6) under Recent and Examples |
+| Past results | the Outputs panel (Ctrl+3) |
 | Installed models | Window > Models (Ctrl+5) |
 | Check a graph without running it | Graph > Validate |

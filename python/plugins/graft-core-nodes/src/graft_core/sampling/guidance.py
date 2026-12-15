@@ -228,6 +228,9 @@ class Guided:
         self.spec = guidance or GuidanceSpec()
         self.cfg, self.rescale, self.max_batch = float(cfg), float(rescale), max(1, int(max_batch))
         self.tokens = getattr(model, "batch_tokens", None)
+        for hook in {id(h): h for h in (*self.wrappers, *self.combiners)}.values():
+            if callable(getattr(hook, "bind_sides", None)):  # regional attention coupling: the adapter and both sides
+                hook.bind_sides(model, self.positive, self.negative)
         self.time_mask: torch.Tensor | None = None
         self.on_sigma: Callable[[Guided, torch.Tensor], None] | None = None
         self.calls = 0

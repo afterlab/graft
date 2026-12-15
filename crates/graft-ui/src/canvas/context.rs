@@ -16,6 +16,7 @@ use super::context_menu::ContextMenu;
 use super::controls::Key;
 use super::hit::Hit;
 use super::menu_tree::CatTree;
+use super::model::{Value, WidgetKind};
 use super::project::is_fixed;
 use super::view::CanvasView;
 use super::wires::WireStyle;
@@ -49,6 +50,11 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The Models window on the model input `row` of node `ix` holds.
+    ModelInfo(u32, u32),
+    /// The selected node's help page / publish the subgraph to the user's node pack.
+    NodeHelp,
+    Publish,
     FrameSelection,
     SelectAll,
     /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
@@ -57,7 +63,13 @@ pub enum Command {
     Entry(usize),
     InsertNode(u32),
     AddReroute(u32, Point<f32>),
+    /// A sticky note at a graph point.
+    AddNote(Point<f32>),
     DeleteLink(u32),
+    /// Named wires: a link becomes a Set and a Get; a Get's Set is shown; a Set's Gets are selected.
+    ConvertToNamed(u32),
+    GoToSet(u32),
+    ShowGets(u32),
     WireStyleMenu,
     WireStyle(WireStyle),
     Minimap,
@@ -107,12 +119,19 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::ModelInfo(..) => "Model Info",
+            Command::NodeHelp => "Node Help",
+            Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
             Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert Node…",
             Command::AddReroute(..) => "Add Reroute",
+            Command::AddNote(_) => "Add Note",
             Command::DeleteLink(_) => "Delete Link",
+            Command::ConvertToNamed(_) => "Convert to Set/Get",
+            Command::GoToSet(_) => "Go to Set",
+            Command::ShowGets(_) => "Show Gets",
             Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
             Command::Minimap => "Minimap",
@@ -150,6 +169,9 @@ impl Command {
                 | Command::RemoveFrame(_)
                 | Command::DeleteFrameAll(_)
                 | Command::ApplyFix(..)
+                | Command::ConvertToNamed(_)
+                | Command::GoToSet(_)
+                | Command::ShowGets(_)
         ) {
             return None;
         }
@@ -192,11 +214,22 @@ impl CanvasView {
         use Command as C;
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
-            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => {
+                let mut items = self.node_menu(ix, self.reset_target(hit, at, canvas));
+                // A node that holds a model: the one under the pointer, else its first.
+                let on = match hit {
+                    Hit::Widget((_, row)) => Some(u32::from(row)),
+                    _ => None,
+                };
+                if let Some(row) = self.model_row(ix, on) {
+                    items.splice(0..0, [C::ModelInfo(ix, row), C::Separator]);
+                }
+                items
+            }
+            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::ConvertToNamed(w), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
-            _ => vec![C::Category(0), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
@@ -260,13 +293,38 @@ impl CanvasView {
             items.extend([C::ResetInput(key), C::Separator]);
         }
         items.extend([C::RunTo(self.is_output_node(ix)), C::Separator]);
+        match self.named_kind(ix) {
+            Some((super::wires::NamedKind::Set, _)) => items.extend([C::ShowGets(ix), C::Separator]),
+            Some((super::wires::NamedKind::Get, _)) => items.extend([C::GoToSet(ix), C::Separator]),
+            None => {}
+        }
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
-            items.extend([C::OpenGroup(ix), C::Ungroup]);
+            items.extend([C::OpenGroup(ix), C::Ungroup, C::Publish]);
+        }
+        if self.has_node_help() {
+            items.extend([C::Separator, C::NodeHelp]);
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
+    }
+
+    /// The model an input holds: a model field's file, or the first file of a list of models.
+    fn model_name(&self, ix: u32, row: u32) -> Option<String> {
+        let graph = self.shared.graph.borrow();
+        let input = graph.nodes.get(ix as usize)?.inputs.get(row as usize)?;
+        match (&input.widget, &input.value) {
+            (Some(WidgetKind::Model { .. }), Value::Text(name)) if !input.linked => Some(name.to_string()).filter(|n| !n.is_empty()),
+            (Some(WidgetKind::Rows { .. }), _) => crate::models::picker::row_request(input, 0).and_then(|(_, name)| name),
+            _ => None,
+        }
+    }
+
+    /// The input of node `ix` whose model "Model Info" is about: `on` when it holds one, else the first that does.
+    fn model_row(&self, ix: u32, on: Option<u32>) -> Option<u32> {
+        let rows = self.shared.graph.borrow().nodes.get(ix as usize)?.inputs.len() as u32;
+        on.into_iter().chain(0..rows).find(|row| self.model_name(ix, *row).is_some())
     }
 
     /// Whether the card `ix` is an output node (Save, Preview): its Run to Here reads "Run This Output".
@@ -400,6 +458,13 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::ModelInfo(ix, row) => {
+                if let Some(name) = self.model_name(ix, row) {
+                    cx.emit(super::CanvasEvent::ModelInfo { model: super::ModelName::Name(name) });
+                }
+            }
+            Command::NodeHelp => self.node_help(cx),
+            Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
             Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
@@ -408,7 +473,11 @@ impl CanvasView {
                 self.open_palette(at.unwrap_or_else(|| self.drop_point()), link, window, cx);
             }
             Command::AddReroute(w, p) => self.add_reroute(w, p, cx),
+            Command::AddNote(p) => self.add_note(p, window, cx),
             Command::DeleteLink(w) => self.delete_link(w, cx),
+            Command::ConvertToNamed(w) => self.convert_to_named(w, cx),
+            Command::GoToSet(ix) => self.go_to_set(ix, cx),
+            Command::ShowGets(ix) => self.show_gets(ix, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),

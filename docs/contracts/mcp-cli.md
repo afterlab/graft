@@ -164,7 +164,7 @@ Plugins. Without `GRAFT_PLUGIN_DIRS` the built-in packs are `python/plugins` of 
 
 `run` prints one progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
 and the output paths at the end. Default is attach-if-running, else headless; `--attach` submits to the
-running app's queue (outputs appear in its gallery). Exit codes: 0 success, 1 run failed, 2 validation
+running app's queue (outputs appear in its Outputs panel). Exit codes: 0 success, 1 run failed, 2 validation
 errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
 
 **Implementation notes.**

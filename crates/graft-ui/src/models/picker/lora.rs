@@ -141,7 +141,8 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
                                 .child(row.leaf.clone()),
                         )
                         .child(badges)
-                        .children(base.map(|b| chip(b, tk::ColorRole::Accent))),
+                        .children(base.map(|b| chip(b, tk::ColorRole::Accent)))
+                        .child(crate::models::render::info_button(ix, &row.entry.path, cx)),
                 )
                 .child(words_line(&words))
                 .child(

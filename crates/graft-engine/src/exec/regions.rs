@@ -8,6 +8,7 @@ use super::{
     body::{RKind, RegionData},
 };
 use crate::value::{Value, run_ident, sub_ident};
+use futures::FutureExt;
 use graft_compile::{Exhausted, PlanInput, PlanNode};
 use graft_types::*;
 use std::{collections::BTreeMap, sync::Arc};
@@ -162,7 +163,25 @@ impl Cx<'_> {
                 self.child(&self.r.body, ps, e as u64, &format!("[{e}]"))
             })
             .collect();
-        let results = futures::future::join_all(children.iter().map(run_child)).await;
+        // Each element's output nodes run after the previous element ended, so the files they number
+        // follow the list order; everything else of the elements still runs concurrently.
+        let mut ends = Vec::with_capacity(len);
+        let mut prev: Option<tokio::sync::oneshot::Receiver<()>> = None;
+        for child in &children {
+            let (end, ended) = tokio::sync::oneshot::channel::<()>();
+            if let Some(p) = prev.take() {
+                child.order_after(p.map(|_| ()).boxed().shared());
+            }
+            prev = Some(ended);
+            ends.push(end);
+        }
+        let results =
+            futures::future::join_all(children.iter().zip(ends).map(|(child, end)| async move {
+                let r = run_child(child).await;
+                drop(end); // the next element's output nodes may run now
+                r
+            }))
+            .await;
         let mut per: Vec<BTreeMap<PortName, Value>> = Vec::with_capacity(len);
         for r in results {
             per.push(r?);

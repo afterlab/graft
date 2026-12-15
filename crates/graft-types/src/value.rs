@@ -62,16 +62,71 @@ pub struct ModelRef {
     pub sources: Vec<ModelSource>,
 }
 
+/// Whether a file of this kind only works with its own model family, so "any file" is no answer.
+pub fn needs_family(kind: &ModelKind) -> bool {
+    matches!(
+        kind.as_str(),
+        "checkpoint"
+            | "diffusion_model"
+            | "vae"
+            | "text_encoder"
+            | "lora"
+            | "controlnet"
+            | "ipadapter"
+            | "identity_adapter"
+            | "clip_vision"
+            | "model_patch"
+            | "style_model"
+    )
+}
+
+/// The release a family's autoencoder or text encoder slot needs, by its published file name.
+fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
+    Some(match (kind, arch) {
+        ("vae", "qwen_image") => "the Qwen-Image VAE (qwen_image_vae.safetensors)",
+        ("vae", "qwen_image.layered") => {
+            "the Qwen-Image-Layered VAE (qwen_image_layered_vae.safetensors)"
+        }
+        ("vae", "qwen_image21") => "the Qwen-Image 2.1 VAE (qwen_image_2.1_vae_bf16.safetensors)",
+        ("vae", "flux2") => "the FLUX.2 VAE (flux2-vae.safetensors)",
+        ("vae", a) if a == "flux1" || a.starts_with("flux1.") => "the FLUX.1 VAE (ae.safetensors)",
+        ("vae", "sdxl") => "an SDXL VAE (sdxl_vae.safetensors)",
+        ("vae", "sd15") => "an SD 1.x VAE (vae-ft-mse-840000-ema-pruned.safetensors)",
+        ("text_encoder", "clip_l") => "the CLIP-L text encoder (clip_l.safetensors)",
+        ("text_encoder", "t5xxl") => "the T5-XXL text encoder (t5xxl_fp8_e4m3fn.safetensors)",
+        ("text_encoder", "qwen25vl_7b") => "the Qwen2.5-VL 7B text encoder",
+        ("text_encoder", "qwen3vl_4b") => "the Qwen3-VL 4B text encoder",
+        ("text_encoder", "qwen3vl_8b") => "the Qwen3-VL 8B text encoder",
+        ("text_encoder", "qwen3_06b") => "the Qwen3 0.6B text encoder",
+        ("text_encoder", "qwen3_4b") => "the Qwen3 4B text encoder",
+        ("text_encoder", "qwen3_8b") => "the Qwen3 8B text encoder",
+        ("text_encoder", "qwen35_9b") => "the Qwen3.5 9B text encoder",
+        ("text_encoder", "mistral3_24b") => "the Mistral-Small-3 24B text encoder",
+        _ => return None,
+    })
+}
+
 impl ModelRef {
     /// What to tell the user when nothing resolves: the name is a pattern (it holds a `*`: "any
     /// installed file of this kind that matches") for examples and templates, else a file name.
     pub fn not_installed(&self) -> String {
         if self.name.contains('*') {
-            format!(
-                "no installed {} file matches {}",
-                self.kind.as_str(),
-                self.name
-            )
+            let kind = self.kind.as_str();
+            let arch = self.arch.as_ref().map(|a| a.as_str());
+            let named = match self.name.as_str() {
+                "*" => String::new(),
+                pattern => format!(" whose name matches {pattern}"),
+            };
+            match (arch, arch.and_then(|a| release_of(kind, a))) {
+                (_, Some(release)) => {
+                    format!("no installed {kind} file fits: this slot needs {release}{named}")
+                }
+                (Some(arch), None) => format!("no installed {kind} file fits {arch}{named}"),
+                (None, None) if self.name == "*" && needs_family(&self.kind) => format!(
+                    "choose a {kind} file: this slot does not say which model family it is for"
+                ),
+                (None, None) => format!("no installed {kind} file matches {}", self.name),
+            }
         } else {
             format!("{} is not installed", self.name)
         }

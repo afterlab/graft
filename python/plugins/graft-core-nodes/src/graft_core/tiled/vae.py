@@ -13,6 +13,7 @@ from typing import Iterator
 import graft as g
 import torch
 
+from graft_core.components.vae.registry import DEFAULT, vae_for
 from graft_core.loading.vae import decode as vae_decode
 
 
@@ -22,6 +23,9 @@ class TileCodec:
             raise g.UserError("vae.no_encoder: this VAE has no encoder, so it cannot encode tiles for the upscale")
         self.ctx, self.handle, self.tiled_decode = ctx, vae, tiled_decode
         self.entry = ctx.models.materialize(vae)
+        # A registered VAE other than the KL autoencoder (FLUX.2's patchified one) encodes and decodes through its own functions.
+        named = vae.descriptor.get("vae")
+        self.custom = vae_for(vae.descriptor) if named and named != DEFAULT else None
 
     @contextmanager
     def active(self) -> Iterator["TileCodec"]:
@@ -37,6 +41,8 @@ class TileCodec:
     def encode(self, image: torch.Tensor) -> torch.Tensor:
         """`[1, 3, H, W]` in 0..1 (H and W multiples of the family's pixel multiple) to a model-space latent."""
         vae = self.vae
+        if self.custom is not None:
+            return self.custom.encode(vae, image, check=self.ctx.check_cancelled)
         param = next(vae.encoder.parameters())
         x = (image.to(param.device, param.dtype) * 2.0 - 1.0)
         z = vae.encode(x).latent_dist.mean.float()
@@ -47,6 +53,8 @@ class TileCodec:
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
         """A model-space latent to `[1, 3, H, W]` in 0..1 on the CPU, through the VAE's own tiling when asked."""
         vae = self.vae
+        if self.custom is not None:
+            return self.custom.decode(vae, latent, tile=1024 if self.tiled_decode else None, overlap=128, check=self.ctx.check_cancelled)
         was = bool(getattr(vae, "use_tiling", False))
         if self.tiled_decode and not was:
             vae.enable_tiling()

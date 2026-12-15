@@ -2,6 +2,8 @@
 
 Layouts (contract control-media.md section 3; key prefixes `control_model.` / `controlnet.` optional):
 
+- SD 1.x (v1.1 release set and v1.0): the same two layouts without the SDXL pooled-text embedding, with a cross-attention
+  width of 768 (`family sd15`); one single-type model per control type, no union;
 - diffusers `ControlNetModel`: `controlnet_cond_embedding.conv_in.weight` + `add_embedding.linear_1.weight`
   with 2816 inputs (SDXL's pooled text + size embeddings);
 - diffusers `ControlNetUnionModel`: the same plus `task_embedding` or `control_add_embedding.linear_1.weight`;
@@ -39,8 +41,12 @@ from graft_core.loading.state_dict import open_state_dict, read_header
 
 LOADER = "graft_control.sdxl_controlnet"
 PREFIXES = ("control_model.", "controlnet.")
-FAMILY_SDXL, FAMILY_UNION = "sdxl", "sdxl_union"
+FAMILY_SDXL, FAMILY_UNION, FAMILY_SD15 = "sdxl", "sdxl_union", "sd15"
 SDXL_ADM_DIM = 2816
+SD15_CROSS = 768
+SD2_CROSS = 1024  # SD 2.x (OpenCLIP text): recognised to refuse it by name
+SD15_ATTN2 = {"diffusers": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight",
+              "ldm": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight"}
 CONFIG_DIR = Path(__file__).resolve().parent / "configs"
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
 FP8 = "fp8_e4m3fn"
@@ -64,7 +70,7 @@ def _nbytes(shapes: Mapping[str, Any], dtype: str) -> int:
 
 @dataclass(frozen=True)
 class Detected:
-    family: str  # sdxl | sdxl_union
+    family: str  # sdxl | sdxl_union | sd15
     layout: str  # diffusers | ldm
     prefix: str  # stripped before loading ("" when none)
 
@@ -74,6 +80,16 @@ def _shape(shapes: Mapping[str, Any], key: str) -> tuple[int, ...] | None:
     if s is None:
         return None
     return tuple(getattr(s, "shape", s))
+
+
+def is_sd2_controlnet(shapes: Mapping[str, Any]) -> bool:
+    """Whether the tensors are an SD 2.x ControlNet: an SD-layout ControlNet whose cross attention takes 1024 inputs."""
+    for prefix in ("", *PREFIXES):
+        for layout, probe in (("diffusers", "controlnet_cond_embedding.conv_in.weight"), ("ldm", "input_hint_block.0.weight")):
+            cross = _shape(shapes, prefix + SD15_ATTN2[layout])
+            if prefix + probe in shapes and cross is not None and cross[-1] == SD2_CROSS:
+                return True
+    return False
 
 
 def detect_controlnet(shapes: Mapping[str, Any]) -> Detected | None:
@@ -90,12 +106,21 @@ def detect_controlnet(shapes: Mapping[str, Any]) -> Detected | None:
         if has("input_hint_block.0.weight") and has("zero_convs.0.0.weight") and label is not None and label[-1] == SDXL_ADM_DIM:
             union = has("task_embedding") or has("control_add_embedding.0.weight")
             return Detected(FAMILY_UNION if union else FAMILY_SDXL, "ldm", prefix)
+        if adm is None and label is None:
+            for layout, probe in (("diffusers", "controlnet_cond_embedding.conv_in.weight"), ("ldm", "input_hint_block.0.weight")):
+                cross = _shape(shapes, prefix + SD15_ATTN2[layout])
+                if has(probe) and cross is not None and cross[-1] == SD15_CROSS and (layout == "diffusers" or has("zero_convs.0.0.weight")):
+                    return Detected(FAMILY_SD15, layout, prefix)
     return None
 
 
 @cache
 def _vendored(name: str) -> dict[str, Any]:
     return json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
+
+
+def arch_of(family: str) -> str:
+    return "sd15" if family == FAMILY_SD15 else "sdxl"
 
 
 def _model_class(family: str):
@@ -118,6 +143,8 @@ def _infer(base: dict[str, Any], shapes: Mapping[str, Any], family: str) -> dict
         blocks = {int(m.group(1)) for k in shapes if (m := re.match(rf"down_blocks\.{i}\.attentions\.0\.transformer_blocks\.(\d+)\.", k))}
         depth.append(max(blocks) + 1 if blocks else 1)
     cfg["transformer_layers_per_block"] = depth
+    if family == FAMILY_SD15 and (proj := _shape(shapes, "down_blocks.0.attentions.0.proj_in.weight")) is not None:
+        cfg["use_linear_projection"] = len(proj) == 2  # the v1.x releases use 1x1 convolutions, some re-saves linear layers
     widths, j = [], 0
     while (s := _shape(shapes, f"controlnet_cond_embedding.blocks.{j}.weight")) is not None:
         if j % 2 == 1:  # every second conv changes the width (diffusers ControlNetConditioningEmbedding)
@@ -157,11 +184,15 @@ def resolve_config(path: Path, detected: Detected, shapes: Mapping[str, Any]) ->
                 cfg["num_control_type"] = task[0]  # some union releases ship a single-type config
             if _fits(cfg, detected.family, shapes):
                 return cfg, "sibling"
-    name = "sdxl_union.json" if detected.family == FAMILY_UNION else "sdxl_controlnet.json"
-    cfg = _infer(_vendored(name), shapes, detected.family)
+    cfg = _infer(_vendored(_vendored_name(detected.family)), shapes, detected.family)
     if not _fits(cfg, detected.family, shapes):
-        raise g.ModelLoadError(f"{path.name}: an SDXL ControlNet whose tensors fit neither its config.json nor the vendored SDXL config")
+        raise g.ModelLoadError(f"{path.name}: a {arch_of(detected.family).upper()} ControlNet whose tensors fit neither its config.json "
+                               "nor the vendored config")
     return cfg, "vendored"
+
+
+def _vendored_name(family: str) -> str:
+    return {FAMILY_UNION: "sdxl_union.json", FAMILY_SD15: "sd15_controlnet.json"}.get(family, "sdxl_controlnet.json")
 
 
 def _strip(state: Mapping[str, Any], prefix: str) -> dict[str, Any]:
@@ -175,7 +206,7 @@ def _converted(state: dict[str, Any], layout: str, family: str) -> dict[str, Any
         return state
     from diffusers.loaders.single_file_utils import DIFFUSERS_TO_LDM_MAPPING, convert_controlnet_checkpoint
 
-    base = _vendored("sdxl_union.json" if family == FAMILY_UNION else "sdxl_controlnet.json")
+    base = _vendored(_vendored_name(family))
     out = convert_controlnet_checkpoint(state, base)
     # The converter leaves out SDXL's pooled-text/size embedding MLP (label_emb); map it with diffusers' own table.
     for new, old in DIFFUSERS_TO_LDM_MAPPING["controlnet"]["addition_embed_type"].items():
@@ -206,7 +237,7 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
     header, _ = read_header(path)
     detected = detect_controlnet(header)
     if detected is None:
-        raise g.UserError(f"{path.name} is not an SDXL ControlNet (diffusers, union or LDM layout)")
+        raise g.UserError(f"{path.name} is not an SDXL or SD 1.x ControlNet (diffusers, union or LDM layout)")
     shapes = _strip(header, detected.prefix)
     if detected.layout == "ldm":
         shapes = {k: tuple(v.shape) for k, v in _converted(_meta_tensors(shapes), "ldm", detected.family).items() if v is not None}
@@ -215,7 +246,7 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
     return {
         "loader": LOADER,
         "key": manager_key(identity, dtype),
-        "arch": "sdxl",
+        "arch": arch_of(detected.family),
         "name": name or path.stem,
         "path": str(path),
         "file": {"sha256": identity, "path": str(path)},

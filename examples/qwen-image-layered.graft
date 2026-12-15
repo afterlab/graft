@@ -1,0 +1,283 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "f9271359-84d6-434d-ac61-8dd108d84e73",
+  "meta": {
+    "title": "Qwen-Image-Layered, split a picture into RGBA layers",
+    "description": "Qwen-Image-Layered (a Q4_K_M GGUF) splits input/source.png into 4 RGBA layers at the 640 bucket, 30 steps, true CFG 4 with an empty negative, fixed seed 777; each layer is saved as a transparent PNG. The caption is the SDXL basic example's prompt, the picture the batch sets as input/source.png; write a caption of your own picture otherwise. Look at every layer PNG: separate objects on transparency that stack back to the picture.",
+    "tags": [
+      "qwen-image",
+      "layered",
+      "rgba",
+      "gguf",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image.layered"
+          }
+        },
+        "variant": {
+          "value": "layered"
+        },
+        "budget_gb": {
+          "value": 12
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image.layered"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 777
+          }
+        }
+      }
+    },
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Caption of the picture",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_in": {
+      "type": "graft.core@1.0/QwenImageLayeredInput",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_img:image"
+        },
+        "layers": {
+          "value": 4
+        },
+        "resolution": {
+          "value": "640"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_in:positive"
+        },
+        "negative": {
+          "from": "n_in:negative"
+        },
+        "latent": {
+          "from": "n_in:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/QwenImageLayeredDecode",
+      "title": "RGBA layers",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:layers"
+        },
+        "alpha": {
+          "from": "n_decode:alphas"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-layered"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_img": {
+          "pos": [
+            400,
+            250
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            800
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_in": {
+          "pos": [
+            775,
+            250
+          ]
+        },
+        "n_base": {
+          "pos": [
+            775,
+            650
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1150,
+            250
+          ]
+        }
+      }
+    }
+  }
+}

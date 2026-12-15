@@ -18,8 +18,6 @@ from graft import In, Out
 from graft_core.components.vae import wan
 
 _FULL = ["encoder"]
-g.arch_spec("qwen_image", "Wan 2.1 / Qwen-Image VAE", latent={"channels": 16, "downscale": 8})
-g.arch_spec("qwen_image.layered", "Qwen-Image-Layered RGBA VAE", parent="qwen_image")
 for _arch, _title, _z, _img, _kt in (("qwen_image", "Wan 2.1 / Qwen-Image VAE", 16, 3, 3),
                                       ("qwen_image.layered", "Qwen-Image-Layered RGBA VAE", 16, 4, 3),
                                       ("qwen_image21", "Qwen-Image 2.1 RGBA VAE", 64, 4, 1)):

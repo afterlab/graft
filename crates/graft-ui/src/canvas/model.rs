@@ -95,6 +95,15 @@ pub enum WidgetKind {
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
     Curve { rgb: bool },
+    /// OpenPose keypoint JSON, edited in the pose editor over the image the node's `image_port` input holds.
+    Pose { image_port: Option<SharedString> },
+    /// Boxes (`x0,y0,x1,y1; …` in 0..1) drawn over the image `image_port` holds; `single` keeps one.
+    Bbox { image_port: Option<SharedString>, single: bool },
+    /// Points (`x,y; …` in 0..1) clicked on the image `image_port` holds.
+    Points { image_port: Option<SharedString> },
+    /// The `x` of a crop rectangle (with the node's `y`, `width`, `height`) drawn over the image
+    /// `image_port` holds; `min`/`max`/`step` are `x`'s own bounds.
+    Crop { image_port: Option<SharedString>, min: f64, max: f64, step: f64 },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
@@ -121,6 +130,10 @@ impl WidgetKind {
             WidgetKind::File { .. } => "file",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
+            WidgetKind::Pose { .. } => "pose",
+            WidgetKind::Bbox { .. } => "bbox",
+            WidgetKind::Points { .. } => "points",
+            WidgetKind::Crop { .. } => "crop",
             WidgetKind::Model { .. } => "model",
             WidgetKind::Rows { .. } => "rows",
         }
@@ -259,11 +272,14 @@ pub struct InputRow {
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
+    /// A select whose options read differently from the text a pick writes (a Get's name picker lists
+    /// "name · Type"): the text written for each option.
+    pub picks: Option<Rc<[SharedString]>>,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None, picks: None }
     }
 }
 
@@ -425,6 +441,8 @@ pub struct CanvasGraph {
     pub wires: Vec<Wire>,
     pub reroutes: Vec<Reroute>,
     pub frames: Vec<Frame>,
+    /// Named wires (Set, Get) by node index: drawn between the cards while one of them is hovered.
+    pub named: Vec<(u32, u32)>,
     /// Per node, per input: the wire feeding it (an input with a link shows no widget).
     linked: Vec<Vec<Option<u32>>>,
 }
@@ -446,7 +464,7 @@ impl CanvasGraph {
             }
             super::rows::relayout(n);
         }
-        Self { nodes, wires, reroutes, frames, linked }
+        Self { nodes, wires, reroutes, frames, named: Vec::new(), linked }
     }
 
     pub fn is_empty(&self) -> bool {

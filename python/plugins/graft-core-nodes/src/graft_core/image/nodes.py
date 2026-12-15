@@ -1,3 +1,5 @@
 """Imports every image node module so one `modules` entry in pyproject collects them all."""
 
-from graft_core.image import alpha, batch, color, composite, crop, folder, info, load, lut, save, scale, upscale  # noqa: F401
+from graft_core.image import (  # noqa: F401
+    alpha, batch, color, color_match, composite, crop, curves, folder, info, load, lut, save, scale, stylize, upscale,
+)

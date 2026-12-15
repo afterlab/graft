@@ -348,6 +348,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             if let Some(&mode) = framed.get(id) {
                 (view.dimmed, view.bypassed) = (mode == NodeMode::Muted, mode == NodeMode::Bypass);
             }
+            super::wires::named_view(&mut view, n, doc_nodes, editor, &scope);
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
                 row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
@@ -410,5 +411,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
         let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
         nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
     }
-    CanvasGraph::new(nodes, wires, reroutes, frames)
+    let mut graph = CanvasGraph::new(nodes, wires, reroutes, frames);
+    graph.named = super::wires::named_pairs(&graph, doc_nodes);
+    graph
 }

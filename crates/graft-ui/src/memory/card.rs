@@ -8,8 +8,9 @@ use graft_core::{Residency, Tier};
 use graft_engine::{MemUse, ResidentModel};
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
-use super::{Over, gib, size_text};
+use super::{Over, gib, nearly_full, size_text};
 use crate::chrome;
+use crate::icons::{Icon, icon};
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, text_button};
@@ -194,6 +195,22 @@ impl Shell {
                     gib(g.vram_total)
                 ))
         });
+        let full = [("VRAM", state.vram), ("RAM", state.ram)]
+            .into_iter()
+            .filter(|(_, m)| m.is_some_and(|m| nearly_full(m.used, m.total)))
+            .map(|(name, _)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(icon(
+                        Icon::Warning,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Foreground,
+                    ))
+                    .child(format!("{name} is nearly full"))
+            })
+            .collect::<Vec<_>>();
         let list = if models.is_empty() {
             div()
                 .type_role(tk::TypeRole::Ui)
@@ -295,6 +312,7 @@ impl Shell {
                     this.memory_close(cx);
                 }))
                 .child(head)
+                .children(full)
                 .children(gpus)
                 .child(list)
                 .children(pinned_host)

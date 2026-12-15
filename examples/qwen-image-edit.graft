@@ -1,0 +1,308 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "ec83eb63-c67c-4d2f-a5c0-27ba88d1bc34",
+  "meta": {
+    "title": "Qwen-Image-Edit 2511, edit a picture",
+    "description": "Qwen-Image-Edit 2511 (a Q4_K_M GGUF) edits input/source.png by instruction (the batch sets it to the SDXL basic example's cabin): the text encoder reads the picture, the VAE encodes it as the reference, the output keeps its aspect at about 1 MP; 20 steps, true CFG 4, the transformer at a 12 GB VRAM budget (fixed seed 42). Look for the scene kept and the change applied.",
+    "tags": [
+      "qwen-image",
+      "edit",
+      "gguf",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*edit*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "edit_2511"
+        },
+        "budget_gb": {
+          "value": 12
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1.05
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_size": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "Output size (the first picture at about 1 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Edit instruction",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "turn the scene into a bright summer day: green trees, no snow, a clear blue sky, keep every building exactly as it is"
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_size:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-edit-2511"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            400,
+            250
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            400,
+            800
+          ]
+        },
+        "n_size": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            775,
+            250
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            775,
+            600
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            525
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1150,
+            750
+          ]
+        }
+      }
+    }
+  }
+}

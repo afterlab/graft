@@ -75,14 +75,6 @@ pub(super) fn clock(at: SystemTime) -> String {
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
-/// A stable colour per source tag.
-pub(super) fn source_ink(source: &str) -> tk::ColorRole {
-    let hash = source
-        .bytes()
-        .fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b));
-    tk::ColorRole::Label((hash % 8) as u8 + 1)
-}
-
 pub struct LogPanel {
     pub(super) focus: FocusHandle,
     pub(super) bridge: Entity<EngineBridge>,

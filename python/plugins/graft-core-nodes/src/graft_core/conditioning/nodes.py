@@ -12,6 +12,7 @@ from graft_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
 from graft_core.loras.engine import use_model
 from graft_core.sampling.models import size_ids
 from graft_core.sdxl.descriptors import DEFAULT_LAST_LAYER
+from graft_core.text.schedule import schedulable
 
 
 
@@ -42,6 +43,7 @@ from graft_core.sdxl.descriptors import DEFAULT_LAST_LAYER
     cache="disk",
     comfy=g.comfy("CLIPTextEncode", inputs={}, outputs=["conditioning"], widgets=["text"]),
 )
+@schedulable("text")
 def text_encode_sdxl(ctx: g.Context, *, clip: g.ModelHandle, text: str, width: int, height: int, crop_w: int, crop_h: int,
                      target_width: int, target_height: int, weighting: str) -> dict:
     last = int(clip.descriptor.get("last_layer", DEFAULT_LAST_LAYER))
@@ -119,8 +121,8 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
         In("conditioning", "Conditioning<A>"),
         In("latent", "Latent<A>"),
         In("desc", "String", default="", advanced=True, description="What the reference shows (layout families)."),
-        In("src_bbox", "String", default="", advanced=True, description="The part of the reference meant: x0, y0, x1, y1 in 0..1."),
-        In("tgt_bbox", "String", default="", advanced=True, description="Where it goes in the output: x0, y0, x1, y1 in 0..1."),
+        In("src_bbox", "String", default="", advanced=True, widget=g.w.bbox(single=True), description="The part of the reference meant: x0, y0, x1, y1 in 0..1."),
+        In("tgt_bbox", "String", default="", advanced=True, widget=g.w.bbox(single=True), description="Where it goes in the output: x0, y0, x1, y1 in 0..1."),
     ],
     outputs=[Out("conditioning", "Conditioning<A>")],
     device="cpu",

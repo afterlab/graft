@@ -1,0 +1,440 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-9f42-7d10-8c5e-6b2d7a41e0c3",
+  "meta": {
+    "title": "Detail pass",
+    "description": "Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3.",
+    "tags": [
+      "DetailPass",
+      "detail pass",
+      "detailer",
+      "adetailer",
+      "redraw regions",
+      "fix hands",
+      "fix faces",
+      "crop and stitch",
+      "refine masks"
+    ],
+    "category": "detail",
+    "category_labels": {
+      "detail": "Detail and Restore"
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_filter": {
+      "type": "graft.core@1.0/FilterMasks",
+      "title": "Pick regions",
+      "inputs": {}
+    },
+    "n_grow": {
+      "type": "graft.core@1.0/MaskGrow",
+      "inputs": {
+        "mask": {
+          "from": "n_filter:masks"
+        },
+        "tapered": {
+          "value": true
+        }
+      }
+    },
+    "n_crop": {
+      "type": "graft.core@1.0/CropToMask",
+      "inputs": {
+        "mask": {
+          "from": "n_grow:mask"
+        },
+        "multiple_of": {
+          "value": 8
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "image": {
+          "from": "n_crop:image"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.1/Sampler",
+      "title": "Redraw region",
+      "inputs": {
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "region": {
+          "from": "n_crop:crop"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_stitch": {
+      "type": "graft.core@1.0/StitchCrops",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "masks": {
+          "from": "n_crop:mask"
+        },
+        "crops": {
+          "from": "n_crop:crop"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "Image",
+        "label": "Image",
+        "bind": [
+          "n_crop:image",
+          "n_stitch:base"
+        ]
+      },
+      {
+        "name": "masks",
+        "type": "List<Mask>",
+        "label": "Masks",
+        "bind": [
+          "n_filter:masks"
+        ]
+      },
+      {
+        "name": "labels",
+        "type": "List<String>",
+        "label": "Labels (optional)",
+        "bind": [
+          "n_filter:labels"
+        ]
+      },
+      {
+        "name": "scores",
+        "type": "List<Float>",
+        "label": "Scores (optional)",
+        "bind": [
+          "n_filter:scores"
+        ]
+      },
+      {
+        "name": "model",
+        "type": "Model<A>",
+        "label": "Model",
+        "bind": [
+          "n_samp:model"
+        ]
+      },
+      {
+        "name": "positive",
+        "type": "Conditioning<A>",
+        "label": "Positive",
+        "bind": [
+          "n_samp:positive"
+        ]
+      },
+      {
+        "name": "negative",
+        "type": "Conditioning<A>",
+        "label": "Negative",
+        "bind": [
+          "n_samp:negative"
+        ]
+      },
+      {
+        "name": "vae",
+        "type": "Vae<A>",
+        "label": "VAE",
+        "bind": [
+          "n_enc:vae",
+          "n_dec:vae"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "default": {
+          "mode": "random",
+          "value": 0
+        },
+        "bind": [
+          "n_samp:seed"
+        ]
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "default": 20,
+        "constraints": {
+          "min": 1,
+          "max": 200,
+          "step": 1
+        },
+        "bind": [
+          "n_samp:steps"
+        ]
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "default": 6,
+        "constraints": {
+          "min": 0,
+          "max": 30,
+          "step": 0.1
+        },
+        "bind": [
+          "n_samp:cfg"
+        ]
+      },
+      {
+        "name": "sampler",
+        "type": "String",
+        "label": "Sampler",
+        "default": "dpmpp_2m",
+        "constraints": {
+          "choices": [
+            "euler",
+            "euler_ancestral",
+            "dpmpp_2m",
+            "dpmpp_2m_sde",
+            "dpmpp_sde",
+            "dpmpp_3m_sde",
+            "ddim",
+            "uni_pc"
+          ]
+        },
+        "bind": [
+          "n_samp:sampler"
+        ]
+      },
+      {
+        "name": "scheduler",
+        "type": "String",
+        "label": "Scheduler",
+        "default": "karras",
+        "constraints": {
+          "choices": [
+            "normal",
+            "karras",
+            "exponential",
+            "sgm_uniform",
+            "simple",
+            "beta"
+          ]
+        },
+        "bind": [
+          "n_samp:scheduler"
+        ]
+      },
+      {
+        "name": "denoise",
+        "type": "Float",
+        "label": "Denoise",
+        "default": 0.4,
+        "constraints": {
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        "bind": [
+          "n_samp:denoise"
+        ]
+      },
+      {
+        "name": "padding",
+        "type": "Int",
+        "label": "Crop padding",
+        "default": 32,
+        "constraints": {
+          "min": 0,
+          "max": 1024,
+          "step": 1
+        },
+        "bind": [
+          "n_crop:padding"
+        ]
+      },
+      {
+        "name": "target_side",
+        "type": "Int",
+        "label": "Crop size",
+        "default": 1024,
+        "constraints": {
+          "min": 0,
+          "max": 4096,
+          "step": 8
+        },
+        "bind": [
+          "n_crop:target_side"
+        ]
+      },
+      {
+        "name": "feather",
+        "type": "Int",
+        "label": "Feather",
+        "default": 16,
+        "constraints": {
+          "min": 0,
+          "max": 1024,
+          "step": 1
+        },
+        "bind": [
+          "n_stitch:feather"
+        ]
+      },
+      {
+        "name": "grow",
+        "type": "Int",
+        "label": "Grow mask",
+        "default": 8,
+        "constraints": {
+          "min": -1024,
+          "max": 1024,
+          "step": 1
+        },
+        "bind": [
+          "n_grow:pixels"
+        ]
+      },
+      {
+        "name": "min_area",
+        "type": "Float",
+        "label": "Min area",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 1,
+          "step": 0.0005
+        },
+        "bind": [
+          "n_filter:min_area"
+        ]
+      },
+      {
+        "name": "max_area",
+        "type": "Float",
+        "label": "Max area",
+        "default": 1,
+        "constraints": {
+          "min": 0,
+          "max": 1,
+          "step": 0.0005
+        },
+        "bind": [
+          "n_filter:max_area"
+        ]
+      },
+      {
+        "name": "order",
+        "type": "String",
+        "label": "Order",
+        "default": "left_right",
+        "constraints": {
+          "choices": [
+            "none",
+            "area",
+            "left_right",
+            "top_bottom",
+            "score"
+          ]
+        },
+        "bind": [
+          "n_filter:order"
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "Int",
+        "label": "Max regions",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 1000,
+          "step": 1
+        },
+        "bind": [
+          "n_filter:limit"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_stitch:image",
+        "label": "Image"
+      },
+      {
+        "name": "count",
+        "from": "n_filter:count",
+        "label": "Regions redrawn"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_filter": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_grow": {
+          "pos": [
+            340,
+            0
+          ]
+        },
+        "n_crop": {
+          "pos": [
+            680,
+            0
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            1020,
+            260
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            1360,
+            260
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1700,
+            260
+          ]
+        },
+        "n_stitch": {
+          "pos": [
+            2040,
+            260
+          ]
+        }
+      }
+    }
+  }
+}

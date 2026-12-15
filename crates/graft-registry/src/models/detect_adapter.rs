@@ -1,6 +1,6 @@
 //! LoRA-family rules: the adapter flavour from the tensor suffixes, the architecture from the key
 //! naming and the width of the cross-attention key projection (768 inputs: SD 1.x, 2048: SDXL).
-//! Krea 2 and Qwen-Image 2.1 files are told apart by their own module names (the families'
+//! Krea 2, Qwen-Image and Qwen-Image 2.1 files are told apart by their own module names (the families'
 //! `lora_keys.py`), with or without the `diffusion_model.` / `transformer.` / ai-toolkit prefixes
 //! and in kohya's underscored form.
 
@@ -20,6 +20,7 @@ struct Scan {
     flux_diffusers: bool,
     krea2: bool,
     qwen_image21: bool,
+    qwen_image: bool,
     cross_attn_in: Option<u64>,
 }
 
@@ -69,6 +70,18 @@ fn qwen_image21_key(seg: &[String], t: &super::TensorMeta, up: bool) -> bool {
         || (at(0, "img") && at(1, "in") && up && t.shape.first() == Some(&4096))
 }
 
+/// Qwen-Image (20B): 60 `transformer_blocks` of width 3072 with an `img_mlp` / `txt_mlp` each. FLUX.1 in
+/// diffusers names shares `transformer_blocks.N.attn` at the same width, but has 19 of them and a `ff` MLP.
+fn qwen_image_key(seg: &[String], t: &super::TensorMeta) -> bool {
+    let at = |i: usize, s: &str| seg.get(i).is_some_and(|x| x == s);
+    if !(at(0, "transformer") && at(1, "blocks") && t.shape.contains(&3072)) {
+        return false;
+    }
+    let block = seg.get(2).and_then(|n| n.parse::<u32>().ok());
+    let mlp = (at(3, "img") || at(3, "txt")) && at(4, "mlp") && at(5, "net");
+    mlp || (at(3, "attn") && block.is_some_and(|n| n >= 19))
+}
+
 fn scan(h: &Header) -> Scan {
     let mut s = Scan::default();
     for (k, t) in &h.tensors {
@@ -97,6 +110,7 @@ fn scan(h: &Header) -> Scan {
         let up = k.ends_with(".lora_up.weight") || k.contains(".lora_B.");
         s.krea2 |= krea2_key(&seg);
         s.qwen_image21 |= qwen_image21_key(&seg, t, up);
+        s.qwen_image |= qwen_image_key(&seg, t);
     }
     s
 }
@@ -127,6 +141,11 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
         (
             Some("qwen_image21"),
             "Qwen-Image 2.1 keys (modulation.N, img_mlp.gate_up / gate_layer or a 4096-wide img_in)",
+        )
+    } else if s.qwen_image {
+        (
+            Some("qwen_image"),
+            "Qwen-Image keys (transformer_blocks of width 3072 with img_mlp / txt_mlp, or more than FLUX.1's 19)",
         )
     } else if s.flux_kohya || s.xlabs || (s.flux_diffusers && s.lora_ab) {
         (Some("flux1"), "FLUX double/single block keys")
@@ -267,6 +286,31 @@ mod tests {
             ),
         ];
         assert_ne!(arch(q20).as_deref(), Some("qwen_image21"));
+    }
+
+    #[test]
+    fn qwen_image_loras_are_not_flux() {
+        let bare: &[(&str, &[u64])] = &[(
+            "transformer_blocks.0.img_mlp.net.0.proj.lora_down.weight",
+            &[64, 3072],
+        )];
+        assert_eq!(arch(bare).as_deref(), Some("qwen_image"));
+        let kohya: &[(&str, &[u64])] = &[(
+            "lora_unet_transformer_blocks_4_txt_mlp_net_2.lora_up.weight",
+            &[3072, 16],
+        )];
+        assert_eq!(arch(kohya), None); // an up weight alone is no LoRA
+        let attention_only: &[(&str, &[u64])] = &[
+            (
+                "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                &[16, 3072],
+            ),
+            (
+                "transformer.transformer_blocks.59.attn.to_q.lora_A.weight",
+                &[16, 3072],
+            ),
+        ];
+        assert_eq!(arch(attention_only).as_deref(), Some("qwen_image"));
     }
 
     #[test]

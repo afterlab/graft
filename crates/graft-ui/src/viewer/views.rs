@@ -146,7 +146,7 @@ impl OutputsPanel {
 
     pub(super) fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.items.is_empty() {
-            return message(Icon::Gallery, "Finished images and their manifests appear here. Drop a PNG to open its graph.", tk::ColorRole::Faint)
+            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips and sounds appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
         }
         if let Some((_, _, media, mode)) = self.media_pair() {
@@ -160,7 +160,7 @@ impl OutputsPanel {
             ViewMode::Side => self.side(cx),
             ViewMode::Wipe => self.wipe_view(cx),
             ViewMode::Difference => self.difference(cx),
-            ViewMode::Onion => message(Icon::Gallery, "Choose A and B (Ctrl+click a thumbnail) to lay them over each other.", tk::ColorRole::Faint).into_any_element(),
+            ViewMode::Onion => message(Icon::Gallery, "Ctrl+click another output to lay it over this one.", tk::ColorRole::Faint).into_any_element(),
             ViewMode::Manifest => self.manifest_table(),
             ViewMode::Mask => self.mask_view(cx),
         }
@@ -174,7 +174,7 @@ impl OutputsPanel {
                 let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform }, cx);
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
-            other => self.slot_message(&other, "Select an output in the gallery.", cx).unwrap_or_else(|| div().into_any_element()),
+            other => self.slot_message(&other, "Select an output below.", cx).unwrap_or_else(|| div().into_any_element()),
         }
     }
 
@@ -192,7 +192,7 @@ impl OutputsPanel {
                     self.pane(n as u8, spec, cx).child(Self::corner_tag(label, fill, false))
                 }
                 other => {
-                    let hint = if n == 0 { "Select an output in the gallery." } else { "Ctrl+click a thumbnail to choose B." };
+                    let hint = if n == 0 { "Select an output below." } else { "Ctrl+click another output to compare with it." };
                     let body = self.slot_message(&other, hint, cx).unwrap_or_else(|| div().into_any_element());
                     div().flex_1().min_w_0().bg(theme::color(tk::ColorRole::SurfaceSunken)).child(body)
                 }
@@ -205,7 +205,7 @@ impl OutputsPanel {
     fn wipe_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         let (Slot::Ready(la, alpha), Slot::Ready(lb, _)) = (&a, &b) else {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         };
         let layers = vec![
@@ -221,7 +221,7 @@ impl OutputsPanel {
     fn difference(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         if !matches!(a, Slot::Ready(..)) || !matches!(b, Slot::Ready(..)) {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         }
         let Some(diff) = self.diff.as_ref().filter(|d| Some(d.a) == self.a && Some(d.b) == self.b && d.gain == self.gain) else {
@@ -282,10 +282,9 @@ impl OutputsPanel {
             .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xs))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xs))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
+            .px(crate::rows::inset())
+            .pb(theme::px_space(tk::Space::Xs))
+            .bg(theme::color(tk::ColorRole::Surface))
             .child(text_button("mask-paint", "Paint", !erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
             .child(text_button("mask-erase", "Erase", erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
             .child(text_button("mask-smaller", "\u{2212}", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(false), cx))))

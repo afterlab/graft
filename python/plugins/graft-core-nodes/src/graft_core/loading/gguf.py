@@ -102,15 +102,20 @@ def quant_name(tensor: torch.Tensor) -> str:
 
 
 def dequantize(tensor: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
-    """A plain tensor of `dtype` (dequantising GGUF blocks, or a QuantLinear's stand-in weight, when needed)."""
+    """A plain tensor of `dtype` (dequantising GGUF blocks, or a QuantLinear's stand-in weight, when needed). GGUF blocks are
+    decoded straight into `dtype` a chunk at a time (`ggml.dequantize_tensor`): no float32 copy of the weight."""
     marker = getattr(tensor, "quant_type", None)
     if marker is not None and hasattr(marker, "dense"):  # components.quant.QuantMarker
         return marker.dense(dtype, tensor.device)
     if is_quantized(tensor):
-        from diffusers.quantizers.gguf.utils import dequantize_gguf_tensor
+        import gguf
 
-        from graft_core.components.quant.ggml import register_with_diffusers
+        from graft_core.components.quant.ggml import dequantize_tensor
 
-        register_with_diffusers()
-        return dequantize_gguf_tensor(tensor).to(dtype)
+        kind = tensor.quant_type
+        block, size = gguf.GGML_QUANT_SIZES[kind]
+        raw = tensor.as_tensor() if hasattr(tensor, "as_tensor") else tensor
+        raw = raw.view(torch.uint8)
+        shape = (*raw.shape[:-1], raw.shape[-1] // size * block)
+        return dequantize_tensor(raw, kind.name, block, size, shape, dtype)
     return tensor.to(dtype)

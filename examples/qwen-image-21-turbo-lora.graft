@@ -99,7 +99,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "lora",
             "arch": "qwen_image21"
           }

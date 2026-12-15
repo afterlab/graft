@@ -1,0 +1,131 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5d04",
+  "meta": {
+    "title": "Depth Anything 3 depth map",
+    "description": "One photo through Depth Anything 3: a 0..1 depth map (near = white, 1/depth, 1%-99% stretch) and a confidence map, both saved. Pick DA3-SMALL, DA3-LARGE or DA3MONO-LARGE in the model input.",
+    "tags": [
+      "depth",
+      "preprocessor",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "reference/portrait.png"
+          }
+        }
+      }
+    },
+    "n_depth": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "mapping": {
+          "value": "inverse"
+        },
+        "normalise": {
+          "value": "percentile"
+        },
+        "near_white": {
+          "value": true
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_depth:map"
+        },
+        "filename_prefix": {
+          "value": "da3-depth"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_conf": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_depth:confidence"
+        },
+        "filename_prefix": {
+          "value": "da3-confidence"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [],
+    "outputs": []
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_img": {
+          "pos": [
+            -400,
+            0
+          ]
+        },
+        "n_depth": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            420,
+            0
+          ]
+        },
+        "n_save_conf": {
+          "pos": [
+            420,
+            325
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.7
+      }
+    }
+  }
+}

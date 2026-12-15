@@ -1,0 +1,104 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d4a02",
+  "meta": {
+    "title": "Prompt enhancer (Qwen-Image 2.1)",
+    "description": "Rewrite a short prompt with the Qwen-Image 2.1 prompt enhancer (greedy, so the same text every run) and save the result. The enhancer's own system text, when its release ships one, goes beside the model file as <name>.qwen_image21_pe_t2i.txt.",
+    "tags": [
+      "llm",
+      "prompt enhancer",
+      "qwen-image",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_llm": {
+      "type": "graft.core@1.0/LoadLLM",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*qwen*image*pe*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pe": {
+      "type": "graft.core@1.0/LLMGenerate",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "system": {
+          "value": ""
+        },
+        "prompt": {
+          "value": "a red fox in the snow at dawn"
+        },
+        "preset": {
+          "value": "qwen_image21_pe_t2i"
+        },
+        "max_new_tokens": {
+          "value": 0
+        },
+        "temperature": {
+          "value": -1.0
+        },
+        "top_p": {
+          "value": -1.0
+        },
+        "top_k": {
+          "value": -1
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "greedy": {
+          "value": true
+        },
+        "stop": {
+          "value": ""
+        },
+        "thinking": {
+          "value": false
+        },
+        "fast_decode": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveText",
+      "inputs": {
+        "text": {
+          "from": "n_pe:text"
+        },
+        "filename_prefix": {
+          "value": "prompts/enhanced"
+        },
+        "mode": {
+          "value": "overwrite"
+        }
+      }
+    }
+  }
+}

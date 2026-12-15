@@ -12,10 +12,37 @@ pub struct InputTarget {
     pub port: SharedString,
 }
 
+/// A model file, as the one who asks for its info knows it: a loader input holds its name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModelName {
+    Name(String),
+    Path(PathBuf),
+}
+
+impl ModelName {
+    pub fn is(&self, entry: &graft_registry::ModelEntry) -> bool {
+        match self {
+            ModelName::Name(name) => entry.name == *name,
+            ModelName::Path(path) => entry.path == *path,
+        }
+    }
+}
+
+impl std::fmt::Display for ModelName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ModelName::Name(name) => f.write_str(name),
+            ModelName::Path(path) => write!(f, "{}", path.display()),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum CanvasEvent {
     /// A model input was clicked: open the picker for this kind of file at a window position.
     PickModel { target: InputTarget, kind: String, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
+    /// "Model Info" on a node that holds a model: open the Models window on it.
+    ModelInfo { model: ModelName },
     /// The hover card's "Download": a missing model a plugin declares (plugin name, model id).
     DownloadModel { plugin: String, model: String },
     /// A node card's (or the status line's) "Install plugin": the plugins the open workflow needs (the shell

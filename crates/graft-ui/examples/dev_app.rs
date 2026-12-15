@@ -18,9 +18,11 @@
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
 //! - `--plugins DIR` (repeatable): a plugin folder for the catalog and the engine.
-//! - `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (folder listed, a file delivered as dropped, gallery position selected).
+//! - `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (folder listed, a file delivered as dropped, list position selected).
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
+//! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
+//! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
@@ -351,8 +353,34 @@ fn demo_agent(engine: std::sync::Arc<graft_core::LocalEngine>, spec: &str) {
     });
 }
 
+/// `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
+fn demo_approval(engine: std::sync::Arc<graft_core::LocalEngine>, secs: u64) {
+    use graft_core::{ApprovalKind, ApprovalRequest, EngineApi};
+    std::thread::spawn(move || {
+        let tick = graft_tokens::timing::DEV_FEED_INTERVAL;
+        std::thread::sleep(tick * (secs * 1000 / tick.as_millis() as u64) as u32);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let request = ApprovalRequest {
+            id: "demo".into(),
+            kind: ApprovalKind::SideEffect {
+                node: "Post to a web hook".into(),
+                effect: "network".into(),
+            },
+            origin: graft_graph::Origin::Mcp {
+                client: "demo-agent".into(),
+            },
+            summary: "Run a node that sends the picture to a web address".into(),
+            details: Default::default(),
+        };
+        rt.block_on(engine.request_approval(request)).ok();
+    });
+}
+
 /// `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (the folder it lists, a
-/// file delivered as if dropped on the window, the gallery position selected first).
+/// file delivered as if dropped on the window, the list position selected first).
 fn viewer_options() {
     let (outputs, drop, select) = (
         arg_value("--outputs"),
@@ -395,6 +423,9 @@ fn main() {
     if let (Some(engine), Some(spec)) = (&engine, arg_value("--demo-agent")) {
         demo_agent(engine.clone(), &spec);
     }
+    if let (Some(engine), Some(secs)) = (&engine, arg_value("--demo-approval")) {
+        demo_approval(engine.clone(), secs.parse().unwrap_or(6));
+    }
     let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
@@ -423,6 +454,7 @@ fn main() {
                     "a Preferences page, such as agents",
                     graft_ui::prefs::Page::parse,
                 ),
+                memory: parsed_arg("--demo-memory", "a percentage", |s| s.parse().ok()),
                 ..Default::default()
             },
         },

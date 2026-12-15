@@ -3,7 +3,6 @@ two towers run through the patched-model path (LoRA text-encoder adapters apply)
 
 from __future__ import annotations
 
-from collections import OrderedDict
 from dataclasses import dataclass
 
 import graft as g
@@ -12,10 +11,9 @@ import torch
 from graft_core.flux.text import T5_LENGTHS, clip_pooled, t5_hidden
 from graft_core.loading.memory import encoder_device
 from graft_core.loras.engine import use_model
+from graft_core.text import cache
 
 LENGTHS = {"256": 256, "512": 512}
-CACHE_SIZE = 16
-_cache: OrderedDict[tuple, tuple[torch.Tensor, torch.Tensor, int, int]] = OrderedDict()
 
 
 @dataclass
@@ -39,10 +37,10 @@ def resolve_length(choice: str) -> tuple[int, str]:
 
 
 def encode(ctx: g.Context, clip: g.ModelHandle, clip_text: str, t5_text: str, length: int) -> Encoded:
-    key = (clip.descriptor.get("patched_key", clip.key), clip_text, t5_text, length)
-    hit = _cache.get(key)
+    key = cache.digest("flux", clip.descriptor.get("patched_key", clip.key), clip_text, t5_text, length,
+                       cache.embeddings_digest(clip_text))
+    hit = cache.get(key)
     if hit is not None:
-        _cache.move_to_end(key)
         return Encoded(*hit, cached=True, device="-")
     device = encoder_device(ctx, clip.descriptor)
     with use_model(ctx, clip, device=device) as entry:
@@ -50,7 +48,5 @@ def encode(ctx: g.Context, clip: g.ModelHandle, clip_text: str, t5_text: str, le
         placed = str(next(towers.t5.parameters()).device) if device is None else "cpu"
         hidden, used = t5_hidden(towers.t5, t5_text, length)
         pooled = clip_pooled(towers.clip_l, clip_text)
-    _cache[key] = (hidden, pooled, length, used)
-    while len(_cache) > CACHE_SIZE:
-        _cache.popitem(last=False)
+    cache.put(key, (hidden, pooled, length, used))
     return Encoded(hidden, pooled, length, used, cached=False, device=placed)

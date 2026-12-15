@@ -148,6 +148,8 @@ pub struct CanvasView {
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// Sticky notes: the open text editor and the drag of one.
+    pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
@@ -229,7 +231,6 @@ impl CanvasView {
     /// A canvas whose workflows are documents of `engine` (none: they live in the canvas).
     pub fn with_engine(options: CanvasOptions, engine: Option<Arc<graft_core::LocalEngine>>, cx: &mut Context<Self>) -> Self {
         let (editor, problem) = open(&options, engine.as_ref());
-        super::frames_panel::note_canvas(cx.weak_entity(), cx);
         let issues = project::issues_by_node(&editor, editor.scope());
         let graph = project::project(&editor, &HashSet::new(), &issues, &[]);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
@@ -266,7 +267,9 @@ impl CanvasView {
                 weak_act.update(cx, |v, cx| v.row_act(act, window, cx)).ok();
             }),
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
+            prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
         };
+        actions.prompt.note_doc(&editor.doc());
         let shared = Shared {
             graph: Rc::new(RefCell::new(graph)),
             nodes: Rc::new(GridIndex::default()),
@@ -293,6 +296,7 @@ impl CanvasView {
         if let Some(style) = options.wire_style {
             settings.wire_style = style;
         }
+        actions.prompt.set_enabled(settings.prompt_complete);
         let mut view = Self {
             shared,
             viewport,
@@ -329,6 +333,7 @@ impl CanvasView {
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            notes: Default::default(),
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
@@ -636,6 +641,8 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &actions::ClearSelection, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &actions::GroupNodes, _, cx| this.group(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::ShowNodeHelp, _, cx| this.node_help(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::PublishSubgraph, _, cx| this.publish_subgraph(cx)))
             .on_action(cx.listener(|this, _: &actions::UngroupNodes, _, cx| this.ungroup(cx)))
             .on_action(cx.listener(|this, _: &actions::FrameSelection, _, cx| this.frame_selection(cx)))
             .on_action(cx.listener(|this, _: &actions::BypassNodes, _, cx| this.toggle_mode(NodeMode::Bypass, cx)))
@@ -653,6 +660,7 @@ impl Render for CanvasView {
         let history = self.history_element(cx);
         self.node_actions(root, cx)
             .child(element)
+            .children(self.notes_elements(cx))
             .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
             .children(history)

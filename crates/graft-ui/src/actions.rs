@@ -18,6 +18,8 @@ pub mod ctx {
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
     pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
     pub const OUTPUTS: &str = "Outputs";
+    /// The Outputs panel while its search field does not have focus.
+    pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
@@ -47,11 +49,13 @@ actions!(
         EditInterface,
         ValidateGraph,
         // Layout.
-        ToggleBottomDock,
+        ToggleBottomPanel,
         ToggleLeftSidebar,
         ToggleRightSidebar,
         ResetLayout,
         ShowGraph,
+        ShowWorkflows,
+        ShowFrames,
         ShowOutputs,
         ShowQueue,
         ShowModels,
@@ -151,7 +155,7 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
-/// Open this graph as a new workflow tab (the Library sidebar's templates; nothing is on disk yet).
+/// Open this graph as a new workflow tab (a template of the Workflows panel; nothing is on disk yet).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
 pub struct OpenGraph {
@@ -181,13 +185,17 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomDock),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
+    shortcut!("secondary-b", Some(ctx::SHELL), "Left Sidebar", ToggleLeftSidebar),
+    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right Sidebar", ToggleRightSidebar),
     // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
+    shortcut!("secondary-8", Some(ctx::SHELL), "Show frames", ShowFrames),
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
     shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
     shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
@@ -218,6 +226,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
     shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
     shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
@@ -278,7 +287,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().find(|s| (s.action)().partial_eq(action)).map(|s| keys_text(s.keys))
+    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
@@ -288,14 +297,90 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     #[cfg(not(feature = "dev"))]
     let rows = SHORTCUTS.iter();
     rows
-        .map(|s| {
+        .filter_map(|s| {
+            let keys = crate::prefs::keymap::effective(s);
+            if keys.is_empty() {
+                return None;
+            }
             let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
-            KeyBinding::load(s.keys, (s.action)(), context, false, None, cx).expect("valid keystroke")
+            // A keymap file's keys that gpui rejects fall back to the default.
+            KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|_| KeyBinding::load(s.keys, (s.action)(), context, false, None, cx)).ok()
         })
         .collect()
 }
 
+thread_local! {
+    /// The bindings that are not the app's own (the widget kit's, bound by `gpui_kit::init` before [`install`]):
+    /// [`rebind`] clears the keymap and puts them back first.
+    static BASE: std::cell::RefCell<Vec<KeyBinding>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub fn install(cx: &mut App) {
+    crate::prefs::keymap::load();
+    remember_base(cx);
     let bindings = bindings(cx);
     cx.bind_keys(bindings);
+}
+
+fn remember_base(cx: &App) {
+    let base: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
+    BASE.with(|b| *b.borrow_mut() = base);
+}
+
+/// Binds every key again after the keymap changed (Preferences > Keyboard Shortcuts: Change, Unbind, Reset,
+/// Import, Reset all), so a changed shortcut works at once: the kit's bindings, the app's shortcuts as the
+/// keymap has them now, then the panels' own keys.
+pub fn rebind(cx: &mut App) {
+    let base = BASE.with(|b| b.borrow().clone());
+    cx.clear_key_bindings();
+    cx.bind_keys(base);
+    let bindings = bindings(cx);
+    cx.bind_keys(bindings);
+    crate::viewer::install_keys(cx);
+}
+
+#[cfg(test)]
+mod rebind_tests {
+    use super::{Quit, SHORTCUTS, bindings, rebind, remember_base};
+    use gpui_kit::{App, KeyBinding, KeybindingKeystroke, TestAppContext};
+
+    /// The key sequences bound to Quit now.
+    fn quit_keys(cx: &App) -> Vec<Vec<KeybindingKeystroke>> {
+        cx.key_bindings().borrow().bindings_for_action(&Quit).map(|b| b.keystrokes().to_vec()).collect()
+    }
+
+    fn keys(text: &str, cx: &App) -> Vec<KeybindingKeystroke> {
+        KeyBinding::load(text, Box::new(Quit), None, false, None, cx).expect("valid keys").keystrokes().to_vec()
+    }
+
+    #[gpui_kit::test]
+    fn a_changed_shortcut_binds_at_once(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            remember_base(cx);
+            let kit = cx.key_bindings().borrow().bindings().len();
+            let app = bindings(cx);
+            cx.bind_keys(app);
+            crate::viewer::install_keys(cx);
+            let total = cx.key_bindings().borrow().bindings().len();
+            let quit = SHORTCUTS.iter().find(|s| (s.action)().partial_eq(&Quit)).expect("a Quit row");
+            let (old, new) = (keys(quit.keys, cx), keys("secondary-alt-shift-k", cx));
+            assert!(quit_keys(cx).contains(&old));
+
+            crate::prefs::keymap::set_in_memory(quit, "secondary-alt-shift-k");
+            rebind(cx);
+            assert!(quit_keys(cx).contains(&new), "the new keys are bound");
+            assert!(!quit_keys(cx).contains(&old), "the old keys are gone");
+            assert_eq!(cx.key_bindings().borrow().bindings().len(), total, "the kit's and the panels' keys are kept");
+            assert!(total > kit);
+
+            crate::prefs::keymap::set_in_memory(quit, "");
+            rebind(cx);
+            assert!(quit_keys(cx).is_empty(), "unbound");
+
+            crate::prefs::keymap::set_in_memory(quit, quit.keys);
+            rebind(cx);
+            assert!(quit_keys(cx).contains(&old), "reset");
+        });
+    }
 }

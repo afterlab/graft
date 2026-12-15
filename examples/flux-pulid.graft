@@ -1,0 +1,442 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4b10-7c20-9d31-5e6f70819203",
+  "meta": {
+    "title": "FLUX.1 dev PuLID",
+    "description": "A reference face is rendered first (FLUX.1 dev, fixed seed); Apply PuLID (v0.9 for FLUX, weight 1.0) keeps that face in a new scene, without CFG. Face Similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files.",
+    "tags": [
+      "flux",
+      "pulid",
+      "identity",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*fp8*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*fp8*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ref_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "title": "Reference prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "portrait of a bearded man"
+        },
+        "t5_text": {
+          "value": "Close-up portrait photograph of a man in his fifties with a short grey beard, deep-set brown eyes and a scar on his left eyebrow, plain dark studio background, soft window light, sharp focus."
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lat": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_ref_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Reference face",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "positive": {
+          "from": "n_ref_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_lat:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 4242
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_ref_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_ref_samp:latent"
+        }
+      }
+    },
+    "n_ref_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_ref_dec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-pulid-reference"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "the man as a ship captain on deck in a storm"
+        },
+        "t5_text": {
+          "value": "The man stands at the wheel of an old sailing ship in a storm, rain on his coat, lantern light, dramatic sea behind him, upper body."
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pulid": {
+      "type": "graft.control@1.0/ApplyPuLID",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "pulid": {
+          "value": {
+            "name": "*",
+            "kind": "identity_adapter",
+            "arch": "flux1"
+          }
+        },
+        "eva_clip": {
+          "value": {
+            "name": "*eva*",
+            "kind": "clip_vision"
+          }
+        },
+        "image": {
+          "from": "n_ref_dec:image"
+        },
+        "face_detector": {
+          "value": {
+            "name": "*scrfd*",
+            "kind": "annotator"
+          }
+        },
+        "face_recognizer": {
+          "value": {
+            "name": "*glintr*",
+            "kind": "annotator"
+          }
+        },
+        "weight": {
+          "value": 1
+        },
+        "method": {
+          "value": "fidelity"
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "positive": {
+          "from": "n_pulid:positive"
+        },
+        "latent": {
+          "from": "n_lat:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 777
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-pulid"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_sim": {
+      "type": "graft.control@1.0/FaceSimilarity",
+      "inputs": {
+        "reference": {
+          "from": "n_ref_dec:image"
+        },
+        "images": {
+          "from": "n_dec:image"
+        },
+        "face_detector": {
+          "value": {
+            "name": "*scrfd*",
+            "kind": "annotator"
+          }
+        },
+        "face_recognizer": {
+          "value": {
+            "name": "*glintr*",
+            "kind": "annotator"
+          }
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_te": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_ae": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref_pos": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_lat": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref_samp": {
+          "pos": [
+            0,
+            425
+          ],
+          "width": 300
+        },
+        "n_ref_dec": {
+          "pos": [
+            375,
+            425
+          ],
+          "width": 300
+        },
+        "n_ref_save": {
+          "pos": [
+            750,
+            425
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            1125,
+            475
+          ],
+          "width": 300
+        },
+        "n_pulid": {
+          "pos": [
+            1500,
+            425
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            0,
+            950
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            375,
+            850
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            850
+          ],
+          "width": 300
+        },
+        "n_sim": {
+          "pos": [
+            1125,
+            875
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

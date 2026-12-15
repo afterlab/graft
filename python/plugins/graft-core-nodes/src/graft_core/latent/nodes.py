@@ -21,7 +21,7 @@ IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 # ... and the video families after them (EmptyLatent's frames input).
 LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video"]
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
-METHODS = ["nearest", "bilinear", "bicubic", "area"]
+METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]
 
 
 def _layout(arch: str):
@@ -83,6 +83,10 @@ def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: 
 
 def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor:
     """Resize the last two dims; a 5-D `[B, C, T, h, w]` tensor frame by frame."""
+    if method == "bislerp":
+        from graft_core.latent.bislerp import bislerp
+
+        return bislerp(t, size)
     if t.ndim == 5:
         b, c, n = t.shape[:3]
         flat = t.permute(0, 2, 1, 3, 4).reshape(b * n, c, *t.shape[-2:])
@@ -103,7 +107,9 @@ def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor
     type_params={"A": g.arch()},
     inputs=[
         In("latent", "Latent<A>"),
-        In("method", "String", default="bicubic", choices=METHODS),
+        In("method", "String", default="bicubic", choices=METHODS,
+           description="bilinear and bislerp soften fine detail more than bicubic: with SDXL give the second pass a denoise "
+                       "of 0.6 or more after them, or it can leave horizontal streaks in textures (bicubic is clean at 0.5)."),
         In("mode", "String", default="by_factor", choices=["by_factor", "to_size"]),
         In("factor", "Float", default=1.5, min=0.1, max=8.0, step=0.05),
         In("width", "Int", default=1536, min=64, max=16384, step=8),

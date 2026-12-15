@@ -6,7 +6,9 @@
 3. A GGUF file with no `general.*` metadata and a 5-D F32 tensor: header table, `open_gguf`, dequantisation of an IQ tensor.
 4. Each GGUF file named on the command line (default: the first four GGUFs under GRAFT_MODEL_DIRS, when present): the smallest tensor of every
    quantised type, decoded from the file mapping, equals gguf-py.
-`--gpu` repeats item 4 on the GPU (the batch runner's class S run). Prints one line per item and exits non-zero on a mismatch.
+5. The chunked decode equals the whole decode bit for bit (float32 and bf16) and `GGUFLinear` computes with the reference weight.
+`--gpu` repeats item 4 on the GPU and bounds the chunked decode's GPU temporaries on a FLUX.2-dev-sized Q3_K weight (the batch
+runner's class S run). Prints one line per item and exits non-zero on a mismatch.
 """
 
 from __future__ import annotations
@@ -93,6 +95,54 @@ def file_section(tmp: Path) -> None:
           "5-D F32 kept, IQ2_XS decoded equal to the reference")
 
 
+def chunk_section(gpu: bool = False) -> None:
+    """The chunked decode (`ggml.dequantize_tensor`, what `GGUFLinear` and `loading.gguf.dequantize` call) equals the whole
+    decode bit for bit, in float32 and after the bf16 cast, for chunk sizes that split blocks unevenly; with --gpu, a Q3_K
+    weight of a FLUX.2 dev single block's fused projection (6144 x 55296) is decoded into bf16 with a peak of at most the
+    output plus `ggml.working_bytes()` (the bound the weight streamer's plan reserves)."""
+    print("5. chunked decode" + (" (and its GPU memory bound)" if gpu else ""))
+    from graft_core.components.quant.gguf_linear import GGUFLinear
+    from diffusers.quantizers.gguf.utils import GGUFParameter
+
+    for name in ggml.DEQUANTIZERS:
+        kind = gguf.GGMLQuantizationType[name]
+        block, size = gguf.GGML_QUANT_SIZES[kind]
+        raw = torch.from_numpy(random_blocks(kind, 37, seed=11))
+        whole = ggml.dequantize_blocks(name, raw)
+        ok = True
+        for chunk in (block, 3 * block, 5 * block + 1, 1 << 22):
+            got = ggml.dequantize_tensor(raw, name, block, size, (37, block), torch.float32, chunk=chunk)
+            ok &= torch.equal(got, whole) or bool(torch.equal(got.isnan(), whole.isnan()) and torch.equal(got.nan_to_num(), whole.nan_to_num()))
+            got16 = ggml.dequantize_tensor(raw, name, block, size, (37, block), torch.bfloat16, chunk=chunk)
+            ok &= torch.equal(got16.view(torch.int16), whole.to(torch.bfloat16).view(torch.int16))
+        check(ok, f"{name:8s} chunked decode = whole decode (float32 and bf16, 4 chunk sizes)")
+    kind = gguf.GGMLQuantizationType.Q4_K
+    raw = random_blocks(kind, 12, seed=5).reshape(3, -1)  # 3 rows of 4 blocks: a [3, 1024] weight
+    lin = GGUFLinear(1024, 3, False, compute_dtype=torch.float32, device="meta")
+    lin.weight = GGUFParameter(torch.from_numpy(raw), quant_type=kind)
+    x = torch.randn(2, 1024, generator=torch.Generator().manual_seed(0))
+    want = x @ torch.from_numpy(gguf.quants.dequantize(raw, kind)).T
+    check(torch.allclose(lin(x), want, rtol=1e-5, atol=1e-4) and lin.scratch_bytes() == 3 * 1024 * 4 + ggml.working_bytes(),
+          f"GGUFLinear forward equals the reference weight; scratch_bytes {lin.scratch_bytes()}")
+    if not gpu:
+        return
+    kind = gguf.GGMLQuantizationType.Q3_K
+    block, size = gguf.GGML_QUANT_SIZES[kind]
+    n, k = 55296, 6144
+    raw = torch.randint(0, 256, (n, k // block * size), dtype=torch.uint8, generator=torch.Generator().manual_seed(1)).cuda()
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    base = torch.cuda.memory_allocated()
+    torch.cuda.reset_peak_memory_stats()
+    out = ggml.dequantize_tensor(raw, "Q3_K", block, size, (n, k), torch.bfloat16)
+    torch.cuda.synchronize()
+    extra = torch.cuda.max_memory_allocated() - base - out.numel() * out.element_size()
+    check(extra <= ggml.working_bytes(), f"Q3_K {n}x{k} into bf16 on the GPU: {out.numel() * 2 / 2**30:.2f} GiB output, "
+          f"{extra / 2**20:.0f} MiB of temporaries (bound {ggml.working_bytes() / 2**20:.0f} MiB)")
+    rows = ggml.dequantize_blocks("Q3_K", raw[:64].reshape(-1, size)).reshape(64, k).to(torch.bfloat16)
+    check(torch.equal(out[:64].view(torch.int16), rows.view(torch.int16)), "the first rows equal the whole decode of those rows (bit patterns, NaN included)")
+
+
 def real_section(paths: list[Path], gpu: bool = False) -> None:
     print("4. real files" + (" (GPU decode compared with the CPU decode)" if gpu else ""))
     if not paths:
@@ -129,6 +179,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as d:
         file_section(Path(d))
     real_section(args, gpu)
+    chunk_section(gpu)
     print("FAILED" if FAILED else "all ok")
     return 1 if FAILED else 0
 

@@ -138,9 +138,11 @@ impl Render for PluginsWindow {
             .child(installed);
         let panel = div()
             .id("plugins-window")
+            .role(Role::Dialog)
+            .aria_label("Plugins")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
-            .w(px(tk::dock::DIALOG_WIDTH * WIDTH_SCALE))
+            .w(theme::scaled(tk::dock::DIALOG_WIDTH * WIDTH_SCALE))
             .max_w_full()
             .h(relative(0.86))
             .occlude()

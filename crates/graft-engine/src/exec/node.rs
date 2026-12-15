@@ -139,6 +139,10 @@ async fn execute(
             inputs.insert(port.clone(), inst.coerced(n, port, pi).await?);
         }
     }
+    // In a later `Map` element an output node writes only after the previous element ended.
+    if n.spec.output_node && !memory::is_memory(n) {
+        inst.wait_turn().await;
+    }
     let ident = run_ident(
         &n.ty.to_string(),
         &inputs,

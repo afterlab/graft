@@ -305,6 +305,9 @@ pub struct ScopeLayout {
     pub routes: BTreeMap<String, Vec<RerouteId>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub frames: BTreeMap<FrameId, Frame>,
+    /// Sticky notes: Markdown text on the canvas, saved with the workflow, never run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes: BTreeMap<NoteId, Note>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewport: Option<Viewport>,
     /// How many runs the app's Run button queues for this document (root scope only; absent = 1).
@@ -361,6 +364,17 @@ pub struct Frame {
     /// not active.
     #[serde(default, skip_serializing_if = "FrameMode::is_active")]
     pub mode: FrameMode,
+}
+
+/// A sticky note: a Markdown text box on the canvas. It belongs to the document, not to any node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Note {
+    /// x, y, width, height (graph units).
+    pub rect: [f32; 4],
+    /// Markdown source.
+    pub text: String,
+    /// A label-colour token (`label3`).
+    pub color: TokenName,
 }
 
 /// What a frame does to the nodes it holds. Anything but `Active` overrides their own modes.
@@ -597,6 +611,13 @@ impl GraphDoc {
         let layout = self.scope_layout(scope);
         FrameId::new(fresh_id("f_", random_u32, |id| {
             layout.is_some_and(|l| l.frames.contains_key(&FrameId::new(id)))
+        }))
+    }
+    /// A fresh `sn_xxxxxx` note id, unique within the scope's layout.
+    pub fn fresh_note_id(&self, scope: &Scope) -> NoteId {
+        let layout = self.scope_layout(scope);
+        NoteId::new(fresh_id("sn_", random_u32, |id| {
+            layout.is_some_and(|l| l.notes.contains_key(&NoteId::new(id)))
         }))
     }
     /// A fresh `sg_xxxxxx` subgraph id, unique in the document.
