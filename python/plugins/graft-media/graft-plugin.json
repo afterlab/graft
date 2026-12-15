@@ -6607,6 +6607,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "audio_range": {
+          "source": "audio",
+          "start": "start",
+          "end": "end"
+        }
+      },
       "keywords": [
         "crop audio",
         "cut",
@@ -6853,6 +6860,6 @@
     "video/subtitles": "Subtitles",
     "video/text": "Titles and subtitles"
   },
-  "manifest_hash": "9eb113c3da8d78ca1c5c4b109d93c51e2bf9cdbcd1a49475032b42833116e01a",
-  "code_hash": "63df7e3faf6cbcb6773d83ccd60399a18d5dec5e926e3e8123591d2ba1faab27"
+  "manifest_hash": "2583c3da5619a14a9512545c67b38118ab5eeecce73a7410cebc33450a7941ff",
+  "code_hash": "587863c59901d19df3a01772452410f4d3d0dfb7814963f1cb5d713fcf54efdf"
 }

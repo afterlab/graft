@@ -145,7 +145,8 @@ def _sampling(base: Sampling, **changes: Any) -> Sampling:
     inputs=[
         In("model", MODEL),
         In("style", "String", default="", multiline=True, description="Style tags: genre, instruments, voice, mood, tempo."),
-        In("lyrics", "String", default="", multiline=True, description="Lyrics with section tags such as [Verse] and [Chorus]."),
+        In("lyrics", "String", default="", multiline=True, widget=g.w.lyrics(),
+           description="Lyrics with section tags such as [Verse] and [Chorus]."),
         In("cot", "String", default="full", choices=list(protocol.COT_MODES), label="score",
            description="full: a melody-and-chords ABC score first; melody: a melody-only score; off: no score."),
         In("abc", "String", default="", optional=True, multiline=True, widget=g.w.abc_score(),

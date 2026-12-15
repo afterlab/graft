@@ -1274,6 +1274,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "audio_range": {
+          "source": "audio",
+          "start": "repaint_start",
+          "end": "repaint_end"
+        }
+      },
       "keywords": [
         "ace step",
         "complete",
@@ -3664,6 +3671,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "audio_range": {
+          "source": "audio",
+          "start": "region_start",
+          "end": "region_end"
+        }
+      },
       "keywords": [
         "audio to audio",
         "continue",
@@ -3840,6 +3854,12 @@
           "description": "Lyrics with section tags such as [Verse] and [Chorus].",
           "constraints": {
             "multiline": true
+          },
+          "widget": {
+            "lyrics": {
+              "max_chars": null,
+              "max_tokens": null
+            }
           },
           "default": ""
         },
@@ -4675,6 +4695,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "d6d61b14c9a1e82e5a7f30562a658db4732cae7ad8c01d3c504ed6631ac83ae1",
-  "code_hash": "b9885403332418e37e67754fbf3cb88018afdc023d8f5ad0c76a3c27e98d395c"
+  "manifest_hash": "2ad9363a2dd12bf588304c5b96da59d24bcff2c0e3a2e86d8057b267959d74f7",
+  "code_hash": "2f8e34c7a9210ea49aea570c746e16fbdce14689c44503b97a407d032abfb486"
 }

@@ -298,6 +298,7 @@ def _silence(model, vae_entry, vae_desc, frames: int) -> torch.Tensor:
         In("batch", "Int", default=1, min=1, max=8, advanced=True),
     ],
     outputs=[Out("audio", AUDIO), Out("latent", "Latent<A>")],
+    view=g.views.audio_range("audio", "repaint_start", "repaint_end"),
     device="gpu", models=["model", "clip", "vae"],
 )
 def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics, bpm, keyscale, time_signature, language, duration,

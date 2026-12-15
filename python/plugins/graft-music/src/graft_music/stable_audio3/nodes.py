@@ -178,6 +178,7 @@ def _text(ctx: g.Context, clip: g.ModelHandle, prompt: str) -> torch.Tensor:
         In("batch", "Int", default=1, min=1, max=8, advanced=True),
     ],
     outputs=[Out("audio", AUDIO), Out("latent", "Latent<A>")],
+    view=g.views.audio_range("audio", "region_start", "region_end"),
     device="gpu", models=["model", "clip", "vae"],
 )
 def stable_audio3_generate(ctx: g.Context, *, model, clip, vae, prompt, negative_prompt, mode, duration, audio=None, init_noise_level,

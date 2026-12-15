@@ -216,6 +216,7 @@ def join_channels(ctx: g.Context, *, left, right) -> dict:
     description="Keep the part between start and end (seconds); end 0 = to the end.",
     inputs=[In("audio", AUDIO), In("start", "Float", default=0.0, min=0.0, step=0.01), In("end", "Float", default=0.0, min=0.0, step=0.01)],
     outputs=[Out("audio", AUDIO), Out("duration", "Float")], device="cpu",
+    view=g.views.audio_range("audio", "start", "end"),
 )
 def trim(ctx: g.Context, *, audio, start, end) -> dict:
     x, r = _read(ctx, audio)
