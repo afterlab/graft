@@ -85,9 +85,11 @@ pub struct RunArgs {
     /// Directory for the outputs (default: the configured outputs folder).
     #[arg(long)]
     pub out: Option<PathBuf>,
-    /// Run the graph once per file: a glob (`photos/**/*.png`) or a comma-separated list of files and
-    /// globs. Each run's saved files are named after the input file's stem. A failed file is reported and
-    /// the rest still run (exit 1 at the end).
+    /// Run the graph once per file: a glob (`photos/**/*.png`), a comma-separated list of files and
+    /// globs, or one .csv file read as rows (a header row; the column named like --each-input, else the
+    /// first, holds the file; the other columns are --input name=value for that row). Each run's saved
+    /// files are named after the input file's stem. A failed file is reported and the rest still run
+    /// (exit 1 at the end).
     #[arg(long, conflicts_with = "watch")]
     pub each: Option<String>,
     /// Watch a folder and run the graph once for each file that appears in it (until Ctrl-C). Files

@@ -3,11 +3,12 @@
 use crate::{
     cli::RunArgs,
     exit::{CliError, CliResult},
+    graph_io,
 };
 use graft_graph::GraphDoc;
 use graft_types::{Type, TypeExpr};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -39,6 +40,125 @@ pub fn file_input(graph: &GraphDoc, wanted: Option<&str>) -> CliResult<String> {
             "--each/--watch: the graph has several file inputs; name one with --each-input",
         )),
     }
+}
+
+/// One run of `--each`: the input file and, for a CSV row, the row's other columns as interface inputs.
+pub struct Item {
+    pub file: PathBuf,
+    pub inputs: BTreeMap<graft_types::PortName, serde_json::Value>,
+}
+
+/// The runs of `--each`: a single `.csv` file is read as rows ([`csv_rows`]); anything else is [`expand`]ed.
+pub fn items(spec: &str, file_input: &str) -> CliResult<Vec<Item>> {
+    let entries: Vec<&str> = spec
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .collect();
+    if let [one] = entries[..]
+        && Path::new(one)
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("csv"))
+        && Path::new(one).is_file()
+    {
+        return csv_rows(Path::new(one), file_input);
+    }
+    Ok(expand(spec)?
+        .into_iter()
+        .map(|file| Item {
+            file,
+            inputs: BTreeMap::new(),
+        })
+        .collect())
+}
+
+/// A CSV of runs. The first row names the columns. The column named like the file input (else the first
+/// column) holds each run's file, relative to the CSV's folder unless absolute; every other named,
+/// non-empty cell is an interface input of that run, as `--input name=value` (JSON when it parses, else text).
+pub fn csv_rows(path: &Path, file_input: &str) -> CliResult<Vec<Item>> {
+    let shown = path.display();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| CliError::failed(format!("--each: {shown}: {e}")))?;
+    let mut rows = parse_csv(text.trim_start_matches('\u{feff}'))
+        .into_iter()
+        .filter(|r| r.iter().any(|c| !c.trim().is_empty()));
+    let header: Vec<String> = rows
+        .next()
+        .ok_or_else(|| CliError::failed(format!("--each: {shown} has no header row")))?
+        .iter()
+        .map(|c| c.trim().to_owned())
+        .collect();
+    let col = header.iter().position(|h| h == file_input).unwrap_or(0);
+    let base = path.parent().unwrap_or(Path::new("."));
+    let mut out = Vec::new();
+    for (i, row) in rows.enumerate() {
+        let cell = row.get(col).map_or("", |c| c.trim());
+        let file = if Path::new(cell).is_absolute() {
+            PathBuf::from(cell)
+        } else {
+            base.join(cell)
+        };
+        if cell.is_empty() || !file.is_file() {
+            return Err(CliError::failed(format!(
+                "--each: {shown} row {}: {} is not a file",
+                i + 1,
+                if cell.is_empty() {
+                    "the file cell is empty, it"
+                } else {
+                    cell
+                }
+            )));
+        }
+        let pairs: Vec<String> = header
+            .iter()
+            .zip(&row)
+            .enumerate()
+            .filter(|(j, (name, v))| *j != col && !name.is_empty() && !v.trim().is_empty())
+            .map(|(_, (name, v))| format!("{name}={v}"))
+            .collect();
+        out.push(Item {
+            file,
+            inputs: graph_io::inputs(&pairs)?,
+        });
+    }
+    if out.is_empty() {
+        return Err(CliError::usage(format!("--each: {shown} has no rows")));
+    }
+    Ok(out)
+}
+
+/// CSV as RFC 4180 writes it: commas, double quotes around a cell (`""` inside one), CRLF or LF rows.
+fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    let (mut rows, mut row, mut cell, mut quoted) = (Vec::new(), Vec::new(), String::new(), false);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c != '"' {
+                cell.push(c);
+            } else if chars.peek() == Some(&'"') {
+                chars.next();
+                cell.push('"');
+            } else {
+                quoted = false;
+            }
+            continue;
+        }
+        match c {
+            '"' if cell.is_empty() => quoted = true,
+            ',' => row.push(std::mem::take(&mut cell)),
+            '\r' => {}
+            '\n' => {
+                row.push(std::mem::take(&mut cell));
+                rows.push(std::mem::take(&mut row));
+            }
+            _ => cell.push(c),
+        }
+    }
+    if !cell.is_empty() || !row.is_empty() {
+        row.push(cell);
+        rows.push(row);
+    }
+    rows
 }
 
 /// The files of `--each`: comma-separated entries, each a file or a glob (`*`, `?`, `**`), in order,
