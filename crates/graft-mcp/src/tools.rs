@@ -80,7 +80,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
     vec![
         tool(
             "search_nodes",
-            "Find node types by title, id or category; filter by an accepted or produced port type. Returns the full type id (use it in add_node ops), title, category and port signature.",
+            "Find node types by title, id or category; filter by an accepted or produced port type. Each hit: type (the full type id for add_node), title, category, description, port signature.",
             object(
                 json!({
                     "query": {"type": "string", "description": "Fuzzy text; empty lists everything (use limit)."},
@@ -95,9 +95,9 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "describe_node",
-            "The full spec of one node type: ports with types, defaults, constraints, widgets, docs. Read it before setting inputs.",
+            "The full spec of one node type: ports (name, type, default, constraints, widget), docs, and add_node: a ready edit_graph op for it with its default inputs (set id and values, then send it). Read it before setting inputs.",
             object(
-                json!({"type": {"type": "string", "description": "Full type id, e.g. 'graft.core@1.0/Sampler'."}}),
+                json!({"type": {"type": "string", "description": "Full type id ('graft.core@1.0/Sampler') or a unique short one ('Sampler')."}}),
                 &["type"],
             ),
             true,
@@ -128,7 +128,17 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "edit_graph",
-            "Apply edit operations to a document as one atomic, undoable transaction (all or nothing; a refusal names the failing op and leaves the document unchanged). Later ops may use ids that earlier ops of the same call chose. Returns the new revision, the id map, what changed and warnings. The user sees the edit appear live in the editor.",
+            concat!(
+                "Apply edit ops to a document as one atomic, undoable transaction (all or nothing; a refusal names the failing op and changes nothing). ",
+                "Every op is {\"op\": name, ...}. Node ops take scope: \"root\" (the top graph) or a subgraph id; omitted means \"root\". ",
+                "Ports are \"node:port\"; a node input is {\"value\": v} or {\"from\": \"node:port\"}. Later ops may use ids earlier ops chose. ",
+                "Returns revision, id_map, changes, diagnostics; the user sees the edit live. Examples:\n",
+                "{\"op\":\"add_node\",\"scope\":\"root\",\"id\":\"latent\",\"type\":\"graft.core@1.0/EmptyLatent\",\"inputs\":{\"arch\":{\"value\":\"flux1\"}}}\n",
+                "{\"op\":\"connect\",\"scope\":\"root\",\"from\":\"latent:latent\",\"to\":\"sampler:latent\"}\n",
+                "{\"op\":\"set_input\",\"scope\":\"root\",\"to\":\"sampler:steps\",\"value\":20}\n",
+                "{\"op\":\"expose_input\",\"input\":{\"name\":\"steps\",\"type\":\"Int\",\"bind\":[\"sampler:steps\"]}}\n",
+                "{\"op\":\"expose_output\",\"output\":{\"name\":\"image\",\"from\":\"decode:image\"}}"
+            ),
             edit_graph_schema(),
             false,
         ),
@@ -163,7 +173,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
                 json!({
                     "doc": {"type": "string", "description": DOC},
                     "graph": graph_arg,
-                    "inputs": {"type": "object", "description": "Interface input overrides by name."},
+                    "inputs": {"type": "object", "description": "Interface input values by name. A size input takes \"WxH\" (\"1920x1080\") as well as its presets."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
                     "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
@@ -189,7 +199,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_outputs",
-            "The outputs of a job: image blocks (PNG thumbnails no larger than max_side) plus a JSON block with paths, mime, size and manifest paths. Large media come by path only.",
+            "The outputs of a job: first a JSON text block {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}, then one PNG image block per image output, a preview no larger than max_side (image_block is its index). The full-size file is at path; other media come by path only.",
             object(
                 json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}),
                 &["job_id"],

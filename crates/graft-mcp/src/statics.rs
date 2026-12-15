@@ -8,7 +8,7 @@ use crate::{
 use graft_core::{
     DocSource, GraphSource, ModelQuery, NodeQuery,
     graph::{EditOp, SelectOp, Transaction},
-    types::NodeTypeRef,
+    types::{NodeSpec, NodeTypeRef},
 };
 use serde_json::{Map, Value, json};
 
@@ -16,7 +16,17 @@ type Args = Option<Map<String, Value>>;
 
 pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
     let q: NodeQuery = parse("search_nodes", a)?;
-    Ok(Reply::json(&c.engine.search_nodes(q).await?))
+    let rows: Vec<Value> = c
+        .engine
+        .search_nodes(q)
+        .await?
+        .into_iter()
+        .map(|n| {
+            json!({"type": n.ty, "title": n.title, "category": n.category,
+                "description": n.description, "signature": n.signature})
+        })
+        .collect();
+    Ok(Reply::json(&rows))
 }
 
 pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
@@ -24,7 +34,50 @@ pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
     let ty: NodeTypeRef = graft_core::resolve_node_type(&**c.engine, &a.ty)
         .await
         .map_err(|e| bad_args("describe_node", e))?;
-    Ok(Reply::json(&c.engine.describe_node(ty).await?))
+    let spec = c.engine.describe_node(ty.clone()).await?;
+    let add = add_node_op(&ty, &spec);
+    let mut v = serde_json::to_value(&spec).map_err(|e| Reply::error(e.to_string()))?;
+    if let Some(o) = v.as_object_mut() {
+        // Port types are `type` here, as in graph documents and interface ports.
+        for side in ["inputs", "outputs"] {
+            for p in o
+                .get_mut(side)
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(p) = p.as_object_mut()
+                    && let Some(t) = p.remove("ty")
+                {
+                    p.insert("type".into(), t);
+                }
+            }
+        }
+        o.insert("type".into(), json!(ty.to_string()));
+        o.insert("add_node".into(), add);
+    }
+    Ok(Reply::json(&v))
+}
+
+/// A ready `add_node` op for the type with its default inputs (constants only).
+fn add_node_op(ty: &NodeTypeRef, spec: &NodeSpec) -> Value {
+    let inputs: Map<String, Value> = spec
+        .inputs
+        .iter()
+        .filter(|p| p.variadic.is_none() && !p.link_only)
+        .filter_map(|p| {
+            let d = p.default.clone().filter(|d| !d.is_null())?;
+            Some((p.name.to_string(), json!({"value": d})))
+        })
+        .collect();
+    let mut id = String::new();
+    for (i, ch) in spec.id.chars().enumerate() {
+        if ch.is_uppercase() && i > 0 {
+            id.push('_');
+        }
+        id.extend(ch.to_lowercase());
+    }
+    json!({"op": "add_node", "scope": "root", "id": id, "type": ty.to_string(), "inputs": inputs})
 }
 
 pub async fn list_documents(c: &Call<'_>, a: Args) -> ToolResult {
@@ -96,7 +149,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let mut ops = Vec::with_capacity(a.ops.len());
     for (i, v) in a.ops.into_iter().enumerate() {
         ops.push(
-            serde_json::from_value::<EditOp>(v)
+            serde_json::from_value::<EditOp>(normalize_op(v))
                 .map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?,
         );
     }
@@ -116,6 +169,37 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         "changes": applied.changes,
         "diagnostics": applied.diagnostics,
     })))
+}
+
+/// Ops without a scope field: every other op is given `"scope": "root"` when it names none.
+const UNSCOPED: &[&str] = &[
+    "set_subgraph_interface",
+    "remove_subgraph",
+    "expose_input",
+    "unexpose_input",
+    "expose_output",
+    "unexpose_output",
+    "set_meta",
+    "set_run_count",
+    "set_requires",
+    "set_bank",
+    "restore",
+];
+
+/// Older clients' `ty` is read as `type`; a missing scope is the root.
+fn normalize_op(mut v: Value) -> Value {
+    if let Some(o) = v.as_object_mut() {
+        if !o.contains_key("type")
+            && let Some(t) = o.remove("ty")
+        {
+            o.insert("type".into(), t);
+        }
+        let op = o.get("op").and_then(Value::as_str).unwrap_or_default();
+        if !o.contains_key("scope") && !op.is_empty() && !UNSCOPED.contains(&op) {
+            o.insert("scope".into(), json!("root"));
+        }
+    }
+    v
 }
 
 /// The wire form is `{"op": "set", "items": [...]}`; the `op` argument may hold that whole object

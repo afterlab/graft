@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DescribeNode {
-    #[serde(rename = "type")]
+    #[serde(rename = "type", alias = "ty")]
     pub ty: String,
 }
 
