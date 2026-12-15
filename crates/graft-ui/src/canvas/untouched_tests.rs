@@ -331,6 +331,8 @@ fn typing_keeps_the_rest_of_the_text(cx: &mut TestAppContext) {
         let now = constant(&doc(&canvas, cx), &Scope::Root, &format!("n{i}"), "v");
         assert_eq!(now.get("path").unwrap_or(&now), &json!(want), "{}", c.name);
         assert_eq!(undo_entries(&canvas, cx), 1, "{}: one visit is one step", c.name);
+        let edited = doc(&canvas, cx);
+        assert_eq!(GraphDoc::load(&edited.to_json_pretty()).expect("loads"), edited, "{}: saved and opened again", c.name);
         canvas.update(cx, |v, cx| v.undo(cx));
         frames(&canvas, cx);
         assert_eq!(doc(&canvas, cx), loaded, "{}: undo brings the text back", c.name);

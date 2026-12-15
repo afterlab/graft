@@ -5,6 +5,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Data loss: looking at a workflow could change it** (in every release since 0.1.0-alpha.1). When a node came on screen
+  at full detail, by opening a subgraph or zooming in, its one-line fields wrote back what they could show: a text with
+  several lines became one line, without its line breaks and tabs, and a number with more decimals than its step was
+  rounded. This also hit colours, boxes, points and file paths that held a line break or tab. The workflow was marked
+  as unsaved, and saving it kept the damage; a node that looks up lines, such as Tag Selector, then returned all of its
+  lines as one. Now only your own edits change a value. Saved files are not repaired by updating:
+  [Troubleshooting](docs/troubleshooting.md#a-text-lost-its-line-breaks) says how to find and restore them.
+- A String declared `multiline`, or one whose text has line breaks or tabs, shows in a field of several lines, and line
+  breaks of every kind, blank lines and tabs stay as they are when you edit another part of the text. Several lines
+  pasted into a one-line text keep their line breaks.
+- Undo, or an edit by an agent, is no longer typed back by the field that holds the cursor.
+- A number field shows all the decimals of its value instead of rounding them to its step.
+- Closing the title field or a note without typing saves nothing.
+
 ## [0.1.0-alpha.4] - 2026-12-15
 
 The Image models, control and speed release: more image model families, ComfyUI workflow import, the control and

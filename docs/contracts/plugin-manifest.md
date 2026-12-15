@@ -93,7 +93,8 @@ No category holds more than about 15 nodes directly. Every model loader declares
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 
-`slider {log}`, `number`, `text`, `prompt` (multiline with weight-syntax highlighting), `select`
+`slider {log}`, `number`, `text` (one line; several when `constraints.multiline` is set or the value has line breaks or
+tabs, which are always kept), `prompt` (multiline with weight-syntax highlighting), `select`
 (from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),

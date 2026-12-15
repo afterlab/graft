@@ -339,7 +339,7 @@ impl WidgetCache {
     }
 
     /// Whether a row still has its widget entity.
-    #[cfg(any(feature = "dev", test))]
+    #[cfg(feature = "dev")]
     pub fn contains(&self, key: Key) -> bool {
         self.entries.contains_key(&key)
     }
