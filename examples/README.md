@@ -71,6 +71,8 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: a depth video made from `input/source.png` (Depth Anything 3 + parallax) drives a 33-frame 832x480 clip, the still as reference (needs graft.control, graft.utils, graft.media) |
 | `wan21-scail2-animate` | SCAIL-2: the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480 (needs graft.control, graft.detect, graft.media) |
 | `wan21-scail2-long` | SCAIL-2 long clip: 61 frames of `input/driving.mp4` in two 33-frame segments, the second continuing from the first's last 5 frames, trimmed and joined (needs graft.control, graft.detect, graft.media) |
+| `wan21-vace-1.3b` | Wan 2.1 VACE 1.3B: `input/source.png` as the reference picture and its depth video (Depth Anything 3 + parallax) as control, 33 frames at 832x480, 20 UniPC steps, CFG 5 (needs graft.control, graft.utils, graft.media) |
+| `wan22-fun-vace-a14b` | Wan 2.2 VACE Fun A14B (two experts): the person of `input/character.png` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480, 20 Euler steps, CFG 5 (needs graft.control, graft.media) |
 | `wan21-magref-references` | Wan MAGREF: `input/source.png` as the subject on the reference canvas, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
 | `wan-humo-17b` | HuMo 17B: a reference picture and a speech clip (`input/speech.wav`, bring your own) to a 97-frame 832x480 clip at 25 fps with the speech muxed in (needs graft.media) |
 | `wan-humo-1.7b` | HuMo 1.7B: the same graph on the 1.3B-sized model with its scales (text 7, audio 7.5, image 4) (needs graft.media) |
