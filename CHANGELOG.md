@@ -108,6 +108,8 @@ a first set of project and batch features.
   diffusion video decoder runs at the sizes of the examples instead of asking for 38 GB.
 - An LTX-2.5 IC-LoRA trained on a smaller control video gets it at that size, so the clip follows the control instead of
   copying it, and the LTX-2.5 examples and templates have prompts whose sound is heard.
+- The Wan 2.2 VAE plans its memory from measured peaks, so a 1280x704 clip no longer runs out of memory and starts over, and
+  the first/last frame example moves steadily instead of jumping.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.

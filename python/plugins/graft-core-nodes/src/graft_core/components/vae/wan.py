@@ -82,8 +82,11 @@ NORMS: dict[int, tuple[tuple[float, ...], tuple[float, ...]]] = {
 
 # Activation estimate (bytes = positions x top-level width x itemsize x factor): live full-resolution maps per output
 # frame at a chunk's peak, and the causal cache (CACHE_T frames per cached convolution at the top level, plus the lower
-# levels' share). Rough by design; the batch run logs report the real peak against the logged estimate.
-ACT_DECODE, ACT_ENCODE, CACHE_SHARE = 8.0, 6.0, 1.3
+# levels' share). Fitted to measured peaks in bf16 (832x480 and 1280x704, 1 to 4 latent frames); the Wan 2.2 decoder (patch 2)
+# holds more per position. `dev/graft_core_dev/checks/wan_vae_memory.py` keeps the measurements.
+ACT_DECODE, ACT_DECODE_PATCHED, ACT_ENCODE = 8.0, 13.0, 8.0
+CACHE_SHARE, CACHE_SHARE_PATCHED = 2.5, 3.5
+WORKSPACE_SHARE = 0.6  # of the card: the most a decode asks other models to leave for it
 
 
 def fast_frame() -> bool:
@@ -610,8 +613,25 @@ def _cost(cfg: WanVaeConfig, *, decode: bool, frames: int, cached: bool, height:
     pos = (height // cfg.patch) * (width // cfg.patch)
     top = (cfg.dec_dim if decode else cfg.enc_dim) * cfg.dim_mult[0]
     convs = 2 * (cfg.num_res_blocks + (1 if decode else 0)) + 1 if cached and cfg.kt > 1 else 0
-    factor = (ACT_DECODE if decode else ACT_ENCODE) * frames + CACHE_SHARE * CACHE_T * convs
+    patched = decode and cfg.patch > 1
+    act = ACT_ENCODE if not decode else ACT_DECODE_PATCHED if patched else ACT_DECODE
+    factor = act * frames + (CACHE_SHARE_PATCHED if patched else CACHE_SHARE) * CACHE_T * convs
     return int(pos * top * itemsize * factor)
+
+
+def workspace(shape: tuple[int, ...], module: WanVAE | None = None) -> int:
+    """Bytes an untiled decode of a latent needs in its shortest chunks, with the slack `device_budget` takes off: models that
+    are not in use make room for it. At most `WORKSPACE_SHARE` of the card, where the decode goes on in tiles."""
+    if module is None:
+        return 0
+    cfg, param = module.config, _param(module)
+    clip = len(shape) == 5 and shape[2] > 1
+    need = _cost(cfg, decode=True, frames=cfg.temporal if clip else 1, cached=clip, height=shape[-2] * cfg.spatial,
+                 width=shape[-1] * cfg.spatial, itemsize=param.element_size())
+    need = int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+    if torch.cuda.is_available():
+        need = min(need, int(torch.cuda.get_device_properties(0).total_memory * WORKSPACE_SHARE))
+    return need
 
 
 def _plan(module: WanVAE, *, decode: bool, frames: int, height: int, width: int, tile, overlap: int,
@@ -796,7 +816,7 @@ def _register() -> None:
 
     for vae in REGISTERED:
         register_vae(vae, detect=lambda shapes, vae=vae: detect_fields(shapes, vae=vae), load=LOADER, encode=encode,
-                     decode=decode, layout=layout)
+                     decode=decode, layout=layout, workspace=workspace)
 
 
 _register()
