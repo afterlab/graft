@@ -9,7 +9,7 @@ const RIGHT_PANELS: [PanelKind; 3] = [PanelKind::Queue, PanelKind::Log, PanelKin
 
 fn panel_icon(kind: PanelKind) -> Icon {
     match kind {
-        PanelKind::Workflows => Icon::Graph,
+        PanelKind::Workflows => Icon::Tree,
         PanelKind::Frames => Icon::Frame,
         PanelKind::Queue => Icon::Stack,
         PanelKind::Log => Icon::Terminal,

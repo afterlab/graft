@@ -292,7 +292,7 @@ impl OutputsPanel {
             .pl(theme::px_space(tk::Space::Xs))
             .pr(theme::px_space(tk::Space::Xs));
         if item.graph.is_some() {
-            actions = actions.child(action("restore", Icon::Graph, "Restore graph").on_click(
+            actions = actions.child(action("restore", Icon::Tree, "Restore graph").on_click(
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.restore_graph(id, cx)),
             ));
         }

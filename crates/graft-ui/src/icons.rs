@@ -42,7 +42,6 @@ icons! {
     FolderOpen => "folder-open",
     Filter => "funnel-simple",
     Settings => "gear",
-    Graph => "graph",
     Image => "image",
     Gallery => "images",
     Info => "info",

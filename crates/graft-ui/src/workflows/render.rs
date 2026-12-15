@@ -45,7 +45,7 @@ impl WorkflowsPanel {
         };
         let glyph = match pick {
             Pick::Template(_) => Icon::Star,
-            Pick::Workflow(_) => Icon::Graph,
+            Pick::Workflow(_) => Icon::Tree,
         };
         let (left, right) = (pick.clone(), pick.clone());
         rows::row(("workflow", ix), self.selected.as_ref() == Some(&pick))
