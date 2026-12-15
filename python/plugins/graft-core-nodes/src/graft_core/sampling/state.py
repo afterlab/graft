@@ -346,11 +346,13 @@ def _part_spec(model: g.ModelHandle, family: Any, name: str, main: bool) -> tupl
 
 
 def _preview(x0: PartState, main: str) -> torch.Tensor | None:
-    """A 4-D view for the preview: the main part's middle latent frame (video) or the main part itself (image)."""
+    """What the preview shows: the main part's middle latent frame, still a video latent [B, C, 1, h, w] so the worker can use
+    the family's tiny video decoder, or the main part itself (image)."""
     for k in (main, *x0.keys()):
         v = x0[k]
         if v.ndim == 5:
-            return v[:, :, v.shape[2] // 2]
+            mid = v.shape[2] // 2
+            return v[:, :, mid:mid + 1]
         if v.ndim == 4:
             return v
     return None
