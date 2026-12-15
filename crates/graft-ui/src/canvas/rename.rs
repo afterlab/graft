@@ -24,6 +24,18 @@ pub enum RenameTarget {
 pub struct Rename {
     pub target: RenameTarget,
     pub input: Entity<InputState>,
+    /// What the field showed when it opened (a one-line field drops line breaks): the same text again
+    /// is no change.
+    shown: SharedString,
+}
+
+impl Rename {
+    fn open(target: RenameTarget, title: SharedString, window: &mut Window, cx: &mut App) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
+        let shown = input.read(cx).value();
+        focus_all(&input, window, cx);
+        Self { target, input, shown }
+    }
 }
 
 impl CanvasView {
@@ -42,10 +54,8 @@ impl CanvasView {
         };
         let Some(ix) = self.shared.graph.borrow().find(id.as_str()) else { return };
         let title = self.shared.graph.borrow().nodes[ix as usize].title.clone();
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        focus_all(&input, window, cx);
         self.log(format_args!("rename open {id}"));
-        self.rename = Some(Rename { target: RenameTarget::Node(id.clone()), input });
+        self.rename = Some(Rename::open(RenameTarget::Node(id.clone()), title, window, cx));
         cx.notify();
     }
 
@@ -53,10 +63,8 @@ impl CanvasView {
     pub(super) fn open_frame_rename(&mut self, f: u32, window: &mut Window, cx: &mut Context<Self>) {
         let Some((id, title)) = self.shared.graph.borrow().frames.get(f as usize).map(|fr| (FrameId::new(fr.id.as_ref()), fr.title.clone())) else { return };
         self.select(graft_graph::SelectOp::Set(vec![graft_graph::Item::Frame(self.editor.scope().clone(), id.clone())]), cx);
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        focus_all(&input, window, cx);
         self.log(format_args!("rename open frame {id}"));
-        self.rename = Some(Rename { target: RenameTarget::Frame(id), input });
+        self.rename = Some(Rename::open(RenameTarget::Frame(id), title, window, cx));
         cx.notify();
     }
 
@@ -71,7 +79,12 @@ impl CanvasView {
     fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(r) = self.rename.take() else { return };
         window.focus(&self.focus, cx);
-        let text = r.input.read(cx).value().trim().to_owned();
+        let typed = r.input.read(cx).value();
+        if typed == r.shown {
+            cx.notify();
+            return;
+        }
+        let text = typed.trim().to_owned();
         let id = match r.target {
             RenameTarget::Frame(id) => {
                 self.rename_frame(&id, &text, cx);

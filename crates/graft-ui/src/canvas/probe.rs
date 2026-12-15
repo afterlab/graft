@@ -12,10 +12,10 @@ use super::model::{CanvasGraph, CanvasNode, Side, WidgetKind};
 use super::wires::{self, Shape};
 use super::viewport::{Lod, Viewport};
 
-/// A row as `node.input` for the probe log.
+/// A row as `node.input` for the probe log (`gone` when a scope switch took it off the canvas).
 fn row_name(graph: &CanvasGraph, key: Key) -> String {
-    let node = &graph.nodes[key.0 as usize];
-    format!("{}.{}", node.id, node.inputs[key.1 as usize].port.name)
+    let row = graph.nodes.get(key.0 as usize).and_then(|n| Some((n, n.inputs.get(key.1 as usize)?)));
+    row.map_or_else(|| "gone".to_string(), |(n, r)| format!("{}.{}", n.id, r.port.name))
 }
 
 /// Prints a focus change between card fields: the newly focused row (or none) and, for the row

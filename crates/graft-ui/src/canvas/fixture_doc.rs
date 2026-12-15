@@ -50,7 +50,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Toggle => (json!({"toggle": {}}), json!({})),
         WidgetKind::Select { options } => (json!({"select": {}}), json!({"choices": options.iter().map(|o| o.to_string()).collect::<Vec<_>>()})),
         WidgetKind::Seed => (json!({"seed": {}}), json!({})),
-        WidgetKind::Text => (json!({"text": {}}), json!({})),
+        WidgetKind::Text { multiline } => (json!({"text": {}}), json!({"multiline": multiline})),
         WidgetKind::Prompt => (json!({"prompt": {}}), json!({"multiline": true})),
         WidgetKind::Color => (json!({"color": {"alpha": false}}), json!({})),
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),

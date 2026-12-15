@@ -43,7 +43,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         (WidgetKind::Number { .. } | WidgetKind::Seed, Some(WidgetState::Input(state))) => {
             cell.child(NumberInput::new(&state).small()).into_any_element()
         }
-        (WidgetKind::Text, Some(WidgetState::Input(state))) => cell.child(Input::new(&state).small()).into_any_element(),
+        (WidgetKind::Text { .. }, Some(WidgetState::Input(state))) => cell.child(Input::new(&state).small()).into_any_element(),
         (_, _) => super::rem::control(row, window, cx),
     }
 }

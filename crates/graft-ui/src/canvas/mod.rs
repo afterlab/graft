@@ -103,6 +103,8 @@ mod select_menu;
 mod snap;
 pub mod settings;
 pub mod values;
+#[cfg(test)]
+mod untouched_tests;
 mod view;
 mod viewer_hooks;
 pub mod viewport;

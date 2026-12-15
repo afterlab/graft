@@ -21,10 +21,13 @@ pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole,
     text_fit(window, cx, s, role, size, origin, ink, right, None)
 }
 
+/// A painted line is one line (shaping refuses a line break): a text of several lines shows them joined.
+pub fn one_line(s: &SharedString) -> SharedString {
+    if s.contains(['\n', '\r']) { s.replace(['\r', '\n'], " ").into() } else { s.clone() }
+}
+
 fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, ink: Hsla) -> ShapedLine {
-    // A painted line is one line: a multi-line value (a text field's presets) shows its lines joined.
-    let s: SharedString = if s.contains(['\n', '\r']) { s.replace(['\r', '\n'], " ").into() } else { s.clone() };
-    let s = &s;
+    let s = &one_line(s);
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };

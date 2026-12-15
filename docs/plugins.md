@@ -170,7 +170,7 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 | Widget | For |
 |---|---|
 | `slider(log=False)`, `number()` | Int, Float (with `min` / `max` / `step`) |
-| `text()`, `prompt()` | String; `prompt` is multiline with weight-syntax highlighting |
+| `text()`, `prompt()` | String; `text` is one line, or several when the input is `multiline` or its text has line breaks or tabs; `prompt` is multiline with weight-syntax highlighting |
 | `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
 | `color(alpha=False)`, `curve(channels)` | String |
 | `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |

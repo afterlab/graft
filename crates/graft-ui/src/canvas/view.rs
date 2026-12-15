@@ -136,8 +136,6 @@ pub struct CanvasView {
     /// The widget row being typed into and its coalescing gesture id.
     pub(super) coalesce: Option<(Key, u64)>,
     pub(super) gesture_seq: u64,
-    /// The last widget value the session refused (not retried while the control still holds it).
-    pub(super) refused: Option<(Key, super::model::Value)>,
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
     /// The floating Run widget the shell made; the canvas places it in its dock.
@@ -328,7 +326,6 @@ impl CanvasView {
             views: HashMap::new(),
             coalesce: None,
             gesture_seq: 0,
-            refused: None,
             settings,
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
@@ -472,7 +469,7 @@ impl CanvasView {
         (cards, painted)
     }
 
-    /// Widget entities follow the last projection; typed values become `SetInput` edits.
+    /// Widget entities follow the last projection; what the user changed in one becomes a `SetInput` edit.
     fn sync_widgets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(remap) = self.pending_rebind.take() {
             let graph = self.shared.graph.clone();
@@ -487,9 +484,6 @@ impl CanvasView {
         self.probed_focus = Some(focused);
         let changes = self.widgets.changes(&self.shared.graph.borrow(), cx);
         for (key, value) in changes {
-            if self.refused.as_ref().is_some_and(|(k, v)| *k == key && *v == value) {
-                continue;
-            }
             // Typing (the focused field) coalesces per visit; other entity changes are single edits.
             self.commit_value(key, value, focused == Some(key), cx);
         }
