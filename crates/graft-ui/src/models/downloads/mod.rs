@@ -36,14 +36,21 @@ pub fn card_bounds() -> Option<Bounds<Pixels>> {
     CARD.with(Cell::get)
 }
 
+/// Room a toast needs above the card to be lifted there (a two-line notice with its padding and a margin).
+const TOAST_ROOM: f32 = 104.0;
+
 /// How far above the bottom of `container` (window coordinates) a bottom toast sits so the card does not cover
-/// it: `base`, or just above the card's top edge when the card reaches into the container's bottom strip.
+/// it: `base`, or just above the card's top edge when the card reaches into the container's bottom strip and leaves
+/// room above it. A card that leaves no such room (a small window: the card fills the canvas height) keeps the toast
+/// at `base`, where it is painted over the card (`canvas::notice_toast` draws deferred) instead of being pushed
+/// past the container's top edge and cut off.
 pub fn toast_lift(container: Bounds<Pixels>, base: Pixels) -> Pixels {
     match card_bounds() {
         Some(card)
             if card.origin.x < container.right()
                 && card.right() > container.origin.x
-                && card.origin.y < container.bottom() - base =>
+                && card.origin.y < container.bottom() - base
+                && card.origin.y - container.origin.y >= px(TOAST_ROOM) =>
         {
             base.max(container.bottom() - card.origin.y + theme::px_space(tk::Space::S))
         }
@@ -405,4 +412,45 @@ pub(crate) fn stamp_models(engine: &graft_core::LocalEngine, doc: &mut graft_gra
 
 pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<gpui_kit::MenuItem> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use super::{CARD, TOAST_ROOM, toast_lift};
+    use gpui_kit::{Bounds, Pixels, point, px, size};
+
+    fn bounds(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
+    }
+
+    #[test]
+    fn a_toast_is_lifted_above_the_card_only_when_it_fits_there() {
+        let container = bounds(0.0, 0.0, 600.0, 400.0);
+        let base = px(16.0);
+        CARD.with(|c| c.set(None));
+        assert_eq!(
+            toast_lift(container, base),
+            base,
+            "no card: the toast stays at its place"
+        );
+        CARD.with(|c| c.set(Some(bounds(300.0, 250.0, 250.0, 150.0))));
+        let lifted = toast_lift(container, base);
+        assert!(
+            lifted > px(150.0) && lifted < px(400.0) - px(TOAST_ROOM),
+            "a short card: the toast sits just above it ({lifted:?})"
+        );
+        CARD.with(|c| c.set(Some(bounds(300.0, 40.0, 250.0, 360.0))));
+        assert_eq!(
+            toast_lift(container, base),
+            base,
+            "a card that fills the height: the toast stays (painted over the card)"
+        );
+        CARD.with(|c| c.set(Some(bounds(700.0, 250.0, 250.0, 150.0))));
+        assert_eq!(
+            toast_lift(container, base),
+            base,
+            "a card beside the container: no lift"
+        );
+        CARD.with(|c| c.set(None));
+    }
 }

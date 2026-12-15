@@ -33,8 +33,13 @@ pub(super) fn panel() -> Div {
 }
 
 /// The notice toast, centred at the bottom of its container and `bottom` above its edge (the shell shows it
-/// over the start screen too).
+/// over the start screen too). Painted deferred, above the side cards (the model downloads card in a small window),
+/// below menus.
 pub(crate) fn notice_toast(text: SharedString, bottom: Pixels) -> AnyElement {
+    deferred(toast_body(text, bottom)).with_priority(7).into_any_element()
+}
+
+fn toast_body(text: SharedString, bottom: Pixels) -> Div {
     div()
         .absolute()
         .left_0()
@@ -45,7 +50,6 @@ pub(crate) fn notice_toast(text: SharedString, bottom: Pixels) -> AnyElement {
         .justify_center()
         // A long notice (the Free VRAM report names models) wraps inside the canvas instead of running off both sides.
         .child(panel().max_w_full().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(div().flex_none().child(icon(Icon::Info, Size::Icon, ColorRole::Muted))).child(div().min_w_0().child(text)))
-        .into_any_element()
 }
 
 impl CanvasView {
