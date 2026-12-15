@@ -371,6 +371,20 @@ impl OutputsPanel {
         cx.notify();
     }
 
+    /// The list keeps as many outputs as a scan of the folder finds, so a long session does not collect
+    /// thousands of thumbnails and manifests: the oldest leave it (their files stay), never a selected one.
+    fn trim_items(&mut self, cx: &mut Context<Self>) {
+        while self.items.len() > item::SCAN_LIMIT {
+            let shown = [self.a, self.b];
+            let Some(at) = self.items.iter().rposition(|i| !shown.contains(&Some(i.id))) else { return };
+            let old = self.items.remove(at);
+            self.pixels.remove(&old.id);
+            if let Some(thumb) = old.thumb {
+                cx.drop_image(thumb, None);
+            }
+        }
+    }
+
     /// Delete an output's file and its manifest, after the confirmation.
     pub(super) fn delete(&mut self, id: ItemId, cx: &mut Context<Self>) {
         self.confirm_delete = None;
@@ -422,6 +436,7 @@ impl OutputsPanel {
                 let at = self.items.partition_point(|i| i.seq <= new.seq);
                 let id = new.id;
                 self.items.insert(at, new);
+                self.trim_items(cx);
                 id
             }
         };
@@ -494,6 +509,10 @@ impl OutputsPanel {
                     None => self.newest = Some(path),
                 }
             }
+        // Nothing of this job is announced again.
+        if let RunEvent::JobFinished { job, .. } = run {
+            self.announced.retain(|(j, _)| *j != job.0);
+        }
     }
 
     /// Open `path` for painting a mask: select it and switch to the mask painter (nothing is restored).

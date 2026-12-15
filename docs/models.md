@@ -119,3 +119,22 @@ idle_timeout = 600        # seconds before an idle worker exits and frees its me
 same models starts at once. Run > Free VRAM (Ctrl+Shift+M: idle models move to RAM) and Run > Unload All
 Models (idle models leave VRAM and RAM) give memory back without quitting, and the `Free VRAM` node does it
 between two stages of one workflow (see `examples/flux-free-vram-sdxl.graft`).
+
+Graft also keeps the results of the last runs in memory, so steps that did not change are not computed again. Both
+have a limit, and the defaults follow the RAM of the machine:
+
+```toml
+[workers]
+ram_budget_mb = 38000       # models kept in RAM; default 60 % of the RAM, 0 = no limit
+
+[cache]
+memory_mb = 8000            # results in RAM; default an eighth of the RAM, 1 to 16 GB
+memory_vram_mb = 2000       # results on the card; default a tenth of it, at most 2 GB
+memory_keep_free_mb = 8000  # RAM left for everything else; default an eighth of the RAM, 1 to 8 GB, 0 = not watched
+memory_entries = 2048       # how many steps at most
+```
+
+When a limit is reached, or less than `memory_keep_free_mb` is available on the system, the oldest results go first, then
+idle models; what a running job needs stays. Click the VRAM and RAM readings in the status bar to see what models
+and results hold. Clear results there, or Run > Clear Results, gives the memory of the results back; the next run then
+computes every step.

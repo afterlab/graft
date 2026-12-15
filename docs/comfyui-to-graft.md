@@ -66,7 +66,7 @@ the architecture.
   Map, Loop, If and Retry (the `graft.flow` pack) take the place of custom loop and switch nodes.
 - **Caching is per node.** Change one input and only the nodes downstream of it run again.
 - **Models stay loaded** between runs, and Graft picks a memory mode from the free VRAM. Run > Free VRAM and Run >
-  Unload All Models give memory back without quitting.
+  Unload All Models give memory back without quitting, and Run > Clear Results does it for the cached results.
 - **The workflow travels with the image.** Every PNG from Save Image carries the graph and a run manifest (models
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
 - **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows panel and the start screen

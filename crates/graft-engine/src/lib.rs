@@ -4,8 +4,10 @@
 
 mod cache;
 mod exec;
+mod hold;
 pub mod jobs;
 mod ledger;
+pub mod limits;
 pub mod manifest;
 pub mod memory;
 mod outputs;
@@ -17,8 +19,11 @@ mod session;
 mod value;
 
 pub use jobs::*;
+pub use limits::ResultLimits;
 pub use manifest::*;
-pub use memory::{FreeReport, MemUse, MemoryState, ResidentModel};
+pub use memory::{
+    ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,
+};
 pub use queue::QueueMove;
 pub use runtime::*;
 pub use sched::RunOrder;

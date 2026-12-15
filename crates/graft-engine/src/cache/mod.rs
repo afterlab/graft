@@ -5,4 +5,4 @@ pub(crate) mod memory;
 mod safetensors;
 
 pub(crate) use disk::{DiskCache, Item};
-pub(crate) use memory::MemoryCache;
+pub(crate) use memory::{MemoryCache, Pins, Usage};

@@ -83,6 +83,18 @@ a first set of project and batch features.
   found instead of jumping.
 - A 4-bit (w4a8) model whose 8-bit form would fill most of the card's memory, such as H3-Image, stays 4-bit in memory and
   on the card instead of growing to 8 bits at load. The picture is the same.
+- **Graft's engine no longer takes more and more of the computer's memory.** The results kept so that unchanged steps
+  need not run again were counted, up to 2048 of them, but not measured, so an evening of large pictures could fill tens
+  of gigabytes. They are measured now, in RAM and on the card, and the oldest go first: by default they hold at most
+  an eighth of the RAM (1 to 16 GB) and go earlier when the system runs low on memory, never those a running job needs.
+  Their memory goes back to the system at once. `[cache] memory_mb`, `memory_vram_mb` and `memory_keep_free_mb` set
+  other limits; a config with only `memory_entries` still works ([Models](docs/models.md#memory)).
+- Models moved off the card stay within 60 % of the RAM, and idle ones leave it when the system runs low. Before, they were
+  not limited unless `[workers] ram_budget_mb` was set.
+- The memory card shows how much memory the cached results hold, with Clear results there and in the Run menu. Unload
+  All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
+- A long session no longer keeps every job with its workflow, every output's thumbnail and every replaced preview in
+  memory.
 - Scope titles are written in full in a small viewer.
 - The viewer's video uses the full width of the panel, the pixel readout wraps in a narrow one, and the menus of the
   viewer's buttons open under them. A search in the Workflows panel starts at the top of its results.

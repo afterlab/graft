@@ -27,7 +27,6 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
         job.count(true);
-        job.keep(&hit);
         job.set_node(&path, NodeRunState::Cached);
         if n.spec.output_node && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
@@ -50,12 +49,10 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         }
         Ok((outs, false)) => {
             let outs = Arc::new(outs);
-            match key {
-                Some(k) if job.cache != CacheMode::Off => {
-                    job.keep(&outs);
-                    store::save(&job, k, n, outs.clone(), &path);
-                }
-                _ => inst.unkept(&outs),
+            if let Some(k) = key
+                && job.cache != CacheMode::Off
+            {
+                store::save(&job, k, n, outs.clone(), &path);
             }
             if n.spec.output_node && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());

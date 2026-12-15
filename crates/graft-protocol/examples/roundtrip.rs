@@ -275,6 +275,7 @@ fn host_messages() -> Vec<HostMsg> {
             device_index: 0,
             vram_budget_bytes: Some(8 << 30),
             ram_budget_bytes: None,
+            ram_keep_free_bytes: Some(4 << 30),
             memory_mode: "auto".into(),
             attention: "sdpa".into(),
             deterministic: true,
@@ -486,6 +487,14 @@ fn worker_messages() -> Vec<WorkerMsg> {
                 ms: 1234,
                 peak_vram_bytes: Some(5 << 30),
                 memory_mode: Some("gpu".into()),
+                sizes: vec![ValueSize {
+                    id: 41,
+                    parts: vec![MemPart {
+                        storage: 7,
+                        bytes: 64 << 20,
+                        vram: false,
+                    }],
+                }],
             },
         },
         WorkerMsg::Failed {

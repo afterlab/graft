@@ -82,10 +82,10 @@ pub(crate) async fn run(
     }
 }
 
-/// Runs a region instance and releases what it made and does not pass out.
+/// Runs a region instance and lets go of what it made and does not pass out.
 async fn run_child(child: &Arc<Instance>) -> Result<BTreeMap<PortName, Value>, Fail> {
     let outs = child.run_body().await;
-    child.finish(outs.as_ref().ok()).await;
+    child.finish();
     outs
 }
 
@@ -306,7 +306,7 @@ impl Cx<'_> {
             let ok = match accepted.await {
                 Ok(ok) => ok,
                 Err(e) => {
-                    child.finish(None).await;
+                    child.finish();
                     return Err(e);
                 }
             };
@@ -338,7 +338,7 @@ impl Cx<'_> {
                     .collect());
             }
             // A rejected attempt: nothing it made leaves it.
-            child.finish(Some(&BTreeMap::new())).await;
+            child.finish();
         }
         Err(self.fail(
             "retry.exhausted",

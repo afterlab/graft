@@ -47,6 +47,7 @@ impl WorkersConfig {
                 device_index: 0,
                 vram_budget_bytes: None,
                 ram_budget_bytes: None,
+                ram_keep_free_bytes: None,
                 memory_mode: "auto".into(),
                 attention: "sdpa".into(),
                 deterministic: false,

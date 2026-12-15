@@ -413,11 +413,21 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
+    let size = graft_types::fs_util::size_label;
+    let results = m.results;
+    let on_card = if results.vram_bytes > 0 {
+        format!(", {} of VRAM", size(results.vram_bytes))
+    } else {
+        String::new()
+    };
     format!(
-        "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
+        "memory: VRAM {}, RAM {}, pinned host {}; {} cached results: {} of RAM (at most {}){on_card}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        graft_types::fs_util::size_label(m.pinned_host_bytes),
+        size(m.pinned_host_bytes),
+        results.entries,
+        size(results.ram_bytes),
+        size(results.ram_limit),
         if models.is_empty() {
             "none".to_owned()
         } else {
@@ -544,5 +554,31 @@ impl Printer {
         if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
             println!("{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_memory_line_shows_the_results_next_to_the_models() {
+        let mut m = graft_core::MemoryState {
+            ram: Some(graft_core::MemUse {
+                used: 20_000_000_000,
+                total: 64_000_000_000,
+            }),
+            ..Default::default()
+        };
+        m.results.entries = 7;
+        m.results.ram_bytes = 444_000_000;
+        m.results.ram_limit = 8_100_000_000;
+        let line = memory_line(&m);
+        assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
+        assert!(line.contains("7 cached results: 444"), "{line}");
+        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(!line.contains("of VRAM"), "{line}");
+        m.results.vram_bytes = 1_000_000_000;
+        assert!(memory_line(&m).contains("of VRAM"));
     }
 }

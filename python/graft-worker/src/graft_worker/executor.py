@@ -99,8 +99,13 @@ class Executor:
             kwargs = self._inputs(node, msg)
             ctx = self._context(msg, cancel)
             outputs = self._call(node, ctx, kwargs)
-            described = self._encode(node, msg, outputs)
-            self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started)))
+            first = self._store.next_id()
+            try:
+                described = self._encode(node, msg, outputs)
+                self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
+            except BaseException:
+                self._store.release(range(first, self._store.next_id()))  # the host never hears of these
+                raise
         except g.Cancelled:
             self._send(p.WorkerCancelled(task=msg.task))
         except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
@@ -161,10 +166,11 @@ class Executor:
             described[name] = values.encode(value, resolve_type(declared[name], binds, value), self.worker_id, self._store)
         return described
 
-    def _stats(self, msg: p.Execute, started: float) -> p.TaskStats:
+    def _stats(self, msg: p.Execute, started: float, outputs: dict[str, p.ValueDesc]) -> p.TaskStats:
         peak = None
         t = self._torch
         if t is not None and t.cuda.is_available() and t.cuda.is_initialized():
             peak = int(t.cuda.max_memory_allocated(self.device(msg.hints.device_index)))
         return p.TaskStats(ms=int((time.monotonic() - started) * 1000), peak_vram_bytes=peak,
-                           memory_mode=msg.hints.memory_mode or self._settings.memory_mode)
+                           memory_mode=msg.hints.memory_mode or self._settings.memory_mode,
+                           sizes=self._store.sizes(i for d in [*outputs.values(), *msg.inputs.values()] for i in values.resident_ids(d, self.worker_id)))

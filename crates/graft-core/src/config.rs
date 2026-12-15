@@ -114,7 +114,8 @@ pub struct WorkersSection {
     /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
     pub memory_mode: String,
     pub device_index: u32,
-    /// Cap for the models kept in system memory (`WorkerSettings.ram_budget_bytes`).
+    /// Cap for the models kept in system memory (`WorkerSettings.ram_budget_bytes`). Not set: 60 % of the
+    /// machine's RAM; 0: no cap.
     #[serde(default)]
     pub ram_budget_mb: Option<u64>,
     /// Emulated smaller card (`WorkerSettings.vram_budget_bytes`).
@@ -192,6 +193,31 @@ pub struct CacheSection {
     pub disk_gb: u64,
     /// Memory cache bound in node entries.
     pub memory_entries: usize,
+    /// RAM the results kept in memory may hold. Not set: an eighth of the machine's RAM, 1 to 16 GiB; 0:
+    /// nothing is kept once its job has ended.
+    #[serde(default)]
+    pub memory_mb: Option<u64>,
+    /// The same on the accelerator. Not set: a tenth of the card, at most 2 GiB.
+    #[serde(default)]
+    pub memory_vram_mb: Option<u64>,
+    /// System memory left available: below it the oldest results go, then idle models. Not set: an eighth of
+    /// the machine's RAM, 1 to 8 GiB; 0: not watched.
+    #[serde(default)]
+    pub memory_keep_free_mb: Option<u64>,
+}
+
+impl CacheSection {
+    /// The bounds of the results kept in memory, on a machine with `ram` bytes.
+    pub fn result_limits(&self, ram: Option<u64>) -> graft_engine::ResultLimits {
+        let d = graft_engine::ResultLimits::for_ram(ram);
+        let bytes = |mb: Option<u64>| mb.map(|mb| mb << 20);
+        graft_engine::ResultLimits {
+            entries: self.memory_entries,
+            ram: bytes(self.memory_mb).unwrap_or(d.ram),
+            vram: bytes(self.memory_vram_mb).or(d.vram),
+            keep_free: bytes(self.memory_keep_free_mb).unwrap_or(d.keep_free),
+        }
+    }
 }
 
 impl Default for CacheSection {
@@ -199,6 +225,9 @@ impl Default for CacheSection {
         Self {
             disk_gb: 20,
             memory_entries: 2048,
+            memory_mb: None,
+            memory_vram_mb: None,
+            memory_keep_free_mb: None,
         }
     }
 }
@@ -459,5 +488,59 @@ fn merge(base: &mut toml::Value, layer: toml::Value) {
             }
         }
         (slot, value) => *slot = value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_engine::ResultLimits;
+
+    const GIB: u64 = 1 << 30;
+
+    fn load(name: &str, text: &str) -> Config {
+        let dir = std::env::temp_dir().join(format!("graft-config-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, text).unwrap();
+        let layers = Layers {
+            user_file: Some(file),
+            ..Default::default()
+        };
+        let (config, _) = Config::load_from(&layers).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        config
+    }
+
+    #[test]
+    fn a_config_with_only_memory_entries_gets_the_default_limits() {
+        let config = load("old", "[cache]\nmemory_entries = 100\n");
+        let total = Some(64 * GIB);
+        let limits = config.cache.result_limits(total);
+        assert_eq!(
+            limits,
+            ResultLimits {
+                entries: 100,
+                ..ResultLimits::for_ram(total)
+            }
+        );
+        assert_eq!(limits.ram, 8 * GIB);
+        assert_eq!(config.cache.disk_gb, 20);
+        assert_eq!(config.workers.ram_budget_mb, None);
+    }
+
+    #[test]
+    fn the_limits_can_be_set() {
+        let text = "[cache]\nmemory_mb = 1024\nmemory_vram_mb = 0\nmemory_keep_free_mb = 3072\n";
+        let limits = load("new", text).cache.result_limits(Some(64 * GIB));
+        assert_eq!(
+            limits,
+            ResultLimits {
+                entries: 2048,
+                ram: GIB,
+                vram: Some(0),
+                keep_free: 3 * GIB,
+            }
+        );
     }
 }

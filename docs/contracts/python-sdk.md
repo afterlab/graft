@@ -134,6 +134,8 @@ Implemented by `graft_worker.models.ModelManager`.
 - **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier plus the pinned host memory streaming holds:
   when loads or reloads exceed it, LRU unpinned entries that have a loader drop to `mmap` (kept-loaded ones never; if
   everything left is pinned a warning is logged and the budget is exceeded rather than failing the task).
+  `ram_keep_free_bytes` does the same while the system has less RAM available than that; it stops when a move gives
+  nothing back (weights that are still views of their file cost no RAM of their own).
   `vram_budget_bytes` emulates a smaller card: free accelerator memory is the budget minus what torch has allocated
   (also bounded by the real free memory), and torch's allocator is capped at the budget, so an allocation past it fails
   as it would on that card.
