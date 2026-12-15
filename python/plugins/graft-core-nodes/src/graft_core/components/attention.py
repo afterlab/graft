@@ -359,7 +359,11 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.
               exact: bool = False, hint: str | list[str] | tuple[str, ...] | None = None) -> torch.Tensor:
     """Attention over `[B, H, S, D]` tensors (`layout="bshd"`: `[B, S, H, D]` in and out); `mask` is a boolean or additive
     mask broadcastable to `[B, H, Sq, Sk]`. K and V may carry `kv_heads` heads (a divisor of Q's) for grouped-query attention;
-    `exact` refuses lossy backends for this call; `hint` is a per-layer backend preference from the model file."""
+    `exact` refuses lossy backends for this call; `hint` is a per-layer backend preference from the model file. Extra leading
+    batch dims (`[..., H, S, D]`, e.g. windows x batch) are folded into B for the call and restored after it; the mask then
+    broadcasts to `[..., H, Sq, Sk]`."""
+    if q.dim() != 4:
+        return _folded(q, k, v, mask=mask, causal=causal, scale=scale, layout=layout, kv_heads=kv_heads, exact=exact, hint=hint)
     if layout == "bshd":
         q, k, v = (t.transpose(1, 2) for t in (q, k, v))
     heads, got = q.shape[1], k.shape[1]
@@ -390,6 +394,23 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.
     if out is None:
         out = _sdpa_call(q, k, v, mask, causal, scale, None)
     return out.transpose(1, 2) if layout == "bshd" else out
+
+
+def _folded(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.Tensor | None, **kw) -> torch.Tensor:
+    """`attention()` on tensors with more than one batch dim: the leading dims are folded into B (K and V broadcast over
+    them as Q does, the mask over `[..., H, Sq, Sk]`), and the output gets Q's leading dims back."""
+    if q.dim() < 4 or k.dim() != q.dim() or v.dim() != q.dim():
+        raise ValueError(f"attention takes [B, H, S, D] tensors (or more leading batch dims); got q {tuple(q.shape)}, "
+                         f"k {tuple(k.shape)}, v {tuple(v.shape)}")
+    lead = q.shape[:-3]
+    k, v = (t.expand(*lead, *t.shape[-3:]).reshape(-1, *t.shape[-3:]) for t in (k, v))
+    if mask is not None:
+        if mask.dim() > q.dim():
+            raise ValueError(f"an attention mask of {mask.dim()} dims for {q.dim()}-dim tensors")
+        mask = mask.reshape((1,) * (q.dim() - mask.dim()) + tuple(mask.shape))
+        mask = mask.expand(*lead, *mask.shape[-3:]).reshape(-1, *mask.shape[-3:])
+    out = attention(q.reshape(-1, *q.shape[-3:]), k, v, mask=mask, **kw)
+    return out.reshape(*lead, *out.shape[-3:])
 
 
 def _sdpa_call(q, k, v, mask, causal, scale, variant: str | None) -> torch.Tensor:
