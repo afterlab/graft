@@ -1,0 +1,365 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "5f0b8e2a-6c1d-4a7e-9b3f-2d8c41e7a913",
+  "meta": {
+    "title": "InfiniteTalk on Wan 2.1 I2V 14B: two clips",
+    "description": "InfiniteTalk (single speaker) on Wan 2.1 I2V 14B 480p: a reference picture (input/source.png) speaks a speech clip (input/speech.wav, about 6 s of one voice), two 81-frame clips at 832x480 and 25 fps, the second continuing from the first one's last 9 frames (153 frames in all), 20 Euler steps at text guidance 5 and audio guidance 4 (shift 7), chinese-wav2vec2-base speech features, the Wan 2.1 VAE; the speech is muxed into the mp4.",
+    "tags": [
+      "wan",
+      "video",
+      "speech-to-video",
+      "talking-head",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWanInfiniteTalk",
+      "title": "InfiniteTalk on Wan 2.1 I2V 14B",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*i2v_480p*14B*",
+            "kind": "diffusion_model"
+          }
+        },
+        "patch": {
+          "value": {
+            "name": "*infinitetalk*single*",
+            "kind": "model_patch"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a woman in a sunlit kitchen talks warmly to the camera, natural head movement, expressive face, soft daylight"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "bright tones, overexposed, static, blurred details, subtitles, style, works, paintings, images, static, overall gray, worst quality, low quality, JPEG compression residue, ugly, incomplete, extra fingers, poorly drawn hands, poorly drawn faces, deformed, disfigured, misshapen limbs, fused fingers, still picture, messy background, three legs, many people in the background, walking backwards"
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Reference picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_audio": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Speech",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speech.wav"
+          }
+        },
+        "start": {
+          "value": 0
+        },
+        "duration": {
+          "value": 0
+        }
+      }
+    },
+    "n_it0": {
+      "type": "graft.core@1.0/WanInfiniteTalkToVideo",
+      "title": "Clip 1",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "clip_vision": {
+          "value": {
+            "name": "*",
+            "kind": "clip_vision"
+          }
+        },
+        "audio_encoder": {
+          "value": {
+            "name": "*wav2vec2*",
+            "kind": "audio_encoder"
+          }
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "ref_image": {
+          "from": "n_ref:image"
+        },
+        "clip": {
+          "value": 0
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 81
+        },
+        "audio_cfg": {
+          "value": 4
+        }
+      }
+    },
+    "n_sample0": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (clip 1)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_it0:positive"
+        },
+        "negative": {
+          "from": "n_it0:negative"
+        },
+        "latent": {
+          "from": "n_it0:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode0": {
+      "type": "graft.core@1.0/WanInfiniteTalkDecode",
+      "title": "Decode (clip 1)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample0:latent"
+        },
+        "positive": {
+          "from": "n_it0:positive"
+        },
+        "audio": {
+          "from": "n_it0:audio"
+        }
+      }
+    },
+    "n_it1": {
+      "type": "graft.core@1.0/WanInfiniteTalkToVideo",
+      "title": "Clip 2",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "clip_vision": {
+          "value": {
+            "name": "*",
+            "kind": "clip_vision"
+          }
+        },
+        "audio_encoder": {
+          "value": {
+            "name": "*wav2vec2*",
+            "kind": "audio_encoder"
+          }
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "ref_image": {
+          "from": "n_ref:image"
+        },
+        "previous_video": {
+          "from": "n_decode0:video"
+        },
+        "clip": {
+          "value": 1
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 81
+        },
+        "audio_cfg": {
+          "value": 4
+        }
+      }
+    },
+    "n_sample1": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (clip 2)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_it1:positive"
+        },
+        "negative": {
+          "from": "n_it1:negative"
+        },
+        "latent": {
+          "from": "n_it1:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode1": {
+      "type": "graft.core@1.0/WanInfiniteTalkDecode",
+      "title": "Decode (clip 2)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample1:latent"
+        },
+        "positive": {
+          "from": "n_it1:positive"
+        },
+        "audio": {
+          "from": "n_it1:audio"
+        },
+        "previous_video": {
+          "from": "n_decode0:video"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode1:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-infinitetalk"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}
