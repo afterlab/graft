@@ -136,6 +136,14 @@ def main() -> int:
         want = (ref.decode(z * ls2 + lm2).sample * istd.view(1, 3, 1, 1) + imean.view(1, 3, 1, 1)).clamp(0, 1)
         report(f"{tag} decode", I.decode(image, z, **kw), want, failures)
 
+    # a larger tile than the release's shows a grid: the request is capped, and VAEDecode picks no size of its own
+    from graft_core.components.vae.registry import vae_for
+
+    if [P.tile_geometry(t, 32, 16) for t in (512, 256, 128)] != [(256, 64), (256, 32), (128, 32)]:
+        failures.append("tile size")
+    if any(vae_for({"vae": name}).tile != P.TILE for name in (V.VAE_ID, I.VAE_ID)):
+        failures.append("registered tile")
+
     # audio
     cfg = h.AUDIO
     ref = AutoencoderKLMiniMaxH3Audio(encoder_dim=cfg["encoder_dim"], latent_dim=cfg["latent_dim"], latent_channels=cfg["latent_channels"],

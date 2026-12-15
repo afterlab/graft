@@ -15,8 +15,8 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Nodes: `LoadVAE` detects all four by their tensors; `VAEEncode` / `VAEDecode` serve the H3-Image VAE and encode single
   frames with the video VAE; the video and audio nodes of the video and audio pipelines dispatch to the same VAE ids
   (`h3_video`, `h3_audio`, `h3_image`).
-- Defaults: spatial tiling on (256 px tiles, 64 px minimum overlap), because upstream ships tiled outputs; a tile size
-  set on the node replaces it. Decoder projections run in bf16 (fp32 when asked), the encoder, norms and residual
+- Defaults: spatial tiling on (256 px tiles, 64 px minimum overlap), because upstream ships tiled outputs; a smaller tile
+  set on the node replaces it, a larger one does not (the decoder's blocks no longer meet and the picture shows a 16 px grid). Decoder projections run in bf16 (fp32 when asked), the encoder, norms and residual
   stream in fp32; the audio VAE always runs in fp32 (bf16 is audibly worse upstream).
 - Pixels are ImageNet-normalised inside the VAE; latents are normalised with the per-channel statistics in the file's
   metadata. The H3-Image file has none; it uses the video VAE's (same encoder, normalised latents measured at mean 0.01,

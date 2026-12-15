@@ -69,7 +69,8 @@ def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     return rows * tokens * (28672 + 21504 + 6 * 5376) * 2 * 2
 
 
-register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, decode=vae.decode, layout=lambda arch: LAYOUT)
+register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, decode=vae.decode, layout=lambda arch: LAYOUT,
+             tile=vae.P.TILE)
 
 SPEC = FamilySpec(
     arch=ARCH,
