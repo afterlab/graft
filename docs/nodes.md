@@ -591,8 +591,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Parallax | `graft.utils@1.0/Parallax` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch. |
-| Parallax (video) | `graft.utils@1.0/ParallaxVideo` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video. |
+| Parallax | `graft.utils@1.0/Parallax` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives an image batch. |
+| Parallax (video) | `graft.utils@1.0/ParallaxVideo` | Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives a Video. |
 
 ### Reframe
 
