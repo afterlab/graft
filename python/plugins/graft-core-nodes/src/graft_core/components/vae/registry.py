@@ -13,8 +13,7 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 
 A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
-built-in VAEs (every sibling module of this package, e.g. the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported
-on the first lookup.
+built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported on the first lookup.
 """
 
 from __future__ import annotations
@@ -39,8 +38,6 @@ class VaeEntry:
 
 _lock = threading.RLock()
 _vaes: dict[str, VaeEntry] = {}
-
-
 def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> VaeEntry:
     entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout)
     with _lock:

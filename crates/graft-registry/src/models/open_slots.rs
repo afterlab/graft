@@ -41,6 +41,7 @@ fn arch_fits(wanted: &str, e: &ModelEntry) -> bool {
         || d.arch.as_ref().is_some_and(|a| {
             let a = a.as_str();
             a == wanted
+                || (wanted == "flux1.dev" && a == "flux1.krea") // Krea dev is a FLUX.1 dev with other weights
                 || a.starts_with(&format!("{wanted}."))
                 || wanted.starts_with(&format!("{a}."))
         })

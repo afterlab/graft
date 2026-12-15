@@ -54,7 +54,8 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
         In("pulid", "ModelFile<identity_adapter>", label="PuLID", widget=g.w.model("identity_adapter"),
            description="PuLID weights: v1.1 for SDXL or v0.9 for FLUX.1 (safetensors)."),
         In("eva_clip", "ModelFile<clip_vision>", label="EVA02-CLIP", widget=g.w.model("clip_vision"),
-           description="EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with (weights-only pickle or safetensors)."),
+           description="EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with: the 336 px s6B release, not the "
+                       "224-to-336 one (weights-only pickle or safetensors)."),
         In("image", "Image", description="The reference face; several images are read together."),
         fm.detector_input(),
         fm.recognizer_input(),

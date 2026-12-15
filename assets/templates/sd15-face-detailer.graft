@@ -1,0 +1,512 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-b100-7a02-8d11-5f0c2b7e4a02",
+  "meta": {
+    "title": "SD 1.5 face detailer",
+    "description": "Generate, find every face with a detector, then redraw each one at a higher resolution (crop, image to image at a low denoise, feathered paste back) with the Detail Pass node. No inpainting model needed.",
+    "tags": [
+      "sd15",
+      "detailer",
+      "faces",
+      "detail pass",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "title": "Checkpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sd15"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSD15",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, bad anatomy, watermark, signature, jpeg artifacts"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sd15"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_detail:image"
+        },
+        "filename_prefix": {
+          "value": "sd15-face"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_detect": {
+      "type": "graft.detect@1.0/Detect",
+      "title": "Find faces",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "model": {
+          "value": {
+            "name": "*face*",
+            "kind": "detector"
+          }
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "labels": {
+          "value": ""
+        },
+        "max_detections": {
+          "value": 20
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.detect@1.0/SplitDetections",
+      "title": "One mask per face",
+      "inputs": {
+        "detections": {
+          "from": "n_detect:detections"
+        },
+        "order": {
+          "value": "left_to_right"
+        },
+        "limit": {
+          "value": 0
+        }
+      }
+    },
+    "n_detail": {
+      "type": "graft.core@1.0/DetailPass",
+      "title": "Redraw faces",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "masks": {
+          "from": "n_split:masks"
+        },
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 7
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.4
+        },
+        "padding": {
+          "value": 32
+        },
+        "target_side": {
+          "value": 512
+        },
+        "feather": {
+          "value": 16
+        },
+        "grow": {
+          "value": 8
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts, blurry",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Image",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 512,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1024,
+          "step": 64
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Image",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 512,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1024,
+          "step": 64
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 20,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG scale",
+        "group": "Sampling",
+        "bind": [
+          "n_base:cfg"
+        ],
+        "default": 7,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 20,
+          "step": 0.5
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<checkpoint>",
+        "label": "Checkpoint",
+        "group": "Models",
+        "bind": [
+          "n_ckpt:ckpt"
+        ],
+        "widget": {
+          "model": {
+            "kind": "checkpoint",
+            "arch": "sd15"
+          }
+        }
+      },
+      {
+        "name": "detector",
+        "type": "ModelFile<detector>",
+        "label": "Face detector",
+        "group": "Models",
+        "bind": [
+          "n_detect:model"
+        ],
+        "widget": {
+          "model": {
+            "kind": "detector",
+            "arch": null
+          }
+        }
+      },
+      {
+        "name": "face_denoise",
+        "type": "Float",
+        "label": "Face denoise",
+        "group": "Faces",
+        "bind": [
+          "n_detail:denoise"
+        ],
+        "default": 0.4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.01
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_detail:image",
+        "label": "Image"
+      },
+      {
+        "name": "original",
+        "from": "n_decode:image",
+        "label": "Before face pass"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            275
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            525
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            850
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            150
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2600,
+            100
+          ]
+        },
+        "n_detect": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1850,
+            0
+          ]
+        },
+        "n_detail": {
+          "pos": [
+            2200,
+            100
+          ]
+        }
+      }
+    }
+  }
+}

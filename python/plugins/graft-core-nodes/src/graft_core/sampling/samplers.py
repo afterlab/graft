@@ -1,8 +1,10 @@
 """Samplers in sigma space, the CPU noise source and the noise samplers draw while they run.
 
 The update rules follow k-diffusion (Katherine Crowson, MIT licence,
-https://github.com/crowsonkb/k-diffusion), the DPM-Solver++ paper (Lu et al. 2022) and UniPC (Zhao et al.
-2023, official code MIT). Every sampler has the signature
+https://github.com/crowsonkb/k-diffusion), the DPM-Solver++ paper (Lu et al. 2022), UniPC (Zhao et al.
+2023, official code MIT), RES (Zhang et al. 2023) and ER-SDE-Solver (Cui et al. 2023), the last two written from
+their papers' formulas. Every sampler drops its step's tensors before the next model call (only the history a
+multistep rule needs stays alive). Every sampler has the signature
 `sample(denoise, x, sigmas, *, noise=None, callback=None, space=VE, **opts)` where `denoise(x, sigma)`
 returns the model's x0 estimate, `noise` is a `NoiseSource` and `callback(i, x, x0)` runs after each
 model call of step `i`. The multistep and SDE samplers are written in the general alpha / sigma form
@@ -90,6 +92,7 @@ def sample_euler(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback 
             callback(i, x, denoised)
         d = (x - denoised) / sigmas[i]
         x = x + d * (sigmas[i + 1] - sigmas[i])
+        del denoised, d  # nothing of this step stays alive through the next model call
     return x
 
 
@@ -117,6 +120,7 @@ def sample_euler_ancestral(denoise: Denoise, x, sigmas, *, noise: NoiseSource, c
             up = torch.minimum(s1, eta * (s1**2 * (s**2 - s1**2) / s**2).sqrt())
             down = (s1**2 - up**2).sqrt()
             x = x + d * (down - s) + noise.ancestral() * up * s_noise
+        del denoised, d
     return x
 
 
@@ -139,7 +143,9 @@ def sample_dpmpp_2m(denoise: Denoise, x, sigmas, *, noise=None, callback: Callba
                 d = (1 + 1 / (2 * r)) * denoised - (1 / (2 * r)) * old_denoised
             x = ratio * x - a1 * (-h).expm1() * d
             h_last = h
+            del d
         old_denoised = denoised
+        del denoised
     return x
 
 
@@ -166,6 +172,7 @@ def sample_dpmpp_2m_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, call
                 x = x + noise.brownian(sigmas[i], sigmas[i + 1]) * sigmas[i + 1] * (-2 * eta_h).expm1().neg().sqrt() * s_noise
             h_last = h
         old_denoised = denoised
+        del denoised
     return x
 
 
@@ -190,11 +197,14 @@ def sample_dpmpp_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callbac
         if eta:
             x_mid = x_mid + noise.brownian(s, s_mid) * s_mid * (-2 * r * h * eta).expm1().neg().sqrt() * s_noise
         denoised_mid = denoise(x_mid, s_mid)
+        del x_mid
         fac = 1 / (2 * r)
         blended = (1 - fac) * denoised + fac * denoised_mid
+        del denoised, denoised_mid
         x = ratio * (-h * eta).exp() * x + a1 * (-h * (eta + 1)).expm1().neg() * blended
         if eta:
             x = x + noise.brownian(s, s1) * s1 * (-2 * h * eta).expm1().neg().sqrt() * s_noise
+        del blended
     return x
 
 
@@ -225,12 +235,14 @@ def sample_dpmpp_3m_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, call
                 d2 = (d1_0 - d1_1) / (r0 + r1)
                 phi_3 = phi_2 / h_eta - 0.5
                 x = x + a1 * (phi_2 * d1 - phi_3 * d2)
+                del d1_0, d1_1, d1, d2
             elif h_1 is not None:
                 x = x + a1 * phi_2 * (denoised - d_1) / (h_1 / h)
             if eta:
                 x = x + noise.brownian(s, s1) * s1 * (-2 * h * eta).expm1().neg().sqrt() * s_noise
         d_1, d_2 = denoised, d_1
         h_1, h_2 = h, h_1
+        del denoised
     return x
 
 
@@ -293,6 +305,110 @@ def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback
         corr = sum((rho * d for rho, d in zip(rhos_c[:-1], d1s)), torch.zeros_like(x)) + rhos_c[-1] * (den - models[-1])
         x = base - a_t * b_h * corr
         models, lams, prev_sigma = (models + [den])[-order:], (lams + [lam_t])[-order:], s_t
+        del corr, base, x_pred, d1s, den
+    return x
+
+
+def _phi1(h: float) -> float:
+    """phi_1(h) = (1 - e^-h) / h, the exponential integrator's first coefficient (h > 0)."""
+    return -math.expm1(-h) / h
+
+
+def _phi2(h: float) -> float:
+    """phi_2(h) = (h - 1 + e^-h) / h^2."""
+    return (h + math.expm1(-h)) / (h * h)
+
+
+@torch.no_grad()
+def sample_res_multistep(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE):
+    """RES multistep (Zhang et al. 2023, "Improved order analysis and design of exponential integrator for diffusion
+    models"): the data-prediction exponential integrator x' = (sigma'/sigma) x + alpha' h (b1 x0_i + b2 x0_{i-1}) in
+    log-SNR time with the exact phi coefficients of a linear x0 model through the last two steps, b1 = phi_1 + phi_2 / r,
+    b2 = -phi_2 / r (r = h_prev / h); the first step is first order (DDIM), a final sigma of 0 returns x0."""
+    fl = sigmas.tolist()
+    lams = [float(space.lam(s)) for s in sigmas[:-1]]
+    old_denoised, h_last = None, None
+    for i in range(len(sigmas) - 1):
+        denoised = denoise(x, sigmas[i])
+        if callback:
+            callback(i, x, denoised)
+        if fl[i + 1] == 0:
+            x = denoised
+        else:
+            h = float(space.lam(sigmas[i + 1])) - lams[i]
+            ratio, a1 = fl[i + 1] / fl[i], float(space.alpha(sigmas[i + 1]))
+            if old_denoised is None:
+                x = ratio * x + (a1 * h * _phi1(h)) * denoised
+            else:
+                r = h_last / h
+                b2 = -_phi2(h) / r
+                b1 = _phi1(h) - b2
+                x = ratio * x + (a1 * h * b1) * denoised + (a1 * h * b2) * old_denoised
+            h_last = h
+        old_denoised = denoised
+        del denoised
+    return x
+
+
+def er_noise_scale(r: torch.Tensor) -> torch.Tensor:
+    """The ER-SDE paper's noise scale function phi(r) = r (e^(r^0.3) + 10) (Cui et al. 2023); phi(r) = r is the ODE."""
+    return r * (r.pow(0.3).exp() + 10.0)
+
+
+ER_POINTS = 256
+
+
+def _er_integrals(lo: float, hi: float) -> tuple[float, float]:
+    """(int_lo^hi dr / phi(r), int_lo^hi (r - hi) / phi(r) dr) by the trapezoid rule in log r (float64)."""
+    u = torch.linspace(math.log(lo), math.log(hi), ER_POINTS, dtype=torch.float64)
+    r = u.exp()
+    w = r / er_noise_scale(r)  # dr = r du
+    return float(torch.trapezoid(w, u)), float(torch.trapezoid(w * (r - hi), u))
+
+
+@torch.no_grad()
+def sample_er_sde(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callback: Callback = None, space: Space = VE,
+                  s_noise: float = 1.0, max_stage: int = 3):
+    """ER-SDE-Solver (Cui et al. 2023, "Elucidating the solution space of extended reverse-time SDE for diffusion
+    models"), up to third order, with the paper's noise scale function `er_noise_scale`. In r = sigma / alpha (the
+    VE time of x / alpha) a step from r_s to r_t is
+    x_t/a_t = k x_s/a_s + (1 - k) x0 + (r_t - r_s + phi_t I1) x0' + ((r_t - r_s)^2 / 2 + phi_t I2) x0''
+              + sqrt(r_t^2 - r_s^2 k^2) z,
+    k = phi_t / phi_s, I1 = int dr / phi, I2 = int (r - r_s) / phi dr over [r_t, r_s] (Taylor terms integrated by parts),
+    the x0 derivatives from divided differences of the last steps, z fresh Gaussian noise (seed + 1 generator).
+    Flow models use alpha = 1 - sigma, floored like the log-SNR."""
+    fl = sigmas.tolist()
+    alphas = [max(float(space.alpha(s)), 1e-4) for s in sigmas]
+    rs = [fl[i] / alphas[i] for i in range(len(fl))]
+    old_denoised = old_d1 = None
+    for i in range(len(sigmas) - 1):
+        denoised = denoise(x, sigmas[i])
+        if callback:
+            callback(i, x, denoised)
+        if fl[i + 1] == 0:
+            x = denoised
+            del denoised
+            continue
+        stage = min(max_stage, i + 1)
+        r_s, r_t, a_s, a_t = rs[i], rs[i + 1], alphas[i], alphas[i + 1]
+        phi_s, phi_t = (float(er_noise_scale(torch.tensor(v, dtype=torch.float64))) for v in (r_s, r_t))
+        k = phi_t / phi_s
+        x = (a_t / a_s * k) * x + (a_t * (1.0 - k)) * denoised
+        d1 = None
+        if stage >= 2 and old_denoised is not None:
+            i1, i2 = _er_integrals(r_t, r_s)
+            dt = r_t - r_s
+            d1 = (denoised - old_denoised) / (r_s - rs[i - 1])
+            x = x + (a_t * (dt + phi_t * i1)) * d1
+            if stage >= 3 and old_d1 is not None:
+                d2 = (d1 - old_d1) / ((r_s - rs[i - 2]) / 2.0)
+                x = x + (a_t * (dt * dt / 2.0 + phi_t * i2)) * d2
+                del d2
+        if s_noise:
+            spread = math.sqrt(max(r_t * r_t - r_s * r_s * k * k, 0.0))
+            x = x + noise.ancestral() * (a_t * spread * s_noise)
+        old_denoised, old_d1 = denoised, d1
+        del denoised, d1
     return x
 
 
@@ -305,8 +421,17 @@ SAMPLERS = {
     "dpmpp_3m_sde": sample_dpmpp_3m_sde,
     "ddim": sample_euler,
     "uni_pc": sample_uni_pc,
+    "res_multistep": sample_res_multistep,
+    "er_sde": sample_er_sde,
 }
-DETERMINISTIC = frozenset({"euler", "dpmpp_2m", "ddim", "uni_pc"})
+DETERMINISTIC = frozenset({"euler", "dpmpp_2m", "ddim", "uni_pc", "res_multistep"})
 # Samplers whose schedule is built one step longer with the second-to-last sigma dropped.
 DISCARD_PENULTIMATE = frozenset({"uni_pc"})
 CALLS_PER_STEP = {"dpmpp_sde": 2}
+
+# Samplers written in the SMX lane's sampling/ext/guiders/solvers.py (heun, lcm), registered here (seam).
+from graft_core.sampling.ext.guiders.solvers import EXTRA_CALLS, EXTRA_DETERMINISTIC, EXTRA_SAMPLERS  # noqa: E402
+
+SAMPLERS.update(EXTRA_SAMPLERS)
+DETERMINISTIC = DETERMINISTIC | EXTRA_DETERMINISTIC
+CALLS_PER_STEP.update(EXTRA_CALLS)

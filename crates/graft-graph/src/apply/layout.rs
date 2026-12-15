@@ -400,6 +400,91 @@ pub(super) fn remove_frames(
     Ok(inverse)
 }
 
+pub(super) fn add_note(
+    w: &mut Work,
+    scope: &Scope,
+    id: &mut Option<NoteId>,
+    note: &Note,
+) -> Result<Inverse, EditError> {
+    w.scope_ok(scope)?;
+    let nid = match id.clone() {
+        Some(n) => {
+            prefixed_id(w, n.as_str(), "sn_")?;
+            if w.doc
+                .scope_layout(scope)
+                .is_some_and(|l| l.notes.contains_key(&n))
+            {
+                return Err(EditError::DuplicateId { id: n.to_string() });
+            }
+            w.mapped(Some(n.as_str()), n.as_str());
+            n
+        }
+        None => {
+            let g = w.doc.fresh_note_id(scope);
+            w.mapped(None, g.as_str());
+            *id = Some(g.clone());
+            g
+        }
+    };
+    w.doc
+        .scope_layout_mut(scope)
+        .notes
+        .insert(nid.clone(), note.clone());
+    Ok(vec![EditOp::RemoveNotes {
+        scope: scope.clone(),
+        ids: vec![nid],
+    }])
+}
+
+pub(super) fn update_note(
+    w: &mut Work,
+    scope: &Scope,
+    id: &NoteId,
+    note: &Note,
+) -> Result<Inverse, EditError> {
+    w.scope_ok(scope)?;
+    let slot = w
+        .doc
+        .scope_layout_mut(scope)
+        .notes
+        .get_mut(id)
+        .ok_or_else(|| EditError::InvalidOp {
+            index: 0,
+            reason: format!("unknown note {id}"),
+        })?;
+    let prev = std::mem::replace(slot, note.clone());
+    Ok(vec![EditOp::UpdateNote {
+        scope: scope.clone(),
+        id: id.clone(),
+        note: prev,
+    }])
+}
+
+pub(super) fn remove_notes(
+    w: &mut Work,
+    scope: &Scope,
+    ids: &[NoteId],
+) -> Result<Inverse, EditError> {
+    w.scope_ok(scope)?;
+    let layout = w.doc.scope_layout_mut(scope);
+    let mut inverse = Vec::new();
+    for id in ids {
+        let note = layout
+            .notes
+            .remove(id)
+            .ok_or_else(|| EditError::InvalidOp {
+                index: 0,
+                reason: format!("unknown note {id}"),
+            })?;
+        inverse.push(EditOp::AddNote {
+            scope: scope.clone(),
+            id: Some(id.clone()),
+            note,
+        });
+    }
+    Ok(inverse)
+}
+
 /// Never recorded in history, so there is nothing to undo.
 pub(super) fn set_viewport(
     w: &mut Work,

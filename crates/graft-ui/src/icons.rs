@@ -75,12 +75,26 @@ icons! {
     SortUp => "sort-ascending",
     Fit => "corners-out",
     Grid => "dots-nine",
+    Star => "star",
 }
 
 impl Icon {
     pub fn from_path(path: &str) -> Option<Icon> {
         Icon::ALL.iter().copied().find(|i| i.path() == path)
     }
+}
+
+/// An icon's name as a screen reader says it ("CaretDown" is "Caret Down"): the label of an icon-only button.
+pub fn spoken(icon: Icon) -> String {
+    let name = format!("{icon:?}");
+    let mut out = String::with_capacity(name.len() + 2);
+    for (i, c) in name.chars().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// An icon sized in rems (scales with the canvas zoom inside node cards).

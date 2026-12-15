@@ -71,6 +71,8 @@ pub struct JobSpec {
     pub cache: CacheMode,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
+    /// The outputs folder of the project the document lives in (none: the configured outputs folder).
+    pub outputs_dir: Option<PathBuf>,
     /// The job's place in its request's batch (none for a single run).
     pub batch: Option<crate::JobBatch>,
 }
@@ -242,7 +244,7 @@ pub struct Runtime {
     pub nodes: Arc<SharedRegistry>,
     pub models: Arc<ModelRegistry>,
     pub workers: Arc<WorkerPool>,
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl Runtime {

@@ -215,12 +215,16 @@ def _audio_meta(value: g.AudioValue) -> p.ValueMeta:
 
 
 def _video_meta(value: g.VideoValue) -> p.ValueMeta:
+    if getattr(value, "lazy", False) and not getattr(value, "loaded", True):  # frames still in the file: describe them, never decode
+        return p.ValueMetaVideo(fps=float(value.fps), frames=int(value.frame_count), width=int(value.width), height=int(value.height),
+                                audio=bool(value.audio_present))
     if value.frames is None:
         src = value.source
         n = (src.end - src.start) if src is not None and src.end is not None else 0
         return p.ValueMetaVideo(fps=float(value.fps), frames=n, width=0, height=0, audio=value.audio is not None)
     f, h, w, _ = _shape(value.frames)
-    return p.ValueMetaVideo(fps=float(value.fps), frames=f, width=w, height=h, audio=value.audio is not None)
+    audio = value.audio_present if getattr(value, "lazy", False) else value.audio is not None  # a lazy value's sound stays in its file
+    return p.ValueMetaVideo(fps=float(value.fps), frames=f, width=w, height=h, audio=bool(audio))
 
 
 def _num(meta: dict[str, Any], key: str, kind: type = int) -> Any:

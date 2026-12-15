@@ -77,6 +77,10 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         Some(spec) => {
             inputs.extend(body_rows(spec, node, doc));
             for p in &spec.inputs {
+                // A repeat-rows widget keeps its `files` input in step itself (Z2): it has no row of its own.
+                if spec.inputs.iter().any(|q| matches!(&q.widget, Some(WidgetHint::RepeatRows { files: Some(f), .. }) if f == &p.name)) {
+                    continue;
+                }
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
@@ -350,6 +354,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             if let Some(&mode) = framed.get(id) {
                 (view.dimmed, view.bypassed) = (mode == NodeMode::Muted, mode == NodeMode::Bypass);
             }
+            super::wires::named_view(&mut view, n, doc_nodes, editor, &scope);
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
                 row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
@@ -412,5 +417,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
         let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
         nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
     }
-    CanvasGraph::new(nodes, wires, reroutes, frames)
+    let mut graph = CanvasGraph::new(nodes, wires, reroutes, frames);
+    graph.named = super::wires::named_pairs(&graph, doc_nodes);
+    graph
 }

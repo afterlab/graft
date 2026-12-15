@@ -274,10 +274,16 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         };
         // The sidebars exist only when a lane enabled an entry on that side.
         if section == Section::View {
-            if crate::sidebar::on(crate::sidebar::Side::Left).next().is_some() {
+            if crate::sidebar::on(crate::sidebar::Side::Left)
+                .next()
+                .is_some()
+            {
                 menu.items.push(item("Left Sidebar", ToggleLeftSidebar));
             }
-            if crate::sidebar::on(crate::sidebar::Side::Right).next().is_some() {
+            if crate::sidebar::on(crate::sidebar::Side::Right)
+                .next()
+                .is_some()
+            {
                 menu.items.push(item("Right Sidebar", ToggleRightSidebar));
             }
         }

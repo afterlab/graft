@@ -119,7 +119,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own).",
+            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],

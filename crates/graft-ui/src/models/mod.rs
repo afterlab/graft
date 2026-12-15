@@ -10,8 +10,8 @@ mod details;
 pub(crate) mod info;
 mod loader;
 pub(crate) mod manage;
-pub(crate) mod picker;
 mod panel;
+pub(crate) mod picker;
 mod render;
 mod view;
 
@@ -22,6 +22,6 @@ pub(crate) mod downloads;
 mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
-pub use downloads::{DownloadBoard, downloads_card};
+pub use downloads::{DownloadBoard, downloads_card, toast_lift};
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

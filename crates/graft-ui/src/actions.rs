@@ -218,6 +218,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
     shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
     shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
@@ -236,21 +237,22 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
     shortcut!("secondary-alt-d", Some(ctx::CANVAS), "Show grid", ToggleGrid),
+    shortcut!("secondary-h", Some(ctx::CANVAS), "Undo history", ToggleHistory),
     shortcut!("left", Some(ctx::CANVAS_KEYS), "Nudge left", NudgeLeft),
     shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
     shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
     shortcut!("down", Some(ctx::CANVAS_KEYS), "Nudge down", NudgeDown),
 ];
 
-// The development examples' canvas harness (`--features dev`): the history list and the frame-time overlay.
+// View > Undo History: the list of edits on the canvas (Ctrl+H).
+actions!(graft, [ToggleHistory]);
+
+// The development examples' canvas harness (`--features dev`): the frame-time overlay.
 #[cfg(feature = "dev")]
-actions!(graft, [ToggleHistory, ToggleFrameOverlay]);
+actions!(graft, [ToggleFrameOverlay]);
 
 #[cfg(feature = "dev")]
-const DEV_SHORTCUTS: &[Shortcut] = &[
-    shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
-    shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
-];
+const DEV_SHORTCUTS: &[Shortcut] = &[shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay)];
 
 /// A keymap string ("secondary-shift-z") as a menu shows it ("Ctrl+Shift+Z").
 pub fn keys_text(keys: &str) -> String {
@@ -299,8 +301,78 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
         .collect()
 }
 
+thread_local! {
+    /// The bindings that are not the app's own (the widget kit's, bound by `gpui_kit::init` before [`install`]):
+    /// [`rebind`] clears the keymap and puts them back first.
+    static BASE: std::cell::RefCell<Vec<KeyBinding>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub fn install(cx: &mut App) {
     crate::prefs::keymap::load();
+    remember_base(cx);
     let bindings = bindings(cx);
     cx.bind_keys(bindings);
+}
+
+fn remember_base(cx: &App) {
+    let base: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
+    BASE.with(|b| *b.borrow_mut() = base);
+}
+
+/// Binds every key again after the keymap changed (Preferences > Keyboard Shortcuts: Change, Unbind, Reset,
+/// Import, Reset all), so a changed shortcut works at once: the kit's bindings, the app's shortcuts as the
+/// keymap has them now, then the panels' own keys.
+pub fn rebind(cx: &mut App) {
+    let base = BASE.with(|b| b.borrow().clone());
+    cx.clear_key_bindings();
+    cx.bind_keys(base);
+    let bindings = bindings(cx);
+    cx.bind_keys(bindings);
+    crate::viewer::install_keys(cx);
+}
+
+#[cfg(test)]
+mod rebind_tests {
+    use super::{Quit, SHORTCUTS, bindings, rebind, remember_base};
+    use gpui_kit::{App, KeyBinding, KeybindingKeystroke, TestAppContext};
+
+    /// The key sequences bound to Quit now.
+    fn quit_keys(cx: &App) -> Vec<Vec<KeybindingKeystroke>> {
+        cx.key_bindings().borrow().bindings_for_action(&Quit).map(|b| b.keystrokes().to_vec()).collect()
+    }
+
+    fn keys(text: &str, cx: &App) -> Vec<KeybindingKeystroke> {
+        KeyBinding::load(text, Box::new(Quit), None, false, None, cx).expect("valid keys").keystrokes().to_vec()
+    }
+
+    #[gpui_kit::test]
+    fn a_changed_shortcut_binds_at_once(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            remember_base(cx);
+            let kit = cx.key_bindings().borrow().bindings().len();
+            let app = bindings(cx);
+            cx.bind_keys(app);
+            crate::viewer::install_keys(cx);
+            let total = cx.key_bindings().borrow().bindings().len();
+            let quit = SHORTCUTS.iter().find(|s| (s.action)().partial_eq(&Quit)).expect("a Quit row");
+            let (old, new) = (keys(quit.keys, cx), keys("secondary-alt-shift-k", cx));
+            assert!(quit_keys(cx).contains(&old));
+
+            crate::prefs::keymap::set_in_memory(quit, "secondary-alt-shift-k");
+            rebind(cx);
+            assert!(quit_keys(cx).contains(&new), "the new keys are bound");
+            assert!(!quit_keys(cx).contains(&old), "the old keys are gone");
+            assert_eq!(cx.key_bindings().borrow().bindings().len(), total, "the kit's and the panels' keys are kept");
+            assert!(total > kit);
+
+            crate::prefs::keymap::set_in_memory(quit, "");
+            rebind(cx);
+            assert!(quit_keys(cx).is_empty(), "unbound");
+
+            crate::prefs::keymap::set_in_memory(quit, quit.keys);
+            rebind(cx);
+            assert!(quit_keys(cx).contains(&old), "reset");
+        });
+    }
 }

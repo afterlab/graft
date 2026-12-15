@@ -1,0 +1,562 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2a0-7c1e-7d42-9a5b-2e8c4d6f1a39",
+  "meta": {
+    "title": "SDXL LoRA stack, chain and prompt tags",
+    "description": "Two LoRAs on one SDXL checkpoint three ways: two chained Load LoRA nodes, one LoRA stack with the same files and strengths (0.8, 0.6), and Prompt LoRAs reading <lora:name:w> tags; same seed, so the three pictures match pixel for pixel. Set the stack's loras and the tag names to the files the chain uses.",
+    "tags": [
+      "sdxl",
+      "lora",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lora1": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "LoRA 1",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        },
+        "strength_model": {
+          "value": 0.8
+        },
+        "strength_clip": {
+          "value": 0.8
+        }
+      }
+    },
+    "n_lora2": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "LoRA 2",
+      "inputs": {
+        "model": {
+          "from": "n_lora1:model"
+        },
+        "clip": {
+          "from": "n_lora1:clip"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        },
+        "strength_model": {
+          "value": 0.6
+        },
+        "strength_clip": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_stack": {
+      "type": "graft.core@1.0/LoraStack",
+      "title": "LoRA stack",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "rows": {
+          "value": "[{\"model_strength\":0.8,\"clip_strength\":0.8},{\"model_strength\":0.6,\"clip_strength\":0.6}]"
+        },
+        "loras": {
+          "value": []
+        }
+      }
+    },
+    "n_tags": {
+      "type": "graft.core@1.0/PromptLoras",
+      "title": "Prompt LoRAs",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "<lora:FIRST:0.8> <lora:SECOND:0.6> a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        },
+        "loras": {
+          "value": []
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos_chain": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive (chain)",
+      "inputs": {
+        "clip": {
+          "from": "n_lora2:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg_chain": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative (chain)",
+      "inputs": {
+        "clip": {
+          "from": "n_lora2:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_samp_chain": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora2:model"
+        },
+        "positive": {
+          "from": "n_pos_chain:conditioning"
+        },
+        "negative": {
+          "from": "n_neg_chain:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      },
+      "title": "Sampler (chain)"
+    },
+    "n_dec_chain": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp_chain:latent"
+        }
+      }
+    },
+    "n_save_chain": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_chain:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-lora-chain"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_pos_stack": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive (stack)",
+      "inputs": {
+        "clip": {
+          "from": "n_stack:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg_stack": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative (stack)",
+      "inputs": {
+        "clip": {
+          "from": "n_stack:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_samp_stack": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_stack:model"
+        },
+        "positive": {
+          "from": "n_pos_stack:conditioning"
+        },
+        "negative": {
+          "from": "n_neg_stack:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      },
+      "title": "Sampler (stack)"
+    },
+    "n_dec_stack": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp_stack:latent"
+        }
+      }
+    },
+    "n_save_stack": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_stack:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-lora-stack"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_pos_tags": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive (tags)",
+      "inputs": {
+        "clip": {
+          "from": "n_tags:clip"
+        },
+        "text": {
+          "from": "n_tags:text"
+        }
+      }
+    },
+    "n_neg_tags": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative (tags)",
+      "inputs": {
+        "clip": {
+          "from": "n_tags:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_samp_tags": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_tags:model"
+        },
+        "positive": {
+          "from": "n_pos_tags:conditioning"
+        },
+        "negative": {
+          "from": "n_neg_tags:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      },
+      "title": "Sampler (tags)"
+    },
+    "n_dec_tags": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp_tags:latent"
+        }
+      }
+    },
+    "n_save_tags": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec_tags:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-lora-tags"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            600
+          ],
+          "width": 320
+        },
+        "n_lora1": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 320
+        },
+        "n_lora2": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 320
+        },
+        "n_stack": {
+          "pos": [
+            375,
+            600
+          ],
+          "width": 320
+        },
+        "n_tags": {
+          "pos": [
+            375,
+            1200
+          ],
+          "width": 320
+        },
+        "n_latent": {
+          "pos": [
+            750,
+            600
+          ],
+          "width": 320
+        },
+        "n_pos_chain": {
+          "pos": [
+            1150,
+            0
+          ],
+          "width": 325
+        },
+        "n_neg_chain": {
+          "pos": [
+            1150,
+            280
+          ],
+          "width": 325
+        },
+        "n_samp_chain": {
+          "pos": [
+            1550,
+            0
+          ],
+          "width": 300
+        },
+        "n_dec_chain": {
+          "pos": [
+            1925,
+            0
+          ],
+          "width": 250
+        },
+        "n_save_chain": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos_stack": {
+          "pos": [
+            1150,
+            600
+          ],
+          "width": 325
+        },
+        "n_neg_stack": {
+          "pos": [
+            1150,
+            880
+          ],
+          "width": 325
+        },
+        "n_samp_stack": {
+          "pos": [
+            1550,
+            600
+          ],
+          "width": 300
+        },
+        "n_dec_stack": {
+          "pos": [
+            1925,
+            600
+          ],
+          "width": 250
+        },
+        "n_save_stack": {
+          "pos": [
+            2250,
+            600
+          ],
+          "width": 300
+        },
+        "n_pos_tags": {
+          "pos": [
+            1150,
+            1200
+          ],
+          "width": 325
+        },
+        "n_neg_tags": {
+          "pos": [
+            1150,
+            1480
+          ],
+          "width": 325
+        },
+        "n_samp_tags": {
+          "pos": [
+            1550,
+            1200
+          ],
+          "width": 300
+        },
+        "n_dec_tags": {
+          "pos": [
+            1925,
+            1200
+          ],
+          "width": 250
+        },
+        "n_save_tags": {
+          "pos": [
+            2250,
+            1200
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

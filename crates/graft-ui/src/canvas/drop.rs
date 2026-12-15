@@ -1,8 +1,8 @@
 //! The canvas drop hook (C0-ui, SM21; lane UIQ fills it): files dropped on the window reach the canvas
 //! before the outputs panel. Images dropped on the canvas become Load Image nodes at the drop point
 //! (the file copied into the inputs folder); an image carrying A1111 / Forge / Civitai settings opens
-//! them as a new workflow; a ComfyUI image is explained (and still added as an image). Files the
-//! canvas does not take, and drops outside it, go on to the outputs panel.
+//! them as a new workflow, and so does a ComfyUI image (its workflow converted). Files the canvas does
+//! not take, and drops outside it, go on to the outputs panel.
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Input, Transaction};
@@ -38,27 +38,15 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) {
         let mut loads = Vec::new();
-        let mut told = None;
         for path in paths {
             match import::inspect_file(&path) {
                 Found::Settings(p) => self.open_settings(&p, &import::file_label(&path), cx),
-                Found::Comfy(doc) => {
-                    let msg = import::explain_comfy(
-                        &import::file_label(&path),
-                        &doc,
-                        self.editor.catalog(),
-                    );
-                    told = Some(format!("{msg} The image was added as a Load Image node."));
-                    loads.push(path);
-                }
+                Found::Comfy(doc) => self.open_comfy(&doc, &import::file_label(&path), cx),
                 Found::Graft | Found::Plain => loads.push(path),
             }
         }
         if !loads.is_empty() {
             self.add_load_images(&loads, at, cx);
-        }
-        if let Some(msg) = told {
-            self.notice(msg);
         }
         cx.notify();
     }
@@ -69,10 +57,7 @@ impl CanvasView {
         let label = import::file_label(path);
         match import::inspect_file(path) {
             Found::Settings(p) => self.open_settings(&p, &label, cx),
-            Found::Comfy(doc) => {
-                let msg = import::explain_comfy(&label, &doc, self.editor.catalog());
-                self.notice(msg);
-            }
+            Found::Comfy(doc) => self.open_comfy(&doc, &label, cx),
             Found::Graft | Found::Plain => self.notice(format!(
                 "{label} carries no Graft workflow and no generation settings."
             )),
@@ -87,15 +72,29 @@ impl CanvasView {
         source: &str,
         cx: &mut Context<Self>,
     ) {
+        self.import_settings_as(p, source, None, cx);
+    }
+
+    /// [`Self::open_settings`]; 'lead' (a ComfyUI file) starts the notice instead of "Opened the settings of".
+    fn import_settings_as(
+        &mut self,
+        p: &import::a1111::Params,
+        source: &str,
+        lead: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let models = self.engine.as_ref().map(|e| e.models());
         let catalog = self.editor.catalog().clone();
         match import::import_settings(p, source, &catalog, models.as_deref()) {
             Ok(imported) => {
-                self.open_workflow(imported.doc, None, cx);
-                let mut msg = format!(
-                    "Opened the {} settings of {source} as a new workflow.",
-                    imported.family
-                );
+                self.open_workflow(stack_by_height(imported.doc, &catalog), None, cx);
+                let mut msg = match lead {
+                    Some(lead) => format!("{lead} opened as a new {} workflow.", imported.family),
+                    None => format!(
+                        "Opened the {} settings of {source} as a new workflow.",
+                        imported.family
+                    ),
+                };
                 for n in imported.notes.iter().take(2) {
                     msg.push(' ');
                     msg.push_str(n);
@@ -107,6 +106,48 @@ impl CanvasView {
             }
             Err(e) => self.notice(format!("Could not import the settings of {source}: {e}.")),
         }
+    }
+
+    /// A ComfyUI workflow converted into a new workflow tab; the notice says how much was carried
+    /// over (the note at the top of the graph lists the rest).
+    pub(super) fn open_comfy(
+        &mut self,
+        doc: &import::comfy::ComfyDoc,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let models = self.engine.as_ref().map(|e| e.models());
+        let catalog = self.editor.catalog().clone();
+        match import::import_comfy(doc, source, &catalog, models.as_deref()) {
+            Ok(imported) => {
+                self.open_workflow(imported.doc, None, cx);
+                let mut msg = format!(
+                    "Opened the ComfyUI workflow of {source}: {} of {} nodes converted.",
+                    imported.converted, imported.total
+                );
+                if let Some(first) = imported.report.first() {
+                    msg.push(' ');
+                    msg.push_str(first);
+                    msg.push_str(
+                        " The note at the top of the graph lists what was not carried over.",
+                    );
+                }
+                self.notice(msg);
+            }
+            Err(e) => self.notice(format!(
+                "Could not convert the ComfyUI workflow of {source}: {e}."
+            )),
+        }
+    }
+
+    /// File > Open and dropped .json files (seam in canvas/workflows.rs): 'true' when 'path' is a
+    /// ComfyUI workflow, which is then converted and opened.
+    pub fn open_comfy_file(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let Some(doc) = import::comfy::recognise_file(path) else {
+            return false;
+        };
+        self.open_comfy(&doc, &import::file_label(path), cx);
+        true
     }
 
     /// The inputs folder new image files are copied into.
@@ -189,6 +230,43 @@ impl CanvasView {
             ));
         }
     }
+}
+
+/// Room between two cards of a column of an imported graph (graph units).
+const STACK_GAP: f32 = 40.0;
+
+/// An imported graph with each column (the nodes at one x) stacked by the heights the canvas draws its cards at,
+/// [`STACK_GAP`] apart, so a tall card (a long prompt, a LoRA loader) never runs into the one below it.
+fn stack_by_height(
+    doc: graft_graph::GraphDoc,
+    catalog: &std::sync::Arc<crate::editor::Catalog>,
+) -> graft_graph::GraphDoc {
+    let editor = crate::editor::Editor::new(doc, catalog.clone());
+    let graph = super::project::project(&editor, &Default::default(), &Default::default(), &[]);
+    let mut doc = (*editor.doc()).clone();
+    let Some(layout) = doc.layout.0.get_mut("root") else {
+        return doc;
+    };
+    let mut columns: std::collections::BTreeMap<i64, Vec<(f32, f32, &str)>> = Default::default();
+    for n in &graph.nodes {
+        columns.entry(n.pos.x.round() as i64).or_default().push((
+            n.pos.y,
+            super::geometry::node_height(n),
+            n.id.as_ref(),
+        ));
+    }
+    for column in columns.values_mut() {
+        column.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut bottom = f32::NEG_INFINITY;
+        for (y, height, id) in column.iter() {
+            let top = y.max(bottom + STACK_GAP);
+            if let Some(l) = layout.nodes.get_mut(&graft_types::NodeId::new(*id)) {
+                l.pos[1] = top;
+            }
+            bottom = top + height;
+        }
+    }
+    doc
 }
 
 /// 'src' copied into 'dir' (kept where it is when it already lies there); a different file of the

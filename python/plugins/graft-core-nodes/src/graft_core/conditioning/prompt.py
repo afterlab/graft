@@ -8,6 +8,9 @@ whitespace-separated) ends the current 75-token chunk.
 Packing: words are tokenized one by one (CLIP's BPE never merges across spaces, so this equals
 tokenizing the whole text) and packed into chunks of 75 tokens; a word that does not fit moves to the
 next chunk unless it is longer than half a chunk, in which case it is split.
+
+Schedules (`[from:to:when]`, `[a|b]`) are resolved to a plain prompt per sampling step before this parse
+(`parse_schedule`, `prompt_at` at the end of this module; the encode nodes through `graft_core.text.schedule`).
 """
 
 from __future__ import annotations
@@ -15,11 +18,25 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from graft_core.loras.stack.tags import strip_for_encoder
+
 CHUNK_TOKENS = 75
 BREAK = "BREAK"
+_EMBEDDING = re.compile(r"^embedding:([^\s,;!?()]+?)([,;!?]*)$", re.IGNORECASE)
 _WEIGHT = re.compile(r":\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)")
 _BREAK_SPLIT = re.compile(r"(?<!\S)BREAK(?!\S)")
 _UP, _DOWN = 1.1, 1 / 1.1
+
+
+def embedding_ref(word: str) -> tuple[str, str] | None:
+    """`(name, trailing punctuation)` when a prompt word is an `embedding:name` reference (case-insensitive prefix), else None."""
+    m = _EMBEDDING.match(word)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def strip_embeddings(text: str) -> str:
+    """The text without `embedding:name` words (for T5 and LLM encoders, which have no embeddings)."""
+    return " ".join(w for w in text.split(" ") if embedding_ref(w) is None)
 
 
 @dataclass(frozen=True)
@@ -30,7 +47,9 @@ class Segment:
 
 
 def parse_prompt(text: str) -> list[Segment]:
-    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`."""
+    """Weighted segments in order; `BREAK` becomes a segment with `is_break=True`. `<lora:name:w>` tags are removed
+    with a warning (a Prompt LoRAs node applies them; an encoder would read them as words)."""
+    text = strip_for_encoder(text)
     pieces: list[list] = []  # [text, weight]
     stack: list[tuple[str, int]] = []  # (opener, index into pieces)
     buf: list[str] = []
@@ -123,3 +142,158 @@ def pack_chunks(segments: list[Segment], tokenize) -> list[list[tuple[int, float
     if len(chunks) > 1 and not chunks[-1]:
         chunks.pop()
     return chunks
+
+
+# Prompt scheduling and alternation (A1111 syntax), resolved per sampling step before the weighting syntax above:
+# `[from:to:when]` uses `from` up to step `when` and `to` after it, `[to:when]` adds `to` after step `when`, `[from::when]`
+# removes `from` after it; `when` is a step number (an integer) or a fraction of the run's steps (a number with a point,
+# `int(when * steps)`), clamped to the steps. `[a|b|c]` alternates: step k (from 1) uses option (k - 1) % n. Options nest. A
+# bracket with neither a top-level `|` nor a trailing `:number` is the de-emphasis `[text]` and stays as it is; escapes stay
+# for parse_prompt.
+
+MAX_VARIANTS = 64
+_NUMBER = re.compile(r"^\s*(?:\d+(?:\.\d*)?|\.\d+)\s*$")
+
+
+@dataclass(frozen=True)
+class Scheduled:
+    before: tuple
+    after: tuple
+    when: float
+    fraction: bool
+
+    def switch(self, steps: int) -> int:
+        """The last step (from 1) that uses `before`."""
+        n = int(self.when * steps) if self.fraction else int(self.when)
+        return max(0, min(int(steps), n))
+
+
+@dataclass(frozen=True)
+class Alternate:
+    options: tuple
+
+
+def _close(text: str, i: int) -> int | None:
+    """Index of the `]` closing the `[` at `i` (nested brackets and parentheses, escapes skipped), or None."""
+    depth, k = 0, i
+    while k < len(text):
+        ch = text[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                return k if ch == "]" else None
+        k += 1
+    return None
+
+
+def _split_top(text: str, sep: str) -> list[str]:
+    parts, depth, start, k = [], 0, 0, 0
+    while k < len(text):
+        ch = text[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif ch == sep and depth == 0:
+            parts.append(text[start:k])
+            start = k + 1
+        k += 1
+    parts.append(text[start:])
+    return parts
+
+
+def parse_schedule(text: str) -> tuple:
+    """The prompt as a tuple of plain strings, `Scheduled` and `Alternate` nodes."""
+    out: list = []
+    buf: list[str] = []
+
+    def flush() -> None:
+        if buf:
+            out.append("".join(buf))
+            buf.clear()
+
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            buf.append(text[i : i + 2])
+            i += 2
+            continue
+        end = _close(text, i) if ch == "[" else None
+        if end is None:
+            buf.append(ch)
+            i += 1
+            continue
+        body = text[i + 1 : end]
+        options = _split_top(body, "|")
+        parts = _split_top(body, ":")
+        if len(options) > 1:
+            flush()
+            out.append(Alternate(tuple(parse_schedule(o) for o in options)))
+        elif len(parts) in (2, 3) and _NUMBER.match(parts[-1]):
+            flush()
+            before, after = ("", parts[0]) if len(parts) == 2 else (parts[0], parts[1])
+            out.append(Scheduled(parse_schedule(before), parse_schedule(after), float(parts[-1]), "." in parts[-1]))
+        else:
+            flush()
+            out.append("[")
+            out.extend(parse_schedule(body))
+            out.append("]")
+        i = end + 1
+    flush()
+    return tuple(out)
+
+
+def is_scheduled(nodes: tuple) -> bool:
+    return any(not isinstance(n, str) for n in nodes)
+
+
+def prompt_at(nodes: tuple, step: int, steps: int) -> str:
+    """The plain prompt of step `step` (from 1) of a run of `steps` steps."""
+    out = []
+    for n in nodes:
+        if isinstance(n, str):
+            out.append(n)
+        elif isinstance(n, Scheduled):
+            out.append(prompt_at(n.before if step <= n.switch(steps) else n.after, step, steps))
+        else:
+            out.append(prompt_at(n.options[(step - 1) % len(n.options)], step, steps))
+    return "".join(out)
+
+
+def first_prompt(nodes: tuple) -> str:
+    """The prompt of the first step whatever the step count (a switch at 0 or 0.0 uses `to` from the start)."""
+    out = []
+    for n in nodes:
+        if isinstance(n, str):
+            out.append(n)
+        elif isinstance(n, Scheduled):
+            out.append(first_prompt(n.after if n.when == 0 else n.before))
+        else:
+            out.append(first_prompt(n.options[0]))
+    return "".join(out)
+
+
+def prompt_choices(nodes: tuple) -> list[str]:
+    """Every plain prompt any step of any step count can use (first_prompt first); ValueError past MAX_VARIANTS."""
+    texts = [""]
+    for n in nodes:
+        if isinstance(n, str):
+            options = [n]
+        elif isinstance(n, Scheduled):
+            options = list(dict.fromkeys(prompt_choices(n.before) + prompt_choices(n.after)))
+        else:
+            options = list(dict.fromkeys(t for o in n.options for t in prompt_choices(o)))
+        texts = list(dict.fromkeys(t + o for t in texts for o in options))
+        if len(texts) > MAX_VARIANTS:
+            raise ValueError(f"the prompt schedule has more than {MAX_VARIANTS} different prompts")
+    first = first_prompt(nodes)
+    return [first, *(t for t in texts if t != first)]

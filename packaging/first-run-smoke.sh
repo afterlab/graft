@@ -64,9 +64,9 @@ no_stale_manifests "$scratch/plan.txt"
 # No NVIDIA driver on the runner: the plan must say why the CPU build was chosen (the setup's Details), and
 # the reason must be that none was found (not a time-out, not a leaked GRAFT_TORCH_INDEX).
 if [ -n "${SMOKE_TORCH_INDEX:-}" ]; then
-  grep -q "PyTorch CPU build: GRAFT_TORCH_INDEX chooses" "$scratch/plan.txt"
+  grep -q "CPU build of PyTorch, which is many times slower than a GPU: GRAFT_TORCH_INDEX chooses" "$scratch/plan.txt"
 else
-  grep -q "PyTorch CPU build: nvidia-smi was not found" "$scratch/plan.txt"
+  grep -q "CPU build of PyTorch, which is many times slower than a GPU: nvidia-smi was not found" "$scratch/plan.txt"
 fi
 # The CPU build comes from the CPU wheel index alone: none of the CUDA wheels a CUDA lock lists (on Linux
 # torch's nvidia-* and triton dependencies, about 2.7 GB). The plan's PyTorch step stays under 400 MB.

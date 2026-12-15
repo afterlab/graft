@@ -274,6 +274,9 @@ impl Render for ModelsPanel {
                 tk::ColorRole::Faint,
             )
             .into_any_element()
+        } else if super::picker::lora::is_lora_picker(self) {
+            // Z2: the LoRA picker shows previews and trigger words.
+            super::picker::lora::body(self, cx)
         } else {
             uniform_list(
                 "models-list",

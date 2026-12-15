@@ -59,6 +59,9 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The selected node's help page / publish the subgraph to the user's node pack.
+    NodeHelp,
+    Publish,
     FrameSelection,
     SelectAll,
     /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
@@ -67,7 +70,13 @@ pub enum Command {
     Entry(usize),
     InsertNode(u32),
     AddReroute(u32, Point<f32>),
+    /// A sticky note at a graph point.
+    AddNote(Point<f32>),
     DeleteLink(u32),
+    /// Named wires: a link becomes a Set and a Get; a Get's Set is shown; a Set's Gets are selected.
+    ConvertToNamed(u32),
+    GoToSet(u32),
+    ShowGets(u32),
     WireStyleMenu,
     WireStyle(WireStyle),
     Minimap,
@@ -121,12 +130,18 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::NodeHelp => "Node Help",
+            Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
             Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert Node…",
             Command::AddReroute(..) => "Add Reroute",
+            Command::AddNote(_) => "Add Note",
             Command::DeleteLink(_) => "Delete Link",
+            Command::ConvertToNamed(_) => "Convert to Set/Get",
+            Command::GoToSet(_) => "Go to Set",
+            Command::ShowGets(_) => "Show Gets",
             Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
             Command::Minimap => "Minimap",
@@ -168,6 +183,9 @@ impl Command {
                 | Command::Recipe(..)
                 | Command::Picks(_)
                 | Command::Pick(..)
+                | Command::ConvertToNamed(_)
+                | Command::GoToSet(_)
+                | Command::ShowGets(_)
         ) {
             return None;
         }
@@ -211,10 +229,10 @@ impl CanvasView {
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
             Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
-            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
+            Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::ConvertToNamed(w), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
-            _ => vec![C::Category(0), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
@@ -286,10 +304,18 @@ impl CanvasView {
             items.push(C::Picks(ix));
         }
         items.push(C::Separator);
+        match self.named_kind(ix) {
+            Some((super::wires::NamedKind::Set, _)) => items.extend([C::ShowGets(ix), C::Separator]),
+            Some((super::wires::NamedKind::Get, _)) => items.extend([C::GoToSet(ix), C::Separator]),
+            None => {}
+        }
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
-            items.extend([C::OpenGroup(ix), C::Ungroup]);
+            items.extend([C::OpenGroup(ix), C::Ungroup, C::Publish]);
+        }
+        if self.has_node_help() {
+            items.extend([C::Separator, C::NodeHelp]);
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
@@ -480,6 +506,8 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::NodeHelp => self.node_help(cx),
+            Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
             Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
@@ -488,7 +516,11 @@ impl CanvasView {
                 self.open_palette(at.unwrap_or_else(|| self.drop_point()), link, window, cx);
             }
             Command::AddReroute(w, p) => self.add_reroute(w, p, cx),
+            Command::AddNote(p) => self.add_note(p, window, cx),
             Command::DeleteLink(w) => self.delete_link(w, cx),
+            Command::ConvertToNamed(w) => self.convert_to_named(w, cx),
+            Command::GoToSet(ix) => self.go_to_set(ix, cx),
+            Command::ShowGets(ix) => self.show_gets(ix, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),
@@ -578,8 +610,7 @@ impl CanvasView {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
             _ if is(&a::ToggleMinimap) => Some(self.settings.minimap),
-            #[cfg(feature = "dev")]
-            _ if is(&a::ToggleHistory) => Some(self.harness.history_open),
+            _ if is(&a::ToggleHistory) => Some(self.history_open),
             _ if is(&a::WireStyleSpline) => Some(wire(WireStyle::Spline)),
             _ if is(&a::WireStyleAngled) => Some(wire(WireStyle::Angled)),
             _ if is(&a::WireStyleStraight) => Some(wire(WireStyle::Straight)),

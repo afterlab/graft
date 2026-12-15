@@ -25,11 +25,13 @@ import torch
 from graft_control.hint import RESIZE_MODES
 
 KEY = "control"
-FAMILIES = ("sdxl", "sdxl_union", "flux_xlabs", "flux_diffusers")
+FAMILIES = ("sdxl", "sdxl_union", "sd15", "t2i_adapter", "flux_xlabs", "flux_diffusers")
 UNION_FAMILIES = ("sdxl_union",)
-# Control types of the eight-type SDXL union releases (index = position in their task embedding).
-UNION_TYPES = {"openpose": 0, "depth": 1, "hed": 2, "softedge": 2, "canny": 3, "lineart": 3, "normal": 4,
-               "segment": 5, "tile": 6, "repaint": 7}
+# Control types of the eight-type SDXL union releases, ProMax included (index = position in their task embedding):
+# 0 openpose, 1 depth, 2 thick lines (hed, pidinet, scribble, ted at 512), 3 thin lines (canny, lineart, anime line art,
+# mlsd, ted at 1280), 4 normal, 5 segmentation, 6 tile, 7 repaint. The extra names match the preprocessor modes.
+UNION_TYPES = {"openpose": 0, "depth": 1, "hed": 2, "softedge": 2, "scribble": 2, "pidinet": 2, "canny": 3, "lineart": 3,
+               "lineart_anime": 3, "mlsd": 3, "normal": 4, "segment": 5, "seg": 5, "tile": 6, "repaint": 7}
 # Modes of the FLUX diffusers-layout union releases that carry a mode embedder (index = row of
 # `controlnet_mode_embedder`): canny 0, tile 1, depth 2, blur 3, pose 4, gray 5, low quality 6. The names of this
 # node's `control_type` that have a mode there; a union release without the embedder takes no type at all.

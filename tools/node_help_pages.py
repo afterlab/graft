@@ -1,0 +1,82 @@
+"""Writes a help page (docs/nodes/<Id>.md, opened with F1 on a selected node) for every node of the built-in packs
+that has none yet, from the node catalog: title, description, inputs and outputs. Pages that exist are kept, so a page
+written by hand replaces the generated one for good.
+
+    python tools/node_help_pages.py <graft binary>
+
+Python packs get their pages in their plugin folder (python/plugins/<pack>/docs/nodes/); the Rust packs graft.std
+and graft.flow in crates/graft-std/docs/nodes/, which the app embeds.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RUST = {"graft.std", "graft.flow"}
+
+
+def pack_dirs() -> dict[str, Path]:
+    out = {}
+    for manifest in sorted((ROOT / "python" / "plugins").glob("*/graft-plugin.json")):
+        out[json.loads(manifest.read_text(encoding="utf-8"))["name"]] = manifest.parent
+    return out
+
+
+def value(v) -> str:
+    return json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else (v if v else '""')
+
+
+def page(spec: dict, plugin: str) -> str:
+    lines = [f"# {spec['title']}", ""]
+    if spec.get("description"):
+        lines += [spec["description"], ""]
+    if spec.get("inputs"):
+        lines += ["## Inputs", ""]
+        for i in spec["inputs"]:
+            facts = [f"`{i['ty']}`"]
+            if i.get("optional"):
+                facts.append("optional")
+            if i.get("default") is not None:
+                facts.append(f"default {value(i['default'])}")
+            if i.get("advanced"):
+                facts.append("advanced")
+            text = f"- **{i.get('label') or i['name']}** ({', '.join(facts)})"
+            lines.append(text + (f": {i['description']}" if i.get("description") else ""))
+        lines.append("")
+    if spec.get("outputs"):
+        lines += ["## Outputs", ""]
+        lines += [f"- **{o.get('label') or o['name']}** (`{o['ty']}`)" for o in spec["outputs"]]
+        lines.append("")
+    lines.append(f"Node type `{plugin}@{spec['version']}/{spec['id']}`, category `{spec['category']}`.")
+    return "\n".join(lines) + "\n"
+
+
+def main(binary: str) -> None:
+    dirs = pack_dirs()
+    listed = subprocess.run([binary, "nodes", "list"], check=True, capture_output=True, text=True).stdout.splitlines()
+    written = 0
+    for line in listed:
+        ty = line.split("\t")[0]
+        plugin = ty.split("@")[0]
+        if plugin in RUST:
+            folder = ROOT / "crates" / "graft-std" / "docs" / "nodes"
+        elif plugin in dirs:
+            folder = dirs[plugin] / "docs" / "nodes"
+        else:
+            continue
+        spec = json.loads(subprocess.run([binary, "nodes", "describe", ty], check=True, capture_output=True, text=True).stdout)
+        target = folder / f"{spec['id']}.md"
+        if target.exists():
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        target.write_text(page(spec, plugin), encoding="utf-8")
+        written += 1
+    print(f"{written} page(s) written")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

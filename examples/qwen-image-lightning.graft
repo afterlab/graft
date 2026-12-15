@@ -1,0 +1,312 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "6a1d3e9f-2c4b-4f7a-8e15-3b9c0d2e7a42",
+  "meta": {
+    "title": "Qwen-Image with the Lightning 8-step LoRA",
+    "description": "Qwen-Image 2512 with the Qwen-Image-Lightning 8-step LoRA: 8 steps, CFG 1 (one pass per step), the LoRA's fixed shift mu = ln 3, 1024x1024, the transformer at a 12 GB VRAM budget (fixed seed 42). Set the LoRA file to the Lightning 8-step LoRA.",
+    "tags": [
+      "qwen-image",
+      "lightning",
+      "speed-lora",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "budget_gb": {
+          "value": 12
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a cozy bookshop on a rainy evening, warm light spilling onto the wet street, a hand-painted wooden sign above the door that reads \"Paper Moon Books\""
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "Lightning LoRA (8 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "title": "Lightning shift (mu = ln 3)",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "mode": {
+          "value": "fixed"
+        },
+        "base_shift": {
+          "value": 0.5
+        },
+        "max_shift": {
+          "value": 0.9
+        },
+        "shift": {
+          "value": 1.0986
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "qwen_image"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-lightning"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            275
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            400,
+            500
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            400,
+            850
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            775,
+            250
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1900,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2300,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

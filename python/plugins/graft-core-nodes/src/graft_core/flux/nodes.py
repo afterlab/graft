@@ -8,7 +8,7 @@ import torch
 import graft as g
 from graft import In, Out
 
-from graft_core.flux import loaders  # noqa: F401  (registers the model loaders)
+from graft_core.flux import kontext, loaders  # noqa: F401  (registers the model loaders and the Kontext nodes)
 from graft_core.flux.descriptors import (
     ENCODER_LOADER,
     TRANSFORMER_LOADER,
@@ -23,6 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _T5_PROBES = ("encoder.block.0.layer.0.SelfAttention.q.weight", "enc.blk.0.attn_q.weight")
@@ -35,7 +36,7 @@ _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
     title="Load diffusion model",
     category="loaders/diffusion-model",
     keywords=["UNETLoader", "unet loader", "load unet", "flux transformer", "diffusion model loader"],
-    description="Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). "
+    description="Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). "
                 "weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, "
                 "memory_mode overrides the worker's mode for this model.",
     type_params={"A": g.arch(from_model_file="file")},
@@ -78,7 +79,7 @@ def load_diffusion_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: 
                      quantize=quantize, memory_mode=memory_mode, storage=info.storage)
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: FLUX.1 %s, file storage %s, held as %s%s, about %.2f GB, memory mode %s", file.name or path.name,
-                 info.variant, info.storage, weight_dtype, " + NF4 blocks" if quantize == "nf4" else "", nbytes / 1e9, memory_mode)
+                 info.lineage or info.variant, info.storage, weight_dtype, " + NF4 blocks" if quantize == "nf4" else "", nbytes / 1e9, memory_mode)
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(TRANSFORMER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
                    residency=residency)
     return {"model": handle(desc)}
@@ -149,7 +150,8 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
         In("clip", "Clip<flux1>", label="CLIP"),
         In("clip_text", "String", label="CLIP Text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for CLIP-L (pooled)."),
         In("t5_text", "String", label="T5 Text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for T5; empty uses the CLIP-L text."),
-        In("guidance", "Float", default=3.5, min=0.0, max=100.0, step=0.1, description="Distilled guidance (FLUX dev)."),
+        In("guidance", "Float", default=3.5, min=0.0, max=100.0, step=0.1,
+           description="Distilled guidance (FLUX dev 3.5, Krea dev 4.5, Kontext dev 2.5)."),
         In("max_length", "String", default="auto", choices=["auto", "256", "512"], advanced=True,
            arch_defaults={"flux1": 512, "flux1.schnell": 256},
            description="T5 sequence length. Padding takes part in T5's attention, so this changes the encoding."),
@@ -161,6 +163,7 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
     cache="disk",
     comfy=g.comfy("CLIPTextEncodeFlux", inputs={}, outputs=["conditioning"], widgets=["clip_text", "t5_text", "guidance"]),
 )
+@schedulable("clip_text", "t5_text")
 def text_encode_flux(ctx: g.Context, *, clip: g.ModelHandle, clip_text: str, t5_text: str, guidance: float, max_length: str) -> dict:
     length, how = resolve_length(max_length)
     enc = encode(ctx, clip, clip_text, t5_text or clip_text, length)

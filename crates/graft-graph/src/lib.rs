@@ -15,6 +15,7 @@ pub mod fragment;
 pub mod frames;
 pub mod history;
 pub mod migrate;
+pub mod named;
 pub mod ops;
 pub mod selection;
 pub mod session;

@@ -19,6 +19,7 @@ mod value;
 pub use jobs::*;
 pub use manifest::*;
 pub use memory::{FreeReport, MemUse, MemoryState, ResidentModel};
+pub use queue::QueueMove;
 pub use runtime::*;
 pub use sched::RunOrder;
 

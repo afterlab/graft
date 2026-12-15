@@ -1,0 +1,396 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c52",
+  "meta": {
+    "title": "Qwen-Image 2512 with Fun ControlNet Union (canny)",
+    "description": "Qwen-Image 2512 (a Q4_K_M GGUF, 12 GB on the card and the rest streamed) at 1024x1024 following the canny edges of the input picture through the Qwen-Image 2512 Fun ControlNet Union patch (strength 0.9, on both prompts, the map encoded by the Qwen-Image VAE): 30 steps, true CFG 4, fixed seed. The canny map is saved next to the picture.",
+    "tags": [
+      "qwen-image",
+      "controlnet",
+      "fun-controlnet-union",
+      "gguf",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadQwenImage",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "budget_gb": {
+          "value": 12
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a red fox standing in fresh snow, snow-covered pine trees and soft blue mountains behind it, clear winter sky, detailed photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImage",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Control picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.control@1.0/Canny",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "low": {
+          "value": 100
+        },
+        "high": {
+          "value": 200
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_control": {
+      "type": "graft.core@1.0/ApplyControlPatch",
+      "title": "Control patch",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "patch": {
+          "value": {
+            "name": "*Fun-Controlnet-Union*",
+            "kind": "model_patch",
+            "arch": "qwen_image"
+          }
+        },
+        "image": {
+          "from": "n_map:map"
+        },
+        "strength": {
+          "value": 0.9
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "resize": {
+          "value": "crop"
+        }
+      }
+    },
+    "n_save_map": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save control map",
+      "inputs": {
+        "images": {
+          "from": "n_map:map"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-fun-controlnet-map"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "qwen_image"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_control:positive"
+        },
+        "negative": {
+          "from": "n_control:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "qwen-image-fun-controlnet"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            275
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            775,
+            250
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1900,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2300,
+            0
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            350,
+            750
+          ]
+        },
+        "n_map": {
+          "pos": [
+            700,
+            750
+          ]
+        },
+        "n_control": {
+          "pos": [
+            1050,
+            750
+          ]
+        },
+        "n_save_map": {
+          "pos": [
+            1050,
+            1200
+          ]
+        }
+      }
+    }
+  }
+}

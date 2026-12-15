@@ -2,7 +2,9 @@
 //! and the open editor floats beside the card over the image the node's \`image_port\` input holds.
 //! Dragging a joint moves it (Shift drags the whole person); people can be added, removed and
 //! mirrored, the canvas matched to the image, and OpenPose JSON loaded from a file. A drag edits a
-//! working copy and commits one edit on release; every button is one edit.
+//! working copy and commits one edit on release; every button is one edit. While the value is empty the
+//! editor shows the keypoints the node passed through in its last run (a linked OpenPose (DWPose)
+//! detection, read from the node's `file` output), and the first edit commits them as the starting pose.
 
 pub mod data;
 mod editor;
@@ -16,6 +18,7 @@ use super::rem::field;
 use super::{Key, RowAct, RowCtx, id};
 use crate::canvas::events::InputTarget;
 use crate::canvas::model::{Value, WidgetKind};
+use crate::canvas::runpaths;
 use crate::canvas::view::CanvasView;
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_space};
@@ -71,6 +74,8 @@ struct Session {
     at: Point<Pixels>,
     /// The editing frame's bounds in the last frame drawn.
     frame: Option<Bounds<Pixels>>,
+    /// The keypoints the node passed through in its last run (shown while the value is empty).
+    detected: Option<String>,
 }
 
 thread_local! {
@@ -116,7 +121,8 @@ pub fn control(row: &RowCtx, _window: &mut Window, _cx: &mut App) -> AnyElement 
         let s = s.borrow();
         let s = s.as_ref().filter(|s| s.key == key && s.target.port == row.row.port.name)?;
         let size = s.image_size.unwrap_or(DEFAULT_SIZE);
-        let pose = s.drag.as_ref().map_or_else(|| Pose::parse(&text, size), |d| d.working.clone());
+        let shown = if text.trim().is_empty() { s.detected.as_deref().unwrap_or("") } else { text.as_str() };
+        let pose = s.drag.as_ref().map_or_else(|| Pose::parse(shown, size), |d| d.working.clone());
         Some(View { key, pose, image: s.image.clone(), image_size: s.image_size, selected: s.selected, dragging: s.drag.is_some(), at: s.at })
     });
     let label = label_for(view.as_ref().map_or_else(|| Pose::parse(&text, DEFAULT_SIZE).people.len(), |v| v.pose.people.len()));
@@ -170,6 +176,17 @@ impl CanvasView {
         graph.nodes.get(key.0 as usize)?.inputs.get(key.1 as usize).map(|r| text_of(&r.value))
     }
 
+    /// The keypoints the pose node passed through in its last run: its `file` output (OpenPose JSON).
+    fn pose_detected(&self, key: Key) -> Option<String> {
+        let graph = self.shared.graph.borrow();
+        let node = graph.nodes.get(key.0 as usize)?;
+        let prefixes = runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope());
+        let paths: Vec<String> = prefixes.iter().map(|p| if p.is_empty() { node.id.to_string() } else { format!("{p}/{}", node.id) }).collect();
+        let files = self.runs.files_any(&paths)?;
+        let rec = files.records.iter().find(|r| r.mime == "application/json")?;
+        std::fs::read_to_string(&rec.path).ok().filter(|t| serde_json::from_str::<serde_json::Value>(t).is_ok())
+    }
+
     fn pose_commit(&mut self, key: Key, pose: &Pose, cx: &mut Context<Self>) {
         let text = pose.to_text();
         if self.pose_text(key).as_deref() != Some(text.as_str()) {
@@ -205,7 +222,14 @@ impl CanvasView {
             _ => SESSION.with(|s| s.borrow().as_ref().and_then(|s| self.key_of(&s.target))).unwrap_or(key),
         };
         let size = SESSION.with(|s| s.borrow().as_ref().and_then(|s| s.image_size)).unwrap_or(DEFAULT_SIZE);
-        let current = || self.pose_text(key).map(|t| Pose::parse(&t, size));
+        // An empty value edits the detected pose: the first edit commits it as the starting pose.
+        let detected = SESSION.with(|s| s.borrow().as_ref().and_then(|s| s.detected.clone()));
+        let current = || {
+            self.pose_text(key).map(|t| match &detected {
+                Some(d) if t.trim().is_empty() => Pose::parse(d, size),
+                _ => Pose::parse(&t, size),
+            })
+        };
         match act {
             PoseAct::Open(at) => {
                 let same = SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.key == key));
@@ -213,9 +237,10 @@ impl CanvasView {
                     SESSION.with(|s| *s.borrow_mut() = None);
                 } else if let Some(target) = self.target_of(key) {
                     let (image, image_size) = self.pose_image(key);
-                    self.log(format_args!("pose editor {}.{}", target.node, target.port));
+                    let detected = self.pose_detected(key);
+                    self.log(format_args!("pose editor {}.{}{}", target.node, target.port, if detected.is_some() { " (detected pose)" } else { "" }));
                     let at = point(at.x, at.y + px(12.0));
-                    SESSION.with(|s| *s.borrow_mut() = Some(Session { key, target, image, image_size, selected: None, drag: None, at, frame: None }));
+                    SESSION.with(|s| *s.borrow_mut() = Some(Session { key, target, image, image_size, selected: None, drag: None, at, frame: None, detected }));
                 }
             }
             PoseAct::Close => SESSION.with(|s| *s.borrow_mut() = None),

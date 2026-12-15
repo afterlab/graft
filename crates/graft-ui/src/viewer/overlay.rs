@@ -4,17 +4,27 @@
 
 use gpui_kit::*;
 
+use std::sync::Arc;
+
+use image::RgbaImage;
+
 use super::surface::Xform;
 
+#[allow(dead_code)]
 pub struct OverlayCtx {
     /// The image size in pixels.
     pub dims: (u32, u32),
     pub xform: Xform,
+    /// The decoded pixels, for the scopes and the readout.
+    pub rgba: Arc<RgbaImage>,
+    /// The pane's bounds from the last paint, and the pointer in window coordinates.
+    pub bounds: Bounds<Pixels>,
+    pub hover: Option<Point<Pixels>>,
 }
 
 pub type Overlay = fn(&OverlayCtx, &mut App) -> Option<AnyElement>;
 
-pub static OVERLAYS: &[Overlay] = &[super::guides::overlay];
+pub static OVERLAYS: &[Overlay] = &[super::guides::overlay, super::scopes::overlay];
 
 /// Every overlay's element for one image, in order (later ones draw on top).
 pub fn collect(ctx: &OverlayCtx, cx: &mut App) -> Vec<AnyElement> {

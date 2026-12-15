@@ -21,6 +21,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.components.attention import attention
+
 PATCH = 14
 POS_GRID = 37  # the stored position table is 37 x 37 patches (518 px)
 HEAD_DIM = 64
@@ -92,7 +94,7 @@ class Attention(nn.Module):
             q, k = self.q_norm(q), self.k_norm(k)
         if pos is not None:
             q, k = rope(q, pos), rope(k, pos)
-        return self.proj(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(b, n, c))
+        return self.proj(attention(q, k, v).transpose(1, 2).reshape(b, n, c))
 
 
 def rope(x: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:

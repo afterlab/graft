@@ -125,6 +125,11 @@ pub struct CanvasView {
     /// Bumped per notice; the toast timer clears only the notice it was started for.
     pub(super) notice_seq: u64,
     pub(super) notice_due: bool,
+    /// The current notice stays longer than a toast (notices held while the app was starting).
+    pub(super) notice_long: bool,
+    /// Notices raised while the window is still being set up (files opened at launch), shown together once
+    /// it draws; `None` outside launch.
+    pub(super) held_notices: Option<Vec<SharedString>>,
     pub(super) clipboard: Option<String>,
     /// The view each open tab had when it was left.
     pub(super) views: HashMap<graft_graph::Scope, Viewport>,
@@ -143,6 +148,8 @@ pub struct CanvasView {
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// Sticky notes: the open text editor and the drag of one.
+    pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
@@ -159,6 +166,8 @@ pub struct CanvasView {
     pub(super) agent: super::agent::AgentMarks,
     /// Preview images of workflows other than the one on screen that left their run logs.
     pub(super) parked_retired: Vec<Arc<RenderImage>>,
+    /// The edit history list is shown (View > Undo History, Ctrl+H).
+    pub(super) history_open: bool,
     #[cfg(feature = "dev")]
     pub(super) harness: super::harness::HarnessState,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
@@ -259,7 +268,9 @@ impl CanvasView {
                 weak_act.update(cx, |v, cx| v.row_act(act, window, cx)).ok();
             }),
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
+            prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
         };
+        actions.prompt.note_doc(&editor.doc());
         let shared = Shared {
             graph: Rc::new(RefCell::new(graph)),
             nodes: Rc::new(GridIndex::default()),
@@ -278,10 +289,15 @@ impl CanvasView {
         let seen_key = seen.clone();
         #[cfg(feature = "dev")]
         let harness = super::harness::HarnessState::new(&options.harness);
+        #[cfg(feature = "dev")]
+        let history_open = options.harness.history;
+        #[cfg(not(feature = "dev"))]
+        let history_open = false;
         let mut settings = settings::load(options.settings.as_deref());
         if let Some(style) = options.wire_style {
             settings.wire_style = style;
         }
+        actions.prompt.set_enabled(settings.prompt_complete);
         let mut view = Self {
             shared,
             viewport,
@@ -307,6 +323,8 @@ impl CanvasView {
             notice: None,
             notice_seq: 0,
             notice_due: false,
+            notice_long: false,
+            held_notices: None,
             clipboard: None,
             views: HashMap::new(),
             coalesce: None,
@@ -316,6 +334,7 @@ impl CanvasView {
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            notes: Default::default(),
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
@@ -324,6 +343,7 @@ impl CanvasView {
             owners: Default::default(),
             agent: Default::default(),
             parked_retired: Vec::new(),
+            history_open,
             #[cfg(feature = "dev")]
             harness,
             dwell: None,
@@ -345,6 +365,11 @@ impl CanvasView {
             view.activate_workflow(0, cx);
         }
         view
+    }
+
+    /// Which workflow is on screen and its edit revision (Run on Change runs again when the revision moves).
+    pub fn change_stamp(&self) -> (u64, u64) {
+        (self.editor.uid(), self.editor.revision())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -481,8 +506,10 @@ impl CanvasView {
             return;
         }
         let seq = self.notice_seq;
+        // Notices from start-up stay three toasts long: the window may still be mapping or covered when it first draws.
+        let shown = if std::mem::take(&mut self.notice_long) { tk::timing::TOAST * 3 } else { tk::timing::TOAST };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(tk::timing::TOAST).await;
+            cx.background_executor().timer(shown).await;
             this.update(cx, |v, cx| {
                 if v.notice_seq == seq {
                     v.notice = None;
@@ -615,6 +642,8 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &actions::ClearSelection, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &actions::GroupNodes, _, cx| this.group(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::ShowNodeHelp, _, cx| this.node_help(cx)))
+            .on_action(cx.listener(|this, _: &crate::help::PublishSubgraph, _, cx| this.publish_subgraph(cx)))
             .on_action(cx.listener(|this, _: &actions::UngroupNodes, _, cx| this.ungroup(cx)))
             .on_action(cx.listener(|this, _: &actions::FrameSelection, _, cx| this.frame_selection(cx)))
             .on_action(cx.listener(|this, _: &actions::BypassNodes, _, cx| this.toggle_mode(NodeMode::Bypass, cx)))
@@ -622,15 +651,17 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::OpenPalette, window, cx| {
                 let at = this.drop_point();
                 this.open_palette(at, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ToggleHistory, _, cx| {
+                this.history_open = !this.history_open;
+                cx.notify();
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        #[cfg(feature = "dev")]
-        let history = self.history_element();
-        #[cfg(not(feature = "dev"))]
-        let history: Option<AnyElement> = None;
+        let history = self.history_element(cx);
         self.node_actions(root, cx)
             .child(element)
+            .children(self.notes_elements(cx))
             .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
             .children(history)

@@ -1,0 +1,531 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-b100-7a03-8d11-5f0c2b7e4a03",
+  "meta": {
+    "title": "FLUX dev face detailer",
+    "description": "Generate, find every face with a detector, then redraw each one at a higher resolution (crop, image to image at a low denoise, feathered paste back) with the Detail Pass node. No inpainting model needed.",
+    "tags": [
+      "flux",
+      "detailer",
+      "faces",
+      "detail pass",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "title": "FLUX model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "title": "Text encoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+        },
+        "t5_text": {
+          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+        },
+        "guidance": {
+          "value": 3.5
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 24
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_detail:image"
+        },
+        "filename_prefix": {
+          "value": "flux-face"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_detect": {
+      "type": "graft.detect@1.0/Detect",
+      "title": "Find faces",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "model": {
+          "value": {
+            "name": "*face*",
+            "kind": "detector"
+          }
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "labels": {
+          "value": ""
+        },
+        "max_detections": {
+          "value": 20
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.detect@1.0/SplitDetections",
+      "title": "One mask per face",
+      "inputs": {
+        "detections": {
+          "from": "n_detect:detections"
+        },
+        "order": {
+          "value": "left_to_right"
+        },
+        "limit": {
+          "value": 0
+        }
+      }
+    },
+    "n_detail": {
+      "type": "graft.core@1.0/DetailPass",
+      "title": "Redraw faces",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "masks": {
+          "from": "n_split:masks"
+        },
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.35
+        },
+        "padding": {
+          "value": 32
+        },
+        "target_side": {
+          "value": 1024
+        },
+        "feather": {
+          "value": 16
+        },
+        "grow": {
+          "value": 8
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:clip_text",
+          "n_pos:t5_text"
+        ],
+        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "size",
+        "type": "String",
+        "label": "Size",
+        "group": "Image",
+        "bind": [
+          "n_latent:preset"
+        ],
+        "default": "1024x1024",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "1024x1024",
+            "832x1216",
+            "1216x832",
+            "896x1152",
+            "1152x896",
+            "768x1344",
+            "1344x768"
+          ]
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 24,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "name": "guidance",
+        "type": "Float",
+        "label": "Guidance",
+        "group": "Sampling",
+        "bind": [
+          "n_pos:guidance"
+        ],
+        "default": 3.5,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "FLUX model",
+        "group": "Models",
+        "bind": [
+          "n_unet:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": null
+          }
+        }
+      },
+      {
+        "name": "detector",
+        "type": "ModelFile<detector>",
+        "label": "Face detector",
+        "group": "Models",
+        "bind": [
+          "n_detect:model"
+        ],
+        "widget": {
+          "model": {
+            "kind": "detector",
+            "arch": null
+          }
+        }
+      },
+      {
+        "name": "face_denoise",
+        "type": "Float",
+        "label": "Face denoise",
+        "group": "Faces",
+        "bind": [
+          "n_detail:denoise"
+        ],
+        "default": 0.35,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.01
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_detail:image",
+        "label": "Image"
+      },
+      {
+        "name": "original",
+        "from": "n_decode:image",
+        "label": "Before face pass"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            750,
+            875
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            350
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            725
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            1050
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1150,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2600,
+            100
+          ]
+        },
+        "n_detect": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1850,
+            0
+          ]
+        },
+        "n_detail": {
+          "pos": [
+            2200,
+            100
+          ]
+        }
+      }
+    }
+  }
+}

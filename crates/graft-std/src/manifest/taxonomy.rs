@@ -114,6 +114,11 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         ],
     ),
     ("UnloadModel", &["unload", "free model", "drop model"]),
+    (
+        "Set",
+        &["named wire", "SetNode", "set variable", "broadcast", "send"],
+    ),
+    ("Get", &["named wire", "GetNode", "get variable", "receive"]),
     ("Map", &["for each", "iterate", "loop over list"]),
     ("Loop", &["repeat", "for loop", "iterate"]),
     ("If", &["conditional", "branch", "if else"]),

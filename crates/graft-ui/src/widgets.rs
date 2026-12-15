@@ -82,6 +82,7 @@ pub fn key_value(label: impl Into<SharedString>, value: impl Into<SharedString>)
 pub fn modal(id: impl Into<ElementId>, width_scale: f32, body: impl IntoElement) -> Stateful<Div> {
     div()
         .id(id)
+        .role(Role::Dialog)
         .absolute()
         .inset_0()
         .flex()

@@ -28,7 +28,9 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 |---|---|---|---|
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL today); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
-| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
+| core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
+| core/ApplyControlPatch | `positive: Conditioning<A>`, `negative: Conditioning<A>` (optional), `patch: ModelFile<model_patch>`, `image: Image`, `strength: Float = 1`, `start_percent: Float = 0`, `end_percent: Float = 1`, `vae: Vae<A>` (optional), `resize: crop\|fit\|stretch` (advanced) | `positive`, `negative: Conditioning<A>` | control patches that take a map (`patches.control`): Fun ControlNet Union for `zimage` (2.1 and 2.1 lite), `qwen_image` (2512) and `qwen_image21` (map encoded by the wired VAE at the sampling size), Anima ControlNet-LLLite v2 (map in pixels); records on the entries (`patch_control` extras), run as a sampler extension inside every sampling path; control modes only (inpainting releases refused); chain to stack; strength 0 returns the inputs |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -41,8 +43,11 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/TextEncodeSDXL | `clip: Clip<sdxl>`, `text: String (prompt widget)`, `width, height, crop_w, crop_h, target_width, target_height: Int` (default 1024/0), `weighting: comfy\|a1111` | `conditioning: Conditioning<sdxl>` | both encoders, size/crop conditioning, weights, BREAK; negatives are a second encode wired to `negative` |
 | core/TextEncodeFlux | `clip: Clip<flux1>`, `clip_text: String`, `t5_text: String` (empty = same as clip_text), `guidance: Float = 3.5`, `max_length: String = auto` (`auto \| 256 \| 512`, advanced; `arch_defaults: {flux1: 512, flux1.schnell: 256}`) | `conditioning: Conditioning<flux1>` | distilled guidance as an input; ignored by schnell; T5 length rule in §4.5 |
 | core/FluxGuidance | `conditioning: Conditioning<flux1>`, `guidance: Float` | `conditioning` | |
-| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling |
+| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling (regional entries composited, §4.4 Regional conditioning) |
 | core/ConditioningConcat | `to: Conditioning<A>`, `from: Conditioning<A>` | `conditioning` | token-axis concat |
+| core/ConditioningSetMask | `conditioning: Conditioning<A>`, `mask: Mask`, `strength: Float = 1` (0–10), `set_cond_area: default\|mask_bounds` | `conditioning` | every entry gets `CondEntry.mask` / `mask_strength` / `set_cond_area` (§4.4 Regional conditioning); ComfyUI's `mask bounds` accepted |
+| core/ConditioningSetArea | `conditioning: Conditioning<A>`, `x, y: Int = 0`, `width, height: Int = 512` (pixels, step 8), `strength: Float = 1` | `conditioning` | `CondEntry.area` in latent cells (pixels / the family's downscale) |
+| core/ConditioningSetAreaPercent | `conditioning: Conditioning<A>`, `x, y: Float = 0`, `width: Float = 0.5`, `height: Float = 1` (fractions), `strength: Float = 1` | `conditioning` | `CondEntry.area` with `area_unit = fraction` |
 
 **Latent**
 
@@ -59,9 +64,16 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/Sampler (1.1) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale; `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8) |
-| core/SamplerAdvanced (1.1) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
+| core/Sampler (1.3) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced), `sigmas: List<Float>` (opt., advanced), `model_2: Model<A>` (opt., advanced), `cfg_2: Float` (advanced, -1 = cfg) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and flow families; CFG rescale and the family's CFG mode (families.md §6); `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8); `model_2` is the second expert of a two-expert model, taking over at the family's boundary with `cfg_2` |
+| core/SamplerAdvanced (1.3) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
+| core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
+| core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
+| core/StepCache | `model: Model<A>`, `method: auto\|fbcache\|teacache`, `threshold = 0.1`, `start_percent = 0.2`, `end_percent = 0.9`, `max_consecutive_skips = 3` (advanced, 0 = no limit) | `model: Model<A>` | sampler hook `step_cache` on the descriptor (§4.4 Step cache); threshold 0 never skips |
+| core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
+| core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
+| core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
+| core/PerpNegGuidance | `positive`, `empty: Conditioning<A>`, `neg_scale = 1` | `positive: Conditioning<A>` | Perp-Neg extras on the positive entries; needs a negative and CFG > 1 |
 
 **Image**
 
@@ -87,6 +99,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
+| core/RectangleMask | `width, height: Int = 1024`, `x, y: Float = 0`, `rect_width: Float = 0.5`, `rect_height: Float = 1` (fractions), `feather: Int = 0` (pixels) | `mask: Mask` | 1 inside the rectangle; edges on the picture's border stay hard |
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
@@ -185,14 +198,16 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   index from σ_max to σ_min), `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table picks
   `table[−(1 + ⌊k·N/n⌋)]`; on flow models with `1000 % steps == 0` this is exactly the reference grid
   `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
-  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
+  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped), `kl_optimal` (Sabour et al. 2024,
+  σ_i = tan((1 − i/(n−1))·atan σ_max + i/(n−1)·atan σ_min); written in `ext/guiders/solvers.py`); all append 0. `denoise < 1`:
   build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
   On zero-terminal-SNR models the `karras` and `exponential` curves of a run with `denoise < 1` end at the σ_max of
   the table without the rescale (≈ 14.61) instead of ≈ 4518.8, so a low-denoise pass (hires fix, tiled upscale,
   img2img) starts at the same σ as on other SDXL models (karras, 20 steps at 0.3: σ ≈ 0.33). ComfyUI cuts these
   passes from the 4518.8 curve and starts them near σ 10, close to pure noise, which redraws the picture. A full
   run (`denoise = 1`) keeps σ_max ≈ 4518.8.
-- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
+- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution; `res_multistep` and `er_sde` written
+  from their papers): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
@@ -202,8 +217,17 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
-  next sampler of a chain starts on the noising path.
-  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the eight (`uni_pc_bh2`,
+  next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order
+  multistep exponential integrator in data prediction with the exact φ₁/φ₂ coefficients of a line through the last
+  two x0 estimates (first step first order, a final σ of 0 returns x0). `er_sde` (ER-SDE-Solver, Cui et al. 2023):
+  the extended reverse-time SDE solver up to third order with the paper's noise scale φ(r) = r·(e^(r^0.3) + 10) in
+  r = σ/α, its integrals by the trapezoid rule in log r, fresh Gaussian noise from the ancestral generator. Both
+  run in both spaces; on an analytic Gaussian denoiser `res_multistep` converges at order 2 and `er_sde` samples
+  the data's mean and spread. Every sampler drops its step's tensors before the next model call.
+  `heun` (Karras et al. 2022, Algorithm 1 without churn: an Euler step, a second call at the next σ, the mean slope;
+  plain Euler on the last step) and `lcm` (consistency-model multistep: the x0 estimate noised to the next σ with
+  fresh ancestral noise) are written in `ext/guiders/solvers.py` and registered at the end of `samplers.py`.
+  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the twelve (`uni_pc_bh2`,
   `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
   samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
@@ -263,6 +287,48 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for
   p >= 1, otherwise the sigma at model time `1 - p` (discrete: continuous table index `(1 - p)(n - 1)`; flow: the shifted sigma at
   `t = 1 - p`).
+- **Guidance methods** (`graft_core/sampling/ext/guiders/`, method details in `methods.py`'s docstring): sampler hooks on
+  the model descriptor (`guider.apg`, `guider.cfg_zero_star`, `guider.tcfg`, `guider.mahiro`, `guider.fresca`, `guider.pag`,
+  `guider.slg`, `guider.sag`, `guider.freeu`) and extensions from the positive entries' extras (`nag`, `perp_neg`), all
+  through the guider hook after the CFG mix (`GuideStep`; `step.predict(entries, extra, x_in)` runs an extra pass), the
+  network-call wrapper and the attention call site (`components/attention.py` `set_hook`: a per-thread function every
+  `attention()` call goes through while a guider of the run needs it; none installed, the backend is called exactly as
+  before). A "layer" is the i-th self-attention call of a forward (FLUX.1: one per block, double blocks first; UNets:
+  attn1 of each transformer block). Methods that re-mix use the model's CFG mode (standard or cond_anchored). NAG runs
+  a twin row per positive row in the same network call, with the negative context and the positive's pooled vector and
+  extras, and at every attention call combines the tokens whose queries are still equal in both rows (the latent
+  tokens) in both rows, so the twin stays in lock-step; tokens two prompts share exactly at the same position (a common
+  chat-template prefix of a causal text encoder) are combined too. SLG skips whole layers on a family that reads
+  `extra["skip_layers"]` (`SamplingDefaults.uncond_skip_layers` set), else the attention of those layers adds nothing.
+  Every method changes nothing until its node is in the graph.
+- **Step cache** (`graft_core/sampling/ext/stepcache/`, rules in `cache.py`'s docstring): the `step_cache` sampler hook.
+  fbcache (First Block Cache) runs through `patches.run_blocks` (the hook sets the `"*"` fallback runner while it is
+  installed; a network's own named runner still wins): block 0 of the call's first stack runs, its residual is compared
+  with the last computed call's by relative L1, and under the threshold every stack of the call adds its cached residual
+  instead of running its blocks (head and tail always run; skipped blocks' `.post` points do not run). teacache wraps the
+  `model_call`: the relative L1 change of the input plus the relative change of the model time, rescaled (identity:
+  TeaCache's published polynomials are fitted to a first block's modulated input, which this site does not see),
+  accumulates over skipped calls; under the threshold the call is skipped and the last output residual reused. auto
+  takes fbcache when the first call ran blocks through `run_blocks`, else teacache. State is per conditioning entry
+  (batch slice), extra-argument set and repeat at one sigma, so CFG sides and guider passes are separate streams; a
+  stored state serves only the step after its last use, and a new input shape, dtype or device, a changed or skipped
+  entry or a new network (expert hand-off) computes. First call and last step always compute; no random numbers are
+  drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
+  the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
+  for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
+- **Regional conditioning** (`graft_core/sampling/ext/regional/`, rules in `composite.py`'s docstring): the SDK's
+  `CondEntry.mask` (pixel space), `area` (`x, y, w, h` in latent cells, or fractions with `area_unit = "fraction"`),
+  `mask_strength` and `set_cond_area` live in the entry's extras (`regional`, `regional_mask`), so copies, uploads and
+  worker transfers keep them; families never read them. An entry with them builds the `regional` sampler extension:
+  per CFG side, a regional entry weighs mask (resized per latent frame for 5-D) x area rectangle x mask_strength x its
+  own strength, an unmasked background entry weighs clamp(1 - the regional sum, 0, 1), and the weights are normalised by
+  their sum (the entry-combine hook); cells no weight covers are shared by the entries whose prediction covers the whole
+  latent (logged). Area and mask-bounds entries run the network on the cropped latent (the `model_call` wrapper, crops
+  aligned to the family's pixel multiple, one call per crop) and are pasted back with a ramp of up to 4 cells inside
+  inner edges; per-token model time, or a network that refuses a crop, runs uncropped. CFG mixes after the composite,
+  so each region gets CFG against the unchanged negative side. A sampler region (tile, detection crop) cuts masks and
+  areas given in the frame. Each regional entry is one more row per step (batched with equal shapes as any entry). An
+  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
@@ -306,8 +372,25 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     `lora_magnitude_vector`) when present: `W' = m·(W + ΔW)/‖W + ΔW‖` (norm per output row for an `[out, 1]`
     magnitude, per input column for `[1, in]`), then `W + s·(W' − W)`. A group with any tensor outside its
     kind's vocabulary is reported unsupported, never merged as a plainer kind.
-  - Application: for fp16/bf16 base weights, deltas are **merged in place** with the originals backed up
-    on CPU (unmerge = restore); for fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+  - More adapters: **OFT** (LyCORIS diag-OFT / kohya: `oft_blocks [n, b, b]`, Cayley rotation of each block of b
+    output rows, norm capped at `alpha · out`, optional `rescale`), **BOFT** (`oft_blocks [m, n, b, b]`, m butterfly
+    stages), **GLoRA** (`W + (W·a1·a2 + b1·b2)·α/r`), **bias-only** (`diff_b` alone) and 1-D `diff` (norm weights) of
+    distillation files. OFT / BOFT / GLoRA depend on the base weight: they merge, or on a side path use the
+    dequantised weight; strength s interpolates the rotation (`s·R + (1 − s)·I`), so 0 is the base exactly.
+  - File layouts: kohya / musubi `lora_unet_` and LyCORIS `lycoris_` (underscored), ai-toolkit `diffusion_model.` /
+    `base_model.model.`, PEFT `lora_A.default`, DiffSynth (no prefix, `.default.`: style `diffsynth`, its fused QKV
+    rows per-head interleaved), dot-format `.lora.down.weight`; a dotted key with no known prefix is the model's.
+    `loras.vocab` holds the reference ↔ diffusers module vocabularies of Z-Image, Qwen-Image, Anima, FLUX.2, FLUX 3,
+    Krea 2 and MiniMax-H3 (ported from diffusers' LoRA converters), fused ↔ split rows and reordered halves included.
+  - Application: for fp16/bf16 base weights, deltas are **merged** with the originals kept by reference (a CPU
+    weight gets a new tensor bound, so memory-mapped file tensors are never written; a device weight remembers the
+    file tensor it came from; only a device weight with no file is copied to the CPU); on CUDA a plain LoRA merges in
+    the weight's fp16/bf16. Streamed models (sequential offload) are patched per block on the accelerator as each
+    block arrives (`BlockStreamer.on_upload`), resident blocks once; a changed streaming plan re-applies. `apply:
+    bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
+    stochastic rounding, one weight at a time and in place on the device (originals kept by reference as for a merge),
+    resident blocks of a streamed model included (streaming blocks take the side path); originals restored on unmerge,
+    and a set that fails part-way is restored before the next apply. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
     once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch
@@ -339,7 +422,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   used for the transformer (GGUF) or the cast-on-call linear (fp16, fp8), keeping weights in the
   file's format (key map below). transformers' gated FFN casts its activations to `wo`'s weight dtype
   before `wo`; with fp8 or GGUF storage that destroys them, so the loader swaps the FFN class for one
-  without that cast (same computation). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
+  without that cast (same computation). `device: auto | gpu | cpu` — `auto` streams the encoders on the accelerator
+  (partial residency, python-sdk.md "Weight streaming") when they do not fit the memory free now, `cpu` keeps them off it;
   encoding results are cached, so a fixed prompt never re-encodes.
 
 - **T5 GGUF key map.** llama.cpp-style T5 GGUF files use llama.cpp tensor names, not Hugging Face
@@ -366,12 +450,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
-  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`; `leaf_level` when the
-  resident modules plus two blocks would take more than half the accelerator memory free at the time),
-  encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  (weight streaming with partial residency: as many transformer blocks resident as fit, the others copied in through a
+  pinned ring and a copy stream while earlier blocks run; python-sdk.md "Weight streaming"), encoders streamed the same
+  way when they do not fit. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
-  only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
-  for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
+  only); its quantisation state cannot follow streaming, so `sequential_offload` runs as `model_offload`
+  for NF4 models (logged). GGUF blocks stream packed and are dequantised in the layer's forward.
   After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
   `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card or do not
   fit the accelerator memory free at the time (another program may hold part of the card).

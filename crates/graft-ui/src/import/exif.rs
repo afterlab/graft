@@ -156,6 +156,7 @@ fn user_comment(b: &[u8]) -> Option<String> {
         b"UNICODE\0" => {
             // piexif writes UTF-16 BE; some tools write LE. ASCII text puts the zero byte first in BE.
             let be = body.len() >= 2 && body[0] == 0 && body[1] != 0;
+            #[allow(clippy::chunks_exact_to_as_chunks)]
             let units: Vec<u16> = body
                 .chunks_exact(2)
                 .map(|c| {

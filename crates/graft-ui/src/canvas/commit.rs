@@ -73,9 +73,33 @@ impl CanvasView {
     pub(super) fn notice(&mut self, msg: impl Into<SharedString>) {
         let msg = msg.into();
         self.log(format_args!("notice {msg}"));
+        if let Some(held) = self.held_notices.as_mut() {
+            if !held.contains(&msg) {
+                held.push(msg);
+            }
+            return;
+        }
         self.notice = Some(msg);
         self.notice_seq += 1;
         self.notice_due = true;
+    }
+
+    /// Start-up: notices raised from here on (files opened at launch) wait for [`Self::release_notices`].
+    pub fn hold_notices(&mut self) {
+        self.held_notices.get_or_insert_with(Vec::new);
+    }
+
+    /// The notices held during start-up, as one notice the toast shows once the window draws (its timer starts at
+    /// the first frame), for longer than a usual toast.
+    pub fn release_notices(&mut self, cx: &mut Context<Self>) {
+        let held = self.held_notices.take().unwrap_or_default();
+        if held.is_empty() {
+            return;
+        }
+        let text: Vec<&str> = held.iter().map(|m| m.as_ref()).collect();
+        self.notice(text.join(" "));
+        self.notice_long = true;
+        cx.notify();
     }
 
     // ----- items -----
@@ -194,6 +218,13 @@ impl CanvasView {
         self.history_step(false, cx);
     }
 
+    /// The history list's click: `steps` undos (or redos) in one go.
+    pub(super) fn history_jump(&mut self, undo: bool, steps: usize, cx: &mut Context<Self>) {
+        for _ in 0..steps {
+            self.history_step(undo, cx);
+        }
+    }
+
     fn history_step(&mut self, undo: bool, cx: &mut Context<Self>) {
         self.cancel_gesture(cx);
         self.end_coalescing();
@@ -213,6 +244,7 @@ impl CanvasView {
     /// gesture). Widget entities follow their rows by node id and port name at the next frame.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.editor.prune_tabs();
+        self.actions.prompt.note_doc(&self.editor.doc());
         let same_scope = self.seen.1 == *self.editor.scope();
         let old: Vec<(SharedString, Vec<SharedString>)> = if same_scope {
             self.shared.graph.borrow().nodes.iter().map(|n| (n.id.clone(), n.inputs.iter().map(|r| r.port.name.clone()).collect())).collect()
@@ -333,7 +365,13 @@ impl CanvasView {
             return self.set_body(key, ids.get(i).cloned().unwrap_or_default(), cx);
         }
         let graph = self.shared.graph.borrow();
-        let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
+        let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
+        // A select whose options are labels writes the text behind the picked label.
+        let kind = match (row.and_then(|r| r.picks.clone()), &value) {
+            (Some(picks), Value::Choice(_)) => Some(super::model::WidgetKind::Select { options: picks }),
+            _ => row.and_then(|r| r.widget.clone()),
+        };
+        let Some(kind) = kind else { return };
         let to = in_ref(&graph, key.0, key.1);
         let label = labels::edit(&graph, &to);
         self.log(format_args!("value {}.{} = {}", to.node, to.port, value.display(Some(&kind))));
@@ -355,7 +393,11 @@ impl CanvasView {
             };
             CoalesceKey(format!("{to}#{id}"))
         });
-        let tx = Transaction { ops: vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }], label: Some(label), coalesce };
+        let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }];
+        // Z2: a repeat-rows input keeps its files input in step; prompt <lora:…> tags add their files to the rows.
+        let registry = self.engine.as_ref().map(|e| e.models());
+        ops.extend(crate::models::picker::derived_ops(&self.shared.graph.borrow(), self.editor.scope(), key, &kind, &value, registry.as_deref()));
+        let tx = Transaction { ops, label: Some(label), coalesce };
         if self.transact(tx, cx).is_none() {
             self.refused = Some((key, value));
         }

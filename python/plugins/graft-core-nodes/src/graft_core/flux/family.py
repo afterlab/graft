@@ -8,7 +8,7 @@ from typing import Any
 
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
 
-VARIANTS = {"flux1.dev": "FLUX.1 dev", "flux1.schnell": "FLUX.1 schnell", "flux1.fill": "FLUX.1 Fill", "flux1.depth": "FLUX.1 Depth",
+VARIANTS = {"flux1.dev": "FLUX.1 dev", "flux1.schnell": "FLUX.1 schnell", "flux1.krea": "FLUX.1 Krea dev", "flux1.fill": "FLUX.1 Fill", "flux1.depth": "FLUX.1 Depth",
             "flux1.canny": "FLUX.1 Canny", "flux1.kontext": "FLUX.1 Kontext"}
 
 

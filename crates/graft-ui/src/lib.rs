@@ -135,7 +135,10 @@ pub fn run_with(launch: Launch) {
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
-                let media = engine.config.media.with_managed(&engine.config.data_dir.join("bin"));
+                let media = engine
+                    .config
+                    .media
+                    .with_managed(&engine.config.data_dir.join("bin"));
                 media::ffmpeg::configure(media::MediaConfig {
                     ffmpeg: media.ffmpeg,
                     ffprobe: media.ffprobe,
@@ -148,6 +151,8 @@ pub fn run_with(launch: Launch) {
             );
             let store = layout_store::LayoutStore::in_data_dir(&data_dir);
             let canvas = canvas.with_settings_in(&data_dir);
+            // The saved interface scale and contrast, before the first window draws.
+            prefs::appearance::init(&data_dir, cx);
             let events = match &engine {
                 Some(e) => Some(e.subscribe()),
                 None => events,
@@ -177,10 +182,13 @@ pub fn run_with(launch: Launch) {
                     at_launch.before_open(&mut shell, window, cx);
                     // Documents already open in the engine (handed over from a headless session, or opened by an agent
                     // before the window) get their tabs.
+                    shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     for path in open {
                         shell.open_any(path, cx);
                     }
+                    // What the launch-time opens said (a ComfyUI file, a missing file) shows once the window draws.
+                    shell.graph_do(cx, |c, cx| c.release_notices(cx));
                     #[cfg(feature = "dev")]
                     at_launch.after_open(&mut shell, window, cx);
                     shell

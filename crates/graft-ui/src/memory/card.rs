@@ -185,7 +185,14 @@ impl Shell {
             div()
                 .type_role(tk::TypeRole::Value)
                 .text_color(theme::color(tk::ColorRole::Muted))
-                .child(format!("{} · {}% · {}°C{power} · {} of {}", g.name, g.util, g.temp_c, gib(g.vram_used), gib(g.vram_total)))
+                .child(format!(
+                    "{} · {}% · {}°C{power} · {} of {}",
+                    g.name,
+                    g.util,
+                    g.temp_c,
+                    gib(g.vram_used),
+                    gib(g.vram_total)
+                ))
         });
         let list = if models.is_empty() {
             div()

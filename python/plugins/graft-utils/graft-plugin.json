@@ -1012,7 +1012,7 @@
       "version": "1.0",
       "title": "GLSL shader",
       "category": "image/effects",
-      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; shader compile errors are shown on the node. The alpha the shader writes comes out as the mask.",
+      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader writes comes out as the mask.",
       "inputs": [
         {
           "name": "image",
@@ -1224,7 +1224,7 @@
       "version": "1.0",
       "title": "GLSL shader (video)",
       "category": "video/effects",
-      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; shader compile errors are shown on the node.",
+      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node.",
       "inputs": [
         {
           "name": "video",
@@ -1808,6 +1808,90 @@
       }
     },
     {
+      "id": "LoadPSD",
+      "version": "1.0",
+      "title": "Load PSD",
+      "category": "image/io",
+      "description": "Read a .psd file into its pixel layers, top layer first: the RGB image of each layer, its alpha (1 = opaque), its name and its position on the canvas. Groups and adjustment layers are skipped. A file without layers gives its flattened image as one layer. 8 and 16 bit RGB or grayscale files load; layer sizes can differ, so use the offsets to place them.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/vnd.adobe.photoshop>",
+          "widget": {
+            "file": {
+              "extensions": [
+                "psd"
+              ]
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "names",
+          "ty": "List<String>"
+        },
+        {
+          "name": "offsets_x",
+          "ty": "List<Int>"
+        },
+        {
+          "name": "offsets_y",
+          "ty": "List<Int>"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.psd_nodes:load_psd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "import psd",
+        "layers",
+        "open psd",
+        "photoshop",
+        "psd"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "MergeCheckpoints",
       "version": "1.0",
       "title": "Merge checkpoints",
@@ -1959,6 +2043,516 @@
         "ModelMergeAdd",
         "ModelMergeSimple"
       ]
+    },
+    {
+      "id": "Parallax",
+      "version": "1.0",
+      "title": "Parallax",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less stretched edge.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
+    },
+    {
+      "id": "ParallaxVideo",
+      "version": "1.0",
+      "title": "Parallax (video)",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less stretched edge.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
     },
     {
       "id": "Pixelate",
@@ -2172,6 +2766,345 @@
       "category_labels": {
         "text": "Text and Prompts",
         "text/select": "Select and Random"
+      }
+    },
+    {
+      "id": "Reframe",
+      "version": "1.0",
+      "title": "Reframe",
+      "category": "video/reframe",
+      "description": "Crop a batch of frames to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate, for the smoothing time.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
+      }
+    },
+    {
+      "id": "ReframeVideo",
+      "version": "1.0",
+      "title": "Reframe (video)",
+      "category": "video/reframe",
+      "description": "Crop a Video to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The frame rate and audio are kept. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
       }
     },
     {
@@ -2589,6 +3522,118 @@
       ],
       "category_labels": {
         "text": "Text and Prompts"
+      }
+    },
+    {
+      "id": "SaveLayersPSD",
+      "version": "1.0",
+      "title": "Save layers as PSD",
+      "category": "image/io",
+      "description": "Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, top layer first, with the names you give. Pass the layers' alphas when the images carry only RGB. Offsets place layers of different sizes on the canvas; without them every layer sits at the top left. The canvas is the largest extent unless you set a size. Opens in Photoshop, Krita, GIMP, Affinity and Photopea.",
+      "inputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>",
+          "description": "Top layer first.",
+          "constraints": {}
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>",
+          "description": "One alpha per layer (1 = opaque); overrides any alpha in the images.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "names",
+          "ty": "List<String>",
+          "description": "Layer names; missing ones become 'Layer N'.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "offsets_x",
+          "ty": "List<Int>",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "offsets_y",
+          "ty": "List<Int>",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "filename",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Canvas width; 0 = fit the layers.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 30000
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Canvas height; 0 = fit the layers.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 30000
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/vnd.adobe.photoshop>"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.psd_nodes:save_layers_psd",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layered",
+        "layers",
+        "photoshop",
+        "psd",
+        "qwen image layered",
+        "save layers"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
@@ -3611,8 +4656,10 @@
     "text/combine": "Combine",
     "text/load": "Load",
     "text/select": "Select and Random",
-    "video/effects": "Effects"
+    "video/effects": "Effects",
+    "video/parallax": "Parallax",
+    "video/reframe": "Reframe"
   },
-  "manifest_hash": "f33eef22cd98a0e98c0003304b9d5ea613725763f07fcbe0bf0d2dd49f2d127c",
-  "code_hash": "82019496b903af15c167d7cfea7ff22f7ebe7fb06d5593999639c9a3ae242924"
+  "manifest_hash": "c87cb4d2052a02073d7068fedf09d32954780dcb175b59b15867c5c38ed1912d",
+  "code_hash": "827b0c94f31de8d123add0a94ba77d5cb7f51ff9398d1e007d0932c101fa14bf"
 }

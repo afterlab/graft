@@ -150,6 +150,147 @@
       }
     },
     {
+      "id": "RemoveBackground",
+      "version": "1.0",
+      "title": "Remove background",
+      "category": "detail/detect",
+      "description": "Cut the subject out of a picture with BiRefNet. `mask` mode gives a hard mask (probability above `threshold`); `matte` mode keeps the soft alpha, with hair-level detail from the matting and high-resolution files. The Mask is the alpha channel: feed it to Save Image's alpha input for a transparent PNG. With `refine_foreground` the Image output has the colours of the old background taken out of the edges (straight, not premultiplied); otherwise it is the input picture. Use `resolution` 1024 for the general and matting files and 2048 for the high-resolution file.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<matting>",
+          "label": "BiRefNet",
+          "widget": {
+            "model": {
+              "kind": "matting",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "mask: hard edge at the threshold. matte: soft alpha.",
+          "constraints": {
+            "choices": [
+              "mask",
+              "matte"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "matte"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "The cut-off of `mask` mode; `matte` ignores it.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "refine_foreground",
+          "ty": "Bool",
+          "description": "Replace the edge colours with an estimate of the foreground so a new background shows no halo.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "The side the network sees (a multiple of 32). The result is scaled back to the picture's size.",
+          "advanced": true,
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 1024
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_detect.birefnet_nodes:remove_background",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "background removal",
+        "birefnet",
+        "cutout",
+        "matte",
+        "matting",
+        "rembg",
+        "remove background",
+        "salient object",
+        "transparent"
+      ],
+      "category_labels": {
+        "detail": "Detail and Restore",
+        "detail/detect": "Detect and Segment"
+      }
+    },
+    {
       "id": "Sam3Segment",
       "version": "1.0",
       "title": "SAM 3 segment",
@@ -184,6 +325,12 @@
           "name": "boxes",
           "ty": "String",
           "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "widget": {
+            "bbox": {
+              "image_port": "image",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -192,6 +339,12 @@
           "ty": "String",
           "description": "Boxes around things that must not be matched, same format.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": "image",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -199,6 +352,11 @@
           "name": "points",
           "ty": "String",
           "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "widget": {
+            "points": {
+              "image_port": "image"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -206,6 +364,11 @@
           "name": "negative_points",
           "ty": "String",
           "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "widget": {
+            "points": {
+              "image_port": "image"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -358,6 +521,12 @@
           "name": "boxes",
           "ty": "String",
           "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "widget": {
+            "bbox": {
+              "image_port": "video",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -366,6 +535,12 @@
           "ty": "String",
           "description": "Boxes around things that must not be matched, same format.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": "video",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -373,6 +548,11 @@
           "name": "points",
           "ty": "String",
           "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "widget": {
+            "points": {
+              "image_port": "video"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -380,6 +560,11 @@
           "name": "negative_points",
           "ty": "String",
           "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "widget": {
+            "points": {
+              "image_port": "video"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -697,8 +882,42 @@
         }
       ],
       "description": "SAM 3 (text, exemplar and visual prompts)"
+    },
+    {
+      "kind": "matting",
+      "arch": "birefnet",
+      "tensors": [
+        {
+          "name": "bb.patch_embed.proj.weight",
+          "shape": [
+            null,
+            3,
+            4,
+            4
+          ]
+        },
+        {
+          "name": "decoder.ipt_blk5.conv1.weight",
+          "shape": [
+            64,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "squeeze_module.0.conv_in.weight",
+          "shape": [
+            64,
+            null,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "BiRefNet background removal and matting (Swin encoder, deformable decoder)"
     }
   ],
-  "manifest_hash": "0b80a1e56477d64ffba14de3aa4eb32fe4364159840d50ff2444cea80d89808f",
-  "code_hash": "7705d5ef76ce88bf4fd5124ba66c328b0ec0663a0e815ffea65e2d8916b70e36"
+  "manifest_hash": "59d4ad6604a3e72c3db728bcbdefc3fc2c31576efe227dcb6dbe050a1cbf83ac",
+  "code_hash": "cb41aee9a8880f5b596ab0e64e3d9057dcd8a3e8fb93f18c27cdb226b60f42b9"
 }

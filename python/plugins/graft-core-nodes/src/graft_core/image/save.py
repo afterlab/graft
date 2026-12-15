@@ -1,9 +1,12 @@
 """SaveImage and PreviewImage. A saved PNG carries the run manifest and the resolved graph as two compressed
-iTXt chunks (`graft.manifest`, `graft.graph`), so dropping the file on the app restores the workflow."""
+iTXt chunks (`graft.manifest`, `graft.graph`), so dropping the file on the app restores the workflow. The prefix may hold
+tokens (date, seed, model, ...), the settings can also be written as an A1111 `parameters` text, and the file can carry
+an AI-generated label and C2PA content credentials."""
 
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 import graft as g
@@ -11,11 +14,18 @@ from graft import In, Out
 from PIL import Image, PngImagePlugin
 
 from graft_core.image.alpha import fit_alpha
+from graft_core.image import encode
+from graft_core.image.credentials import CREDENTIALS, XMP_KEY, Credentials, exif_with_comment, xmp_packet
+from graft_core.image.runinfo import COUNTER, RunInfo
 from graft_core.image.tensors import rgb_of, to_pil, to_pil_rgba
 
 MANIFEST_KEY = "graft.manifest"
 GRAPH_KEY = "graft.graph"
-FORMATS = {"png": ("png", "image/png"), "webp": ("webp", "image/webp"), "jpeg": ("jpg", "image/jpeg")}
+METADATA = ["graft", "graft+a1111", "none"]
+FORMATS = {"png": ("png", "image/png"), "webp": ("webp", "image/webp"), "jpeg": ("jpg", "image/jpeg"),
+           "tiff": ("tif", "image/tiff"), "avif": ("avif", "image/avif")}
+DEEP = ("png", "tiff")  # formats that can hold 16 bits per channel
+ICC_MODES = ["none", "srgb"]
 _SEGMENT = re.compile(r"[^A-Za-z0-9._ -]+")
 
 
@@ -39,21 +49,48 @@ def safe_prefix(prefix: str, fallback: str) -> tuple[str, str]:
     return "/".join(parts[:-1]), parts[-1]
 
 
-def png_info(manifest_json: str | None, graph_json: str | None) -> PngImagePlugin.PngInfo:
+def split_template(expanded: str, fallback: str) -> tuple[str, str, str]:
+    """Sub-folder, text before and text after the counter of an expanded prefix that holds %counter%. Only plain
+    segments survive, as in safe_prefix; the counter must sit in the file name, not in a folder."""
+    before, _, after = expanded.partition(COUNTER)
+    if COUNTER in after or re.search(r"[\\/]", after):
+        raise g.UserError("%counter% may appear once, in the file name, not in a folder name")
+    *folders, last = re.split(r"[\\/]+", before)
+    parts = [_unreserved(s) for s in (_SEGMENT.sub("_", f).strip(" .") for f in folders) if s]
+    pre, post = _SEGMENT.sub("_", last).lstrip(" ."), _SEGMENT.sub("_", after).rstrip(" .")
+    if not (pre or post):
+        pre = _SEGMENT.sub("_", fallback).strip(" .") or "image"
+    return "/".join(parts), pre, post
+
+
+def png_info(manifest_json: str | None, graph_json: str | None, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
     info = PngImagePlugin.PngInfo()
     for key, text in ((MANIFEST_KEY, manifest_json), (GRAPH_KEY, graph_json)):
         if text:
             info.add_itxt(key, text, zip=True)
+    if parameters:
+        try:  # the A1111 chunk: tEXt when Latin-1 holds the text, iTXt otherwise
+            parameters.encode("latin-1")
+            info.add_text("parameters", parameters)
+        except UnicodeEncodeError:
+            info.add_itxt("parameters", parameters)
+    if xmp:
+        info.add_itxt(XMP_KEY, xmp.decode("utf-8"), zip=False)
     return info
 
 
 def next_path(folder: Path, stem: str, ext: str) -> Path:
     """The first free `<stem>_NNNNN.<ext>` after the highest existing number; the file is created exclusively."""
+    return next_numbered(folder, f"{stem}_", "", ext)
+
+
+def next_numbered(folder: Path, pre: str, post: str, ext: str) -> Path:
+    """The first free `<pre>NNNNN<post>.<ext>` after the highest existing number; the file is created exclusively."""
     folder.mkdir(parents=True, exist_ok=True)
-    pattern = re.compile(rf"^{re.escape(stem)}_(\d+)\.{re.escape(ext)}$")
+    pattern = re.compile(rf"^{re.escape(pre)}(\d+){re.escape(post)}\.{re.escape(ext)}$")
     n = max((int(m.group(1)) for p in folder.iterdir() if (m := pattern.match(p.name))), default=0) + 1
     while True:
-        path = folder / f"{stem}_{n:05d}.{ext}"
+        path = folder / f"{pre}{n:05d}{post}.{ext}"
         try:
             path.touch(exist_ok=False)
             return path
@@ -61,31 +98,60 @@ def next_path(folder: Path, stem: str, ext: str) -> Path:
             n += 1
 
 
-def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImagePlugin.PngInfo | None, level: int = 6) -> None:
+def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImagePlugin.PngInfo | None, level: int = 6, **extra) -> None:
+    """`extra` is `exif`, `xmp`, `icc_profile` and `dpi` for the formats that take them (png carries its text in `info`)."""
     if fmt == "png":
-        img.save(path, "PNG", pnginfo=info, compress_level=level)
+        img.save(path, "PNG", pnginfo=info, compress_level=level, **extra)
+    elif fmt == "avif":
+        from PIL import features
+        if not features.check("avif"):
+            raise g.UserError("this Pillow build has no AVIF support; save png, webp or jpeg instead")
+        img.save(path, "AVIF", quality=quality, **extra)
     elif fmt == "webp":
-        img.save(path, "WEBP", quality=quality, lossless=quality >= 100, method=4)
+        extra.pop("dpi", None)  # webp has no resolution field
+        img.save(path, "WEBP", quality=quality, lossless=quality >= 100, method=4, **extra)
     else:
-        img.save(path, "JPEG", quality=quality, subsampling=0 if quality >= 90 else 2, optimize=True)
+        img.save(path, "JPEG", quality=quality, subsampling=0 if quality >= 90 else 2, optimize=True, **extra)
 
 
 @g.node(
     id="SaveImage",
-    version="1.0",
+    version="1.2",
     title="Save image",
     category="image/io",
     keywords=["SaveImage", "write image", "export png", "output image"],
-    description="Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the "
-                "run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no "
-                "embedded workflow, only the sidecar manifest the app writes. An alpha mask (1 = opaque) makes png and "
-                "webp files transparent; jpeg cannot hold it and ignores it.",
+    description="Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use "
+                "tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, "
+                "%node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). "
+                "PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with "
+                "metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in "
+                "webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files "
+                "transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel "
+                "(bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; "
+                "tiff and avif are also available (avif needs a Pillow build with AVIF).",
     inputs=[
         In("images", "Image"),
-        In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        In("filename_prefix", "String", default="graft",
+           description="May name sub-folders (a/b/name); only plain names are used. Tokens: %date:yyyy-MM-dd%, %time%, %seed%, "
+                       "%model%, %lora%, %width%, %height%, %counter%, %node:<title>.<input>%."),
         In("format", "String", default="png", choices=list(FORMATS)),
-        In("quality", "Int", default=95, min=1, max=100, advanced=True, description="webp and jpeg quality (100 = lossless webp)."),
+        In("quality", "Int", default=95, min=1, max=100, advanced=True, description="webp, jpeg and avif quality (100 = lossless webp)."),
+        In("bit_depth", "String", default="8", choices=["8", "16"], advanced=True,
+           description="Bits per channel. 16 is for png and tiff; other formats stay at 8."),
+        In("dpi", "Int", default=0, min=0, max=3200, advanced=True, description="Print resolution stored in the file; 0 stores none."),
+        In("icc_profile", "String", default="none", choices=ICC_MODES, advanced=True,
+           description="srgb: embed an sRGB colour profile so other viewers show the same colours. none: no profile (viewers assume sRGB)."),
         In("alpha", "Mask", optional=True, description="Transparency, 1 = opaque. Saved in png and webp; ignored for jpeg."),
+        In("metadata", "String", default="graft+a1111", choices=METADATA, advanced=True,
+           description="graft: the workflow chunks of a png only. graft+a1111: also the A1111 'parameters' text (prompt, "
+                       "Steps, Sampler, CFG scale, Seed, Size, Model hash, LoRA hashes). none: no run data in the file."),
+        In("ai_label", "Bool", default=False, widget=g.w.toggle(), advanced=True,
+           description="Mark the file as AI generated (IPTC digital source type: trained algorithmic media, in XMP)."),
+        In("content_credentials", "String", default="off", choices=CREDENTIALS, advanced=True,
+           description="Add a C2PA content credentials manifest. unsigned: signed with a throwaway key that readers show as "
+                       "an unknown signer. signed: signed with the certificate and key files below. Adds the AI-generated label."),
+        In("credentials_cert", "String", default="", advanced=True, description="PEM certificate chain file for signed content credentials."),
+        In("credentials_key", "String", default="", advanced=True, description="PEM private key file for signed content credentials."),
     ],
     outputs=[Out("files", "List<File<image/*>>")],
     device="cpu",
@@ -93,16 +159,29 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
     output_node=True,
     comfy=g.comfy("SaveImage", inputs={"images": "images"}, outputs=[], widgets=["filename_prefix"]),
 )
-def save_image(ctx: g.Context, *, images, filename_prefix, format, quality, alpha=None) -> dict:
+def save_image(ctx: g.Context, *, images, filename_prefix, format, quality, bit_depth="8", dpi=0, icc_profile="none", alpha=None, metadata="graft+a1111", ai_label=False,
+               content_credentials="off", credentials_cert="", credentials_key="") -> dict:
     if format not in FORMATS:
         raise g.UserError(f"format must be one of {list(FORMATS)}, got {format!r}")
+    if metadata not in METADATA:
+        raise g.UserError(f"metadata must be one of {METADATA}, got {metadata!r}")
+    if icc_profile not in ICC_MODES:
+        raise g.UserError(f"icc_profile must be one of {ICC_MODES}, got {icc_profile!r}")
+    bits = 16 if str(bit_depth) == "16" else 8
+    if bits == 16 and format not in DEEP:
+        ctx.log.warning(f"{format} holds 8 bits per channel: bit_depth 16 is ignored (use png or tiff)")
+        bits = 8
+    dpi = max(0, int(dpi or 0))
+    icc = encode.srgb_profile() if icc_profile == "srgb" else None
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("SaveImage is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
-    info = png_info(sink.get("manifest_json"), sink.get("graph_json")) if format == "png" else None
+    run = RunInfo(sink.get("graph_json"), sink.get("manifest_json"), filename_prefix, format)
+    creds = Credentials(content_credentials, credentials_cert, credentials_key, run.app_version)
+    label = bool(ai_label) or creds.enabled
+    xmp = xmp_packet() if label else None
+    now = datetime.now()
     batch = rgb_of(images)
     if alpha is not None and format == "jpeg":
         ctx.log.warning("jpeg cannot hold transparency: the alpha mask is ignored (use png or webp)")
@@ -111,9 +190,41 @@ def save_image(ctx: g.Context, *, images, filename_prefix, format, quality, alph
     files = []
     for i, frame in enumerate(batch):
         ctx.check_cancelled()
-        path = next_path(folder, stem, ext)
-        _write(to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i]), path, format, quality, info)
-        files.append(ctx.emit_file(path, mime, meta={"width": int(frame.shape[1]), "height": int(frame.shape[0]), "index": i}))
+        height, width = int(frame.shape[0]), int(frame.shape[1])
+        expanded = run.tokens(filename_prefix or "", width, height, now)
+        fallback = sink.get("filename_prefix") or "graft"
+        if COUNTER in expanded:
+            sub, pre, post = split_template(expanded, fallback)
+        else:
+            sub, stem = safe_prefix(expanded, fallback)
+            pre, post = f"{stem}_", ""
+        folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+        text = run.parameters(width, height) if metadata == "graft+a1111" else None
+        extra = {}
+        if dpi and format not in ("webp", "avif"):
+            extra["dpi"] = (dpi, dpi)
+        if icc:
+            extra["icc_profile"] = icc
+        if format == "png":
+            info = png_info(sink.get("manifest_json"), sink.get("graph_json"), text, xmp) if metadata != "none" else png_info(None, None, None, xmp)
+        elif format == "tiff":
+            info = None
+            extra = {}
+        else:
+            info = None
+            if text:
+                extra["exif"] = exif_with_comment(text)
+            if xmp:
+                extra["xmp"] = xmp
+        path = next_numbered(folder, pre, post, ext)
+        if bits == 16 and format == "png":
+            encode.png16(path, encode.quantize(frame, None if alphas is None else alphas[i], 16), info.chunks if info else (), dpi, icc)
+        elif format == "tiff":
+            encode.tiff(path, encode.quantize(frame, None if alphas is None else alphas[i], bits), dpi, icc, text, xmp)
+        else:
+            _write(to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i]), path, format, quality, info, **extra)
+        creds.sign(path)
+        files.append(ctx.emit_file(path, mime, meta={"width": width, "height": height, "index": i}))
     return {"files": files}
 
 

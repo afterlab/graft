@@ -48,7 +48,7 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
 detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
-decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules; `examples/scan
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b` / `flux2.dev`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); it also registers FLUX 3 Image Klein (`flux3`, variants `flux3.klein` (flow map, the `flux3.schedule` sampler hook passes the target time) / `flux3.base`: the FLUX.2 VAE latent typed by the FLUX 3 VAE node, sigma shift 6.93, decoder-LLM text slot `qwen3vl_4b` with recipe `flux3`, references at l = -1, -2, ...; docs/families/flux3.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
@@ -61,7 +61,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
   adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
 - `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/generate.py` (`load_llm`,
-  `generate`) raises `NotReady` until LLM generation lands.
+  `generate`): LLM generation (section "LLM generation" below).
 
 ### Text encoders (decoder-LLM runtime, `CN/text`)
 
@@ -94,7 +94,57 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `A := from_input(family)`; `family` lists the families with a `decoder_llm` text slot; the file's subtype
   (`qwen3_4b`, `qwen3vl_8b`, `qwen25vl_7b`, `qwen35_9b`, `qwen3vl_32b_h3`, ...; plugin header rules give the registry
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
-  `subtype`, `layers`, `storage`, `device` (stream = sequential offload).
+  `subtype`, `layers`, `storage`, `device` (stream = sequential offload), `vision` (auto: a VL file's tower is attached
+  on the first picture; off: pictures are refused).
+- **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
+  every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
+  value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`), `gemma2` / `gemma3`
+  (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
+  files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
+  quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
+  input takes the GGUF vision file of a GGUF VL encoder; a GGUF file with no tokenizer files beside it uses its own
+  vocabulary (transformers' GGUF tokenizer reader).
+- **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
+  prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
+  picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:
+  Qwen2.5-VL patch 14, Qwen3-VL and Qwen3.5 patch 16, merge 2, temporal patch 2) expands each to `grid.prod() //
+  merge**2` pad tokens (Qwen3-VL videos: a `<t seconds>` label per merged frame pair; `extras["fps"]`), and the
+  forward runs through transformers' multimodal model class (features at the pads, deepstack, 3-axis rotary positions
+  from the token types and the attention mask; a recipe's `positions` applies only without pictures). Pictures come
+  as Graft images (`[H, W, C]` / `[1, H, W, C]`, 4 channels = RGBA), numpy or PIL. Outputs add `extras["image_pad_mask"]`
+  and `extras["vision_mask"]` in the layout of `embeds`. Render helpers: `recipe.chat` (image / video items before the
+  text), `recipe.template(text, image_block=, joiner=, image_text=, image_rule=)`; rules in `vision.resize`: `area`
+  (Edit-Plus 384x384 area, multiple 32), `on_white` (Qwen-Image 2.1), `h3_canvas` / `h3_keyframes` (stretch the first,
+  cover-crop the rest), `h3_video_frames` (reference-video sampling). `api.encode_ids(module, ids, taps, vision=)` runs
+  an already tokenized presentation; `api.vision_inputs(family, images=, videos=)` and `api.tokens_per_image` build one.
+- **Image encoders** (`api.load_image_encoder(path)`, `api.encode_images(encoder, images, hidden_layer=)`): CLIP ViT
+  (`vision_model.*` + `visual_projection`; ViT-H/14 for Wan), SigLIP (729 tokens at 384 px) and SigLIP2 (NaFlex,
+  `spatial_shapes`), sizes from the header, transformers classes, the release's image processor; returns
+  `last_hidden_state`, `pooled`, `image_embeds` (CLIP projection) and `hidden` (`hidden_states[hidden_layer]`, Wan: -2).
+
+### LLM generation (`CN/text/generate.py`)
+
+- `load_llm(path, device=, storage=, mmproj=None) -> LLM`: the same builder as the text encoders with every layer;
+  `lm_head` read from the file (quantised formats through `components.quant`) or, when the file has none, tied to the
+  input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
+  the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or
+  `generation_config.json` beside the file, else `<|im_end|>` / `<|endoftext|>`. Text only (no picture input yet).
+- `generate(llm, ids, sampling, stop=None, on_token=None, *, cancel=None, progress=None) -> str`: one sequence; `ids`
+  token ids or a string (`chat_ids(llm, prompt, system=, **template)` renders a user turn with the release's chat
+  template). `sampling` keys (`Sampling`; unknown keys refused, the LLM's defaults under them): `max_new_tokens`
+  (512), `greedy`, `temperature` (0 = greedy), `top_k` (0 off), `top_p` (1 off), `min_p` (0 off),
+  `repetition_penalty` (1 off), `seed` (a CPU generator per call: the same seed draws the same tokens), `cache`
+  (KV cache, default on; off recomputes the sequence every token), `eos`, `logits_fn(ids, logits)`. Stop strings cut
+  the result and are never streamed; `on_token(delta)` gets text deltas (no partial character or stop string);
+  `cancel()` runs before every forward, so a cancel ends generation within one token. `generate_ids` is the same on
+  ids. Greedy output equals transformers' `generate` bit for bit (bf16, with and without the cache).
+- `generate_with(ctx, handle, ids, sampling, stop, on_token)` inside a node: the model manager places the LoadLLM
+  handle, progress per token (activity `generate`, the text so far as the message), `ctx.check_cancelled` per token.
+- Packs whose LM is not a transformers decoder (audio LMs) subclass `LLM`: `step(ids [1, n], cache) -> logits [1, V]`
+  (float32) and `new_cache()`.
+- **LoadLLM**`(file: ModelFile<text_encoder>, storage, device auto|gpu|stream|cpu) -> Opaque<graft.core.llm>` (a model
+  handle, loader `graft_core.llm`; the same files as LoadTextEncoder).
 
 ## 5. Shared call sites (seam SM17)
 
@@ -103,7 +153,10 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `attn_implementation`.
 - `CN/patches`: `point(name, hidden, ctx)` at the family's `patch_points` and `run_blocks(name, hidden, ctx, blocks)`
   around the block loop (`hidden` may be a tuple); both are no-ops until `attach(name, patch)` / `set_runner(name, fn)`,
-  so the plain loop's output is unchanged.
+  so the plain loop's output is unchanged. **Model patches** (`CN/patches/model_patch`): a plugin registers a kind
+  (`register_kind(name, detect, build, attach)`: recognise the file, build its module, return `{point: fn}` for a run);
+  `ApplyModelPatch` lists the file on the model's `model_patch` sampler hook, whose run joins the patch modules to the
+  network's model use, attaches at the points and detaches when the run ends.
 
 ## 6. Sampling: shifts, references and hooks (`CN/sampling`, `CN/conditioning/references.py`)
 
@@ -127,6 +180,26 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
+- **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
+  `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
+  channels × the adapter's `token_patch`, Qwen-Image), cond_anchored (c + s(c − u), Krea 2 / Z-Image), none (one
+  pass); `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
+  `cfg_truncation` p runs one pass once 1 − t > p; `uncond_skip_layers` gives the unconditional side its own call
+  with `extra["skip_layers"]`; `output_heads` (descending sigmas) gives every call `extra["output_head"]`. Adapters
+  that opt into these read the extras. `experts` (high noise first, `until_t`) with the Sampler's `model_2`: each
+  step runs the expert of its model time (flow: σ) with `cfg` / `cfg_2`, the samplers' history carried over; each
+  expert is placed in its own model use. Hooks and extensions may define `entry_weights(entries, like, sigma)`
+  (per-entry weights of one CFG side; default: the entries' strength / mask / area extras, equal for plain entries)
+  and `guide(step)` (`GuideStep`: replace the guided x0; `step.predict(entries, extra)` runs one more pass).
+- **LoRA mapping helpers.** `FamilySpec.lora` builds the indexes; `targets.split_into_fused(index, "qkv",
+  ("to_q", "to_k", "to_v"), rows=None)` adds split names that land in their rows of a fused module (`Target.into`;
+  merge, side path and bias in those rows only; DoRA there is refused). File keys may carry PEFT's
+  `base_model.model.` wrapper and `lora_A.default` names. A clip handle's towers are found under CLIP-L / CLIP-G /
+  T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes. DiT families build
+  their index with `vocab.vocab_index(component, weight_shapes(meta_network), vocab.VOCABS[<name>], live="auto")`
+  (names of the other world, fused / split / reordered rows, DiffSynth's per-head rows as a `styles` entry);
+  `side_inputs.register(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
+  reference inputs) from the patched model's `lora_inputs`.
 - **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,

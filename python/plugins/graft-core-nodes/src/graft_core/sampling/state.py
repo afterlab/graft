@@ -6,7 +6,10 @@
 - One `ModelSampling` per part (`PartSampling`), from the descriptor's `sampling.per_part.<name>` block, then (for the
   main part) the descriptor's own `sampling` block, then the family's `SamplingDefaults.per_part[<name>]`, then the
   family's defaults. Every part has its own sigma schedule (H3: video shift 12, audio shift 3) of the same length: the
-  step index is shared. A wired `sigmas` list replaces the main part's schedule only.
+  step index is shared. A wired `sigmas` list replaces the main part's schedule only. With `shared_schedule` in the
+  descriptor's `sampling` block every part at the main part's denoise takes the main part's schedule (LTX-2).
+- Guiders and entry combiners (hooks or extensions with `guide` / `entry_weights`) run as in a single-part run; a
+  guider sees PartStates.
 - One network call per step: the adapter gets `x_in` and `t` as PartStates (index them by part name) and returns a
   dict (or PartState) of per-part predictions.
 - Per-part denoise: the descriptor's `sampling.per_part.<name>.denoise` (node AVPartSampling) times the Sampler's
@@ -381,6 +384,8 @@ def sample_parts(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negativ
         masks_in[main] = latent.noise_mask
 
     specs, mss, sigmas, kept, full = {}, {}, {}, set(), {}
+    shared = bool((model.descriptor.get("sampling") or {}).get("shared_schedule"))
+    main_denoise = float(((model.descriptor.get("sampling") or {}).get("per_part") or {}).get(main, {}).get("denoise", 1.0))
     for k in names:
         spec, own = _part_spec(model, family, k, k == main)
         shape, part = shapes[k], layout.parts[k]
@@ -399,6 +404,10 @@ def sample_parts(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negativ
         if wired is None and req.sigmas is not None:  # the other parts: the scheduler's schedule of the wired list's length
             part_req.steps = max(1, len(req.sigmas) - 1)
         specs[k], mss[k], sigmas[k] = spec, ms, sliced_sigmas(ms, part_req)
+        if shared and k != main and k not in kept and float(own.get("denoise", 1.0)) == main_denoise:
+            # one schedule for every part (LTX-2 schedules the audio with the video's shift): the main part's schedule
+            mss[k], sigmas[k], full[k] = mss[main], sigmas[main].clone(), full[main]
+            continue
         if wired is None:
             full[k] = part_req.add_noise and part_req.start_step <= 0 and part_req.denoise >= 1.0
         else:
@@ -450,7 +459,9 @@ def sample_parts(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negativ
             max_batch = cfg_batch(family, shapes[main], model.descriptor, device)
             guided = Guided(network, pms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,
                             extensions=[e for e in exts if hasattr(e, "kwargs")],
-                            wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device)
+                            wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device,
+                            combiners=[e for e in exts if callable(getattr(e, "entry_weights", None))],
+                            guiders=[e for e in exts if callable(getattr(e, "guide", None))])
             denoise = PartInpaint(guided, pms, masks, original, noise) if (masks or kept) else guided
             out = SAMPLERS[req.sampler](denoise, x, sig, noise=PartNoise(req.seed, x, sig),
                                         callback=lambda i, _x, x0: step(i, _preview(x0, main)), space=pms.space)

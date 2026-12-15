@@ -32,7 +32,8 @@ impl LibraryPanel {
             .flex()
             .gap(theme::px_space(tk::Space::Xxs))
             .child(tab("library-templates", "Templates", Tab::Templates, cx))
-            .child(tab("library-workflows", "Workflows", Tab::Workflows, cx));
+            .child(tab("library-workflows", "Workflows", Tab::Workflows, cx))
+            .child(tab("library-projects", "Projects", Tab::Projects, cx));
         let mut tags = div()
             .flex()
             .flex_wrap()
@@ -65,7 +66,13 @@ impl LibraryPanel {
                         tk::ColorRole::Faint,
                     ))),
             );
-        if self.tab == Tab::Workflows {
+        if self.tab == Tab::Projects {
+            top = top.child(
+                icon_button("library-add-project", Icon::FolderOpen, false, true)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_project(cx))),
+            );
+        }
+        if self.tab != Tab::Templates {
             top = top.child(
                 icon_button("library-refresh", Icon::Repeat, false, !self.loading)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reload(cx))),
@@ -111,8 +118,27 @@ impl LibraryPanel {
                     detail: match f.source {
                         Source::Recent => format!("Recent \u{b7} {}", f.path.display()),
                         Source::Example => "Example".to_owned(),
+                        Source::Project => format!("Project \u{b7} {}", f.path.display()),
                     },
                     tags: f.tags.clone(),
+                })
+                .collect(),
+            Tab::Projects => self
+                .projects
+                .iter()
+                .filter(|p| {
+                    let key = format!("{} {}", p.name, p.path.display()).to_lowercase();
+                    self.matches(&key, &[])
+                })
+                .map(|p| Row {
+                    pick: Pick::Project(p.path.clone()),
+                    title: p.name.clone(),
+                    description: format!(
+                        "Outputs go to {}",
+                        p.path.join(graft_core::project::OUTPUTS).display()
+                    ),
+                    detail: p.path.display().to_string(),
+                    tags: Vec::new(),
                 })
                 .collect(),
         }
@@ -126,7 +152,7 @@ impl LibraryPanel {
                 .flex()
                 .flex_wrap()
                 .gap(theme::px_space(tk::Space::Xxs)),
-            |d, tag| d.child(chip(crate::display::words(tag), tk::ColorRole::Muted)),
+            |d, tag| d.child(chip(crate::display::tag(tag), tk::ColorRole::Muted)),
         );
         div()
             .id(("library-entry", ix))
@@ -181,6 +207,7 @@ impl LibraryPanel {
         let label = match pick {
             Pick::Template(_) => "New from template",
             Pick::Workflow(_) => "Open",
+            Pick::Project(_) => "Show workflows",
         };
         let mut buttons = div()
             .flex()
@@ -191,7 +218,7 @@ impl LibraryPanel {
                     move |this, _: &ClickEvent, window, cx| this.open(&open_pick, window, cx),
                 )),
             );
-        if let Pick::Workflow(path) = pick {
+        if let Pick::Workflow(path) | Pick::Project(path) = pick {
             let path = path.clone();
             buttons = buttons.child(
                 icon_text_button("library-reveal", Icon::FolderOpen, "Show in folder", true)
@@ -239,6 +266,9 @@ impl Render for LibraryPanel {
                 (Tab::Workflows, true) => "Looking for workflows\u{2026}",
                 (Tab::Workflows, false) if self.flows.is_empty() => {
                     "No workflows yet. Graphs you open or save appear here."
+                }
+                (Tab::Projects, _) if self.projects.is_empty() => {
+                    "No projects yet. Add a folder: a workflow saved in a project writes its outputs to the project's outputs folder."
                 }
                 (Tab::Templates, _) if self.templates.is_empty() => "No templates are installed.",
                 _ => "Nothing matches the search and the tag.",

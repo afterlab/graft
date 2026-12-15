@@ -10,6 +10,7 @@ from graft_core.families.sd15 import loaders  # noqa: F401  (registers the model
 from graft_core.families.sd15.descriptors import DEFAULT_LAST_LAYER
 from graft_core.families.sd15.text import encode_sd15
 from graft_core.loras.engine import use_model
+from graft_core.text.schedule import schedulable
 
 
 @g.node(
@@ -32,6 +33,7 @@ from graft_core.loras.engine import use_model
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_sd15(ctx: g.Context, *, clip: g.ModelHandle, text: str, weighting: str) -> dict:
     last = int(clip.descriptor.get("last_layer", DEFAULT_LAST_LAYER))
     with use_model(ctx, clip) as entry:

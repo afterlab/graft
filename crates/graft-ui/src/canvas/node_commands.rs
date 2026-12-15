@@ -205,6 +205,7 @@ impl CanvasView {
 
     /// Preferences > Canvas: replaces the settings, saves them and redraws (Reset to Defaults passes the defaults).
     pub fn set_canvas_settings(&mut self, next: settings::CanvasSettings, cx: &mut Context<Self>) {
+        self.actions.prompt.set_enabled(next.prompt_complete);
         self.settings = next;
         self.save_settings();
         self.reindex();

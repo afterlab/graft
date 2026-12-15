@@ -57,11 +57,17 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
+    pub(crate) fn start_notice_toast(&self, window: &Window) -> Option<AnyElement> {
         let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        // The content area ends above the status bar (as tall as the title bar).
+        let size = window.viewport_size();
+        let content = Bounds::new(
+            Point::default(),
+            gpui_kit::size(size.width, size.height - crate::chrome::title_bar_height()),
+        );
         Some(crate::canvas::notice_toast(
             text,
-            crate::theme::px_space(graft_tokens::Space::L),
+            crate::models::toast_lift(content, crate::theme::px_space(graft_tokens::Space::L)),
         ))
     }
 
@@ -194,7 +200,10 @@ impl Shell {
         }
         // The canvas takes what it handles (images become nodes); the outputs panel gets the rest.
         let at = window.mouse_position();
-        let rest = self.panels.graph().update(cx, |canvas, cx| canvas.drop_files(rest, at, cx));
+        let rest = self
+            .panels
+            .graph()
+            .update(cx, |canvas, cx| canvas.drop_files(rest, at, cx));
         if !rest.is_empty() {
             self.show_panel_pub(PanelKind::Outputs, window, cx);
             self.panels.drop_files(&rest, cx);

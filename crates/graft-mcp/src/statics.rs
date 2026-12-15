@@ -107,7 +107,14 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let doc = c.doc(a.doc).await?;
     let (revision, graph) = c.engine.get_graph(doc.clone()).await?;
     let frames = frame_modes(&graph);
+    let named = named_wires(&graph);
     let mut graph = serde_json::to_value(&graph).map_err(|e| Reply::error(e.to_string()))?;
+    // Set/Get pairs are edges the compiler resolves; list them so they read as links.
+    if !named.is_empty()
+        && let Some(o) = graph.as_object_mut()
+    {
+        o.insert("named_wires".into(), json!(named));
+    }
     if !a.include_layout
         && let Some(o) = graph.as_object_mut()
     {
@@ -120,6 +127,27 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(
         &json!({"doc": doc, "revision": revision, "graph": graph}),
     ))
+}
+
+/// Every named wire (graft.std Set and Get): its scope, name, the Sets that give it (more than one is
+/// an error) and the Gets that read it; each Get's `value` stands for what feeds the Set's `value`.
+fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
+    use graft_core::graph::named::ScopeWires;
+    let mut out = Vec::new();
+    for scope in graph.scopes() {
+        let Some(nodes) = graph.scope_nodes(&scope) else {
+            continue;
+        };
+        let wires = ScopeWires::of(nodes);
+        let names: std::collections::BTreeSet<&String> =
+            wires.sets.keys().chain(wires.gets.values()).collect();
+        for name in names {
+            let sets = wires.sets.get(name).cloned().unwrap_or_default();
+            let gets: Vec<_> = wires.gets_of(name).collect();
+            out.push(json!({"scope": scope.to_string(), "name": name, "sets": sets, "gets": gets}));
+        }
+    }
+    out
 }
 
 /// Every bypassed or muted frame: its scope, id, title, mode and the nodes whose mode it sets.

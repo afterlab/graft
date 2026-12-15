@@ -2,7 +2,7 @@
 //! it looks for Graft nodes. An image (copied from a browser or an image editor) is saved into the
 //! inputs folder and becomes a Load Image node at the pointer; copied image files are taken like a
 //! drop; A1111 / Forge / Civitai settings text ("Copy generation data") opens as a new workflow; a
-//! copied ComfyUI workflow is explained.
+//! copied ComfyUI workflow is converted and opened as a new workflow.
 
 use gpui_kit::*;
 
@@ -10,6 +10,7 @@ use super::view::CanvasView;
 use crate::import::{self, a1111, comfy};
 
 /// What Paste takes from the clipboard instead of Graft nodes.
+#[allow(clippy::large_enum_variant)]
 enum Media {
     Image(Image),
     Files(Vec<std::path::PathBuf>),
@@ -73,10 +74,7 @@ impl CanvasView {
             }
             Media::Files(paths) => self.take_images(paths, at, cx),
             Media::Settings(p) => self.open_settings(&p, "the clipboard", cx),
-            Media::Comfy(doc) => {
-                let msg = import::explain_comfy("The clipboard", &doc, self.editor.catalog());
-                self.notice(msg);
-            }
+            Media::Comfy(doc) => self.open_comfy(&doc, "the clipboard", cx),
         }
         cx.notify();
         true

@@ -1,9 +1,10 @@
-//! Importers (lane UIQ): settings other tools write into their images, ComfyUI files recognised and
-//! explained, and the canvas's image drop and paste (`canvas::{drop,paste}`).
+//! Importers (lane UIQ): settings other tools write into their images, ComfyUI workflows converted
+//! into Graft graphs, and the canvas's image drop and paste (`canvas::{drop,paste}`).
 //!
 //! - `a1111`: the A1111 / Forge / Civitai "parameters" text.
 //! - `exif`: where JPEG and WebP files keep that text.
 //! - `comfy`: ComfyUI workflow and API JSON, as files, text or PNG chunks.
+//! - `comfy_graph`: a ComfyUI workflow rebuilt with Graft nodes, with a report of what was not.
 //! - `graph`: the Graft graph built from the settings for the matching family.
 //!
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
@@ -11,6 +12,7 @@
 
 pub(crate) mod a1111;
 pub(crate) mod comfy;
+pub(crate) mod comfy_graph;
 pub(crate) mod exif;
 pub(crate) mod graph;
 
@@ -25,6 +27,9 @@ use crate::mounts::Section;
 use a1111::Params;
 use graph::{Base, HiresPlan, Plan, Upscale};
 
+/// `Params::version` of settings read from a ComfyUI file (A1111 writes "v1.10.1", Forge "f2.0.1...").
+pub(crate) const COMFY: &str = "ComfyUI";
+
 pub(crate) fn install(_cx: &mut App) {}
 
 pub(crate) fn menu_items(_section: Section) -> Vec<MenuItem> {
@@ -32,6 +37,7 @@ pub(crate) fn menu_items(_section: Section) -> Vec<MenuItem> {
 }
 
 /// What an image carries besides its pixels.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Found {
     /// A Graft graph (opened by the shell as a workflow).
     Graft,
@@ -101,22 +107,50 @@ pub(crate) fn inspect_bytes(bytes: &[u8]) -> Found {
     )
 }
 
-/// Whether a Graft node declares ComfyUI class type 't' (its import alias or a search keyword).
-fn comfy_known(catalog: &Catalog, t: &str) -> bool {
-    catalog.entries().iter().any(|e| {
-        e.spec.comfy.as_ref().is_some_and(|c| c.class_type == t)
-            || e.spec.keywords.iter().any(|k| k == t)
+/// A ComfyUI workflow rebuilt as a Graft graph, with what could not be carried over.
+pub(crate) struct ComfyImported {
+    pub doc: graft_graph::GraphDoc,
+    pub converted: usize,
+    pub total: usize,
+    pub report: Vec<String>,
+}
+
+/// The ComfyUI workflow 'doc' (from 'source', a file name or "the clipboard") converted with the
+/// installed nodes; model files are looked up in the registry.
+pub(crate) fn import_comfy(
+    doc: &comfy::ComfyDoc,
+    source: &str,
+    catalog: &Catalog,
+    models: Option<&ModelRegistry>,
+) -> Result<ComfyImported, String> {
+    let types: Vec<comfy_graph::NodeType> = catalog
+        .entries()
+        .iter()
+        .filter_map(|e| {
+            Some(comfy_graph::NodeType {
+                ty: e.ty.to_string(),
+                spec: serde_json::to_value(&e.spec).ok()?,
+            })
+        })
+        .collect();
+    let model = |kind: &str, name: &str| {
+        find_model(models, &[kind], name, None).map(|e| comfy_graph::ModelHit {
+            arch: e.detected.arch.as_ref().map(|a| a.as_str().to_owned()),
+            reference: ref_of(&e),
+        })
+    };
+    let env = comfy_graph::Env {
+        types: &types,
+        model: &model,
+    };
+    let c = comfy_graph::convert(&doc.value, source, &env)?;
+    let doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    Ok(ComfyImported {
+        doc,
+        converted: c.converted,
+        total: c.total,
+        report: c.report,
     })
-}
-
-pub(crate) fn explain_comfy(what: &str, doc: &comfy::ComfyDoc, catalog: &Catalog) -> String {
-    comfy::explain(what, doc, |t| comfy_known(catalog, t))
-}
-
-/// Seam for File > Open and dropped .json files: the explanation when 'path' is a ComfyUI file.
-pub(crate) fn explain_json_file(path: &Path, catalog: &Catalog) -> Option<String> {
-    let doc = comfy::recognise_file(path)?;
-    Some(explain_comfy(&file_label(path), &doc, catalog))
 }
 
 pub(crate) fn file_label(path: &Path) -> String {
@@ -433,7 +467,13 @@ pub(crate) fn import_settings(
     // Sampler and schedule from the choices the Sampler node offers.
     let a_sampler = p.sampler.clone().unwrap_or_else(|| "Euler".into());
     let (wanted, implied) = a1111::sampler_ids(&a_sampler);
-    let (sampler, exact) = pick(&choices(catalog, "Sampler", "sampler"), &wanted, "euler");
+    let sampler_choices = choices(catalog, "Sampler", "sampler");
+    // A ComfyUI file names the sampler by the id Graft uses too ("dpmpp_2m").
+    let (sampler, exact) = if wanted.is_empty() && sampler_choices.contains(&a_sampler) {
+        (a_sampler.clone(), true)
+    } else {
+        pick(&sampler_choices, &wanted, "euler")
+    };
     if !exact {
         notes.push(format!(
             "Sampler {a_sampler} has no exact Graft match; {sampler} is used."
@@ -441,7 +481,11 @@ pub(crate) fn import_settings(
     }
     let schedule = p.schedule.clone().or_else(|| implied.map(|s| s.to_owned()));
     let wanted = a1111::scheduler_ids(schedule.as_deref(), &sampler);
-    let (scheduler, exact) = pick(&choices(catalog, "Sampler", "scheduler"), &wanted, "normal");
+    let scheduler_choices = choices(catalog, "Sampler", "scheduler");
+    let (scheduler, exact) = match schedule.as_ref() {
+        Some(s) if scheduler_choices.contains(s) => (s.clone(), true),
+        _ => pick(&scheduler_choices, &wanted, "normal"),
+    };
     if !exact && let Some(s) = &schedule {
         notes.push(format!(
             "Schedule {s} has no exact Graft match; {scheduler} is used."
@@ -544,6 +588,7 @@ pub(crate) fn import_settings(
     }
 
     let from = match &p.version {
+        Some(v) if v == COMFY => format!("{source} (ComfyUI)"),
         Some(v) if v.starts_with('f') => format!("{source} (Forge)"),
         Some(_) => format!("{source} (A1111)"),
         None => source.to_owned(),

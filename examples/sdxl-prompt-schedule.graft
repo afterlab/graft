@@ -1,0 +1,226 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a7c2-3b51-7e08-9d2f-6a1c58e3b704",
+  "meta": {
+    "title": "SDXL prompt schedule and variation seed",
+    "description": "SDXL basic with a scheduled prompt: a cozy cabin for the first 40% of the 25 steps, then a stone castle, so the castle takes the cabin's layout; a Variation seed node at strength 0.15 gives a close variation of the fixed seed (strength 0 is the plain seed).",
+    "tags": [
+      "sdxl",
+      "example",
+      "prompt schedule",
+      "variation"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a [cozy wooden cabin:small stone castle:0.4] in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_var": {
+      "type": "graft.core@1.0/VariationSeed",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "variation_seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 4242
+          }
+        },
+        "strength": {
+          "value": 0.15
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_var:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-prompt-schedule"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_var": {
+          "pos": [
+            0,
+            300
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            100
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            1175,
+            100
+          ],
+          "width": 250
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            25
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

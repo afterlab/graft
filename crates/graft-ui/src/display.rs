@@ -86,6 +86,51 @@ pub fn words(id: &str) -> String {
         .join(" ")
 }
 
+/// Tags with a fixed spelling (model families and terms that title-casing gets wrong).
+const TAGS: &[(&str, &str)] = &[
+    ("qwen-image-2.1", "Qwen-Image 2.1"),
+    ("qwen-image", "Qwen-Image"),
+    ("sd15", "SD 1.5"),
+    ("sd-1.5", "SD 1.5"),
+    ("zimage", "Z-Image"),
+    ("z-image", "Z-Image"),
+    ("krea-2", "Krea 2"),
+    ("krea2", "Krea 2"),
+    ("flux1", "FLUX.1"),
+    ("xy-grid", "XY Grid"),
+    ("xy grid", "XY Grid"),
+    ("flux2", "FLUX.2"),
+    ("flux3", "FLUX 3"),
+    ("img2img", "img2img"),
+    ("text-to-image", "Text to Image"),
+    ("hires-fix", "Hires Fix"),
+    ("apg", "APG"),
+    ("nag", "NAG"),
+];
+
+/// A template or graph tag as a chip shows it: a family or term from the table (`qwen-image-2.1` reads
+/// "Qwen-Image 2.1"), else the tag's words. A `.` inside a tag is part of a version and never splits it.
+pub fn tag(tag: &str) -> String {
+    let lower = tag.trim().to_ascii_lowercase();
+    if let Some((_, shown)) = TAGS.iter().find(|(id, _)| *id == lower) {
+        return (*shown).to_owned();
+    }
+    if let Some(shown) = term(&lower) {
+        return shown.to_owned();
+    }
+    lower
+        .split(['_', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            term(w).map_or_else(
+                || w.split('-').map(word).collect::<Vec<_>>().join("-"),
+                str::to_owned,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A port as the UI names it: the manifest's own label when it gives one, else the title-cased id. A label
 /// written all in lowercase ("blur type") is cased like an id, so plugin ports read like core ports.
 pub fn port(id: &str, explicit: Option<&str>) -> String {

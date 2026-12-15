@@ -1,6 +1,7 @@
 """GLSL shader nodes: one fragment shader over every frame of an image batch or a video, on the headless OpenGL context
-of render.py. The shader is either one of the bundled looks or the user's own code; compile errors come back as the
-node's error, with the line numbers of the code as typed.
+of render.py. The shader is either one of the bundled looks or the user's own code. A shader that does not compile does not
+fail the run: the node passes its input through unchanged and shows the compile log (line numbers of the code as typed) as
+its warning, so the rest of the graph still runs.
 """
 
 from __future__ import annotations
@@ -75,7 +76,12 @@ def run(ctx: g.Context, frames: np.ndarray, *, look, code, p1, p2, p3, p4, image
 
     job = render.Frames(frames=frames, second=second, width=out_w, height=out_h, fps=float(fps), start_time=float(start_time),
                         seed=int(seed), params=(float(p1), float(p2), float(p3), float(p4)))
-    out = render.render(source_of(look, code), job, on_frame=on_frame)
+    try:
+        out = render.render(source_of(look, code), job, on_frame=on_frame)
+    except render.CompileError as err:
+        ctx.log.warning("the shader did not compile; the input is passed through unchanged:\n%s", err.log)
+        out = np.ones(frames.shape[:3] + (4,), dtype=np.float32)
+        out[..., :3] = np.clip(frames, 0.0, 1.0)
     ctx.progress(frames.shape[0], frames.shape[0], "shader")
     return out
 
@@ -88,7 +94,8 @@ def run(ctx: g.Context, frames: np.ndarray, *, look, code, p1, p2, p3, p4, image
     keywords=["glsl", "shader", "fragment shader", "shadertoy", "opengl", "vhs", "film grain", "chromatic aberration", "effect"],
     description="Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) "
                 "or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; "
-                "shader compile errors are shown on the node. The alpha the shader writes comes out as the mask.",
+                "a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader "
+                "writes comes out as the mask.",
     inputs=[
         In("image", "Image"),
         *shader_inputs(),
@@ -114,7 +121,7 @@ def glsl_shader(ctx: g.Context, *, image, look, code, p1, p2, p3, p4, image_2=No
     keywords=["glsl", "shader", "fragment shader", "shadertoy", "opengl", "vhs", "film grain", "chromatic aberration", "video effect"],
     description="Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) "
                 "or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless "
-                "on OpenGL 3.3; shader compile errors are shown on the node.",
+                "on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node.",
     inputs=[In("video", "Video"), *shader_inputs()],
     outputs=[Out("video", "Video")],
     device="cpu",

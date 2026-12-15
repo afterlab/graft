@@ -85,6 +85,8 @@ pub struct MediaHost {
     _observe: Option<Subscription>,
     /// Forwards the compare view's events.
     _forward: Option<Subscription>,
+    /// Drawn over a single video's picture (the Outputs viewer's guides and scopes).
+    video_overlay: Option<video::PictureOverlay>,
 }
 
 /// Node-body slot: one entity per node, created by the canvas.
@@ -108,6 +110,16 @@ impl MediaHost {
             dock_fit: None,
             _observe: None,
             _forward: None,
+            video_overlay: None,
+        }
+    }
+
+    /// Draw `overlay` over the picture whenever this host shows a single video (None removes it).
+    pub fn set_video_overlay(&mut self, overlay: Option<video::PictureOverlay>, cx: &mut Context<Self>) {
+        self.video_overlay = overlay;
+        if let Body::Video(p) = &self.body {
+            let overlay = self.video_overlay.clone();
+            p.update(cx, |p, cx| p.set_overlay(overlay, cx));
         }
     }
 

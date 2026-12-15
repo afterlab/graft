@@ -71,6 +71,7 @@ pub(crate) fn validate(
             let mode = framed.get(id).copied().unwrap_or(node.mode);
             check_node(&mut out, &typer, &scope, id, node, mode);
         }
+        check_named(&mut out, &scope, nodes);
     }
     if let Some(cycle) = call_cycle(doc) {
         for sg in cycle {
@@ -89,6 +90,82 @@ pub(crate) fn validate(
     let mut diagnostics = Diagnostics(out.0);
     diagnostics.label_ports(doc, specs);
     diagnostics
+}
+
+/// Named wires (Set and Get) of one scope: a name that is empty or fed by a link, a name two Sets
+/// give, and a Get whose name no Set in this scope gives (names do not cross subgraph boundaries).
+fn check_named(out: &mut Out, scope: &Scope, nodes: &NodeMap) {
+    use crate::named::{self, NamedKind, ScopeWires};
+    let wires = ScopeWires::of(nodes);
+    let name_port = PortName::new(named::NAME);
+    for (id, node) in nodes.iter() {
+        let Some(kind) = named::kind(&node.ty) else {
+            continue;
+        };
+        let what = if kind == NamedKind::Set { "Set" } else { "Get" };
+        let name = match named::name_of(node) {
+            None => {
+                out.push(
+                    Severity::Error,
+                    "named.name",
+                    format!("{what} takes its name as a constant, not from a link"),
+                    scope,
+                    Some(id),
+                    Some(&name_port),
+                );
+                continue;
+            }
+            Some(n) if n.is_empty() => {
+                out.push(
+                    Severity::Error,
+                    "named.name",
+                    format!("{what} needs a name"),
+                    scope,
+                    Some(id),
+                    Some(&name_port),
+                );
+                continue;
+            }
+            Some(n) => n,
+        };
+        match kind {
+            NamedKind::Set => {
+                let all = wires.sets.get(&name).map_or(&[][..], Vec::as_slice);
+                if all.len() > 1 {
+                    let others: Vec<String> = all
+                        .iter()
+                        .filter(|s| *s != id)
+                        .map(ToString::to_string)
+                        .collect();
+                    out.push(
+                        Severity::Error,
+                        "named.duplicate",
+                        format!(
+                            "the name {name:?} is set more than once in this graph (also by {})",
+                            others.join(", ")
+                        ),
+                        scope,
+                        Some(id),
+                        Some(&name_port),
+                    );
+                }
+            }
+            NamedKind::Get if !wires.sets.contains_key(&name) => {
+                out.push(
+                    Severity::Error,
+                    "named.missing",
+                    format!("no Set gives the name {name:?} in this graph"),
+                    scope,
+                    Some(id),
+                    Some(&name_port),
+                )
+                .hint = Some(
+                    "add a Set with this name (names do not cross subgraph boundaries)".to_owned(),
+                );
+            }
+            NamedKind::Get => {}
+        }
+    }
 }
 
 /// `mode` is the node's effective mode (its frame's when a non-active frame holds it).
@@ -136,7 +213,10 @@ fn check_node(
                 None,
             );
         }
-        if !spec.type_params.is_empty() && t.outputs.iter().any(|(_, ty)| ty.is_none()) {
+        if !spec.type_params.is_empty()
+            && t.outputs.iter().any(|(_, ty)| ty.is_none())
+            && crate::named::kind(&node.ty).is_none()
+        {
             out.push(
                 Severity::Info,
                 "type.unbound",

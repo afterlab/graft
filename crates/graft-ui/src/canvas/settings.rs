@@ -23,6 +23,9 @@ pub struct CanvasSettings {
     /// Where the floating Run widget sits (dragged there, or View > Run Widget Position).
     #[serde(default)]
     pub run_widget: super::run_dock::RunDock,
+    /// Prompt fields offer completions for `embedding:`, `__bank__` wildcards and LoRA names.
+    #[serde(default = "on")]
+    pub prompt_complete: bool,
 }
 
 fn shown() -> bool {
@@ -35,7 +38,7 @@ fn on() -> bool {
 
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default(), prompt_complete: on() }
     }
 }
 

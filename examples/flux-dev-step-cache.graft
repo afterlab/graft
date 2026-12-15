@@ -1,0 +1,313 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "4f9a553c-3fdf-45ee-a0eb-c92d1d89fa8a",
+  "meta": {
+    "title": "FLUX.1-dev fp8 with a step cache",
+    "description": "FLUX.1-dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler (no skips in the first 20 % and the last 10 % of the steps): on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
+    "tags": [
+      "flux",
+      "dev",
+      "step cache",
+      "speed",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*fp8*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a red fox in fresh snow at dawn, soft golden light, photograph"
+        },
+        "t5_text": {
+          "value": ""
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      },
+      "title": "Prompt"
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_cache:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        },
+        "steps": {
+          "value": 28
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-dev-step-cache"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_cache": {
+      "type": "graft.core@1.0/StepCache",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "method": {
+          "value": "fbcache"
+        },
+        "threshold": {
+          "value": 0.12
+        },
+        "start_percent": {
+          "value": 0.2
+        },
+        "end_percent": {
+          "value": 0.9
+        },
+        "max_consecutive_skips": {
+          "value": 3
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:clip_text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a red fox in fresh snow at dawn, soft golden light, photograph"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "fixed",
+          "value": 20261214
+        }
+      },
+      {
+        "name": "threshold",
+        "type": "Float",
+        "label": "Step cache threshold",
+        "group": "Sampling",
+        "bind": [
+          "n_cache:threshold"
+        ],
+        "default": 0.12
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            350,
+            400
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            75
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            1050,
+            775
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ],
+          "width": 350
+        },
+        "n_latent": {
+          "pos": [
+            350,
+            600
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            1050,
+            225
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1450,
+            450
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1800,
+            400
+          ]
+        },
+        "n_cache": {
+          "pos": [
+            750,
+            350
+          ]
+        }
+      }
+    }
+  }
+}

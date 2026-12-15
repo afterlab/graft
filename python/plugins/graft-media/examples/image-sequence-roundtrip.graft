@@ -1,0 +1,89 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7e2b9c4d11",
+  "meta": {
+    "title": "Image sequence: scale every frame, keep the numbers",
+    "description": "Loads frame-numbered files, scales each frame to half size and writes them back with the same frame numbers. The pattern is a placeholder: point it at your own frames (shot.####.png).",
+    "tags": [
+      "media",
+      "image",
+      "sequence",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.0/LoadImageSequence",
+      "inputs": {
+        "pattern": {
+          "value": "input/shot.####.png"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:images"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 0.5
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveImageSequence",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "scaled/shot"
+        },
+        "start_number": {
+          "from": "n_load:first_number"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

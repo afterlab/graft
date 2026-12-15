@@ -45,7 +45,7 @@ impl VideoPlayer {
         self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32)
     }
 
-    fn picture(&self, width: f32) -> Div {
+    fn picture(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let frame = self
             .shown
             .as_ref()
@@ -66,6 +66,27 @@ impl VideoPlayer {
                     .size_full()
                     .object_fit(ObjectFit::Contain),
             );
+            if let Some(overlay) = self.overlay.clone() {
+                // The frame is fitted into the picture box (contain), so the overlay works in the box's bounds.
+                let bounds = self.picture_bounds.clone();
+                let elements = overlay(&frame.image, bounds.get(), self.hover, cx);
+                picture = picture
+                    .child(
+                        canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                    )
+                    .on_mouse_move(cx.listener(|p, e: &MouseMoveEvent, _, cx| {
+                        let inside = p.picture_bounds.get().contains(&e.position);
+                        if inside || p.hover.is_some() {
+                            p.hover = inside.then_some(e.position);
+                            cx.notify();
+                        }
+                    }))
+                    .children(elements);
+            }
         }
         let status = match self.state {
             PlayerState::Loading => Some(("Loading", tk::ColorRole::Muted)),
@@ -219,12 +240,20 @@ impl VideoPlayer {
             )
             .child(
                 button("back", false)
-                    .child(icon_rem(Icon::StepBack, tk::Size::IconSmall, tk::ColorRole::Foreground))
+                    .child(icon_rem(
+                        Icon::StepBack,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Foreground,
+                    ))
                     .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.step(-1, cx))),
             )
             .child(
                 button("fwd", false)
-                    .child(icon_rem(Icon::StepForward, tk::Size::IconSmall, tk::ColorRole::Foreground))
+                    .child(icon_rem(
+                        Icon::StepForward,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Foreground,
+                    ))
                     .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.step(1, cx))),
             )
             .child(
@@ -276,7 +305,7 @@ impl Render for VideoPlayer {
             .flex()
             .flex_col()
             .bg(theme::color(tk::ColorRole::SurfaceSunken))
-            .child(self.picture(width))
+            .child(self.picture(width, cx))
             .child(
                 div()
                     .w_full()

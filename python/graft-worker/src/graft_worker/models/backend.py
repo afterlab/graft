@@ -5,9 +5,26 @@ selected by the worker itself."""
 
 from __future__ import annotations
 
+import logging
+import os
 from typing import Any
 
 from graft_worker import _protocol as p
+from graft_worker.models import offload
+
+log = logging.getLogger("graft.models")
+
+
+def _fp16_accumulation(torch: Any) -> None:
+    """Opt-in worker setting `GRAFT_FP16_ACCUMULATION=1`: fp16 matmuls accumulate in fp16 (faster on fp16-compute
+    families; off by default; never used for training)."""
+    if os.environ.get("GRAFT_FP16_ACCUMULATION", "0").strip().lower() not in ("1", "true", "on"):
+        return
+    if hasattr(torch.backends.cuda.matmul, "allow_fp16_accumulation"):
+        torch.backends.cuda.matmul.allow_fp16_accumulation = True
+        log.info("fp16 accumulation on (GRAFT_FP16_ACCUMULATION)")
+    else:
+        log.warning("GRAFT_FP16_ACCUMULATION is set but this torch has no allow_fp16_accumulation: ignored")
 
 
 class Backend:
@@ -43,10 +60,17 @@ def _move(module: Any, device: Any) -> None:
         module.to(device)
 
 
+def _per_tensor(module: Any) -> bool:
+    """Whether a module can be moved tensor by tensor (`offload.to_device` / `to_host`): a torch module without
+    parameters that move themselves (bitsandbytes' 4-bit weights carry a quantisation state `.to()` must move)."""
+    return hasattr(module, "_parameters") and hasattr(module, "modules") and not any(hasattr(q, "quant_state") for q in module.parameters())
+
+
 class TorchBackend(Backend):
     """`budget` emulates a smaller card: free memory is the budget minus what torch has allocated, and torch's
     allocator is capped at the budget (`set_per_process_memory_fraction`), so an allocation past it fails
-    as it would on the smaller card."""
+    as it would on the smaller card. Whole-module moves read weight files directly and bind the file tensors again
+    when a model leaves the accelerator unchanged (`offload.to_device` / `to_host`)."""
 
     def __init__(self, torch: Any, device_index: int, budget: int | None) -> None:
         self._t = torch
@@ -59,6 +83,7 @@ class TorchBackend(Backend):
             if budget:
                 total = torch.cuda.get_device_properties(device_index).total_memory
                 torch.cuda.set_per_process_memory_fraction(min(1.0, budget / total), device_index)
+            _fp16_accumulation(torch)
         else:
             self.device = torch.device("cpu") if torch is not None else "cpu"
 
@@ -79,10 +104,18 @@ class TorchBackend(Backend):
         return min(free, self._budget - allocated) if self._budget else free
 
     def to_device(self, module: Any) -> None:
-        _move(module, self.device)
+        if self.accelerated and _per_tensor(module):
+            stats = offload.to_device(self._t, module, self.device)
+            log.debug("to %s: %d MB read from files, %d MB copied", self.name, stats["file"] >> 20, stats["copied"] >> 20)
+        else:
+            _move(module, self.device)
 
     def to_host(self, module: Any) -> None:
-        _move(module, "cpu")
+        if self.accelerated and _per_tensor(module):
+            stats = offload.to_host(self._t, module)
+            log.debug("to the cpu: %d MB file tensors bound again, %d MB copied", stats["rebound"] >> 20, stats["copied"] >> 20)
+        else:
+            _move(module, "cpu")
 
     def release_cache(self) -> None:
         if self.accelerated:
@@ -99,8 +132,8 @@ class TorchBackend(Backend):
         try:
             stats = self._t.cuda.host_memory_stats()
         except RuntimeError:  # no host allocations yet on some builds
-            return 0
-        return int(stats.get("reserved_bytes.current") or stats.get("allocated_bytes.current") or 0)
+            stats = {}
+        return int(stats.get("reserved_bytes.current") or stats.get("allocated_bytes.current") or 0) + offload.PINNED.used
 
     def mem_info(self, used_by_models: int) -> p.MemInfo | None:
         if not self.accelerated:

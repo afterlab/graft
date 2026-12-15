@@ -458,6 +458,25 @@ pub enum WidgetHint {
         #[serde(default)]
         image_port: Option<PortName>,
     },
+    /// On a `String` port: boxes `x0,y0,x1,y1; …` as fractions 0..1 of the image the node's
+    /// `image_port` input holds (a blank square without one), drawn over it; `single` keeps one box.
+    Bbox {
+        #[serde(default)]
+        image_port: Option<PortName>,
+        #[serde(default)]
+        single: bool,
+    },
+    /// On a `String` port: points `x,y; …` as fractions 0..1, clicked on the image `image_port` holds.
+    Points {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
+    /// On an `Int` port `x` of a node that also has `Int` inputs `y`, `width` and `height`: the crop
+    /// rectangle in pixels, drawn over the image `image_port` holds; the four inputs change as one edit.
+    Crop {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
     File {
         #[serde(default)]
         extensions: Vec<String>,
@@ -481,6 +500,56 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+    /// A list of rows the user adds, removes and reorders; each row has one cell per column. On a
+    /// `String` port the value is a JSON array of row objects keyed by column name (`[{"lora": {…},
+    /// "on": true, "model_strength": 1.0}]`, a model cell holding the model reference); on a
+    /// `List<ModelFile<kind>>` port with a single model column it is the list of references.
+    RepeatRows {
+        columns: Vec<RowColumn>,
+        /// A `List<ModelFile<kind>>` input that editors keep equal to the model column's
+        /// references, in row order, for the rows that have one (the engine resolves and hashes
+        /// model files only on model-typed ports). Editors do not show it as its own row.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<PortName>,
+        /// A prompt input whose `<lora:name:weight>` tags editors resolve to installed files and add
+        /// as rows (the rows' model column then lists every file a tag names).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tags_from: Option<PortName>,
+    },
+}
+
+/// One column of a `RepeatRows` widget.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RowColumn {
+    /// The key of the cell in each row object.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub cell: RowCell,
+}
+
+/// The control of one `RepeatRows` cell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RowCell {
+    /// A model picker cell for files of this kind (the value is a model reference or null).
+    Model { kind: ModelKind },
+    /// An on/off toggle.
+    Toggle {
+        #[serde(default = "row_cell_on")]
+        default: bool,
+    },
+    /// A number scrubbed by dragging, within `min..=max` in `step`s.
+    Number {
+        min: f64,
+        max: f64,
+        step: f64,
+        default: f64,
+    },
+}
+
+fn row_cell_on() -> bool {
+    true
 }
 
 /// A model picker's architecture taken from another input's value (`WidgetHint::Model::arch_from`).
