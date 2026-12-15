@@ -143,6 +143,11 @@ def main() -> int:
         failures.append("tile size")
     if any(vae_for({"vae": name}).tile != P.TILE for name in (V.VAE_ID, I.VAE_ID)):
         failures.append("registered tile")
+    # what the allocator held beside the weights in real decodes (MB, 5.6 GB bf16 decoder): the estimate covers it
+    held = {(7, 16, 28): 380, (37, 16, 16): 762, (37, 24, 40): 2228, (72, 24, 40): 3866, (37, 48, 84): 8580}
+    for (t, lh, lw), mb in held.items():
+        if not mb <= vae_for({"vae": V.VAE_ID}).workspace((1, 24, t, lh, lw)) / 1e6 <= mb * 1.6:
+            failures.append(f"decode memory of {t}x{lh}x{lw}")
 
     # audio
     cfg = h.AUDIO

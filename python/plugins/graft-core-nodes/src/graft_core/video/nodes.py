@@ -358,7 +358,8 @@ def vae_decode_video(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
         raise g.UserError(f"this VAE works on {want}-channel latents, the latent has {samples.shape[1]}")
     codec = vae_for(vae.descriptor)
     entry = ctx.models.materialize(vae)
-    with ctx.models.use(entry):
+    workspace = codec.workspace(tuple(int(n) for n in samples.shape)) if codec.workspace is not None else 0
+    with ctx.models.use(entry, workspace=workspace):
         out = codec.decode(entry.module, samples, tile=tile_size if tiled else None, overlap=overlap, check=ctx.check_cancelled,
                            **_codec_kwargs(codec.decode, ctx, temporal_chunk))
     if out.ndim != 5:

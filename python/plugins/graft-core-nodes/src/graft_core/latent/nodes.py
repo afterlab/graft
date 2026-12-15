@@ -238,6 +238,8 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     if tiled or vae_impl.tile is not None:
         side = max(1, min(tile_size if tiled else vae_impl.tile, vae_impl.tile or tile_size) // down)
         workspace = decode_workspace((1, shape[1], min(side, shape[-2]), min(side, shape[-1])), down, entry.module)
+    if vae_impl.workspace is not None:
+        workspace = vae_impl.workspace(shape)
     with ctx.models.use(entry, workspace=workspace):
         nchw = vae_impl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
                                check=ctx.check_cancelled)
