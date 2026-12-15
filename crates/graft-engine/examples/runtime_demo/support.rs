@@ -73,6 +73,14 @@ fn demo_manifest() -> PluginManifest {
                         {"name": "steps", "ty": "Int", "default": 3}],
              "outputs": [{"name": "steps", "ty": "Int"}],
              "implementations": [{"worker": "rust", "entry": "demo.memory"}], "pure": false, "resources": {"device": "cpu"}},
+            {"id": "Delay", "version": "1.0", "title": "Delay", "category": "demo",
+             "description": "Waits its input in milliseconds, then passes it on.",
+             "inputs": [{"name": "ms", "ty": "Int"}], "outputs": [{"name": "ms", "ty": "Int"}],
+             "implementations": [{"worker": "rust", "entry": "demo.delay"}], "pure": false, "resources": {"device": "cpu"}},
+            {"id": "Record", "version": "1.0", "title": "Record value (output)", "category": "demo",
+             "description": "Appends its value to the demo's order log, as a numbering Save node would write its next file.",
+             "inputs": [{"name": "value", "ty": "Int"}], "outputs": [{"name": "receipt", "ty": "String"}],
+             "implementations": [{"worker": "rust", "entry": "demo.record"}], "output_node": true, "resources": {"device": "cpu"}},
             {"id": "ShowText", "version": "1.0", "title": "Show value", "category": "demo",
              "inputs": [{"name": "value", "ty": "T"}], "outputs": [],
              "implementations": [{"worker": "rust", "entry": "demo.show"}],
@@ -97,6 +105,34 @@ fn text_of(v: Option<&RValue>) -> String {
         Some(RValue::Handle { ty, .. }) => format!("<{ty} in a worker>"),
         None => "<nothing>".into(),
     }
+}
+
+pub fn order_log() -> PathBuf {
+    demo_dir().join("order.log")
+}
+
+fn delay(_: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    let ms = match inputs.0.get(&PortName::new("ms")) {
+        Some(RValue::Const(ConstValue::Int(ms))) => *ms,
+        _ => 0,
+    };
+    std::thread::sleep(std::time::Duration::from_millis(ms.max(0) as u64));
+    Ok([(PortName::new("ms"), RValue::Const(ConstValue::Int(ms)))].into())
+}
+
+fn record(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    let value = text_of(inputs.0.get(&PortName::new("value")));
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(order_log())?;
+    writeln!(f, "{value}")?;
+    say(format!("RECORD  {} {value}", ctx.node_path));
+    Ok([(
+        PortName::new("receipt"),
+        RValue::string(format!("recorded {value}")),
+    )]
+    .into())
 }
 
 pub fn notify_log() -> PathBuf {
@@ -175,6 +211,22 @@ static DEMO_NODES: LazyLock<Vec<(&'static str, RustNode)>> = LazyLock::new(|| {
             RustNode {
                 spec: spec("MemorySettings"),
                 run: memory,
+                want: None,
+            },
+        ),
+        (
+            "demo.delay",
+            RustNode {
+                spec: spec("Delay"),
+                run: delay,
+                want: None,
+            },
+        ),
+        (
+            "demo.record",
+            RustNode {
+                spec: spec("Record"),
+                run: record,
                 want: None,
             },
         ),
