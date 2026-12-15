@@ -548,7 +548,7 @@
       "version": "1.0",
       "title": "Apply control patch",
       "category": "conditioning/controlnet",
-      "description": "Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image and Qwen-Image 2.1 (the map is encoded with the model's VAE), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales.",
+      "description": "Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image, Qwen-Image 2.1 and FLUX.2 dev (the map is encoded with the model's VAE), Fun ControlNet Union for MiniMax H3 with a control video (the frames of the image batch, encoded with the H3 video VAE; text to video only), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales.",
       "inputs": [
         {
           "name": "positive",
@@ -577,13 +577,13 @@
         {
           "name": "image",
           "ty": "Image",
-          "description": "The control map in frame space.",
+          "description": "The control map in frame space. For MiniMax H3 the batch is the control video, one frame per picture (fitted to the clip's length: the last frame repeats, extra frames are dropped).",
           "constraints": {}
         },
         {
           "name": "strength",
           "ty": "Float",
-          "description": "Scale of the control (the releases suggest 0.65 to 1.0).",
+          "description": "Scale of the control (the releases suggest 0.65 to 1.0; FLUX.2 dev 0.65 to 0.8).",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -686,11 +686,14 @@
       "comfy": null,
       "keywords": [
         "control patch",
+        "control video",
         "controlnet",
         "controlnet union",
         "ControlNet-LLLite",
+        "FLUX.2 Fun ControlNet",
         "Fun ControlNet Union",
         "LLLite",
+        "MiniMax H3 Fun ControlNet",
         "ModelPatchLoader",
         "QwenImageDiffsynthControlnet",
         "ZImageFunControlnet"
@@ -20428,6 +20431,53 @@
     },
     {
       "kind": "model_patch",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_img_in.weight",
+          "shape": [
+            6144,
+            null
+          ]
+        },
+        {
+          "name": "control_transformer_blocks.0.attn.add_q_proj.weight",
+          "shape": [
+            6144,
+            6144
+          ]
+        }
+      ],
+      "description": "FLUX.2 dev Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "h3",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_proj_in.weight",
+          "shape": [
+            5376,
+            null
+          ]
+        },
+        {
+          "name": "control_blocks.0.adaln_proj.linear.weight"
+        }
+      ],
+      "description": "MiniMax H3 Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
       "arch": "anima",
       "tensors": [
         {
@@ -21782,6 +21832,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "8646e31d5ee2c6a3d37c4b19d0c15f7b4dbe540094788a720c7374c58e93d127",
-  "code_hash": "7814192596933830c405c01e5a578137407c418ac12fa74d5da862e1311f79c5"
+  "manifest_hash": "c8335f0e3122d85a0485ca508018481535c9c01c8d94784bb735bcdbefd5530b",
+  "code_hash": "640b1c98d0867b16f129225e4116aa06a76f1bb49f50b2665577dc64977adbae"
 }
