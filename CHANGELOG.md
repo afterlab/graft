@@ -68,6 +68,8 @@ a first set of project and batch features.
   sampled and decoded.
 - Auto-reframe on a clip without a face or subject stays in the centre, and glides over frames where the subject is not
   found instead of jumping.
+- A 4-bit (w4a8) model whose 8-bit form would fill most of the card's memory, such as H3-Image, stays 4-bit in memory and
+  on the card instead of growing to 8 bits at load. The picture is the same.
 - Scope titles are written in full in a small viewer.
 - The viewer's video uses the full width of the panel, the pixel readout wraps in a narrow one, and the menus of the
   viewer's buttons open under them. A search in the Workflows panel starts at the top of its results.
