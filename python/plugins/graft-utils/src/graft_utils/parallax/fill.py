@@ -1,18 +1,29 @@
 """Fill what a still does not show: the pixels a nearer object hides and the margin outside the frame.
 
-`fill(image, known)` invents the unknown pixels from the known ones only, so an object masked out of the picture never shows
-up in its own background: a coarse-to-fine patch search (PatchMatch: each unknown patch takes the known patch that fits its
-surroundings best, the patches vote for the pixels) on a small copy, whose matches then copy full-resolution pixels; a smooth
-membrane takes out the remaining step at the border. `smooth_fill` is the plain smooth version, used for depth."""
+`fill(image, known)` invents the unknown pixels from the known ones only, so an object masked out of the picture never shows up in
+its own background. Three parts, each for what it does well:
+
+- `_bands`: a membrane that spreads much farther sideways than up and down, since skies, seas and floors lie in horizontal bands;
+- `_lines`: thin lines that run into the hole at an angle (a rope, a branch) go straight on for a while;
+- a coarse-to-fine patch search (PatchMatch: each unknown patch takes the known patch that fits best) that gives only the fine
+  texture. Its colours are not used, so a patch from elsewhere cannot leave an outline.
+
+`smooth_fill` is the plain smooth version, used for depth."""
 
 from __future__ import annotations
+
+import math
 
 import torch
 import torch.nn.functional as F
 
 RADIUS = 3  # patches of 7 x 7 pixels on the small copy
 SIDE = 224  # longest side of the finest small copy
-ROW_COST, FAR_COST = 0.25, 0.08  # what a match from another height and from far away costs: skies, seas and floors lie in horizontal bands
+ROW_COST, FAR_COST = 0.8, 0.08  # what a match from another height and from far away costs
+BAND = 12  # how much farther colours spread sideways than up and down
+LINE_SIDE = 400  # longest side of the copy on which lines are carried on
+LINE_REACH = 0.15  # how far into the hole they go, as a share of the shorter side
+LINE_CONTRAST = 0.01  # the least gradient per pixel of that copy that makes a line
 
 
 def smooth_fill(x: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
@@ -34,7 +45,7 @@ def smooth_fill(x: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
     for c, w in reversed(levels[:-1]):
         up = F.interpolate(out, size=c.shape[-2:], mode="bilinear", align_corners=False)
         out = c * w + up * (1.0 - w)
-        for _ in range(8):
+        for _ in range(12):
             near = F.avg_pool2d(F.pad(out, (1, 1, 1, 1), mode="replicate"), 3, 1)
             out = c * w + near * (1.0 - w)
     return out[0]
@@ -44,7 +55,122 @@ def grow(mask: torch.Tensor, radius: int) -> torch.Tensor:
     """A bool mask [H, W] widened by radius pixels."""
     if radius <= 0:
         return mask
-    return F.max_pool2d(mask[None, None].float(), 2 * radius + 1, 1, radius)[0, 0] > 0.5
+    k = 2 * radius + 1
+    return F.max_pool2d(F.max_pool2d(mask[None, None].float(), (1, k), 1, (0, radius)), (k, 1), 1, (radius, 0))[0, 0] > 0.5
+
+
+def blur(x: torch.Tensor, r: int) -> torch.Tensor:
+    """x [C, H, W] blurred with a soft window of about r pixels."""
+    if r < 1:
+        return x
+    k = 2 * r + 1
+    for _ in range(2):
+        x = F.avg_pool2d(x[None], (1, k), 1, (0, r), count_include_pad=False)
+        x = F.avg_pool2d(x, (k, 1), 1, (r, 0), count_include_pad=False)[0]
+    return x
+
+
+def _bands(img: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
+    """The known pixels spread over the rest, BAND times farther sideways than up and down."""
+    h, w = known.shape
+    # a thin upright thing at the border is no band: it would leave a smear
+    r = max(1, w // 25)
+    both = F.avg_pool2d(torch.cat([img * known, known[None].float()])[None], (1, 2 * r + 1), 1, (0, r))[0]
+    soft = both[:-1] / both[-1:].clamp(min=1e-6)
+    narrow = max(w // BAND, 1)
+    k = F.interpolate(known[None, None].float(), size=(h, narrow), mode="area")
+    c = F.interpolate(soft[None] * known.float(), size=(h, narrow), mode="area") / k.clamp(min=1e-6)
+    wide = F.interpolate(smooth_fill(c[0], (k[0, 0] > 0.05).float())[None], size=(h, w), mode="bicubic", align_corners=False)[0]
+    # the step that is left at the border fades out over a short way
+    unknown = ~known
+    ring = known & grow(unknown, 1)
+    if bool(ring.any()):
+        beside = blur(wide * unknown, 2) / blur(unknown[None].float(), 2).clamp(min=1e-6)
+        r = max(2, round(0.03 * min(h, w)))
+        wide = wide + smooth_fill((img - beside) * ring, ring) * (2 * blur(known[None].float(), r)).clamp(max=1)
+    return torch.where(known, img, wide)
+
+
+def _lines(img: torch.Tensor, known: torch.Tensor, want: torch.Tensor, reach: int) -> torch.Tensor:
+    """What to add to the hole so that lines that run into it go straight on: for every pixel up to reach pixels from the border,
+    the direction in which it looks back at a line pointing at it, and that line's contrast with its surroundings."""
+    h, w = known.shape
+    k = known[None].float()
+    s = blur(img * k, 1) / blur(k, 1).clamp(min=1e-6) * k
+    solid = ~grow(~known, 2)
+    solid[:1], solid[-1:], solid[:, :1], solid[:, -1:] = False, False, False, False
+    gx, gy = torch.zeros_like(s), torch.zeros_like(s)
+    gx[:, :, 1:-1], gy[:, 1:-1] = (s[:, :, 2:] - s[:, :, :-2]) / 2, (s[:, 2:] - s[:, :-2]) / 2
+    gx, gy = gx * solid, gy * solid
+    a, b, c = blur(torch.stack([(gx * gx).sum(0), (gx * gy).sum(0), (gy * gy).sum(0)]), 3) / blur(solid[None].float(), 3).clamp(min=0.05)
+    gap = ((a - c).square() + 4 * b.square()).sqrt()
+    # one direction, well above the grain
+    clear = ((gap / (a + c + 1e-9) - 0.75) / 0.2).clamp(0, 1) * ((a + c).sqrt() / LINE_CONTRAST - 1).clamp(0, 1)
+    along = 0.5 * torch.atan2(2 * b, a - c) + math.pi / 2
+    clear = clear * ((along.sin().abs() - 0.35) / 0.25).clamp(0, 1)  # level lines go on with their band
+    r = max(3, round(0.011 * min(h, w)))
+    contrast = (img - blur(img * k, r) / blur(k, r).clamp(min=1e-6)) * k
+    out = torch.zeros_like(img)
+    y, x = torch.nonzero(want & ~known & grow(known, reach), as_tuple=True)
+    if not len(y):
+        return out
+    here = torch.stack([y, x]).float()
+    deep = ~grow(~known, 7)
+    best, turn = torch.zeros(len(y)), torch.zeros(len(y))
+    far, inside = torch.zeros(len(y)), torch.arange(3.0, 16.0, 3.0)
+    for i in range(96):
+        t = 2 * math.pi * i / 96
+        step = torch.tensor([[math.sin(t)], [math.cos(t)]])
+        dist = torch.zeros(len(y))
+        for n in range(1, reach + 1):
+            qy, qx = (here + n * step).round().long()
+            hit = (qy >= 0) & (qy < h) & (qx >= 0) & (qx < w) & (dist == 0)
+            dist[hit & known[qy.clamp(0, h - 1), qx.clamp(0, w - 1)]] = n
+        # a line that only runs along the border is none that goes on behind it
+        ey, ex = (here + (dist + inside[-1]) * step).round().long()
+        dist[~deep[ey.clamp(0, h - 1), ex.clamp(0, w - 1)]] = 0
+        at = torch.nonzero(dist > 0)[:, 0]
+        if not len(at):
+            continue
+        fit, lean = torch.zeros(len(at)), torch.zeros(len(at))
+        for more in inside.tolist():
+            qy, qx = (here[:, at] + (dist[at] + more) * step).round().long()
+            ok = (qy >= 0) & (qy < h) & (qx >= 0) & (qx < w)
+            qy, qx = qy.clamp(0, h - 1), qx.clamp(0, w - 1)
+            off = torch.remainder(along[qy, qx] - t + math.pi / 2, math.pi) - math.pi / 2
+            part = ok * clear[qy, qx] * (1 - (off / math.radians(6)).square()).clamp(min=0)
+            fit, lean = fit + part, lean + part * off
+        lean = lean / fit.clamp(min=1e-6)
+        fit = (fit / len(inside) * 2.5 - 0.6).clamp(0, 1) * (1 - (dist[at] / (reach + 1)).square())  # a line, not a corner or a letter
+        better = fit > best[at]
+        i = at[better]
+        best[i], turn[i], far[i] = fit[better], t + lean[better], dist[at][better]
+    at = torch.nonzero(best > 0)[:, 0]
+    if len(at):  # seen along the line itself, so its sides stay straight
+        step = torch.stack([torch.sin(turn[at]), torch.cos(turn[at])])
+        value = torch.zeros(3, len(at))
+        for more in inside.tolist():
+            q = here[:, at] + (far[at] + more) * step
+            grid = torch.stack([(q[1] + 0.5) / w * 2 - 1, (q[0] + 0.5) / h * 2 - 1], -1)[None, None]
+            value += F.grid_sample(contrast[None], grid, mode="bilinear", align_corners=False)[0, :, 0] / len(inside)
+        out[:, y[at], x[at]] = value * best[at]
+    return out
+
+
+def structure(img: torch.Tensor, known: torch.Tensor, want: torch.Tensor) -> torch.Tensor:
+    """What lies behind, without its fine texture: horizontal bands, and lines that go on straight."""
+    h, w = known.shape
+    base = _bands(img, known)
+    scale = min(1.0, LINE_SIDE / max(h, w))
+    sh, sw = max(round(h * scale), 1), max(round(w * scale), 1)
+    if min(sh, sw) < 48:
+        return base
+    k = F.interpolate(known[None, None].float(), size=(sh, sw), mode="area")
+    small = (F.interpolate(img[None] * known.float(), size=(sh, sw), mode="area") / k.clamp(min=1e-6))[0]
+    some = F.interpolate(want[None, None].float(), size=(sh, sw), mode="area")[0, 0] > 0
+    extra = _lines(small, k[0, 0] > 0.99, some, round(LINE_REACH * min(sh, sw)))
+    out = base + F.interpolate(extra[None], size=(h, w), mode="bicubic", align_corners=False)[0]
+    return torch.where(known, img, out)
 
 
 class _Level:
@@ -128,7 +254,7 @@ def fill(img: torch.Tensor, known: torch.Tensor, seed: int = 0, want: torch.Tens
         return img
     if not bool(known.any()):
         return torch.full_like(img, 0.5)
-    base = smooth_fill(img, known)
+    base = structure(img, known, want)
     gen = torch.Generator().manual_seed(seed)
     h, w = known.shape
     top = min(1.0, SIDE / max(h, w))
@@ -190,13 +316,11 @@ def _copy(img, known, base, level: _Level, match, cost) -> torch.Tensor:
     copied = base.clone()
     got = count > 1e-9
     copied[:, y[got], x[got]] = total[:, got] / count[got]
-    # the copied pixels next to the border against the real ones there: spread that difference smoothly over the filled area
-    ring = torch.zeros(h, w, dtype=torch.bool)
-    ring[y[got], x[got]] = True
-    ring &= known
-    if bool(ring.any()):
-        step = smooth_fill(torch.cat([img - copied, (img - copied).abs().amax(0, keepdim=True)]), ring)
-        # pixels that do not fit the border at all come from something else: the plain membrane there instead
-        fits = (1.5 - step[3] / 0.12).clamp(0.0, 1.0)
-        copied = base + (copied + step[:3] - base) * fits
-    return torch.where(known, img, copied.clamp(0.0, 1.0))
+    # only its fine texture, and less of it where nothing fitted: the colours are those of the structure
+    r = max(2, round(0.008 * min(h, w)))
+    detail = copied - blur(copied, r)
+    usual = (img - blur(img * known, r) / blur(known[None].float(), r).clamp(min=1e-6)).abs()[:, known]
+    most = 3.0 * usual.median()  # texture, not things: a letter or a lamp copied from elsewhere stays out
+    detail = most * torch.tanh(detail / most.clamp(min=1e-6))
+    detail = detail * torch.exp(-(blur(copied, r) - base).square().sum(0) / 0.01)  # and only from something of the same colour
+    return torch.where(known, img, (base + detail).clamp(0.0, 1.0))

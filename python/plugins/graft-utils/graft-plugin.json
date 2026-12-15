@@ -1710,7 +1710,7 @@
       "version": "1.0",
       "title": "Parallax",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives an image batch.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives an image batch.",
       "inputs": [
         {
           "name": "image",
@@ -1750,7 +1750,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). The larger the move, the more background is made up.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -1965,7 +1965,7 @@
       "version": "1.0",
       "title": "Parallax (video)",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it; keep moves small, since it is made up, not seen. The camera path comes out as JSON. Gives a Video.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives a Video.",
       "inputs": [
         {
           "name": "image",
@@ -2005,7 +2005,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). The larger the move, the more background is made up.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -4321,6 +4321,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "4b3849025d1366aa99d9a5a7c177a13f2b667f82f5b970c8bfce1812ae8542c0",
-  "code_hash": "d47f8db6796b2aae12e64ccde7ae976ea4283415f006a70024ddc7e5ced17c57"
+  "manifest_hash": "448eb7a458d120bec763fe45eb0dcca261974be76a216fbf1028ebb3ea8f5b06",
+  "code_hash": "0b05228c6dc9be2e33cd6fe8d15a188d99fbe5b847b8c0ab6e7521795d8faae8"
 }

@@ -60,7 +60,8 @@ a first set of project and batch features.
 - A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked
   candidate is the one highlighted and shown large.
 - 2.5D parallax shows one subject in front of a background that goes on behind it: no second, torn copy of the subject
-  beside it when the camera moves.
+  beside it when the camera moves, and what is joined in the photo stays joined. A move that the picture and its depth
+  cannot carry is made smaller, and the log and the camera path say by how much.
 - LTX-2.5 audio latents have one layout on both sides of the audio-video join, so sound from a file can be joined,
   sampled and decoded.
 - Auto-reframe on a clip without a face or subject stays in the centre, and glides over frames where the subject is not
