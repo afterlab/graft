@@ -17,7 +17,7 @@ use super::item::render_image;
 use super::overlay::{self, OverlayCtx};
 use super::panel::OutputsPanel;
 use super::ui::menu_button;
-use crate::popup::{self, Item};
+use crate::popup::Item;
 use crate::theme::{self, StyledExt};
 
 /// Pixels the analysis looks at, at most; larger images are sampled with a stride.
@@ -386,15 +386,16 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
     }
     let p = ctx.rgba.get_pixel(x as u32, y as u32).0;
     let luma = (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0 * 100.0;
-    let alpha = if p[3] == 255 {
-        String::new()
-    } else {
-        format!("   A {}", p[3])
-    };
-    let text = format!(
-        "x {}  y {}   R {}  G {}  B {}{alpha}   #{:02x}{:02x}{:02x}   Y {luma:.0} %",
-        x as u32, y as u32, p[0], p[1], p[2], p[0], p[1], p[2]
-    );
+    // One short text per group, so a narrow panel wraps between them.
+    let mut facts = vec![
+        format!("x {}  y {}", x as u32, y as u32),
+        format!("R {}  G {}  B {}", p[0], p[1], p[2]),
+    ];
+    if p[3] != 255 {
+        facts.push(format!("A {}", p[3]));
+    }
+    facts.push(format!("#{:02x}{:02x}{:02x}", p[0], p[1], p[2]));
+    facts.push(format!("Y {luma:.0} %"));
     Some(
         div()
             .absolute()
@@ -404,7 +405,8 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(theme::px_space(tk::Space::S))
+            .gap_x(theme::px_space(tk::Space::M))
+            .gap_y(theme::px_space(tk::Space::Xxs))
             .px(theme::px_space(tk::Space::S))
             .py(theme::px_space(tk::Space::Xs))
             .rounded(theme::px_radius(tk::Radius::Small))
@@ -419,7 +421,7 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
                         ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32,
                     )),
             )
-            .child(text),
+            .children(facts.into_iter().map(|f| div().flex_none().child(f))),
     )
 }
 
@@ -494,9 +496,7 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
 /// The Scopes button of the row over the view: lit while a scope is on, its menu holds the choices.
 pub fn button(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
     let me = cx.entity();
-    menu_button("scopes", "Scopes", get().any()).on_click(move |e, window, cx| {
-        popup::open(items(&me), e.position(), window, cx);
-    })
+    menu_button("scopes", "Scopes", get().any(), move || items(&me))
 }
 
 fn items(panel: &Entity<OutputsPanel>) -> Vec<Item> {

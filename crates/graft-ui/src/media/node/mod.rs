@@ -121,8 +121,11 @@ impl MediaHost {
         if self.size != HostSize::Dock || width < 1.0 || height < 1.0 || self.dock_fit == Some((width, height)) {
             return;
         }
-        let inset = tk::space(tk::Space::M) * 2.0;
+        // Pictures reach the panel's edges as stills do; text and waveforms keep a margin.
+        let edge = matches!(self.body, Body::Video(_) | Body::Compare(_));
+        let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
+        self.frame.0 = w;
         let strip = if self.sources.len() > 1 { tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0 } else { 0.0 };
         let picture = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0 - strip).max(48.0);
         let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0, fill: None };

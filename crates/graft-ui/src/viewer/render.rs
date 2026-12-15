@@ -155,22 +155,20 @@ impl OutputsPanel {
         let title = if comparing && self.mode != ViewMode::Mask {
             let me = cx.entity();
             let mode = self.mode;
-            menu_button("compare-mode", mode.label(), true)
-                .on_click(move |e, window, cx| {
-                    let items = ViewMode::ALL
-                        .into_iter()
-                        .filter(|m| *m != ViewMode::Mask)
-                        .map(|m| {
-                            let me = me.clone();
-                            Item::new(m.label(), move |_, cx| {
-                                me.update(cx, |p, cx| p.set_mode(m, cx))
-                            })
-                            .checked(m == mode)
+            menu_button("compare-mode", mode.label(), true, move || {
+                ViewMode::ALL
+                    .into_iter()
+                    .filter(|m| *m != ViewMode::Mask)
+                    .map(|m| {
+                        let me = me.clone();
+                        Item::new(m.label(), move |_, cx| {
+                            me.update(cx, |p, cx| p.set_mode(m, cx))
                         })
-                        .collect();
-                    popup::open(items, e.position(), window, cx);
-                })
-                .into_any_element()
+                        .checked(m == mode)
+                    })
+                    .collect()
+            })
+            .into_any_element()
         } else {
             div()
                 .px(theme::px_space(tk::Space::S))

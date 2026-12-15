@@ -2,8 +2,10 @@
 
 use gpui_kit::*;
 use graft_tokens as tk;
+use std::{cell::Cell, rc::Rc};
 
 use crate::icons::{Icon, icon};
+use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
 /// A text button: hover = one ladder step up, pressed = one down, active = selection wash.
@@ -51,10 +53,22 @@ pub fn icon_text_button(id: impl Into<ElementId>, glyph: Icon, label: impl Into<
     text_button(id, label, false, enabled).child(icon(glyph, tk::Size::IconSmall, ink)).flex_row_reverse()
 }
 
-/// A text button that opens a menu; `lit` while something in the menu is on.
-pub fn menu_button(id: impl Into<ElementId>, label: impl Into<SharedString>, lit: bool) -> Stateful<Div> {
+/// A text button that opens the menu `items` gives, under its left edge; `lit` while something in the menu is on.
+pub fn menu_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: bool,
+    items: impl Fn() -> Vec<Item> + 'static,
+) -> Stateful<Div> {
     let ink = if lit { tk::ColorRole::Foreground } else { tk::ColorRole::Muted };
-    text_button(id, label, false, true).text_color(theme::color(ink)).child(icon(Icon::CaretDown, tk::Size::IconSmall, tk::ColorRole::Muted))
+    let corner = Rc::new(Cell::new(Point::default()));
+    let seen = corner.clone();
+    text_button(id, label, false, true)
+        .relative()
+        .text_color(theme::color(ink))
+        .child(icon(Icon::CaretDown, tk::Size::IconSmall, tk::ColorRole::Muted))
+        .child(canvas(move |b, _, _| seen.set(b.bottom_left()), |_, _, _, _| {}).absolute().inset_0())
+        .on_click(move |_, window, cx| popup::open(items(), corner.get(), window, cx))
 }
 
 /// A small filled tag ("A", "B").

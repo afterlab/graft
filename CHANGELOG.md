@@ -50,6 +50,13 @@ a first set of project and batch features.
   unsupported.
 - S2V and Animate LoRA skips and regional crops.
 - The interpolation network runs in the compute dtype on the GPU.
+- Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
+  Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
+  (H3-Image) says in the log that it cannot reuse steps.
+- Templates and examples no longer open with one node lying on another.
+- A Pick node that waits for a choice shows its candidates clearly and says "pick one".
+- The viewer's video uses the full width of the panel, the pixel readout wraps in a narrow one, and the menus of the
+  viewer's buttons open under them. A search in the Workflows panel starts at the top of its results.
 
 ## [0.1.0-alpha.4] - 2026-12-15
 

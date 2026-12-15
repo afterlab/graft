@@ -78,6 +78,8 @@ pub struct Visual {
     pub frac: Option<f32>,
     pub tag: SharedString,
     pub preview: Option<Preview>,
+    /// A Pick node that stopped the run to show its candidates: it is drawn clear, not greyed out.
+    pub waiting: bool,
 }
 
 #[derive(Debug, Default)]
@@ -183,7 +185,9 @@ impl RunLog {
             (None, false) => None,
         };
         let preview = self.previews.get(path).cloned();
-        let (phase, frac, tag) = match state? {
+        let state = state?;
+        let waiting = state == NodeRunState::Skipped && self.files.get(path).is_some_and(|f| crate::pick::candidates(&f.records) > 0);
+        let (phase, frac, tag) = match state {
             NodeRunState::Queued => (ActivityPhase::Queued, None, "queued".into()),
             NodeRunState::Cached => (ActivityPhase::Cached, None, "cached".into()),
             NodeRunState::Running { step, total, activity } => {
@@ -193,10 +197,11 @@ impl RunLog {
             }
             NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
             NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
+            NodeRunState::Skipped if waiting => (ActivityPhase::Skipped, None, "pick one".into()),
             NodeRunState::Skipped => (ActivityPhase::Skipped, None, "not run".into()),
             NodeRunState::Cancelled => (ActivityPhase::Cancelled, None, "cancelled".into()),
         };
-        Some(Visual { phase, frac, tag, preview })
+        Some(Visual { phase, frac, tag, preview, waiting })
     }
 
     /// A group's state from the nodes inside it: running over failed over queued over the rest.

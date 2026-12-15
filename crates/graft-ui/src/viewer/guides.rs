@@ -10,7 +10,7 @@ use graft_tokens as tk;
 use super::overlay::{self, OverlayCtx};
 use super::panel::OutputsPanel;
 use super::ui::menu_button;
-use crate::popup::{self, Item};
+use crate::popup::Item;
 use crate::theme;
 
 /// Aspect mattes: the label and width / height.
@@ -124,11 +124,11 @@ fn paint(
 ) {
     let frame = xform.rect(bounds, dims).intersect(&bounds);
     let image = xform.rect(bounds, dims);
-    if image.size.width <= px(1.0) || image.size.height <= px(1.0) {
+    let hair = theme::px_size(tk::Size::Hairline);
+    if image.size.width <= hair || image.size.height <= hair {
         return;
     }
     let ink = theme::color(tk::ColorRole::Accent);
-    let hair = theme::px_size(tk::Size::Hairline);
     let mut crop = image;
     if let Some((_, ratio)) = g.aspect.and_then(|n| ASPECTS.get(n)) {
         let (x, y, w, h) = matte(
@@ -282,9 +282,7 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
 /// The Guides button of the row over the view: lit while a guide is on, its menu holds the choices.
 pub fn button(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
     let me = cx.entity();
-    menu_button("guides", "Guides", get().any()).on_click(move |e, window, cx| {
-        popup::open(items(&me), e.position(), window, cx);
-    })
+    menu_button("guides", "Guides", get().any(), move || items(&me))
 }
 
 /// The choices: one matte, the safe areas and lines, one platform's zones. A second press takes one off.

@@ -76,9 +76,11 @@ pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp
         ActivityPhase::Failed => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
         // Stopped by the user: a full-strength Warn outline, not a failure's.
         ActivityPhase::Cancelled => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase)),
-        // Never ran: washed like a queued node, with a dashed outline.
+        // Never ran: washed like a queued node, with a dashed outline (a waiting Pick keeps its candidates clear).
         ActivityPhase::Skipped => {
-            wash(window, r, rad);
+            if !v.waiting {
+                wash(window, r, rad);
+            }
             let e = edge(act::STATE_EDGE);
             window.paint_quad(quad(r.dilate(e / 2.0), Corners::all(rad + e / 2.0), transparent_black(), Edges::all(e), ink(v.phase), BorderStyle::Dashed));
         }

@@ -453,11 +453,12 @@ impl QueuePanel {
                 ),
         );
         for p in items {
-            let phase = match p.status.as_str() {
-                "succeeded" => ActivityPhase::Done,
-                "cancelled" => ActivityPhase::Cancelled,
-                _ => ActivityPhase::Failed,
+            let status = match p.status.as_str() {
+                "succeeded" => JobStatus::Succeeded,
+                "cancelled" => JobStatus::Cancelled,
+                _ => JobStatus::Failed,
             };
+            let phase = job_phase(status);
             let id = JobId(p.id.clone());
             let time = p.ms.map(duration_text).unwrap_or_default();
             col = col.child(
@@ -482,7 +483,7 @@ impl QueuePanel {
                             .w(px_size(Size::QueueStatusColumn))
                             .type_role(TypeRole::Ui)
                             .text_color(theme::color(act::phase_role(phase)))
-                            .child(p.status.clone()),
+                            .child(status_word(status)),
                     )
                     .child(
                         button(SharedString::from(format!("recall-{}", p.id)), "Recall")
