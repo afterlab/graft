@@ -1,6 +1,6 @@
 """SCAIL-2 inputs without a model: the colours of the masks in both modes (animation shows the reference's background,
 replacement the driving clip's), the mask's latent channels, what replacement asks for, and the name of a mixed
-quant file's storage."""
+quant file's storage, and the memory its extra tokens are planned with."""
 
 from __future__ import annotations
 
@@ -48,4 +48,11 @@ def run(family, ctx) -> list[str]:
     info = wi.detect(header, meta={"_quantization_metadata": json.dumps({"layers": layers})})
     if (info.storage, info.quant) != ("nvfp4/mxfp8", "mix"):
         problems.append(f"a mixed nvfp4 / mxfp8 file is named {info.storage} ({info.quant})")
+
+    from graft_core.families.wan.family import _activation
+
+    shape = (1, 16, 9, 88, 88)  # 704x704, 33 frames: 9 latent frames, 1 of the reference, 2.25 of the driving video
+    plain, scail = (_activation(shape, 2, {"dim": 5120, "ffn_dim": 13824, "model_type": t}) for t in ("i2v", "scail2"))
+    if scail * 9 != plain * 12.25:
+        problems.append(f"SCAIL-2 plans {scail / plain:.3f}x the memory of a plain Wan call, its tokens are {12.25 / 9:.3f}x")
     return problems

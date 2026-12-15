@@ -66,8 +66,11 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     """Peak transient bytes of one call: the video tokens through the feed-forward (bf16) and the float32 residual stream
-    and modulation of a block."""
-    tokens = int(shape[2]) * (int(shape[-2]) // 2) * (int(shape[-1]) // 2)
+    and modulation of a block. SCAIL-2 also runs the reference picture (one latent frame) and the driving video at half size."""
+    frames = int(shape[2])
+    if descriptor.get("model_type") == "scail2":
+        frames = 1 + frames + frames / 4
+    tokens = int(frames * (int(shape[-2]) // 2) * (int(shape[-1]) // 2))
     dim, ffn = int(descriptor.get("dim") or 5120), int(descriptor.get("ffn_dim") or 13824)
     return rows * tokens * (ffn * 2 * 2 + dim * 4 * 6)
 
