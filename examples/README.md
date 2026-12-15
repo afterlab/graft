@@ -87,7 +87,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `qwen-image-fun-controlnet` | Qwen-Image 2512 (Q4_K_M GGUF) following a canny map through the 2512 Fun ControlNet Union patch on both prompts, true CFG 4 |
 | `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 GGUF, memory mode auto) following a Depth Anything 3 depth map through the FLUX.2 dev Fun ControlNet Union patch, 1024x1024, 20 steps, guidance 4 |
-| `h3-fun-controlnet` | MiniMax H3 following a depth video (a parallax dolly-in of `input/source.png`, depth per frame) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 20 steps (needs graft.control, graft.utils, graft.media) |
+| `h3-fun-controlnet` | MiniMax H3 following a depth video (the depth map of `input/source.png` in a parallax dolly-in) through the H3 Fun ControlNet Union 2.0 patch: 640x384, 124 frames with sound, 20 steps (needs graft.control, graft.utils, graft.media) |
 | `anima-lllite` | Anima following a Depth Anything 3 depth map through an Anima ControlNet-LLLite depth patch, CFG 4.5 |
 | `flux-dev-attention-backends` | FLUX.1 dev with a chosen attention backend: FLUX.1 dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler |
 | `flux-dev-compile-blocks` | FLUX.1 dev with compiled blocks: FLUX.1 dev fp8, 1024x1024, 20 Euler steps, with Compile model (blocks) between the loader and the sampler: one compiled function serves every double and single block, so only the first run pays the compile time |
