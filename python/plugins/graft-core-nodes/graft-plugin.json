@@ -1407,7 +1407,7 @@
       "version": "1.0",
       "title": "Compile model",
       "category": "sampling/advanced",
-      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Pictures can differ slightly from uncompiled ones at the same seed: each step rounds a little differently, and few-step (turbo) models turn that into small shifts of detail. Compiled runs repeat exactly. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "model",
@@ -15393,6 +15393,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "bbd3f8c37a9d7e42a6d24a6baa590bd1c656b09f8dfce379a37d0e47822a0fb6",
-  "code_hash": "edac8af1e6800754a46fb79b9f85f5e1e50a39882192d45d0ea3bc39ddff5bb2"
+  "manifest_hash": "8e78c82ad4d04f6a083f01f181aa40c896a78d434e5bf6606a0c2112052232ae",
+  "code_hash": "7a7cd9ac8010af69908929f9ac2607ea279148421518ebc7eeda0fae13385703"
 }

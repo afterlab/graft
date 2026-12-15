@@ -2195,7 +2195,7 @@
       "version": "1.0",
       "title": "Normal map",
       "category": "control/preprocessors",
-      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours. Strength scales the relief; OpenGL has green up, DirectX green down. Runs on the CPU.",
+      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours, by default those the normal-map ControlNets read. Strength scales the relief. Runs on the CPU.",
       "inputs": [
         {
           "name": "depth",
@@ -2231,9 +2231,10 @@
         {
           "name": "convention",
           "ty": "String",
-          "description": "opengl: green = up. directx: green = down.",
+          "description": "What the colours mean. controlnet: red = left, green = up, as the normal-map ControlNets were trained (normalbae). opengl: red = right, green = up. directx: red = right, green = down.",
           "constraints": {
             "choices": [
+              "controlnet",
               "opengl",
               "directx"
             ]
@@ -2241,12 +2242,12 @@
           "widget": {
             "select": {}
           },
-          "default": "opengl"
+          "default": "controlnet"
         },
         {
           "name": "smooth",
           "ty": "Float",
-          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (removes 8-bit banding).",
+          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (evens out fine noise).",
           "advanced": true,
           "constraints": {
             "min": 0.0,
@@ -3502,6 +3503,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "e8ec086172a76cf6e2301b1e5c1a058aa8c241225e407663b9ae0e38a87baa56",
-  "code_hash": "df5791edbe8b7f85e057dcb04f77be9ca1ed888b3a82d2bf52c3c73b9fc5fba9"
+  "manifest_hash": "4088ccd0e650da73adae656802a851e4b3d9aeedc7ba78011bf47aa1ba7d860a",
+  "code_hash": "45745e582618a5c599807d39b1a6c4e8a2cf3576978daeb52bf35515c927d3e2"
 }
