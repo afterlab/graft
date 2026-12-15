@@ -255,6 +255,9 @@ impl CanvasView {
         } else {
             Vec::new()
         };
+        if !same_scope {
+            self.actions.numbers.forget();
+        }
         let key = (self.editor.revision(), self.editor.scope().clone());
         if self.issue_cache.0 != key {
             self.issue_cache = (key, project::issues_by_node(&self.editor, self.editor.scope()));
@@ -330,6 +333,7 @@ impl CanvasView {
     /// A slider press: remembers the row's value (the document's) and follows the pointer. The
     /// canvas takes focus, so Escape (cancel) and the editing keys reach it during the drag.
     pub(super) fn begin_slider(&mut self, key: Key, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_number(window, cx);
         window.focus(&self.focus, cx);
         self.end_coalescing();
         let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).map(|r| r.value.clone());
@@ -352,7 +356,7 @@ impl CanvasView {
         let Some(track) = self.actions.tracks.borrow().get(&key).copied() else { return };
         let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned();
         let Some(row) = row else { return };
-        let Some(WidgetKind::Slider { min, max, step }) = row.widget else { return };
+        let Some(WidgetKind::Slider { min, max, step, .. }) = row.widget else { return };
         let half = tk::size(Size::SliderHandle) * self.viewport.zoom / 2.0;
         let travel = (f32::from(track.size.width) - 2.0 * half).max(1.0);
         let v = slider_value((f32::from(at.x - track.origin.x) - half) / travel, min, max, step);

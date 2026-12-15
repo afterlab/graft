@@ -5,8 +5,9 @@ use gpui_kit::*;
 use graft_tokens::{self as tk, Size, Space, TypeRole};
 
 use super::controls::RowAct;
-use super::model::{CanvasGraph, CanvasNode, Reroute, RowEdit, Side, Socket, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, InputRow, Reroute, RowEdit, Side, Socket, WidgetKind, float_range};
 use super::rows::{self, Span};
+use crate::numeric;
 
 pub fn title_band() -> f32 {
     tk::size(Size::NodeTitleBand)
@@ -301,8 +302,27 @@ fn span_bounds(node: &CanvasNode, s: Span) -> Bounds<f32> {
     Bounds { origin: point(node.pos.x, node.pos.y + s.top), size: size(node.width, s.height) }
 }
 
-/// A slider's track inside the widget area: the value cell sits at its right.
-pub fn slider_track_span(node: &CanvasNode) -> (f32, f32) {
+/// The width of the number beside a slider: room for the ends of its range and for the value as it shows, so it is
+/// never cut and the track keeps its length while the slider is dragged. `span` is the control's width.
+pub fn slider_number_width(row: &InputRow, span: f32) -> f32 {
+    let Some(WidgetKind::Slider { min, max, step, .. }) = &row.widget else { return tk::size(Size::NodeSliderValue) };
+    let (lo, hi) = float_range(*min, *max);
+    let texts = [numeric::fixed(lo, *step), numeric::fixed(hi, *step), numeric::shown(row.value.as_f64(), *step)];
+    let chars = texts.iter().map(|t| t.chars().count()).max().unwrap_or(0);
+    // The track keeps a third of the row, however long the number is.
+    numeric::text_width(chars).max(tk::size(Size::NodeSliderValue)).min(span * 2.0 / 3.0)
+}
+
+/// The track of slider row `input` inside the widget area: the number sits at its right.
+pub fn slider_track_span(node: &CanvasNode, input: usize) -> (f32, f32) {
     let (left, right) = widget_span(node);
-    (left, right - tk::size(Size::NodeSliderValue) - tk::space(Space::Xs))
+    (left, right - slider_number_width(&node.inputs[input], right - left) - tk::space(Space::Xs))
+}
+
+/// The number beside a slider on a card.
+pub fn slider_number_rect(node: &CanvasNode, input: usize) -> Option<Bounds<f32>> {
+    let row = node.inputs.get(input).filter(|r| rows::captioned(r) && matches!(r.widget, Some(WidgetKind::Slider { .. })))?;
+    let b = Some(control_rect(node, input)).filter(|_| input_visible(node, input))?;
+    let left = b.right() - slider_number_width(row, b.size.width);
+    Some(Bounds::from_corners(point(left, b.top()), b.bottom_right()))
 }

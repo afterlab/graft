@@ -7,6 +7,7 @@
 use gpui_kit::*;
 use graft_tokens::{self as tk, Size};
 
+use super::controls::number::Spot;
 use super::controls::{Key, RowAct};
 use super::geometry;
 use super::model::{CanvasGraph, RowEdit, Side, Socket};
@@ -180,11 +181,14 @@ impl CanvasView {
         }
     }
 
-    /// What a press at `at` does to a row of card `ix` (its buttons, the "+" row).
+    /// What a press at `at` does to a row of card `ix` (its buttons, the "+" row, the number of a slider).
     pub(super) fn row_act_at(&self, ix: u32, at: Point<Pixels>, canvas: Bounds<Pixels>) -> Option<RowAct> {
         let graph = self.shared.graph.borrow();
         let p = self.viewport.to_graph(at, canvas);
-        geometry::row_act_at(graph.nodes.get(ix as usize)?, ix, p, reach(Size::NodeSocketHit, self.viewport.zoom))
+        let node = graph.nodes.get(ix as usize)?;
+        let number = || (0..node.inputs.len()).find(|i| geometry::slider_number_rect(node, *i).is_some_and(|b| b.contains(&p)));
+        geometry::row_act_at(node, ix, p, reach(Size::NodeSocketHit, self.viewport.zoom))
+            .or_else(|| number().map(|i| RowAct::EditNumber(Spot::slider((ix, i as u16)))))
     }
 
     /// The drawn wire nearest to graph point `p` within the link hit width.

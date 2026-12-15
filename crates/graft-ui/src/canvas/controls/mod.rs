@@ -11,11 +11,13 @@
 //!
 //! What a widget shows may differ from the value it stands for (a one-line field drops line breaks,
 //! a number is rounded for reading), so it is read back only after the widget reports an edit by the
-//! user. A difference alone is never an edit.
+//! user. A difference alone is never an edit. The numbers of sliders and rows are typed in a field of their own
+//! (`number`), which follows the same rule.
 
 pub mod bbox;
 pub mod crop;
 pub mod kit;
+pub(crate) mod number;
 pub mod pose;
 pub mod rem;
 pub mod repeat_rows;
@@ -29,6 +31,8 @@ use gpui_kit::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+
+use crate::numeric;
 
 use super::model::{CanvasGraph, InputRow, SEED_MAX, Socket, Value, WidgetKind, float_range};
 
@@ -112,6 +116,8 @@ pub enum RowAct {
     Remove(Socket),
     /// The menu button of a subgraph socket.
     SocketMenu(Socket),
+    /// Type the number of a slider or of a repeat-rows cell.
+    EditNumber(number::Spot),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -132,6 +138,8 @@ pub struct RowActions {
     pub menu_open: Rc<Cell<Option<Key>>>,
     /// What prompt completions draw from (embeddings, LoRAs, wildcard banks) and their Settings toggle.
     pub prompt: Rc<crate::canvas::prompt::Sources>,
+    /// The number being typed, and where Tab stops.
+    pub(crate) numbers: Rc<number::Numbers>,
 }
 
 /// Everything one row's control needs.
@@ -203,7 +211,7 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
         return None;
     }
     Some(match kind {
-        WidgetKind::Slider { min, max, step } => {
+        WidgetKind::Slider { min, max, step, .. } => {
             let v = value.as_f64() as f32;
             let (lo, hi) = float_range(*min, *max);
             WidgetState::Slider(cx.new(|_| SliderState::new().min(lo as f32).max(hi as f32).step(*step as f32).default_value(v)))
@@ -241,11 +249,11 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             let (lo, hi) = float_range(*min, *max);
-            s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
+            numeric::parse(&s.read(cx).value()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
         }
         (WidgetState::Input(s), _) => {
             let (lo, hi) = int_range(kind);
-            s.read(cx).value().trim().parse::<i64>().map_or(current.clone(), |v| Value::Int(v.clamp(lo, hi)))
+            numeric::parse_whole(&s.read(cx).value()).map_or(current.clone(), |v| Value::Int(v.clamp(lo, hi)))
         }
     }
 }
@@ -342,6 +350,16 @@ impl WidgetCache {
             _ => return,
         };
         window.focus(&handle, cx);
+    }
+
+    /// A whole text in a number field, as typed by the user (the arrow keys).
+    pub fn type_text(&self, key: Key, text: String, window: &mut Window, cx: &mut App) {
+        let Some(WidgetState::Input(s)) = self.entries.get(&key).map(|e| &e.state) else { return };
+        s.update(cx, |s, cx| {
+            s.set_value(text, window, cx);
+            s.select_all(window, cx);
+            cx.emit(InputEvent::Change);
+        });
     }
 
     /// Whether a row still has its widget entity.
@@ -466,7 +484,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
         return bbox::control(set, row, window, cx);
     }
     if matches!(row.kind, WidgetKind::Rows { .. }) {
-        return repeat_rows::control(&row);
+        return repeat_rows::control(&row, window, cx);
     }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
@@ -478,7 +496,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
 /// document constant outside them shows as the control keeps it; the document keeps its own.
 pub fn pin(kind: &WidgetKind, value: Value) -> Value {
     match (kind, value) {
-        (WidgetKind::Slider { min, max, .. } | WidgetKind::Number { min, max, integer: false, .. }, Value::Float(v)) => {
+        (WidgetKind::Slider { limits: (min, max), .. } | WidgetKind::Number { min, max, integer: false, .. }, Value::Float(v)) => {
             let (lo, hi) = float_range(*min, *max);
             Value::Float(v.clamp(lo, hi))
         }
@@ -511,7 +529,7 @@ pub fn stepped(kind: &WidgetKind, value: &Value, dir: f64) -> Value {
     match kind {
         WidgetKind::Number { min, max, step, integer: false } => {
             let (lo, hi) = float_range(*min, *max);
-            let v = value.as_f64() + dir * step;
+            let v = numeric::add(value.as_f64(), dir * step);
             Value::Float(if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0).min(hi) })
         }
         WidgetKind::Number { step, .. } => {

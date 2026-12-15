@@ -12,6 +12,7 @@ use graft_graph::{EditOp, GraphDoc, Input, Origin, Scope, Transaction};
 use graft_types::{InPortRef, NodeId, NoteId, PortName, SubgraphId};
 use serde_json::{Value as Json, json};
 
+use super::controls::number::Spot;
 use super::controls::{Key, WidgetSet, WidgetState, tall_text};
 use super::model::Value;
 use super::view::{CanvasOptions, CanvasView};
@@ -99,6 +100,7 @@ fn cases() -> Vec<Case> {
         case("points", "String", json!({"points": {}}), none(), json!("0.123456789,0.2;\n0.5,0.5")),
         case("crop", "Int", json!({"crop": {}}), range(0.0, 100.0, 8.0), json!(12345)),
         case("model", "ModelFile<lora>", json!({"model": {"kind": "lora"}}), none(), json!({"name": "a\tb\nc.safetensors", "sha256": null, "kind": "lora"})),
+        case("rows out of range", "String", json!({"repeat_rows": {"columns": cols.clone()}}), none(), json!("[{\"lora\": null, \"weight\": 7.123456789}, {\"lora\": null}]")),
         case("rows", "String", json!({"repeat_rows": {"columns": cols}}), none(), json!("[\n\t{\"lora\": null, \"weight\": 0.123456789}\n]")),
     ]
 }
@@ -294,6 +296,104 @@ fn focus_and_zoom_edit_nothing(cx: &mut TestAppContext) {
         look(&canvas, zoom, cx);
     }
     assert_untouched(&canvas, &loaded, cx);
+}
+
+/// The text of the open number field.
+fn number_text(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Option<String> {
+    canvas.read_with(cx, |v, cx| v.actions.numbers.text(cx))
+}
+
+/// Opens the field of every number on screen and closes it again in every way, with the view zoomed meanwhile:
+/// nothing is written, whatever the document holds and however it is shown.
+fn looking_at_numbers_edits_nothing(name: &str, set: WidgetSet, cx: &mut TestAppContext) {
+    let dir = Dir::new(name);
+    let (manifest, graph) = files(&dir, &cases());
+    let (canvas, cx) = open(graph, manifest, set, cx);
+    let loaded = doc(&canvas, cx);
+    let spots = canvas.read_with(cx, |v, _| v.number_spots());
+    assert_eq!(spots.len(), 3 + 3, "three sliders and three number cells");
+    for spot in spots {
+        for way in ["enter", "escape", "tab", "shift-tab", "left enter", "ctrl-a enter", "ctrl-enter", "leave", "zoom", "far"] {
+            look(&canvas, 1.0, cx);
+            canvas.update_in(cx, |v, window, cx| v.edit_number(spot, window, cx));
+            frames(&canvas, cx);
+            assert!(number_text(&canvas, cx).is_some(), "{spot:?} opens");
+            match way {
+                "leave" => leave_field(&canvas, cx),
+                "zoom" | "far" => {
+                    for zoom in if way == "zoom" { [0.6, 2.0] } else { [0.45, 0.1] } {
+                        look(&canvas, zoom, cx);
+                    }
+                    leave_field(&canvas, cx);
+                }
+                keys => {
+                    cx.simulate_keystrokes(keys);
+                    frames(&canvas, cx);
+                    leave_field(&canvas, cx);
+                }
+            }
+            assert_eq!(number_text(&canvas, cx), None, "{way} closes it");
+            assert_untouched(&canvas, &loaded, cx);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn looking_at_a_number_edits_nothing(cx: &mut TestAppContext) {
+    looking_at_numbers_edits_nothing("numbers", WidgetSet::Rem, cx);
+}
+
+#[gpui_kit::test]
+fn looking_at_a_number_of_the_kit_edits_nothing(cx: &mut TestAppContext) {
+    looking_at_numbers_edits_nothing("numbers-kit", WidgetSet::Kit, cx);
+}
+
+/// A slider's number starts from all its digits, and one more typed digit changes that digit only. A value that
+/// was changed elsewhere meanwhile shows in the open field, and is not written back by it.
+#[gpui_kit::test]
+fn a_slider_number_keeps_its_digits(cx: &mut TestAppContext) {
+    let cases = pick(&["slider, long decimals", "slider out of range"]);
+    let (_dir, canvas, cx) = open_cases("slider-digits", &cases, cx);
+    let value = |node: &str, cx: &mut VisualTestContext| constant(&doc(&canvas, cx), &Scope::Root, node, "v");
+    let open = |node: &str, cx: &mut VisualTestContext| {
+        let spot = Spot::slider(key(&canvas, node, "v", cx));
+        canvas.update_in(cx, |v, window, cx| v.edit_number(spot, window, cx));
+        frames(&canvas, cx);
+        number_text(&canvas, cx).expect("the field is open")
+    };
+    assert_eq!(open("n0", cx), "0.123456789");
+    cx.simulate_keystrokes("end");
+    cx.simulate_input("1");
+    cx.simulate_keystrokes("enter");
+    frames(&canvas, cx);
+    assert_eq!((value("n0", cx), undo_entries(&canvas, cx)), (json!(0.1234567891), 1));
+
+    open("n0", cx);
+    agent_sets(&canvas, "n0", "v", json!(0.987654321), cx);
+    assert_eq!(number_text(&canvas, cx).as_deref(), Some("0.987654321"), "the open field follows");
+    cx.simulate_keystrokes("enter");
+    frames(&canvas, cx);
+    assert_eq!((value("n0", cx), undo_entries(&canvas, cx)), (json!(0.987654321), 2));
+
+    // Typed text stays while the value changes elsewhere, and is what is kept.
+    open("n0", cx);
+    cx.simulate_input("0.5");
+    agent_sets(&canvas, "n0", "v", json!(0.25), cx);
+    assert_eq!(number_text(&canvas, cx).as_deref(), Some("0.5"));
+    cx.simulate_keystrokes("enter");
+    frames(&canvas, cx);
+    assert_eq!(value("n0", cx), json!(0.5));
+
+    // A document past the limit shows the limit and keeps its own value until the limit itself is typed.
+    assert_eq!(open("n1", cx), "1.00");
+    cx.simulate_keystrokes("enter");
+    frames(&canvas, cx);
+    assert_eq!(value("n1", cx), json!(3.5));
+    open("n1", cx);
+    cx.simulate_input("1");
+    cx.simulate_keystrokes("enter");
+    frames(&canvas, cx);
+    assert_eq!(value("n1", cx), json!(1.0));
 }
 
 /// A default with several lines stays a default: a new node's card writes no constant.

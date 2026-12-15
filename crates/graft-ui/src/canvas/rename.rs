@@ -38,7 +38,7 @@ impl Rename {
     fn open(target: RenameTarget, title: SharedString, window: &mut Window, cx: &mut App) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
         let shown = input.read(cx).value();
-        focus_all(&input, window, cx);
+        crate::numeric::focus_all(&input, window, cx);
         Self { target, input, shown }
     }
 }
@@ -228,12 +228,4 @@ impl CanvasView {
                 .into_any_element(),
         )
     }
-}
-
-/// Focuses the field with its whole text selected. The selection is made once the field has been
-/// laid out (the frame after it opens), so the highlight shows from the start.
-fn focus_all(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
-    input.update(cx, |s, cx| s.focus(window, cx));
-    let input = input.clone();
-    window.on_next_frame(move |window, cx| input.update(cx, |s, cx| s.select_all(window, cx)));
 }

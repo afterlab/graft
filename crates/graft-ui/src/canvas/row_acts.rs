@@ -57,6 +57,7 @@ impl CanvasView {
             RowAct::Add(s) => self.add_at(s, window, cx),
             RowAct::Remove(s) => self.remove_at(s, window, cx),
             RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
+            RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
             RowAct::Refresh => cx.notify(),
         }
     }

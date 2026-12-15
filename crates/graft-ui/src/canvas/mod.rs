@@ -82,6 +82,7 @@ mod minimap;
 pub mod model;
 mod node_commands;
 mod node_help;
+mod number_edits;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -92,6 +93,8 @@ mod panes;
 mod borders;
 #[cfg(test)]
 mod borders_tests;
+#[cfg(test)]
+mod number_tests;
 #[cfg(test)]
 mod parts_tests;
 #[cfg(test)]

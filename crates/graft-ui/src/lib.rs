@@ -52,6 +52,7 @@ mod models;
 mod mounts;
 #[allow(dead_code)]
 mod notify;
+mod numeric;
 mod panels;
 #[allow(dead_code)]
 mod pick;

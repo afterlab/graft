@@ -190,6 +190,8 @@ pub struct CanvasView {
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
+    /// Up and Down in number fields.
+    _number_keys: Subscription,
 }
 
 impl EventEmitter<CanvasEvent> for CanvasView {}
@@ -257,6 +259,10 @@ impl CanvasView {
         let pending_fit = centred.is_none() && options.zoom.is_none() && !graph.is_empty();
         let weak = cx.entity().downgrade();
         let (weak_down, weak_menu, weak_act) = (weak.clone(), weak.clone(), weak.clone());
+        let keys = cx.weak_entity();
+        let number_keys = cx.intercept_keystrokes(move |e, window, cx| {
+            keys.update(cx, |v, cx| v.number_key(e, window, cx)).ok();
+        });
         let actions = RowActions {
             set: Rc::new(move |key, value, window, cx| {
                 weak.update(cx, |v, cx| v.set_value(key, value, window, cx)).ok();
@@ -274,6 +280,7 @@ impl CanvasView {
             }),
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
             prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
+            numbers: Default::default(),
         };
         actions.prompt.note_doc(&editor.doc());
         let shared = Shared {
@@ -361,6 +368,7 @@ impl CanvasView {
             control: None,
             pressed_live: None,
             media_slots: Default::default(),
+            _number_keys: number_keys,
         };
         view.reindex();
         if let Some(p) = problem {
@@ -437,6 +445,7 @@ impl CanvasView {
                 _ => None,
             },
             self.menu.as_ref().map(|m| m.key.0),
+            self.actions.numbers.node(),
         ]
         .into_iter()
         .flatten()
@@ -576,6 +585,7 @@ impl Render for CanvasView {
         if self.seen != (self.editor.revision(), self.editor.scope().clone()) {
             self.refresh(cx);
         }
+        self.follow_number(window, cx);
         self.sync_widgets(window, cx);
         self.poll_file_issues(cx);
         self.sync_media(cx);

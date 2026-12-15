@@ -188,7 +188,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let draw_field = |window: &mut Window| window.paint_quad(rounded(field, radius, theme::color(ColorRole::Field), None));
     match kind {
         WidgetKind::Slider { min, max, .. } => {
-            let (t0, t1) = geo::slider_track_span(node);
+            let (t0, t1) = geo::slider_track_span(node, i);
             let th = tk::size(Size::SliderTrack);
             let track = Bounds::from_corners(pen.s(point(t0, y - th / 2.0)), pen.s(point(t1, y + th / 2.0)));
             // Pills round by half their height (a larger radius is not drawn).

@@ -45,7 +45,7 @@ fn finite(v: f64) -> Option<f64> {
 /// The widget hint and constraints that make the projection show this widget again.
 fn hint(kind: &WidgetKind) -> (Json, Json) {
     match kind {
-        WidgetKind::Slider { min, max, step } => (json!({"slider": {"log": false}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
+        WidgetKind::Slider { min, max, step, .. } => (json!({"slider": {"log": false}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Number { min, max, step, .. } => (json!({"number": {}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Toggle => (json!({"toggle": {}}), json!({})),
         WidgetKind::Select { options } => (json!({"select": {}}), json!({"choices": options.iter().map(|o| o.to_string()).collect::<Vec<_>>()})),

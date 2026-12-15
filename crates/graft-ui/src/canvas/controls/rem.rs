@@ -9,13 +9,14 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{RowCtx, WidgetState, focused, has_breaks, id, stepped, tall_text};
-use crate::canvas::model::{SeedMode, Value, WidgetKind, format_step, slider_frac};
+use super::number::{Spot, slider_value};
+use crate::canvas::model::{SeedMode, Value, WidgetKind, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
 
 pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
-        WidgetKind::Slider { min, max, step } => slider(&row, *min, *max, *step).into_any_element(),
+        WidgetKind::Slider { min, max, .. } => slider(&row, *min, *max, window, cx).into_any_element(),
         WidgetKind::Toggle => toggle(&row).into_any_element(),
         WidgetKind::Select { .. } => select_trigger(&row).into_any_element(),
         WidgetKind::Text { .. } if tall_text(row.kind, row.value) => super::rich::text_area(&row, window, cx),
@@ -40,8 +41,10 @@ pub(super) fn field(is_focused: bool) -> Div {
         .overflow_hidden()
 }
 
-fn slider(row: &RowCtx, min: f64, max: f64, step: f64) -> impl IntoElement {
-    let frac = slider_frac(row.value.as_f64(), min, max);
+fn slider(row: &RowCtx, min: f64, max: f64, window: &Window, cx: &mut App) -> impl IntoElement {
+    // While its number is typed the track shows what it would become.
+    let value = row.actions.numbers.draft(Spot::slider(row.key), cx).unwrap_or_else(|| row.value.as_f64());
+    let frac = slider_frac(value, min, max);
     let (key, down, tracks) = (row.key, row.actions.slider_down.clone(), row.actions.tracks.clone());
     let handle = rem_size(Size::SliderHandle);
     let track = div()
@@ -78,13 +81,7 @@ fn slider(row: &RowCtx, min: f64, max: f64, step: f64) -> impl IntoElement {
             down(key, e.position, window, cx);
             cx.stop_propagation();
         });
-    let value = div()
-        .w(rem_size(Size::NodeSliderValue))
-        .flex_none()
-        .flex()
-        .justify_end()
-        .type_role_rem(TypeRole::Value)
-        .child(SharedString::from(format_step(row.value.as_f64(), step)));
+    let value = slider_value(row, window, cx);
     div().flex_1().min_w_0().flex().items_center().gap(rem_space(Space::Xs)).child(track).child(value)
 }
 

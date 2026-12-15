@@ -7,6 +7,8 @@ use gpui_kit::*;
 use graft_tokens::{SocketRole, SocketShape};
 use std::rc::Rc;
 
+use crate::numeric;
+
 /// What a node shows in its media slot under the rows (contract control-media.md §6, §10): the
 /// files its outputs produced (an output node), two of its outputs against each other (a compare
 /// view), or the file a loader input points at.
@@ -108,7 +110,8 @@ impl FileKind {
 /// The widget an input shows while it is not linked.
 #[derive(Clone, Debug)]
 pub enum WidgetKind {
-    Slider { min: f64, max: f64, step: f64 },
+    /// `min` and `max` are the track's ends; `limits` are what the input accepts (infinite where it sets none).
+    Slider { min: f64, max: f64, step: f64, limits: (f64, f64) },
     Number { min: f64, max: f64, step: f64, integer: bool },
     Toggle,
     Select { options: Rc<[SharedString]> },
@@ -223,8 +226,8 @@ impl Value {
     /// The value as the canvas prints it (painted LOD, value cells, probe log).
     pub fn display(&self, kind: Option<&WidgetKind>) -> SharedString {
         match (self, kind) {
-            (Value::Float(v), Some(WidgetKind::Slider { step, .. })) => format_step(*v, *step).into(),
-            (Value::Float(v), Some(WidgetKind::Number { step, .. })) => field_number(*v, *step).into(),
+            (Value::Float(v), Some(WidgetKind::Slider { step, .. })) => numeric::shown(*v, *step).into(),
+            (Value::Float(v), Some(WidgetKind::Number { step, .. })) => numeric::exact(*v, *step).into(),
             (Value::Float(v), _) => format!("{v:.2}").into(),
             (Value::Int(v), _) => v.to_string().into(),
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
@@ -269,22 +272,7 @@ pub fn slider_value(frac: f32, min: f64, max: f64, step: f64) -> f64 {
     let (lo, hi) = float_range(min, max);
     let span = hi - lo;
     let v = if span.is_finite() { lo + f64::from(frac.clamp(0.0, 1.0)) * span } else { lo.max(0.0).min(hi) };
-    let snapped = if step > 0.0 { (v / step).round() * step } else { v };
-    snapped.clamp(lo, hi)
-}
-
-/// A number as its field shows it: rounded to its step, or with all its digits when that would hide
-/// some (0.125 with a step of 0.01), because typing in the field starts from what it shows.
-fn field_number(v: f64, step: f64) -> String {
-    let shown = format_step(v, step);
-    let hides = shown.parse::<f64>().is_ok_and(|s| (s - v).abs() > step.abs() * 1e-6);
-    if hides { v.to_string() } else { shown }
-}
-
-/// Print a number with as many decimals as its step needs (0.05 → two, 1 → none).
-pub fn format_step(v: f64, step: f64) -> String {
-    let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 4.0) as usize };
-    format!("{v:.decimals$}")
+    numeric::snap(v, step).clamp(lo, hi)
 }
 
 #[derive(Clone, Debug)]

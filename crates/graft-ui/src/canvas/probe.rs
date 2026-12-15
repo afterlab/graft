@@ -144,7 +144,6 @@ fn controls(n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
 /// One line per widget row of a probed node: its control span (and slider track) on screen.
 fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let (left, right) = geometry::widget_span(node);
-    let (t0, t1) = geometry::slider_track_span(node);
     for (i, row) in node.inputs.iter().enumerate() {
         let Some(kind) = row.widget.as_ref().filter(|_| geometry::input_visible(node, i)) else { continue };
         let y = geometry::control_rect(node, i).center().y;
@@ -152,6 +151,7 @@ fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
         let b = vp.to_screen(point(right, y), canvas);
         let track = match kind {
             WidgetKind::Slider { .. } => {
+                let (t0, t1) = geometry::slider_track_span(node, i);
                 let (ta, tb) = (vp.to_screen(point(t0, y), canvas), vp.to_screen(point(t1, y), canvas));
                 format!(" track_x0={} track_x1={}", r(ta.x), r(tb.x))
             }

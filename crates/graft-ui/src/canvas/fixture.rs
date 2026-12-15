@@ -92,7 +92,7 @@ fn options(items: &[&'static str]) -> WidgetKind {
 }
 
 fn slider(min: f64, max: f64, step: f64) -> WidgetKind {
-    WidgetKind::Slider { min, max, step }
+    WidgetKind::Slider { min, max, step, limits: (min, max) }
 }
 
 fn int(min: f64, max: f64, step: f64) -> WidgetKind {

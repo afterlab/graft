@@ -8,9 +8,12 @@ pub(crate) mod diff;
 mod images;
 mod layout;
 mod mode;
+mod opacity;
 mod video;
 mod view;
 mod viewer;
+#[cfg(test)]
+mod opacity_tests;
 
 pub use diff::Gain;
 pub use mode::{CompareMedia, CompareMode};
