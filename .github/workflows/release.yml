@@ -8,8 +8,9 @@
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
 # graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
 # stand-in nvidia-smi, which must choose the CUDA build. The tests job runs the downloader tests (first
-# download, resume, a server that ignores the range), the nvidia-smi lookup and the Windows file-handling
-# tests on both systems. A release is published only when both pass.
+# download, resume, a server that ignores the range), the nvidia-smi lookup, the Windows file-handling
+# tests, the graph and built-in node tests and the app's window tests (drawn without a display or a GPU)
+# on both systems. A release is published only when both pass.
 name: Release
 
 on:
@@ -284,7 +285,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libdbus-1-dev
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
 
       - name: Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -311,6 +314,11 @@ jobs:
         run: |
           cargo test --locked -p graft-engine --lib
           cargo test --locked -p graft-core --lib config
+
+      # Documents and their edits, the built-in nodes, and the app's windows: GPUI's test platform lays out and
+      # drives them in memory, so no display, GPU or font of the runner is used.
+      - name: Graph, built-in nodes and windows
+        run: cargo test --locked -p graft-graph -p graft-std -p graft-ui --tests
 
   publish:
     name: Publish
