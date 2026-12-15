@@ -35,7 +35,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 archs = [
     { id = "kokoro", title = "Kokoro" },
     { id = "spacy_en", title = "spaCy English" },
-    { id = "whisper", title = "Whisper" },
+    { id = "whisper_stt", title = "Whisper (speech to text)" },
     { id = "chatterbox", title = "Chatterbox" },
     { id = "chatterbox_turbo", title = "Chatterbox Turbo" },
     { id = "chatterbox_multilingual", title = "Chatterbox multilingual" },
@@ -125,7 +125,7 @@ id = "whisper-large-v3-turbo"
 title = "Whisper large-v3 turbo (speech to text, 99 languages)"
 description = "OpenAI Whisper large-v3 turbo in the transformers layout: transcription with segment or word timestamps."
 kind = "stt"
-arch = "whisper"
+arch = "whisper_stt"
 folder = true
 required = true
 license = { name = "mit", url = "https://huggingface.co/openai/whisper-large-v3-turbo" }

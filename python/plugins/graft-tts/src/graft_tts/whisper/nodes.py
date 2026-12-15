@@ -12,7 +12,7 @@ from graft import In, Out
 from graft_tts.whisper import pipeline
 
 # A folder with the Whisper files is an stt model of arch whisper.
-g.model_rule("stt", folder=True, arch="whisper", files=["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"],
+g.model_rule("stt", folder=True, arch="whisper_stt", files=["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"],
              description="Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)")
 
 LANGUAGES = ["auto", "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", "fi", "vi",
@@ -58,7 +58,7 @@ def whisper_transcribe(ctx: g.Context, *, model, audio, language, task, timestam
         wave = pipeline.to_mono_16k(audio.waveform, int(audio.sample_rate))
     except ValueError as exc:
         raise g.UserError(str(exc)) from None
-    entry = ctx.models.get(f"graft.tts.whisper:{model.sha256 or folder}:{dtype}", arch="whisper", label=model.name or folder.name,
+    entry = ctx.models.get(f"graft.tts.whisper:{model.sha256 or folder}:{dtype}", arch="whisper_stt", label=model.name or folder.name,
                            load=lambda: pipeline.load_model(folder, dtype), residency=residency)
     with ctx.models.use(entry, device=device):
         cues = pipeline.transcribe(entry.module, folder, wave, device=device, dtype=dtype, language=language, task=task, timestamps=timestamps,
