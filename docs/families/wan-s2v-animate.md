@@ -43,8 +43,8 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 | Animate-2 | 5 | 40 (DPM++) | 3 | 24 | 81 frames, overlap 1 |
 
 The Animate prompt is the release's "视频中的人在做动作"; Animate-2's reference prompt "人物动作的参考视频". Examples:
-`examples/wan22-s2v-14b.graft`, `examples/wan22-animate-14b.graft`; templates: Wan 2.2 S2V speech to video, Wan 2.2
-Animate character replacement.
+`examples/wan22-s2v-14b.graft`, `examples/wan22-animate-14b.graft`; templates: Wan 2.2 S2V picture and speech
+to video, Wan 2.2 Animate replace a character.
 
 ## Limits
 

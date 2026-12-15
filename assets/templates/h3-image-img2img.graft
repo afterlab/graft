@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e6a1-4c2b-7d35-9e48-6f1a2b3c4d64",
   "meta": {
-    "title": "MiniMax H3-Image img2img",
+    "title": "MiniMax H3-Image image to image",
     "description": "MiniMax H3-Image image to image: the picture scaled to about 4 MP (sides a multiple of 32), encoded with the H3-Image VAE and re-sampled on the tail of the 6-step grid at the given denoise.",
     "tags": [
       "h3_image",

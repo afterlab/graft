@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718a15",
   "meta": {
-    "title": "SD 1.5 basic text to image",
+    "title": "SD 1.5 text to image, then image to image",
     "description": "One checkpoint, positive and negative prompts, 512x512, euler_ancestral 20 steps CFG 7, fixed seed, decode, save. Then the picture goes back through the VAE and a second sampler at denoise 0.5 (image to image).",
     "tags": [
       "sd15",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "caad2889-5c00-4167-a9bb-c20025947fe8",
   "meta": {
-    "title": "Wan 2.2 Animate character replacement",
+    "title": "Wan 2.2 Animate replace a character",
     "description": "Wan 2.2 Animate 14B replacement mode: the character in a picture replaces the person of a driving clip, the background kept (SAM2 masks from the release's sam2_hiera_large checkpoint) and the relight LoRA matching the scene's light; one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1. Leave SAM2 and the LoRA out for plain animation.",
     "tags": [
       "wan",

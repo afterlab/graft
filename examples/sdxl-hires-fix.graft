@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718295",
   "meta": {
-    "title": "SDXL hires fix",
+    "title": "SDXL hires fix, fixed seed",
     "description": "The basic SDXL graph, then the latent upscaled 1.5x (bicubic) and sampled again at denoise 0.5 (dpmpp_2m karras 15 steps, same fixed seed), tiled decode, save; the base image is saved too.",
     "tags": ["sdxl", "hires-fix", "example"]
   },

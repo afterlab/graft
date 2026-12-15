@@ -3,12 +3,12 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a04",
   "meta": {
-    "title": "FLUX.1-dev GGUF Q4_K_S",
-    "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
+    "title": "FLUX.1 dev text to image from a small GGUF file",
+    "description": "FLUX.1 dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
     "tags": ["flux", "dev", "gguf", "example"],
     "recipe": {
       "slug": "flux_dev_gguf_q4ks",
-      "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
+      "description": "FLUX.1 dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
       "publish": true
     }
   },

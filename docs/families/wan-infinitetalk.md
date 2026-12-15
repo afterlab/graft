@@ -43,7 +43,8 @@ conditions a clip on the last 25 frames of the video so far (MultiTalk's own str
 
 With a step-distillation LoRA (Load LoRA on the model) the release uses CFG 1 and audio guidance 2 at 4 to 8 steps; CFG 1
 runs two passes per step (the prompt with and without the speech), above 1 three (no extra pass when the two guidances
-are equal). Example: `examples/wan21-infinitetalk-14b.graft` (two clips); template: InfiniteTalk talking video.
+are equal). Example: `examples/wan21-infinitetalk-14b.graft` (two clips); template: Wan 2.1 InfiniteTalk picture and
+speech to video.
 
 ## Limits
 

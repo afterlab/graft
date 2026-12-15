@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-6c7000000004",
   "meta": {
-    "title": "XY grid: LoRA strength",
+    "title": "SDXL grid of LoRA strengths",
     "description": "One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-family checkpoints. Edit the comma-separated values to change the sweep; the grid is saved as one image.",
     "tags": [
       "xy grid",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "5a9e1c3f-7b2d-4e6a-9d8c-0f4b2a6e1c93",
   "meta": {
-    "title": "HuMo 1.7B text, picture and audio to video",
+    "title": "Wan 2.1 HuMo 1.7B picture and speech to video",
     "description": "HuMo 1.7B: input/source.png as the reference picture and input/speech.wav (4 s of speech, not shipped: put your own there) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
     "tags": [
       "wan",

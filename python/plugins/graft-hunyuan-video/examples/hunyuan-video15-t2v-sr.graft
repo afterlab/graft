@@ -3,7 +3,7 @@
   "version": 1,
   "id": "ce2b3515-4dac-79bd-a74c-42bd745fa55d",
   "meta": {
-    "title": "HunyuanVideo 1.5: text to video with 720p super-resolution",
+    "title": "HunyuanVideo 1.5 text to video, enlarged to 720p, 20 steps",
     "description": "The release's cascade: a 480p cfg-distilled clip (848x480, 49 frames, 20 Euler steps, CFG 1), its latent brought to 1280x720 by the 720p latent upsampler, then the 720p super-resolution transformer (noise augmentation 0.7, 6 steps, CFG 1, flow shift 2 from the file). Saves the 480p clip, a decode of the upsampled latent before super-resolution, and the 720p result. The 480p transformer unloads after its pass so the super-resolution one has the card.",
     "tags": [
       "hunyuan",

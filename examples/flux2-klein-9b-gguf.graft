@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f23",
   "meta": {
-    "title": "FLUX.2 klein 9B GGUF, 4 steps",
+    "title": "FLUX.2 klein 9B text to image",
     "description": "FLUX.2 klein 9B from a Q4_K_M GGUF (blocks stay quantised) with the Qwen3-8B text encoder (fp8 mixed), 1024x1024, 4 steps at CFG 1.",
     "tags": [
       "flux2",

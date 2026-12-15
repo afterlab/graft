@@ -3,7 +3,7 @@
   "version": 1,
   "id": "de8ace5f-1653-4835-93d7-34a5009b4c30",
   "meta": {
-    "title": "Krea 2 Raw text to image",
+    "title": "Krea 2 Raw text to image, 52 steps",
     "description": "Krea 2 Raw at 1024x1024 with the model card's settings: 52 steps on the resolution-aware shift, cond-anchored guidance 3.5 with an empty negative prompt.",
     "tags": [
       "krea-2",

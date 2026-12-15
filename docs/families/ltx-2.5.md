@@ -40,7 +40,7 @@ Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the 
 Examples: `ltx-2.5-t2v-distilled` (text to video with sound), `ltx-2.5-i2v-two-stage` (image to video, then the spatial
 upscaler and a refining stage), `ltx-2.5-ic-lora-control` (an IC-LoRA following a control video), `ltx-2.5-audio-to-video`
 and `ltx-2.5-video-to-audio` (one part kept at denoise 0 while the other is generated), `ltx-2.5-dfr` (the DFR keyframe
-canvas). Templates: LTX-2.5 text to video, LTX-2.5 video to video.
+canvas). Templates: LTX-2.5 text to video with sound, LTX-2.5 video to video.
 
 ## Limits on a 24 GB card
 

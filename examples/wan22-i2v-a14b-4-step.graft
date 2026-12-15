@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f0a3faab-94b2-46b3-829d-2dbfbb345fa8",
   "meta": {
-    "title": "Wan 2.2 I2V A14B, 4 steps",
+    "title": "Wan 2.2 A14B image to video, 4 steps, 2 seconds",
     "description": "Wan 2.2 I2V A14B (the two Q4_K_M GGUF experts work) with the lightx2v 4-step LoRA on each expert: input/source.png as the first frame of a 33-frame clip at 832x480, 4 Euler steps at CFG 1, the hand-off to the low-noise expert at model time 0.9 (2 + 2 steps at shift 5); saved as mp4 at 16 fps.",
     "tags": [
       "wan",

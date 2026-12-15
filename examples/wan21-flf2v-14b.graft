@@ -3,7 +3,7 @@
   "version": 1,
   "id": "d626ca7d-d363-41e7-9e60-32d95a63f616",
   "meta": {
-    "title": "Wan 2.1 FLF2V 14B",
+    "title": "Wan 2.1 first and last frame to video, 832x480",
     "description": "Wan 2.1 FLF2V 14B: a 33-frame clip at 832x480 from input/source.png (first frame) to its centre crop (last frame: a push-in), both pictures' CLIP ViT-H features, 20 UniPC steps at CFG 5 (shift 16); saved as mp4 at 16 fps.",
     "tags": [
       "wan",

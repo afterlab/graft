@@ -3,7 +3,7 @@
   "version": 1,
   "id": "9f79ac95-4a71-4363-8380-c79feb3214a6",
   "meta": {
-    "title": "Krea 2 reference edit",
+    "title": "Krea 2 Turbo edit a picture, fixed seed",
     "description": "Krea 2 Turbo with a Krea 2 edit LoRA edits input/source.png from an instruction: the picture grounds the instruction in the Qwen3-VL encoder and rides along as reference tokens fitted to the 1024x1024 output; 8 steps, no guidance, fixed seed. Pick the edit LoRA in the LoRA loader.",
     "tags": [
       "krea-2",

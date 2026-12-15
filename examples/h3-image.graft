@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e6a1-4c2b-7d35-9e48-6f1a2b3c4d61",
   "meta": {
-    "title": "MiniMax H3-Image text to image",
+    "title": "MiniMax H3-Image text to image, fixed seed",
     "description": "MiniMax H3-Image (step-distilled, w4a8 or another single file): the Qwen3-VL-32B text encoder (unloaded after the prompt), 2048x2048, its own 6-step grid with one output head per step, no guidance and no negative prompt, H3-Image VAE.",
     "tags": [
       "h3_image",

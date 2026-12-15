@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5d05",
   "meta": {
-    "title": "New control preprocessors",
+    "title": "Control maps of a picture, side by side",
     "description": "One photo through every preprocessor added in alpha.4: normal map (from Depth Anything 3), scribble (HED, PiDiNet, xdog), M-LSD lines, ADE20K segmentation and anime line art, each saved as a control map. Pick the annotator files in the model inputs.",
     "tags": [
       "preprocessor",

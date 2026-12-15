@@ -3,7 +3,7 @@
   "version": 1,
   "id": "854f8d20-4e16-4c9c-a3f8-2fede376d359",
   "meta": {
-    "title": "Wan 2.2 image to video (A14B, 4 steps)",
+    "title": "Wan 2.2 A14B image to video, 4 steps",
     "description": "Wan 2.2 I2V A14B with a 4-step distillation LoRA on each expert (lightx2v): the picture becomes the first frame of an 81-frame clip at 832x480; 4 Euler steps at CFG 1, the high-noise expert first and the low-noise expert after the hand-off at model time 0.9 (shift 5). Pick the high-noise LoRA for the high-noise expert and the low-noise LoRA for the other.",
     "tags": [
       "wan",

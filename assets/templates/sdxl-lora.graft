@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000004",
   "meta": {
-    "title": "SDXL with a LoRA",
+    "title": "SDXL text to image with a LoRA",
     "description": "One LoRA patched into the model and the text encoder before sampling.",
     "tags": [
       "sdxl",

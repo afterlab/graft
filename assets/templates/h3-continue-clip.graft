@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c85",
   "meta": {
-    "title": "MiniMax H3 continue a clip (last frame as the first keyframe)",
+    "title": "MiniMax H3 continue a clip, from its last frame",
     "description": "Continuation by FL2VA: the last frame of a clip (Load video clip, Video frames, List index -1) becomes the first keyframe of a new MiniMax H3 clip with sound; the new clip without its first frame is joined after the old one (Concat videos). Run it again on the result for a longer clip. 8 steps at CFG 1 (T2VA / FL2VA transformer file).",
     "tags": [
       "h3",

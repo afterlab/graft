@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c01",
   "meta": {
-    "title": "SDXL canny + depth, hires fix, face detail",
+    "title": "SDXL canny and depth ControlNet, hires fix and face detail",
     "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",

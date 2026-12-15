@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a01",
   "meta": {
-    "title": "SDXL v-pred basic",
+    "title": "SDXL v-prediction text to image, smallest graph",
     "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save.",
     "tags": ["sdxl", "v-pred", "example"],
     "recipe": {

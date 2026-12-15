@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000102",
   "meta": {
-    "title": "Vary",
+    "title": "SDXL vary a picture",
     "description": "A variation of an image: encoded and re-sampled at strength 0.6 with a new seed, so composition and colours stay while details change. Describe the picture in the prompt for closer variations.",
     "tags": [
       "recipe",

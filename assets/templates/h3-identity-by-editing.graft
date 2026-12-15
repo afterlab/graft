@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c84",
   "meta": {
-    "title": "MiniMax H3 identity by editing, then reference to video",
+    "title": "MiniMax H3 reference to video that keeps the person",
     "description": "Identity by editing: MiniMax H3-Image edits a portrait (Picture 1 of the edit: new outfit and scene, same person), and the edited picture becomes Picture 1 of a MiniMax H3 Ref2VA clip with sound, so the person stays recognisable in a scene the source photo does not show. H3-Image 6 steps at 2048x2048, then Ref2VA 8 steps at CFG 1 (its own transformer file).",
     "tags": [
       "h3",

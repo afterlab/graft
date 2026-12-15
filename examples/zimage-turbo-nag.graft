@@ -3,7 +3,7 @@
   "version": 1,
   "id": "28c200b2-7e88-491c-acb3-df7b95b39586",
   "meta": {
-    "title": "Z-Image Turbo 1024 with NAG",
+    "title": "Z-Image Turbo text to image with a negative prompt (NAG)",
     "description": "The Z-Image Turbo example with a negative prompt through NAG (normalized attention guidance), which works at the turbo's one-pass CFG: scale 5, tau 2.5, alpha 0.25. Compare with examples/zimage-turbo.graft at the same seed.",
     "tags": [
       "zimage",

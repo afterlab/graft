@@ -3,7 +3,7 @@
   "version": 1,
   "id": "b92a6c1d-bd3f-4cdd-ba40-99f50601c549",
   "meta": {
-    "title": "Wan 2.1 I2V 14B, streamed",
+    "title": "Wan 2.1 image to video for small cards",
     "description": "Wan 2.1 I2V 14B (any file: the scaled fp8 release works) with a 10 GB VRAM budget, so most of the 14B model streams block by block: input/source.png as the first frame of a 33-frame clip at 832x480 with its CLIP ViT-H features, 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 16 fps. The run log gives the streaming plan.",
     "tags": [
       "wan",

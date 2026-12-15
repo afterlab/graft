@@ -3,8 +3,8 @@
   "version": 1,
   "id": "4f9a553c-3fdf-45ee-a0eb-c92d1d89fa8a",
   "meta": {
-    "title": "FLUX.1-dev fp8 with a step cache",
-    "description": "FLUX.1-dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler (no skips in the first 20 % and the last 10 % of the steps): on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
+    "title": "FLUX.1 dev with a step cache",
+    "description": "FLUX.1 dev fp8, 1024x1024, 28 Euler steps, fixed seed, with Step cache (First Block Cache, threshold 0.12) between the loader and the sampler (no skips in the first 20 % and the last 10 % of the steps): on steps where the first double block changes little the remaining blocks are skipped and their cached residual is added. Set the threshold to 0 for the uncached picture; the log says how many network calls were skipped.",
     "tags": [
       "flux",
       "dev",

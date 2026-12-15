@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f70",
   "meta": {
-    "title": "LTX-2.5 distilled: text to video with sound",
+    "title": "LTX-2.5 text to video with sound, 2 seconds",
     "description": "LTX-2.5 22B distilled (GGUF) with the Gemma 4 12B text encoder: 768x512, 49 frames at 24 fps with matching audio, 8 steps at CFG 1 on the saved distilled schedule, decoded by the LTX video VAE and the audio VAE (48 kHz stereo) into one MP4. The negative prompt is not used at CFG 1.",
     "tags": [
       "ltx",

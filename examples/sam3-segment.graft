@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3a01",
   "meta": {
-    "title": "SAM 3 segmentation",
+    "title": "Select things by name (SAM 3)",
     "description": "Find every fox in a picture by text, then by an exemplar box with a point that drops one instance; the masks are previewed over the picture.",
     "tags": [
       "sam3",

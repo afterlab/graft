@@ -3,7 +3,7 @@
   "version": 1,
   "id": "c0a6f4bd-f805-42be-8f50-3d7529adc970",
   "meta": {
-    "title": "Wan 2.2 TI2V 5B image to video",
+    "title": "Wan 2.2 TI2V 5B image to video, 2 seconds",
     "description": "Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/source.png becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps.",
     "tags": [
       "wan",

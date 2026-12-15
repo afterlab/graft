@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c43",
   "meta": {
-    "title": "Krea 2 tiled upscale",
+    "title": "Krea 2 Turbo tiled upscale",
     "description": "Upscale a picture two times and re-render it tile by tile with Krea 2 at denoise 0.35 (1024 px tiles, Turbo: 8 steps, no guidance); the Qwen-Image VAE encodes and decodes each tile.",
     "tags": [
       "krea-2",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c51",
   "meta": {
-    "title": "Z-Image Turbo with Fun ControlNet Union (canny)",
+    "title": "Z-Image Turbo canny ControlNet",
     "description": "Z-Image Turbo at 1024x1024 following the canny edges of the input picture through the Z-Image Fun ControlNet Union 2.1 lite patch (strength 0.75, the map encoded by the Z-Image VAE): 9 Euler steps, CFG 0, fixed seed. The canny map is saved next to the picture.",
     "tags": [
       "zimage",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718294",
   "meta": {
-    "title": "SDXL with a LoRA (streaming-safe patching)",
+    "title": "SDXL text to image with a LoRA, fixed seed",
     "description": "sdxl-basic with one LoRA on the model and the text encoders. Run it in any memory mode: merged once when the UNet is resident, patched block by block when it streams (sequential offload), the same pixels either way; strength 0 gives sdxl-basic's image.",
     "tags": ["sdxl", "lora", "example"]
   },

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000005",
   "meta": {
-    "title": "FLUX dev text to image",
+    "title": "FLUX.1 dev text to image",
     "description": "FLUX.1 dev, 24 steps, guidance 3.5. An fp8 or a GGUF transformer both work.",
     "tags": [
       "flux",

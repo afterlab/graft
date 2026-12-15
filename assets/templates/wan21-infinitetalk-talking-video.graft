@@ -3,7 +3,7 @@
   "version": 1,
   "id": "c2a7d4e9-1f3b-4c8a-a6e5-7b9d02f3c815",
   "meta": {
-    "title": "InfiniteTalk talking video",
+    "title": "Wan 2.1 InfiniteTalk picture and speech to video",
     "description": "InfiniteTalk on Wan 2.1 I2V 14B: a picture speaks a speech clip, one 81-frame clip (about 3 s) at 832x480 and 25 fps, 40 Euler steps at text guidance 5 and audio guidance 4 (the release's defaults, shift 7). For a longer speech, add clips: a second Wan InfiniteTalk to video with clip 1 and this video as previous_video (the clips output says how many the speech fills). For two speakers use the multi file and wire the second speech to audio_2.",
     "tags": [
       "wan",

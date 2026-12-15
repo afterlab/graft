@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a22",
   "meta": {
-    "title": "SDXL: two seeds side by side",
+    "title": "SDXL two seeds side by side",
     "description": "Renders one prompt with two seeds and compares them with a wipe.",
     "tags": [
       "media",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718293",
   "meta": {
-    "title": "SDXL basic text to image",
+    "title": "SDXL text to image, fixed seed",
     "description": "One checkpoint, positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save.",
     "tags": ["sdxl", "example"]
   },

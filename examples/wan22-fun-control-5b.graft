@@ -3,7 +3,7 @@
   "version": 1,
   "id": "50530656-7327-4a81-a6d0-842da1788d46",
   "meta": {
-    "title": "Wan 2.2 Fun Control 5B with a depth video",
+    "title": "Wan 2.2 Fun Control depth to video",
     "description": "Wan 2.2 Fun Control 5B: input/source.png becomes a 33-frame dolly-in clip (Depth Anything 3 + Parallax), its depth video drives the motion and the still is the reference picture; 832x480, 25 Euler steps at CFG 6 (shift 5), saved as mp4 at 24 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.safetensors.",
     "tags": [
       "wan",

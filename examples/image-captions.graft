@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d4a01",
   "meta": {
-    "title": "Captions and Save text",
+    "title": "Describe, caption and tag a picture",
     "description": "Describe a picture with a Qwen3-VL file, caption it with Florence-2, tag it with the WD tagger, and save each text next to the picture (same name, .txt) or as its own file.",
     "tags": [
       "caption",

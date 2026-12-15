@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0038",
   "meta": {
-    "title": "Kromoss 8 steps (DMD LoRA)",
+    "title": "MOSS-Image Kromoss text to image, 8 steps",
     "description": "Kromoss (a MOSS-Image fine-tune) with its 8-step DMD speed LoRA (8-steps-dmd-lora or 8-steps-dmd2-lora): 8 Euler steps at CFG 1 (no negative pass), sigma shift 5. Without the LoRA use 50 steps at CFG 3.",
     "tags": [
       "moss",

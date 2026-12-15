@@ -3,7 +3,7 @@
   "version": 1,
   "id": "3f6a9c2d-1e8b-4d7a-b5c3-9a0e2f4d6b81",
   "meta": {
-    "title": "Wan HuMo text, picture and audio to video",
+    "title": "Wan 2.1 HuMo picture and speech to video",
     "description": "HuMo 17B: a reference picture of the person and a speech clip drive a 97-frame 832x480 clip at 25 fps (about 3.9 s); 50 UniPC steps, text scale (CFG) 5, audio scale 5.5 (the release settings; HuMo 1.7B: CFG 7, audio 7.5, image 4). The audio is muxed into the saved mp4.",
     "tags": [
       "wan",

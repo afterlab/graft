@@ -3,7 +3,7 @@
   "version": 1,
   "id": "53d21e68-7b03-4de3-9464-f074cc72b01d",
   "meta": {
-    "title": "Wan 2.2 S2V speech to video",
+    "title": "Wan 2.2 S2V picture and speech to video",
     "description": "Wan 2.2 S2V 14B: a picture speaks a speech clip, 80 frames (one clip) at 832x480 and 16 fps, 40 UniPC steps at CFG 4.5 (the release's defaults). For a longer speech, chain a second Wan sound to video with clip 1 and the first video as previous_video.",
     "tags": [
       "wan",

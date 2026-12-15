@@ -77,8 +77,8 @@ hints are added to every second (1.3B) or fifth (14B, A14B) network block.
 
 ## Templates and examples
 
-Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`),
-Wan VACE reference and control (`wan-vace`).
+Templates: Wan 2.2 Fun Control video to video (`wan22-fun-control`), Wan 2.1 SCAIL-2 character animation (`scail2-animate`),
+Wan 2.1 VACE reference and motion to video (`wan-vace`).
 Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`,
 `examples/wan21-scail2-long.graft` (61 frames in two segments), `examples/wan21-vace-1.3b.graft` (a still as reference and
 its depth video as control), `examples/wan22-fun-vace-a14b.graft` (a character picture moving as a pose video shows).

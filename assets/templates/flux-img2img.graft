@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a02-9c21-6b0f1a2d3c02",
   "meta": {
-    "title": "FLUX image to image",
+    "title": "FLUX.1 dev image to image",
     "description": "Encode a picture with the FLUX autoencoder, scale it to about one megapixel, and sample it at denoise 0.65 under a prompt. Works with dev and Krea dev.",
     "tags": [
       "flux",

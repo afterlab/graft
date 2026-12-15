@@ -3,7 +3,7 @@
   "version": 1,
   "id": "5f0c2a8e-3b7d-4e19-9a61-0c2d8e4f7b21",
   "meta": {
-    "title": "Qwen-Image 2.1 Turbo, RGBA text to image",
+    "title": "Qwen-Image 2.1 text to image, transparent background",
     "description": "Qwen-Image 2.1 Turbo at 1024x1024 on its 8 saved sigmas without guidance, Qwen3-VL-8B text conditioning, decoded with alpha by the RGBA Qwen-Image 2.1 VAE and saved as a transparent PNG (fixed seed 42).",
     "tags": [
       "qwen-image-2.1",

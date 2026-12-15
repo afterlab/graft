@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c72",
   "meta": {
-    "title": "MiniMax H3 first/last frame to video with sound",
+    "title": "MiniMax H3 first and last frame to video with sound, 4 steps",
     "description": "MiniMax H3 FL2VA: input/source.png cropped to the canvas aspect as the first keyframe and a closer centre crop of it as the last one (Frame guide nodes at frames 0 and -1), a 4-step FL2V turbo LoRA, 448x256, 90 frames at 24 fps with stereo 32 kHz sound, 4 steps at CFG 1. The keyframes are read by the Qwen3-VL encoder (vision blocks before the prompt) and encoded by the video VAE as the anchors of the run.",
     "tags": [
       "h3",

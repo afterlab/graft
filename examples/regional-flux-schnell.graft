@@ -3,7 +3,7 @@
   "version": 1,
   "id": "96bc1d67-838a-5aaf-8e88-567094017be8",
   "meta": {
-    "title": "FLUX.1 schnell regional prompts: two characters",
+    "title": "FLUX.1 schnell regional prompts, two characters",
     "description": "FLUX.1 schnell fp8 (4 euler steps, one pass) with regional conditioning: a scene prompt and one prompt per half, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the scene prompt fills what the masks leave. 1024x1024, fixed seed.",
     "tags": [
       "flux",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a23",
   "meta": {
-    "title": "Video: compare a clip with a desaturated copy",
+    "title": "Compare a clip with a grey copy",
     "description": "Loads a clip and compares it with a desaturated copy in the video compare view. The clip path is a placeholder: pick a file on the Load video node.",
     "tags": [
       "media",

@@ -35,12 +35,12 @@ diffusers (Apache-2.0) with the original krea-ai/krea-2 parameter names, which t
 - Turbo: a fixed shift (mu 1.15) at every size, 8 steps, guidance 0.
 - Raw: the resolution-aware exponential shift (mu from 0.5 at 256 image tokens to 1.15 at 6400). The model card and diffusers'
   documentation disagree on the settings: the shipped default is the card's (52 steps, guidance 3.5, template **Krea 2 Raw text
-  to image**); diffusers' 28 steps with guidance 4.5 is the preset template **Krea 2 Raw text to image (28 steps)**.
+  to image, 52 steps**); diffusers' 28 steps with guidance 4.5 is the preset template **Krea 2 Raw text to image, 28 steps**.
 - The transformer masks padded text keys and reads no padded lane back, so the conditioning keeps only the real tokens (the
   same values without the masked keys); prompts of different lengths share a call padded and masked.
 - Image to image is Load image, VAE encode, Sampler at denoise below 1; hires fix is Upscale latent and a second Sampler.
-  Templates: Krea 2 Turbo text to image, Krea 2 Raw text to image, Krea 2 Raw text to image (28 steps), Krea 2 image to image,
-  Krea 2 hires fix, Krea 2 tiled upscale. Examples: `examples/krea-2-turbo.graft`, `examples/krea-2-raw-turbo-lora.graft`.
+  Templates: Krea 2 Turbo text to image, image to image, hires fix and tiled upscale; Krea 2 Raw text to image, 52 steps,
+  and Krea 2 Raw text to image, 28 steps. Examples: `examples/krea-2-turbo.graft`, `examples/krea-2-raw-turbo-lora.graft`.
 - No watermark: the reference pipeline applies none.
 
 ## Reference editing
@@ -69,7 +69,7 @@ contract, Apache-2.0):
   empty instruction and the same pictures; the negative takes the positive's references, so it needs no reference node.
 - Generate at 2 megapixels or less. The plain Reference latent node also works (aligned, boost 1; a latent larger than
   the output is cropped and resized in latent space, which softens it).
-- Template **Krea 2 reference edit**; example `examples/krea-2-edit.graft` (edits `input/source.png`).
+- Template **Krea 2 Turbo edit a picture**; example `examples/krea-2-edit.graft` (edits `input/source.png`).
 
 ## Limits
 

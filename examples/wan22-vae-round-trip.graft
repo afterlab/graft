@@ -3,7 +3,7 @@
   "version": 1,
   "id": "3f6b2c1e-8d4a-4b7e-9c2f-5a1d7e9b0c64",
   "meta": {
-    "title": "Wan 2.2 VAE round trip, untiled and tiled",
+    "title": "Wan 2.2 VAE round trip, whole and tiled",
     "description": "Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other.",
     "tags": [
       "vae",

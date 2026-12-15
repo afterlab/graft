@@ -3,7 +3,7 @@
  "version": 1,
  "id": "fc7e564f-6cc2-474b-9340-88432541af43",
  "meta": {
-  "title": "SCAIL-2 character animation",
+  "title": "Wan 2.1 SCAIL-2 character animation",
   "description": "SCAIL-2: the person of a picture moves as the person of a driving clip (DWPose pose video, the character's mask from Remove background); 81 frames at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 3. Replace puts the picture's person into the clip instead.",
   "tags": [
    "wan",

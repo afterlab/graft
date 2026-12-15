@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000002",
   "meta": {
-    "title": "SDXL v-prediction",
+    "title": "SDXL v-prediction text to image",
     "description": "For v-prediction checkpoints: zero-terminal-SNR schedule and CFG rescale 0.7.",
     "tags": [
       "sdxl",

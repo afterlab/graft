@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f0915e88-4fc5-4842-bfbf-c75b13dbb811",
   "meta": {
-    "title": "SCAIL-2 character animation from a pose video",
+    "title": "Wan 2.1 SCAIL-2 character animation, 2 seconds",
     "description": "SCAIL-2 animation: the character of input/character.png (its mask from Remove background) moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, saved as mp4 at 16 fps next to the pose video. Both input paths are placeholders: a full-body picture of a person and a clip of a person moving. Needs graft.control, graft.detect and graft.media, the DWPose ONNX files, a BiRefNet file and CLIP vision H.",
     "tags": [
       "wan",

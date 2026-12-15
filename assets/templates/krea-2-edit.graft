@@ -3,7 +3,7 @@
   "version": 1,
   "id": "33b993c2-65a2-49f3-a53d-dc24dbad5a86",
   "meta": {
-    "title": "Krea 2 reference edit",
+    "title": "Krea 2 Turbo edit a picture",
     "description": "Edit a picture from an instruction with Krea 2 and a Krea 2 edit LoRA (identity or general edit): the picture grounds the instruction and is attached as a reference fitted to the output size (Turbo: 8 steps, no guidance). For removals use Raw with guidance about 2 and a second Text encode (Krea 2 edit) with an empty instruction as the negative.",
     "tags": [
       "krea-2",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f71",
   "meta": {
-    "title": "LTX-2.5 distilled: image to video, two stages",
+    "title": "LTX-2.5 image to video with sound, two stages",
     "description": "Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture path is a placeholder: pick a file on Load image.",
     "tags": [
       "ltx",

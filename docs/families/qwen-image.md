@@ -60,14 +60,14 @@ the file's names are the live names.
   Qwen-Image text to image, image to image, hires fix.
 - Edit 2509 / 2511: 40 steps, true CFG 4 with `" "` as the negative (an empty one), the same shift as text to image (mu from the
   output's tokens only). The output size is the Sampler's latent: the templates VAE-encode the first picture scaled to about
-  1 MP (multiples of 32) for it, the release's default size. Templates: Qwen-Image-Edit, Qwen-Image-Edit identity by editing
+  1 MP (multiples of 32) for it, the release's default size. Templates: Qwen-Image-Edit edit a picture, Qwen-Image-Edit edit that keeps the person
   (Picture 1 the person, Picture 2 an outfit, place or style). Examples: `examples/qwen-image-edit.graft`,
   `examples/qwen-image-edit-two-images.graft`.
 - Layered: 50 steps, true CFG 4 with the norm rescale (the model card's `cfg_normalize`), 4 layers at the 640 bucket (the model
   card's recommendation; 1024 is the other bucket). The shift is the release's linear one, mu = sqrt(condition tokens / 256)
   (2.5 at 640x640), no terminal, applied by the model's `qwen_image.layered_shift` sampler hook to the unshifted schedule (a Set
   flow shift node replaces it). The layer embedding's index 0 and the layer 3-D RoPE (layer frames 0.., the condition frame
-  at -1) are the network's. Template: Qwen-Image-Layered; example: `examples/qwen-image-layered.graft`.
+  at -1) are the network's. Template: Qwen-Image-Layered split a picture into layers; example: `examples/qwen-image-layered.graft`.
 - Patch points for model patches (control): `qwen_image.pre_blocks`, `qwen_image.blocks` (one point after each block) and
   `qwen_image.post_blocks`.
 - No watermark: the reference pipelines (text to image, Edit-Plus, Layered) apply none.

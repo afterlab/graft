@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e9f5",
   "meta": {
-    "title": "FLUX base pass, Free VRAM, SDXL refine",
+    "title": "FLUX.1 dev, free the VRAM, then SDXL refine",
     "description": "A FLUX image is decoded, Free VRAM moves the FLUX models off the GPU, then SDXL refines the image (img2img at denoise 0.45).",
     "tags": ["flux", "sdxl", "memory", "example"]
   },

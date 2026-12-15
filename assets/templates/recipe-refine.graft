@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000103",
   "meta": {
-    "title": "Refine",
+    "title": "SDXL refine a picture",
     "description": "Refine an image: a light re-sampling pass at strength 0.3 that cleans up noise and sharpens details while keeping the picture. Raise the working size for more detail.",
     "tags": [
       "recipe",

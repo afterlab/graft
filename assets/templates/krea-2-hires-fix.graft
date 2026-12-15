@@ -3,7 +3,7 @@
   "version": 1,
   "id": "9d2642f7-11fe-4c79-b38d-915ec4836ad8",
   "meta": {
-    "title": "Krea 2 hires fix",
+    "title": "Krea 2 Turbo hires fix",
     "description": "Base pass at 1024x1024, latent upscale by 1.5, then a second pass at denoise 0.5 (Turbo: 8 steps, no guidance, for both).",
     "tags": [
       "krea-2",

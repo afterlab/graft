@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7e2b9c4d11",
   "meta": {
-    "title": "Image sequence: scale every frame, keep the numbers",
+    "title": "Scale every picture of a sequence",
     "description": "Loads frame-numbered files, scales each frame to half size and writes them back with the same frame numbers. The pattern is a placeholder: point it at your own frames (shot.####.png).",
     "tags": [
       "media",

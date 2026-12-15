@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f72",
   "meta": {
-    "title": "LTX-2.5 distilled: DFR keyframe canvas to 1536x1024 at 48 fps",
+    "title": "LTX-2.5 text to video with sound, 1536x1024 at 48 fps",
     "description": "DFR text to video with sound: stage 1 at 384x256 generates the clip (49 frames at 24 fps) with one extra keyframe at every segment border; the spatial upscaler doubles the canvas and its keyframes and stage 2 refines it at 768x512; one temporal round doubles the frames (97 at 48 fps) in tiles cut on the keyframe seams, the stage-1 sound frozen; the canvas is doubled again with the keyframes rebuilt as pictures, and the spatial epilogue refines 1536x1024 in 2 x 2 x 2 tiles with the keyframes pinned. LTX DFR trim cuts the padded canvas before decoding.",
     "tags": [
       "ltx",

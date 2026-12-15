@@ -3,12 +3,12 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a03",
   "meta": {
-    "title": "FLUX.1-schnell fp8, sequential offload, T5 on the CPU",
-    "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
+    "title": "FLUX.1 schnell text to image for small cards",
+    "description": "Four-step FLUX.1 schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
     "tags": ["flux", "schnell", "offload", "example"],
     "recipe": {
       "slug": "flux_schnell_fp8_offload",
-      "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
+      "description": "Four-step FLUX.1 schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
       "publish": true
     }
   },

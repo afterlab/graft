@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c02",
   "meta": {
-    "title": "SDXL IP-Adapter + ControlNet",
+    "title": "SDXL IP-Adapter with a ControlNet",
     "description": "A canny ControlNet takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",

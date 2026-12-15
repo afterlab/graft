@@ -86,10 +86,14 @@ mod tests {
         files
     }
 
-    fn tags(file: &Path) -> Vec<String> {
+    fn meta(file: &Path) -> serde_json::Value {
         let text = std::fs::read_to_string(file).unwrap();
         let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
-        doc["meta"]["tags"]
+        doc["meta"].clone()
+    }
+
+    fn tags(file: &Path) -> Vec<String> {
+        meta(file)["tags"]
             .as_array()
             .into_iter()
             .flatten()
@@ -97,8 +101,8 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn every_shipped_workflow_has_a_group() {
+    /// Every template and example of the repository.
+    fn shipped() -> Vec<PathBuf> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut files = graphs(&root.join("examples"));
         files.extend(graphs(&root.join("assets/templates")));
@@ -109,6 +113,65 @@ mod tests {
             files.extend(graphs(&pack.path().join("examples")));
         }
         assert!(files.len() > 200, "only {} workflows found", files.len());
+        files
+    }
+
+    /// How the titles of a group name their model: one spelling each.
+    fn models(group: &str) -> &'static [&'static str] {
+        match group {
+            "FLUX.1" => &[
+                "FLUX.1 dev",
+                "FLUX.1 schnell",
+                "FLUX.1 Krea dev",
+                "FLUX.1 Kontext dev",
+            ],
+            "FLUX.2" => &["FLUX.2 dev", "FLUX.2 klein"],
+            "FLUX 3" => &["FLUX 3 Image Klein"],
+            "Krea 2" => &["Krea 2 Turbo", "Krea 2 Raw"],
+            "Qwen-Image" => &["Qwen-Image", "Qwen-Image-Edit", "Qwen-Image-Layered"],
+            "Wan" => &["Wan 2.1", "Wan 2.2"],
+            "Z-Image" => &["Z-Image Turbo", "Z-Image Base"],
+            _ => &[],
+        }
+    }
+
+    #[test]
+    fn titles_name_the_model_one_way_and_tell_workflows_apart() {
+        let mut seen = std::collections::HashMap::new();
+        let mut wrong = Vec::new();
+        for file in shipped() {
+            let title = meta(&file)["title"].as_str().unwrap_or_default().to_owned();
+            let group = named(&tags(&file)).unwrap_or(OTHER);
+            let names = match models(group) {
+                [] => vec![group],
+                names => names.to_vec(),
+            };
+            let starts = |name: &&str| {
+                title
+                    .strip_prefix(*name)
+                    .is_some_and(|r| r.starts_with(' '))
+            };
+            if ![TOOLS, TECHNICAL_TESTS, OTHER].contains(&group) && !names.iter().any(starts) {
+                wrong.push(format!("{title:?} does not start with one of {names:?}"));
+            }
+            if ["img2img", "fp8", "safetensors", "Q4_"]
+                .iter()
+                .any(|w| title.contains(w))
+            {
+                wrong.push(format!(
+                    "{title:?} names a file format or is not in plain words"
+                ));
+            }
+            if let Some(other) = seen.insert(title.to_lowercase(), file.clone()) {
+                wrong.push(format!("{title:?} is the title of {other:?} and {file:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn every_shipped_workflow_has_a_group() {
+        let files = shipped();
         let listed = all();
         let lost: Vec<_> = files
             .iter()

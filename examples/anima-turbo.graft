@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d02",
   "meta": {
-    "title": "Anima turbo 1024",
+    "title": "Anima Turbo text to image",
     "description": "An Anima turbo model or a turbo-style merge at 1024x1024: 12 Euler steps at CFG 1 (one pass per step, no negative prompt), fixed seed.",
     "tags": [
       "anima",

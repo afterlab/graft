@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f22",
   "meta": {
-    "title": "FLUX.2 klein 4B, two-reference edit",
+    "title": "FLUX.2 klein 4B edit with two pictures",
     "description": "FLUX.2 klein multi-reference editing: two pictures, each scaled to one megapixel and encoded, added as references 1 and 2 (time offsets 10 and 20), 4 steps at CFG 1.",
     "tags": [
       "flux2",

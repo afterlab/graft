@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0d053b6e-e9d6-4b8e-b0e6-78a20672721b",
   "meta": {
-    "title": "Wan 2.1 first/last frame to video (14B)",
+    "title": "Wan 2.1 first and last frame to video",
     "description": "Wan 2.1 FLF2V 14B (720p): a 33-frame clip at 1280x720 that starts on the first picture and ends on the last one, with both pictures' CLIP ViT-H features; 20 UniPC steps at CFG 5 (shift 16 from the file). Streams block by block when the model does not fit the card.",
     "tags": [
       "wan",

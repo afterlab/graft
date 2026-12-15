@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3a02",
   "meta": {
-    "title": "SAM 3 track video",
+    "title": "Track things through a clip (SAM 3)",
     "description": "Find the fox on the middle frame of a short clip and follow it forward and backward; the per-frame masks are previewed over the frames.",
     "tags": [
       "sam3",

@@ -49,8 +49,8 @@ first).
   model time 0.875 (T2V) or 0.9 (I2V). The release guidance is per expert: T2V 4 (high) and 3 (low, `cfg_2`), I2V 3.5
   and 3.5. A LoRA for an expert (such as a 4-step distillation LoRA pair) goes on that expert's Load LoRA.
 - The release's negative prompt is the templates' default.
-- Templates: Wan 2.1 text to video, Wan 2.1 image to video (14B), Wan 2.1 first/last frame to video (14B), Wan 2.2
-  text to video (A14B), Wan 2.2 image to video (A14B, 4 steps), Wan 2.2 TI2V 5B image to video. Examples:
+- Templates: Wan 2.1 text to video, Wan 2.1 image to video, Wan 2.1 first and last frame to video, Wan 2.2
+  A14B text to video, Wan 2.2 A14B image to video, 4 steps, Wan 2.2 TI2V 5B image to video. Examples:
   `examples/wan21-t2v-1.3b.graft`, `examples/wan21-i2v-14b-streamed.graft` (I2V 14B with a 10 GB VRAM budget),
   `examples/wan21-flf2v-14b.graft`, `examples/wan22-i2v-a14b-4-step.graft`, `examples/wan22-ti2v-5b-image-to-video.graft`.
 

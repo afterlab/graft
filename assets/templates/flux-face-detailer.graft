@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-b100-7a03-8d11-5f0c2b7e4a03",
   "meta": {
-    "title": "FLUX dev face detailer",
+    "title": "FLUX.1 dev face detailer",
     "description": "Generate, find every face with a detector, then redraw each one at a higher resolution (crop, image to image at a low denoise, feathered paste back) with the Detail Pass node. No inpainting model needed.",
     "tags": [
       "flux",

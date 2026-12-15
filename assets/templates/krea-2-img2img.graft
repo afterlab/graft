@@ -3,7 +3,7 @@
   "version": 1,
   "id": "971ba551-b2db-4059-bbbd-c76fb685dd0d",
   "meta": {
-    "title": "Krea 2 image to image",
+    "title": "Krea 2 Turbo image to image",
     "description": "Scale a picture to about one megapixel (sides a multiple of 16), encode it with the Qwen-Image VAE and sample it at denoise 0.6 under a prompt (Turbo: 8 steps, no guidance).",
     "tags": [
       "krea-2",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5d04",
   "meta": {
-    "title": "Depth Anything 3 depth map",
+    "title": "Depth map of a picture (Depth Anything 3)",
     "description": "One photo through Depth Anything 3: a 0..1 depth map (near = white, 1/depth, 1%-99% stretch) and a confidence map, both saved. Pick DA3-SMALL, DA3-LARGE or DA3MONO-LARGE in the model input.",
     "tags": [
       "depth",

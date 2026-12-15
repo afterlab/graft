@@ -3,7 +3,7 @@
   "version": 1,
   "id": "41ef636b-7b4b-4cbc-8df8-c7531dfb7a55",
   "meta": {
-    "title": "Krea 2 Raw text to image (28 steps)",
+    "title": "Krea 2 Raw text to image, 28 steps",
     "description": "Krea 2 Raw with diffusers' documented settings instead of the model card's: 28 steps, cond-anchored guidance 4.5, an empty negative prompt (faster than the 52-step default).",
     "tags": [
       "krea-2",

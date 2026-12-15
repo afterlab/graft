@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c81",
   "meta": {
-    "title": "MiniMax H3 reference to video with sound, 4-step turbo LoRA",
+    "title": "MiniMax H3 reference to video with sound, 4 steps",
     "description": "The h3-ref2va example with the 4-step Ref2V turbo LoRA at 4 steps: input/source.png as Picture 1, 3 s of input/speech.wav as Audio 1, 640x384, 124 frames, CFG 1.",
     "tags": [
       "h3",

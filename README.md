@@ -40,7 +40,7 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
   workflow tabs, undo history and image previews inside the nodes.
 - **Typed graphs.** Ports carry the model family, so an SDXL model cannot be wired into a FLUX node: the link is
   refused while you edit instead of failing in the middle of a run.
-- **SDXL and FLUX.1.** SDXL checkpoints (eps, v-prediction, zero-terminal SNR, detected from the file); FLUX dev
+- **SDXL and FLUX.1.** SDXL checkpoints (eps, v-prediction, zero-terminal SNR, detected from the file); FLUX.1 dev
   and schnell from bf16, fp8 or GGUF files; LoRA in kohya, LyCORIS, LoHa, LoKr and DoRA formats; ControlNet with
   six preprocessors; IP-Adapter; hires fix, tiled upscale, inpainting and face detailing with detectors and
   Segment Anything.
@@ -69,7 +69,7 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
       button you can dock to any edge.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/outputs.jpg" alt="The Outputs panel showing a FLUX schnell image of a fox in the snow, with the earlier outputs and Restore graph, Show in folder and Open with system app below">
+      <img src="docs/images/outputs.jpg" alt="The Outputs panel showing a FLUX.1 schnell image of a fox in the snow, with the earlier outputs and Restore graph, Show in folder and Open with system app below">
       <br><sub><b>Outputs.</b> Every image you made with its file, search, compare modes, and Restore graph to get
       back the workflow that made it.</sub>
     </td>

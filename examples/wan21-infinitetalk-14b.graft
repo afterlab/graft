@@ -3,7 +3,7 @@
   "version": 1,
   "id": "5f0b8e2a-6c1d-4a7e-9b3f-2d8c41e7a913",
   "meta": {
-    "title": "InfiniteTalk on Wan 2.1 I2V 14B: two clips",
+    "title": "Wan 2.1 InfiniteTalk picture and speech to video, two clips",
     "description": "InfiniteTalk (single speaker) on Wan 2.1 I2V 14B 480p: a reference picture (input/source.png) speaks a speech clip (input/speech.wav, about 6 s of one voice), two 81-frame clips at 832x480 and 25 fps, the second continuing from the first one's last 9 frames (153 frames in all), 20 Euler steps at text guidance 5 and audio guidance 4 (shift 7), chinese-wav2vec2-base speech features, the Wan 2.1 VAE; the speech is muxed into the mp4.",
     "tags": [
       "wan",

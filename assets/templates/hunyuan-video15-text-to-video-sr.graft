@@ -3,7 +3,7 @@
   "version": 1,
   "id": "2a168f80-2f3b-7020-a89f-a379cb7704fc",
   "meta": {
-    "title": "HunyuanVideo 1.5 text to video, 720p super-resolution",
+    "title": "HunyuanVideo 1.5 text to video, enlarged to 720p",
     "description": "HunyuanVideo 1.5 text to video at 848x480 (50 Euler steps at guidance 1 for the cfg-distilled files), then the release's super-resolution stage: the 720p latent upsampler brings the latent to 1280x720 and the 720p super-resolution transformer redraws the detail in 6 steps at guidance 1. For 1080p pick the 1080p upsampler and super-resolution files, 1920x1088 and 8 steps.",
     "tags": [
       "hunyuan",
