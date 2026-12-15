@@ -270,11 +270,13 @@ impl SetupScreen {
         )
     }
 
-    /// A failure: one sentence. What to do and the technical detail are in Details.
+    /// A failure: one sentence and its cause in one line (uv's root cause, the HTTP status, the
+    /// step's exit code). What to do and the full technical detail are in Details.
     fn failure_line(&self) -> Option<Div> {
         let Stage::Failed(f) = &self.stage else {
             return None;
         };
+        let reason = f.reason();
         let sentence = if f.title.ends_with('.') {
             f.title.clone()
         } else {
@@ -291,10 +293,25 @@ impl SetupScreen {
                     tk::ColorRole::Error,
                 )))
                 .child(
-                    clipped(sentence)
+                    div()
                         .flex_1()
-                        .type_role(tk::TypeRole::UiSmallStrong)
-                        .text_color(theme::color(tk::ColorRole::Error)),
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            clipped(sentence)
+                                .type_role(tk::TypeRole::UiSmallStrong)
+                                .text_color(theme::color(tk::ColorRole::Error)),
+                        )
+                        .when(!reason.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .min_w_0()
+                                    .type_role(tk::TypeRole::UiSmall)
+                                    .text_color(theme::color(tk::ColorRole::Muted))
+                                    .child(reason),
+                            )
+                        }),
                 ),
         )
     }

@@ -10,6 +10,8 @@ pub enum FailureKind {
     Offline,
     Proxy,
     Timeout,
+    /// A download that started and then dropped, or a server error answer (HTTP 5xx, 429).
+    Interrupted,
     DiskFull,
     Certificate,
     Checksum,
@@ -20,7 +22,10 @@ pub enum FailureKind {
 impl FailureKind {
     /// Network trouble that may pass: the setup retries these by itself before it gives up.
     pub fn is_transient(self) -> bool {
-        matches!(self, Self::Offline | Self::Proxy | Self::Timeout)
+        matches!(
+            self,
+            Self::Offline | Self::Proxy | Self::Timeout | Self::Interrupted
+        )
     }
 }
 
@@ -47,6 +52,101 @@ impl fmt::Display for SetupFailure {
 }
 
 impl std::error::Error for SetupFailure {}
+
+impl SetupFailure {
+    /// The cause in one line, for the dialog, the step row and the log: see [`reason`].
+    pub fn reason(&self) -> String {
+        reason(&self.detail)
+    }
+
+    /// The title with the cause after it ("Setup failed: ... (uv sync --frozen, exit status: 2)").
+    pub fn headline(&self) -> String {
+        match self.reason() {
+            r if r.is_empty() => self.title.clone(),
+            r => format!("{}: {r}", self.title),
+        }
+    }
+}
+
+const REASON_CHARS: usize = 300;
+
+/// The cause of a failure in one line, read from its detail (a uv output tail or an I/O error):
+/// the root cause uv reported (its last `Caused by:` line, else its first error line, else the
+/// last line), the HTTP status when the text has one, and the uv step with its exit code. Empty
+/// for an empty detail.
+pub fn reason(detail: &str) -> String {
+    let lines: Vec<&str> = error_part(detail)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let lower = |l: &str| l.to_ascii_lowercase();
+    let cause = lines
+        .iter()
+        .rev()
+        .find(|l| lower(l).starts_with("caused by:"))
+        .map(|l| l["caused by:".len()..].trim())
+        .or_else(|| {
+            lines
+                .iter()
+                .find(|l| lower(l).starts_with("error") || l.starts_with('×'))
+                .map(|l| {
+                    l.trim_start_matches('×')
+                        .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+                        .trim_start_matches(':')
+                        .trim()
+                })
+        })
+        .or_else(|| lines.last().copied())
+        .unwrap_or("");
+    let mut out = cause.to_string();
+    if let Some(code) = http_status(detail).filter(|c| !out.contains(c.as_str())) {
+        out = format!("{out} (HTTP {code})");
+    }
+    if let Some((cmd, status)) = uv_step(detail) {
+        out = if out.is_empty() {
+            format!("{cmd} failed ({status})")
+        } else {
+            format!("{out} ({cmd}, {status})")
+        };
+    }
+    match out.char_indices().nth(REASON_CHARS) {
+        Some((cut, _)) => format!("{}…", &out[..cut]),
+        None => out,
+    }
+}
+
+/// An HTTP error status (4xx or 5xx) the text names: "(503 Service Unavailable)", "status: 502",
+/// "status code 429", "HTTP 500".
+fn http_status(text: &str) -> Option<String> {
+    let t = text.to_ascii_lowercase();
+    let b = t.as_bytes();
+    (0..b.len().saturating_sub(2)).find_map(|i| {
+        let digits = &b[i..i + 3];
+        let next = b.get(i + 3).copied().unwrap_or(b' ');
+        if !(digits.iter().all(u8::is_ascii_digit) && (digits[0] == b'4' || digits[0] == b'5'))
+            || next.is_ascii_digit()
+            || (i > 0 && b[i - 1].is_ascii_digit())
+        {
+            return None;
+        }
+        let before = t[..i].trim_end_matches([' ', ':', '=']);
+        let named = (before.ends_with('(') && next == b' ')
+            || ["status", "status code", "http"]
+                .iter()
+                .any(|w| before.ends_with(w));
+        named.then(|| t[i..i + 3].to_string())
+    })
+}
+
+/// The uv step and its exit status from a uv failure's first line ("uv sync --frozen failed (exit
+/// status: 2):").
+fn uv_step(text: &str) -> Option<(String, String)> {
+    let line = text.lines().find(|l| l.trim_start().starts_with("uv "))?;
+    let (cmd, rest) = line.trim().split_once(" failed (")?;
+    let status = rest.split_once(')')?.0;
+    Some((cmd.to_string(), status.to_string()))
+}
 
 /// The proxy downloads go through, from the variables uv and Graft both honour.
 pub(crate) fn proxy_in_use() -> Option<(String, String)> {
@@ -87,6 +187,26 @@ const TIMEOUT: [&str; 4] = [
     "timeout",
     "deadline has elapsed",
     "os error 110",
+];
+/// A transfer that started and broke off, or a server that answered with an error.
+const INTERRUPTED: [&str; 17] = [
+    "error decoding response body",
+    "request or response body error",
+    "error reading a body from connection",
+    "unexpected eof",
+    "unexpected end of file",
+    "incomplete message",
+    "connection closed before message completed",
+    "end of file before message length reached",
+    "stream closed",
+    "http status server error",
+    "500 internal server error",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway",
+    "429 too many requests",
+    "too many requests",
+    "failed to read from stream",
 ];
 const OFFLINE: [&str; 14] = [
     "dns error",
@@ -129,6 +249,8 @@ pub fn classify(text: &str) -> FailureKind {
         FailureKind::Proxy
     } else if any(&CERT) {
         FailureKind::Certificate
+    } else if any(&INTERRUPTED) {
+        FailureKind::Interrupted
     } else if any(&OFFLINE)
         || any(&TIMEOUT)
         || t.contains("failed to fetch")
@@ -164,6 +286,10 @@ pub fn failure(
             ("The proxy did not answer".to_string(), format!("Downloads go through {via}. Check that it is running and its address is right, or unset the variable, then retry. {kept}"))
         }
         FailureKind::Timeout => ("The download timed out".to_string(), format!("The server stopped answering. Check the connection, then retry. {kept}")),
+        FailureKind::Interrupted => (
+            "A download was interrupted".to_string(),
+            format!("The connection dropped part-way, or the server answered with an error, and Graft's own retries did not get past it. Retry in a moment. {kept}"),
+        ),
         FailureKind::DiskFull => ("Not enough disk space".to_string(), format!("Free up space on the drive that holds {}, then retry.", data_dir.display())),
         FailureKind::Certificate => (
             "A secure connection could not be made".to_string(),
@@ -178,5 +304,65 @@ pub fn failure(
         title,
         hint,
         detail: detail.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DROPPED: &str = "uv sync --frozen failed (exit status: 2):
+Downloading torch (846.1MiB)
+error: Failed to download `torch==2.14.1+cu130`
+  Caused by: Request failed after 3 retries
+  Caused by: error decoding response body
+  Caused by: request or response body error";
+
+    #[test]
+    fn a_dropped_download_is_transient() {
+        let kind = classify(error_part(DROPPED));
+        assert_eq!(kind, FailureKind::Interrupted);
+        assert!(kind.is_transient());
+        let gateway = "error: Failed to fetch: `https://example.invalid/simple/torch/`
+  Caused by: HTTP status server error (502 Bad Gateway) for url (https://example.invalid/simple/torch/)";
+        assert_eq!(classify(gateway), FailureKind::Interrupted);
+        assert_eq!(
+            classify("error: No solution found when resolving dependencies"),
+            FailureKind::Conflict
+        );
+        assert!(!FailureKind::Other.is_transient());
+    }
+
+    #[test]
+    fn the_reason_names_the_cause_the_status_and_the_exit_code() {
+        assert_eq!(
+            reason(DROPPED),
+            "request or response body error (uv sync --frozen, exit status: 2)"
+        );
+        let gateway = "uv lock failed (exit status: 1):
+error: Failed to fetch: `https://example.invalid/simple/torch/`
+  Caused by: HTTP status server error (503 Service Unavailable) for url (https://example.invalid/simple/torch/)";
+        let r = reason(gateway);
+        assert!(r.starts_with("HTTP status server error (503"), "{r}");
+        assert!(r.ends_with("(uv lock, exit status: 1)"), "{r}");
+        assert_eq!(
+            http_status("status code 429 from the server"),
+            Some("429".into())
+        );
+        assert_eq!(http_status("2503 packages, 404"), None);
+        assert_eq!(
+            reason("io: permission denied (os error 13)"),
+            "io: permission denied (os error 13)"
+        );
+        assert_eq!(reason(""), "");
+        let f = failure(
+            FailureKind::Other,
+            "uv sync --frozen failed (exit status: 1):\nerror: something broke",
+            std::path::Path::new("."),
+        );
+        assert_eq!(
+            f.headline(),
+            "Setup failed: something broke (uv sync --frozen, exit status: 1)"
+        );
     }
 }

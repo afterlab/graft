@@ -311,7 +311,7 @@ impl SetupScreen {
                             b.note(
                                 Severity::Error,
                                 "setup",
-                                format!("Python setup failed: {}", f.title),
+                                format!("Python setup failed: {}", f.headline()),
                                 cx,
                             )
                         });
