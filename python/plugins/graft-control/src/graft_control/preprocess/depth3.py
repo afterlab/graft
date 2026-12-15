@@ -26,6 +26,10 @@ MAPPINGS = ["inverse", "linear"]
 NORMALISE = ["percentile", "min-max"]
 SKY_THRESHOLD = 0.3
 
+# Registry badge of the published checkpoints (a plugin header rule), so a model slot finds the file.
+g.model_rule("annotator", subtype="depth_anything_3", prefixes=["model."], description="Depth Anything 3 (DINOv2 backbone and DPT head)",
+             tensors=[{"name": "backbone.pretrained.blocks.0.attn.qkv.weight"}, {"name": "head.projects.0.weight"}])
+
 
 def build(path: Path) -> torch.nn.Module:
     if path.suffix.lower() != ".safetensors":

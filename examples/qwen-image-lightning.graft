@@ -4,7 +4,7 @@
   "id": "6a1d3e9f-2c4b-4f7a-8e15-3b9c0d2e7a42",
   "meta": {
     "title": "Qwen-Image with the Lightning 8-step LoRA",
-    "description": "Qwen-Image 2512 with the Qwen-Image-Lightning 8-step LoRA: 8 steps, CFG 1 (one pass per step), the LoRA's fixed shift mu = ln 3, 1024x1024, the transformer at a 12 GB VRAM budget (fixed seed 42). Set the LoRA file to the Lightning 8-step LoRA.",
+    "description": "Qwen-Image 2512 with the Qwen-Image-Lightning 8-step LoRA: 8 steps, CFG 1 (one pass per step), the LoRA's fixed shift mu = ln 3, 1024x1024, the transformer at a 12 GB VRAM budget (fixed seed 42). The LoRA slot takes an installed Lightning 8-step LoRA.",
     "tags": [
       "qwen-image",
       "lightning",
@@ -45,7 +45,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {
@@ -113,8 +114,9 @@
         },
         "lora": {
           "value": {
-            "name": "*",
-            "kind": "lora"
+            "name": "*lightning*8*step*",
+            "kind": "lora",
+            "arch": "qwen_image"
           }
         },
         "strength_model": {

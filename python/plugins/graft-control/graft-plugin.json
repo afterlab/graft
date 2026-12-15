@@ -3431,6 +3431,22 @@
       "description": "SD 1.x IP-Adapter (image embeds to tokens)"
     },
     {
+      "kind": "annotator",
+      "subtype": "depth_anything_3",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "backbone.pretrained.blocks.0.attn.qkv.weight"
+        },
+        {
+          "name": "head.projects.0.weight"
+        }
+      ],
+      "description": "Depth Anything 3 (DINOv2 backbone and DPT head)"
+    },
+    {
       "kind": "identity_adapter",
       "arch": "sdxl",
       "subtype": "pulid",
@@ -3463,7 +3479,13 @@
       "subtype": "eva02_clip",
       "tensors": [
         {
-          "name": "visual.patch_embed.proj.weight"
+          "name": "visual.patch_embed.proj.weight",
+          "shape": [
+            1024,
+            3,
+            14,
+            14
+          ]
         },
         {
           "name": "visual.blocks.0.attn.inner_attn_ln.weight"
@@ -3504,5 +3526,5 @@
     }
   ],
   "manifest_hash": "28d983292dd6172103294068b110c05f52b032091bd129aee2f0325f1573c1a4",
-  "code_hash": "62b8e4f37bbe5a37065f279a1d32a6d793141668581dcb1a70d822004958d946"
+  "code_hash": "d04aea80c2ec0d05c4160a70722dbce5018fca3bc55910286440406aed4dfc8b"
 }

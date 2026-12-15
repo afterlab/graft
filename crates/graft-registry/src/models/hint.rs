@@ -81,7 +81,7 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
         "segmenters" => ("segmenter", None),
         "matting" => ("matting", None),
         "captioners" => ("captioner", None),
-        "identity" => ("identity_adapter", None),
+        "identity" | "instantid" => ("identity_adapter", None),
         "annotators" => {
             return FolderHint {
                 kind: Some("annotator".into()),

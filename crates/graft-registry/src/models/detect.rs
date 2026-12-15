@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 13;
+pub(crate) const DETECT_VERSION: u32 = 14;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -61,14 +61,17 @@ pub(crate) fn detect_with(
     // recognises and files a built-in rule names but lists unsupported (another family, a variant).
     let mut d = match builtin {
         Some(d) if d.unsupported.is_none() => d,
+        // A LoRA rule names the modules a LoRA trains, which the model itself has too: it only applies to adapter files.
         other => plugin_rules
             .iter()
+            .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
             .find_map(|r| r.apply(h))
             .or(other)
             .unwrap_or_else(|| unrecognised(h, hint)),
     };
     d.dtype = h.dominant_dtype();
     flux_lineage(&mut d, hint);
+    vae_lineage(&mut d, hint);
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();
     }
@@ -105,8 +108,18 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     d.subtype = Some("eva02_clip".into());
                     return d;
                 }
+                // InstantID's adapter is released as a pickle only (`ip-adapter.bin`), read weights-only by the control plugin.
+                ("identity_adapter", _) if hint.name.as_deref().is_some_and(is_instantid) => {
+                    let mut d = Detected::new(
+                        "identity_adapter",
+                        "pickle in an identity folder named as InstantID's adapter (never parsed here; read weights-only)",
+                    )
+                    .arch("sdxl");
+                    d.subtype = Some("instantid".into());
+                    return d;
+                }
                 _ => d.unsupported(
-                    "pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders, and not an EVA02-CLIP file in clip_vision (never parsed)",
+                    "pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision nor an InstantID adapter in identity (never parsed)",
                 ),
             }
         }
@@ -128,9 +141,25 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
     d
 }
 
-/// `EVA02_CLIP_L_336_psz14_s6B.pt` and its siblings, by the lower-cased file name.
+/// `EVA02_CLIP_L_336_psz14_s6B.pt` and its siblings, by the lower-cased file name. The other sizes of the
+/// release (B, E) are not PuLID's encoder.
 fn is_eva02_clip(name: &str) -> bool {
-    name.replace('-', "_").starts_with("eva02_clip")
+    name.replace('-', "_").starts_with("eva02_clip_l_")
+}
+
+/// InstantID's adapter by the lower-cased file name: the release's `ip-adapter.bin`, or a name that says InstantID.
+fn is_instantid(name: &str) -> bool {
+    let name = name.replace(['-', '_', ' '], "");
+    name.starts_with("ipadapter.") || name.contains("instantid")
+}
+
+/// Whether the tensor names are an adapter's (LoRA, LoKr, LoHa or weight differences).
+fn is_adapter(h: &Header) -> bool {
+    h.tensors.keys().any(|k| {
+        ["lora", "lokr", "hada", ".diff"]
+            .iter()
+            .any(|w| k.contains(w))
+    })
 }
 
 fn unrecognised(h: &Header, hint: &FolderHint) -> Detected {
@@ -156,6 +185,9 @@ fn sdxl_checkpoint(h: &Header) -> Option<Detected> {
         });
     }
     let (rule, d) = match width {
+        Some(2816) if unet_inputs(h).is_some_and(|n| n != 4) => {
+            return Some(special_unet(h, "SDXL").arch("sdxl"));
+        }
         Some(2816) => (
             "SDXL checkpoint: conditioner.embedders.1 resblocks + label_emb (2816 inputs)",
             None,
@@ -189,6 +221,23 @@ fn sdxl_checkpoint(h: &Header) -> Option<Detected> {
     Some(det)
 }
 
+/// Input channels of an LDM UNet: 4, or more when the model takes a mask or a picture beside the latent.
+fn unet_inputs(h: &Header) -> Option<u64> {
+    find(h, MODEL_PREFIXES, "input_blocks.0.0.weight").and_then(|(_, t)| t.shape.get(1).copied())
+}
+
+/// An inpainting (9 channels) or InstructPix2Pix (8) checkpoint: a plain sampler cannot feed it.
+fn special_unet(h: &Header, family: &str) -> Detected {
+    let n = unet_inputs(h).unwrap_or(0);
+    Detected::new(
+        "checkpoint",
+        format!("{family} checkpoint: input_blocks.0.0.weight takes {n} channels"),
+    )
+    .unsupported(format!(
+        "{family} inpainting or editing checkpoint (its UNet takes {n} channels; the text-to-image checkpoints run)"
+    ))
+}
+
 /// `v`, `v_ztsnr`, `edm_v` or `eps`, with the marker that decided it.
 fn prediction(h: &Header) -> (&'static str, &'static str) {
     if h.tensor("edm_vpred.sigma_max").is_some() {
@@ -214,6 +263,9 @@ fn sd15_checkpoint(h: &Header) -> Option<Detected> {
     .1;
     if cross.shape.get(1) != Some(&768) || !h.has_prefix("cond_stage_model.transformer.") {
         return None;
+    }
+    if unet_inputs(h).is_some_and(|n| n != 4) {
+        return Some(special_unet(h, "SD 1.x").arch("sd15"));
     }
     let (prediction, marker) = prediction(h);
     let mut det = Detected::new(
@@ -319,6 +371,32 @@ fn flux_lineage(d: &mut Detected, hint: &FolderHint) {
     };
     d.arch = Some(graft_types::ArchId::new(arch));
     d.rule = format!("{} (file name says {word})", d.rule);
+}
+
+/// The SD 1.x autoencoder has the SDXL one's shapes (another latent scale), and the SD 3 one FLUX.1's
+/// (other latents): only the file name tells them apart.
+fn vae_lineage(d: &mut Detected, hint: &FolderHint) {
+    let (Some(name), "vae", Some(arch)) = (
+        hint.name.as_deref(),
+        d.kind.as_str(),
+        d.arch.as_ref().map(|a| a.as_str().to_owned()),
+    ) else {
+        return;
+    };
+    let says = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    if arch == "sdxl"
+        && !name.contains("xl")
+        && says(&[
+            "ft-mse", "ft-ema", "ft_mse", "ft_ema", "840000", "560000", "sd15", "sd1.5", "sd_1.5",
+            "sd-v1", "v1-5",
+        ])
+    {
+        d.arch = Some(graft_types::ArchId::new("sd15"));
+        d.rule = format!("{} (file name says SD 1.x)", d.rule);
+    } else if arch == "flux1" && says(&["sd3", "sd_3", "sd-3"]) {
+        d.arch = None;
+        d.unsupported = Some("SD 3 autoencoder (by the file name; the family does not run)".into());
+    }
 }
 
 /// KL autoencoders: 4 latent channels is the SD family (taken as `sdxl`), 16 the FLUX autoencoder.
@@ -460,6 +538,7 @@ mod pickle_tests {
         // any other pickle there, and the same file elsewhere, stays unsupported
         for path in [
             "clip_vision/pytorch_model.bin",
+            "clip_vision/EVA02_CLIP_B_psz16_s8B.pt",
             "checkpoints/EVA02_CLIP_L_336_psz14_s6B.pt",
         ] {
             assert!(entry(path).detected.unsupported.is_some(), "{path}");

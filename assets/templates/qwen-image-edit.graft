@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "diffusion_model",
             "arch": "qwen_image"
           }
@@ -40,7 +40,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {

@@ -125,6 +125,19 @@ fn ipadapter(h: &Header) -> Option<Detected> {
         let plus = h.tensor("image_proj.latents").is_some()
             && h.tensor("image_proj.proj_in.weight").is_some();
         let base = h.tensor("image_proj.proj.weight").is_some();
+        // InstantID's resampler reads a 512-wide face embedding, not CLIP features.
+        let face = h
+            .tensor("image_proj.proj_in.weight")
+            .is_some_and(|t| t.shape.get(1) == Some(&512));
+        if plus && face && k.shape.get(1) == Some(&2048) {
+            let mut d = Detected::new(
+                "identity_adapter",
+                "InstantID adapter: image_proj.proj_in (512 in) + to_k_ip (2048 in)",
+            )
+            .arch("sdxl");
+            d.subtype = Some("instantid".into());
+            return Some(d);
+        }
         return Some(match (k.shape.get(1).copied(), plus, base) {
             (Some(2048), true, _) => tagged(
                 "sdxl_plus",

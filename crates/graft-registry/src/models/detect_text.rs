@@ -1,4 +1,4 @@
-//! Text encoder rules: CLIP-L and T5-XXL (safetensors and GGUF).
+//! Text encoder rules: CLIP-L, T5-XXL and umT5-XXL (safetensors and GGUF).
 
 use super::{Detected, Header, detect::find};
 
@@ -41,6 +41,7 @@ fn t5(h: &Header) -> Option<Detected> {
     let q = h.tensor("encoder.block.0.layer.0.SelfAttention.q.weight")?;
     Some(t5_result(
         q.shape.first().copied().unwrap_or(0),
+        is_umt5(h, "shared.weight"),
         "T5 encoder: encoder.block.0.layer.0.SelfAttention.q.weight",
     ))
 }
@@ -57,13 +58,24 @@ fn t5_gguf(h: &Header) -> Option<Detected> {
         .unwrap_or(0);
     Some(t5_result(
         width,
+        is_umt5(h, "token_embd.weight"),
         &format!("T5 encoder: GGUF architecture {arch}"),
     ))
 }
 
-fn t5_result(d_model: u64, rule: &str) -> Detected {
+/// umT5-XXL (Wan) has T5-XXL's layers and another vocabulary: 256384 tokens against 32128.
+fn is_umt5(h: &Header, embedding: &str) -> bool {
+    h.tensor(embedding)
+        .is_some_and(|t| t.shape.contains(&256_384))
+}
+
+fn t5_result(d_model: u64, umt5: bool, rule: &str) -> Detected {
     let mut d = Detected::new("text_encoder", format!("{rule}, d_model {d_model}"));
-    if d_model == 4096 {
+    if d_model == 4096 && umt5 {
+        d.subtype = Some("umt5_xxl".into());
+        d.rule = format!("{}, umT5's vocabulary", d.rule);
+        d
+    } else if d_model == 4096 {
         d.subtype = Some("t5xxl".into());
         d
     } else {

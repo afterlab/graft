@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -81,8 +81,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*edit*",
-            "kind": "lora"
+            "name": "*edit*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {

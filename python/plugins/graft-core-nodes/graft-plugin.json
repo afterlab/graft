@@ -5065,6 +5065,7 @@
         {
           "name": "method",
           "ty": "String",
+          "description": "bilinear and bislerp soften fine detail more than bicubic: with SDXL give the second pass a denoise of 0.6 or more after them, or it can leave horizontal streaks in textures (bicubic is clean at 0.5).",
           "constraints": {
             "choices": [
               "nearest",
@@ -14060,6 +14061,48 @@
       "description": "Anima ControlNet-LLLite"
     },
     {
+      "kind": "annotator",
+      "subtype": "florence2",
+      "tensors": [
+        {
+          "name": "image_projection"
+        },
+        {
+          "name": "vision_tower.blocks.0.0.channel_block.channel_attn.fn.qkv.weight"
+        },
+        {
+          "name": "language_model.model.decoder.layers.0.self_attn.k_proj.weight"
+        }
+      ],
+      "description": "Florence-2 (DaViT vision tower and BART text decoder)"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "wd_tagger",
+      "tensors": [
+        {
+          "name": "patch_embed.proj.weight",
+          "shape": [
+            1024,
+            3,
+            14,
+            14
+          ]
+        },
+        {
+          "name": "blocks.0.mlp.fc1_g.weight"
+        },
+        {
+          "name": "head.weight",
+          "shape": [
+            null,
+            1024
+          ]
+        }
+      ],
+      "description": "WD EVA02 large tagger (tag classifier)"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "gemma3_12b",
       "prefixes": [
@@ -15393,6 +15436,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "a5b7f9342edcadba8295d0129f765aa2b8f2d6bc5677a17a75742cb92b745ad1",
-  "code_hash": "4fb6ae6f196e22080618b911969c7e41c49ec7306f23bfa049357099ac3c3e02"
+  "manifest_hash": "f2b8ddd2e8dc42cf7d86484177b3b8a90ed2b0c1760ef77c9c704d2c13abd47b",
+  "code_hash": "c0a5b53ba9a49abc1067365c0213406ae2a2110a8643dde4f7dc4cb599a85040"
 }
