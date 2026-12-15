@@ -33,8 +33,9 @@ a first set of project and batch features.
   recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
   Character and Save Character nodes; project folders, where a workflow saved in a project writes to its own
   outputs folder.
-- **Finding workflows.** The Workflows panel lists your own workflows and project folders first, then the templates and
-  examples grouped by model family, with the technical tests folded at the end; one search covers all of them.
+- **Finding workflows.** The Workflows panel lists your own workflows and project folders first, open, then the templates
+  and examples grouped by model family, folded, with the technical tests at the end. Folding is remembered, the group of
+  the workflow on screen is open, and one search covers all of them, folded or not.
 - **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
 
 ### Changed
@@ -43,6 +44,8 @@ a first set of project and batch features.
   SCAIL-2, Animate, S2V, and the high and low noise experts), so an example takes the right one, with the LoRA of the same
   expert, when all of them are installed. The model browser shows the variant.
 - The Wan examples use the Wan autoencoder when the Qwen-Image one, which has the same layout, is installed too.
+- Templates and examples are named one way: the model, always spelled the same, then what the workflow does. Where a
+  template and an example do the same thing, the title says how they differ.
 
 ### Fixed
 
@@ -54,7 +57,15 @@ a first set of project and batch features.
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.
 - Templates and examples no longer open with one node lying on another.
-- A Pick node that waits for a choice shows its candidates clearly and says "pick one".
+- A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked
+  candidate is the one highlighted and shown large.
+- 2.5D parallax shows one subject in front of a background that goes on behind it: no second, torn copy of the subject
+  beside it when the camera moves.
+- LTX-2.5 audio latents have one layout on both sides of the audio-video join, so sound from a file can be joined,
+  sampled and decoded.
+- Auto-reframe on a clip without a face or subject stays in the centre, and glides over frames where the subject is not
+  found instead of jumping.
+- Scope titles are written in full in a small viewer.
 - The viewer's video uses the full width of the panel, the pixel readout wraps in a narrow one, and the menus of the
   viewer's buttons open under them. A search in the Workflows panel starts at the top of its results.
 
