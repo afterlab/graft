@@ -322,7 +322,7 @@ pub fn slider_track_span(node: &CanvasNode, input: usize) -> (f32, f32) {
 /// The number beside a slider on a card.
 pub fn slider_number_rect(node: &CanvasNode, input: usize) -> Option<Bounds<f32>> {
     let row = node.inputs.get(input).filter(|r| rows::captioned(r) && matches!(r.widget, Some(WidgetKind::Slider { .. })))?;
-    let b = Some(control_rect(node, input)).filter(|_| input_visible(node, input))?;
+    let b = input_visible(node, input).then(|| control_rect(node, input))?;
     let left = b.right() - slider_number_width(row, b.size.width);
     Some(Bounds::from_corners(point(left, b.top()), b.bottom_right()))
 }

@@ -4,7 +4,7 @@ use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, TestAppContext, px, size};
 
 use super::{CompareMode, CompareView};
-use crate::media::{MediaSource, video::PlayerLayout};
+use crate::media::video::PlayerLayout;
 
 #[gpui_kit::test]
 fn the_opacity_is_kept_as_typed(cx: &mut TestAppContext) {
@@ -16,8 +16,8 @@ fn the_opacity_is_kept_as_typed(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|window, cx| {
         let compare = cx.new(|cx| {
             let mut v = CompareView::new(PlayerLayout::node_body(), cx);
-            let file = |name: &str| vec![MediaSource::from_path(name)];
-            v.set_images(file("a.png"), file("b.png"), CompareMode::Onion, cx);
+            // No pictures: they would be read on a thread of their own, which a test window does not allow.
+            v.set_images(Vec::new(), Vec::new(), CompareMode::Onion, cx);
             v
         });
         view = Some(compare.clone());

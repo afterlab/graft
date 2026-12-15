@@ -141,7 +141,7 @@ impl CanvasView {
         let doc = self.editor.doc();
         match doc.node(self.editor.scope(), &NodeId::new(target.node.as_ref()))?.inputs.get(&PortName::new(target.port.as_ref())) {
             Some(Input::Const { value }) if !value.is_null() => value.as_f64(),
-            _ => Some(row.value.as_f64()).filter(|_| !row.empty),
+            _ => (!row.empty).then(|| row.value.as_f64()),
         }
     }
 
