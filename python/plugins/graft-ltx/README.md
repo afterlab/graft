@@ -49,8 +49,10 @@ LTX-2.x Community License and are never bundled.
 - Image to video: Frame guide (frame 0, strength 1) -> LTX frame guides; two stages: LTX latent upscale (spatial) then a second Sampler on
   Custom sigmas `0.909375, 0.725, 0.421875, 0.0` with the guides applied again at the new size (`examples/ltx-2.5-i2v-two-stage.graft`).
 - Audio to video: VAE encode audio -> Join audio-video latent (with the video part of an Empty LTX-2.5 latent) -> Audio-video part
-  sampling (part audio, denoise 0) on the model: the audio is kept and the video follows it. Video to audio: the same with the part
-  video at denoise 0.
+  sampling (part audio, denoise 0) on the model: the audio is kept and the video follows it (`examples/ltx-2.5-audio-to-video.graft`).
+  Video to audio: the same with the part video at denoise 0 (`examples/ltx-2.5-video-to-audio.graft`).
+- IC-LoRA control: Load LoRA (the IC-LoRA) on the model; the control video (canny, depth or pose, matching the LoRA) as a Frame
+  guide with role control -> LTX frame guides -> Sampler (`examples/ltx-2.5-ic-lora-control.graft`).
 - DFR (`examples/ltx-2.5-dfr.graft`): LTX DFR pass at half size (the clip padded to whole segments of 3 or 4 latent frames,
   one generated keyframe at every segment border, the 8 distilled sigmas) -> LTX DFR upscale (spatial file, keyframes upscaled)
   -> LTX DFR pass at full size (0.909375, 0.725, 0.421875; an IC-LoRA reference may be wired) -> LTX DFR temporal refine once
