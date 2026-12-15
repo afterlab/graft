@@ -34,6 +34,27 @@
     "ops"
   ],
   "$defs": {
+    "ArchFrom": {
+      "description": "A model picker's architecture taken from another input's value (`WidgetHint::Model::arch_from`).",
+      "type": "object",
+      "properties": {
+        "archs": {
+          "description": "That input's values and the architecture (or detected sub-type, `qwen3vl_8b`) each one asks for.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "input": {
+          "description": "The node input whose constant value chooses the architecture (`family`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input",
+        "archs"
+      ]
+    },
     "Bank": {
       "description": "A wildcard bank carried by the document.",
       "anyOf": [
@@ -2148,6 +2169,17 @@
                     "null"
                   ],
                   "default": null
+                },
+                "arch_from": {
+                  "description": "The architecture the picker filters by follows another input of the node (a text encoder's\n`family`): that input's value is looked up in `archs`; a value not listed leaves `arch`.",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ArchFrom"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "kind": {
                   "type": "string"

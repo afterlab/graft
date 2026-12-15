@@ -466,6 +466,10 @@ pub enum WidgetHint {
         kind: ModelKind,
         #[serde(default)]
         arch: Option<ArchId>,
+        /// The architecture the picker filters by follows another input of the node (a text encoder's
+        /// `family`): that input's value is looked up in `archs`; a value not listed leaves `arch`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arch_from: Option<ArchFrom>,
     },
     /// On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling
     /// `start_frame` / `frame_count` / `every_nth` inputs when present.
@@ -477,6 +481,15 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+}
+
+/// A model picker's architecture taken from another input's value (`WidgetHint::Model::arch_from`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ArchFrom {
+    /// The node input whose constant value chooses the architecture (`family`).
+    pub input: PortName,
+    /// That input's values and the architecture (or detected sub-type, `qwen3vl_8b`) each one asks for.
+    pub archs: BTreeMap<String, ArchId>,
 }
 
 impl WidgetHint {
@@ -494,6 +507,7 @@ impl WidgetHint {
             Type::ModelFile(kind) | Type::ModelDir(kind) => Self::Model {
                 kind: kind.clone(),
                 arch: None,
+                arch_from: None,
             },
             Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
                 "image" => Self::Image {},

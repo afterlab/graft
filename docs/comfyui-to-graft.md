@@ -10,7 +10,7 @@ Graft opens its own `.graft` files. A ComfyUI workflow is rebuilt on the canvas 
 
 ## Your model folders work as they are
 
-Add the `ComfyUI/models` folder in Edit > Preferences > General > Model folders (see
+Add the `ComfyUI/models` folder in Edit > Preferences > Models > Model folders (see
 [Getting started](getting-started.md#tell-graft-where-your-models-are)). Graft reads files where they are and
 never copies or moves them. The folder names (`checkpoints`, `loras`, `vae`, `diffusion_models`,
 `text_encoders`, `upscale_models`, `controlnet`, ...) tell Graft the kind of a file; the file header tells it

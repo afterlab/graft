@@ -83,6 +83,63 @@ def _rules() -> None:
 
 _rules()
 
+# Text encoders Graft downloads for a family's slot: the starter files (starters.toml), pinned. A template's open slot
+# (`*` with the slot's sub-type) that no installed file fits names one of these and offers it.
+_DOWNLOADS = (
+    ("qwen3vl-8b-int8", "Qwen3-VL-8B text encoder (int8)", "qwen3vl_8b", "Comfy-Org/Qwen-Image-2.1",
+     "aacf31a6d48e707f352ecba714cee0680da3479b", "text_encoders/qwen3vl_8b_int8_convrot.safetensors", 9350798360,
+     "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+     {"name": "qwen-research", "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+      "note": "read the licence before commercial use"}),
+    ("qwen3vl-4b-int8", "Qwen3-VL-4B text encoder (int8)", "qwen3vl_4b", "Comfy-Org/Krea-2",
+     "588feaf955b08b9ac4723eeb751752ab045dba71", "text_encoders/qwen3vl_4b_int8_convrot.safetensors", 4858559240,
+     "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+     {"name": "krea-2-community-license", "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
+      "note": "read the licence before commercial use"}),
+    ("qwen3-4b", "Qwen3-4B text encoder", "qwen3_4b", "Comfy-Org/Z-Image-Turbo",
+     "6fc90a3b1b653e935a0d175e260736de25b84df5", "split_files/text_encoders/qwen_3_4b.safetensors", 8044982048,
+     "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+     {"name": "apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0"}),
+)
+for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOADS:
+    g.declare_model(id=_id, title=_title, kind="text_encoder", arch=_subtype, license=_license,
+                    description=f"{_title} for the families whose text slot reads {_subtype}.",
+                    huggingface={"repo": _repo, "revision": _rev, "patterns": [_path]},
+                    files=[{"path": _path, "size": _size, "sha256": _sha}])
+
+
+def _subtype_label(subtype: str) -> str:
+    """`qwen3vl_8b` -> `Qwen3-VL-8B`, `qwen3_06b` -> `Qwen3-0.6B`."""
+    fam = family_of_subtype(subtype)
+    if fam is None:
+        return subtype
+    size = subtype[len(FAMILIES[fam].short) + 1:].split("_")[0]
+    size = ("0." + size[1:] if size.startswith("0") else size).upper()
+    return f"{FAMILIES[fam].title}-{size}"
+
+
+# Text encoders of other runtimes, by a tensor only they have (any key prefix).
+_OTHER_KINDS = (("text_model.encoder.layers.", "a CLIP text encoder"), ("encoder.block.0.layer.0.SelfAttention.q.weight", "a T5 encoder"))
+
+
+def _refuse_other_kind(name: str, path: Path, family: str) -> None:
+    """A CLIP or T5 file picked for a decoder-LLM slot: say what the file is and which encoder the family needs."""
+    if path.suffix.lower() != ".safetensors":
+        return
+    try:
+        from safetensors import safe_open
+
+        with safe_open(str(path), "pt") as f:
+            keys = list(f.keys())
+    except Exception:  # noqa: BLE001 - not readable here: inspect() reports it
+        return
+    what = next((label for marker, label in _OTHER_KINDS if any(marker in k for k in keys)), None)
+    if what is None:
+        return
+    spec = find_family(family)
+    want = " or ".join(dict.fromkeys(_subtype_label(s.subtype) for s in decoder_slots(family))) or "a decoder-LLM"
+    raise g.UserError(f"{name} is {what}; {spec.title if spec else family} needs a {want} text encoder")
+
 
 def _slot_for(arch: str, info: EncoderInfo) -> TextSlot:
     slots = decoder_slots(arch)
@@ -128,7 +185,8 @@ def _bytes(path: Path, info: EncoderInfo, layers: int, storage: str) -> int:
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
     type_params={"A": g.arch(from_input="family")},
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>",
+           widget=g.w.model("text_encoder", arch_from=("family", {a: decoder_slots(a)[0].subtype for a in ARCHS}))),
         In("family", "String", default=ARCHS[0] if ARCHS else "", choices=ARCHS or None, const_only=True,
            description="The model family this encoder conditions (its text slot decides the recipe and depth)."),
         In("mmproj", "ModelFile<text_encoder>", optional=True, advanced=True,
@@ -156,6 +214,7 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
     if not family:
         raise g.UserError("choose the model family this text encoder is for")
     path = ctx.resolve_model(file)
+    _refuse_other_kind(file.name or path.name, path, family)
     slots = decoder_slots(family)
     prefer = family_of_subtype(slots[0].subtype) if slots else None
     try:

@@ -49,7 +49,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Select {} => choices(&c.choices),
         WidgetHint::Toggle {} => WidgetKind::Toggle,
         WidgetHint::Seed {} => WidgetKind::Seed,
-        WidgetHint::Model { kind, arch } => model(kind.as_str(), arch.as_ref().map(|a| a.as_str()), matches!(ty, Some(Type::ModelDir(_)))),
+        WidgetHint::Model { kind, arch, .. } => model(kind.as_str(), arch.as_ref().map(|a| a.as_str()), matches!(ty, Some(Type::ModelDir(_)))),
         WidgetHint::Prompt {} => WidgetKind::Prompt,
         WidgetHint::Color { .. } => WidgetKind::Color,
         WidgetHint::Image {} => WidgetKind::File { kind: FileKind::Image, extensions: extensions(&[]) },

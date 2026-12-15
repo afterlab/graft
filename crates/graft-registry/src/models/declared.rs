@@ -55,6 +55,7 @@ impl DeclaredEntry {
         DeclaredModelRef {
             plugin: self.plugin.to_string(),
             model: self.model.id.clone(),
+            title: self.model.title.clone(),
         }
     }
     /// The reference a graph stores for this model.
@@ -150,7 +151,8 @@ impl ModelRegistry {
     }
 
     /// The declared model a reference can be downloaded as: its `plugin` source, its content hash, or
-    /// its name.
+    /// its name; for an open slot (a pattern name: examples, templates) the first declared model of its
+    /// kind whose architecture is the one the slot asks for (a text encoder's sub-type: `qwen3vl_8b`).
     pub fn declared_for(&self, m: &ModelRef) -> Option<DeclaredEntry> {
         let s = self.inner.state.read().expect("registry state");
         let by_source = m.sources.iter().find_map(|src| match src {
@@ -170,6 +172,18 @@ impl ModelRegistry {
                 s.declared
                     .iter()
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
+            })
+            .or_else(|| {
+                let arch = m
+                    .arch
+                    .as_ref()
+                    .filter(|_| super::open_slots::is_pattern(&m.name))?;
+                s.declared.iter().find(|d| {
+                    d.model.kind == m.kind
+                        && d.model.folder == m.folder
+                        && d.model.arch.as_ref() == Some(arch)
+                        && super::open_slots::glob(&m.name, &d.name)
+                })
             })
             .cloned()
     }

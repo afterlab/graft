@@ -98,8 +98,9 @@ No category holds more than about 15 nodes directly. Every model loader declares
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
 `pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
-`file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
-badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
+`file {extensions}`, `model {kind, arch?, arch_from?: {input, archs}}` (model picker filtered by kind and arch, with registry
+badges; `arch_from` takes the arch from another input's value, `archs` mapping each value to an arch or detected sub-type:
+LoadTextEncoder's file list follows its `family`), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
 playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,

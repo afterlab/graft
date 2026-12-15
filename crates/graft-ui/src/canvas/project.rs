@@ -80,7 +80,13 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
-                    let widget = values::widget_for(p, ty.as_ref());
+                    let mut widget = values::widget_for(p, ty.as_ref());
+                    // A picker whose architecture follows another input (a text encoder's family) filters by that input's value.
+                    if let (Some(WidgetKind::Model { arch, .. }), Some(WidgetHint::Model { arch_from: Some(from), .. })) = (widget.as_mut(), p.widget.as_ref())
+                        && let Some(a) = constant(node, &from.input).or_else(|| spec.input_port(&from.input).and_then(|q| q.default.as_ref())).and_then(|v| v.as_str()).and_then(|v| from.archs.get(v))
+                    {
+                        *arch = Some(SharedString::from(a.as_str().to_owned()));
+                    }
                     let value = widget.as_ref().map_or(Value::Int(0), |k| pin(k, values::value_of(k, json)));
                     let mut row = InputRow::new(port(&name, p.label.as_deref(), &p.ty, ty, p.optional), widget, value);
                     row.advanced = p.advanced;

@@ -68,6 +68,16 @@ if [ -n "${SMOKE_TORCH_INDEX:-}" ]; then
 else
   grep -q "PyTorch CPU build: nvidia-smi was not found" "$scratch/plan.txt"
 fi
+# The CPU build comes from the CPU wheel index alone: none of the CUDA wheels a CUDA lock lists (on Linux
+# torch's nvidia-* and triton dependencies, about 2.7 GB). The plan's PyTorch step stays under 400 MB.
+torch_line=$(grep -E "^  PyTorch .*CPU only build" "$scratch/plan.txt" | head -1 || true)
+torch_mb=$(printf '%s\n' "$torch_line" | sed -nE 's/.* ([0-9.]+) (kB|MB|GB)  .*/\1 \2/p' \
+  | awk '{ m = $1; if ($2 == "GB") m *= 1000; if ($2 == "kB") m /= 1000; printf "%d", m }')
+if [ -z "$torch_mb" ] || [ "$torch_mb" -ge 400 ]; then
+  echo "the plan's PyTorch CPU build is not under 400 MB: ${torch_line:-no PyTorch CPU build line}"
+  exit 1
+fi
+echo "PyTorch CPU build in the plan: $torch_mb MB"
 
 step "graft env sync"
 graft env sync 2>&1 | tee "$scratch/sync.txt"
@@ -75,6 +85,12 @@ graft env sync 2>&1 | tee "$scratch/sync.txt"
 step "graft env status"
 graft env status | tee "$scratch/status.txt"
 grep -q "Ready" "$scratch/status.txt"
+# ... and the sync installed no CUDA library wheels.
+cuda_dirs=$(find "$scratch/data" -type d -path "*site-packages/nvidia" 2>/dev/null | head -3)
+if [ -n "$cuda_dirs" ]; then
+  echo "the CPU environment has CUDA library wheels installed: $cuda_dirs"
+  exit 1
+fi
 if grep -qv "Ready" "$scratch/status.txt"; then
   echo "an environment is not ready after the sync"
   exit 1

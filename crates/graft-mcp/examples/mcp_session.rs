@@ -212,10 +212,27 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
         ]}),
     )
     .await?;
+    heading("edit_graph: the tool description's examples, then an older client's ty with no scope");
+    c.call(
+        "edit_graph",
+        json!({"ops": [
+            {"op": "add_node", "scope": "root", "id": "latent", "type": "graft.core@1.0/EmptyLatent", "inputs": {"arch": {"value": "flux1"}}},
+            {"op": "connect", "scope": "root", "from": "latent:latent", "to": "sampler:latent"},
+            {"op": "set_input", "scope": "root", "to": "sampler:steps", "value": 20},
+            {"op": "expose_input", "input": {"name": "steps", "type": "Int", "bind": ["sampler:steps"]}},
+            {"op": "add_node", "id": "decode", "ty": "graft.core@1.0/VAEDecode"},
+            {"op": "expose_output", "output": {"name": "image", "from": "decode:image"}}
+        ]}),
+    )
+    .await?;
     c.call("get_graph", json!({"doc": doc})).await?;
-    heading("search_nodes, describe_node (an unknown type is a tool error)");
+    heading(
+        "search_nodes (type), describe_node (an unknown type is a tool error; ty is read as type)",
+    );
     c.call("search_nodes", json!({"query": "sampler"})).await?;
     c.call("describe_node", json!({"type": "graft.core@1.0/Nope"}))
+        .await?;
+    c.call("describe_node", json!({"ty": "graft.core@1.0/Nope"}))
         .await?;
 
     heading("set_selection (flat form, then the nested SelectOp object), validate_graph");

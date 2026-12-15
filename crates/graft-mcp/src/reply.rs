@@ -61,10 +61,27 @@ impl Reply {
 impl From<CoreError> for Reply {
     fn from(e: CoreError) -> Self {
         let mut r = Reply::error(e.to_string());
-        if let Ok(s) = serde_json::to_string(&e) {
-            r.content.push(ContentBlock::text(s));
+        if let Ok(mut v) = serde_json::to_value(&e) {
+            type_key(&mut v);
+            r.content.push(ContentBlock::text(v.to_string()));
         }
         r
+    }
+}
+
+/// Type fields are `type` in every MCP result, as in graph documents (the core's errors say `ty`).
+fn type_key(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(o) => {
+            if !o.contains_key("type")
+                && let Some(t) = o.remove("ty")
+            {
+                o.insert("type".into(), t);
+            }
+            o.values_mut().for_each(type_key);
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(type_key),
+        _ => {}
     }
 }
 

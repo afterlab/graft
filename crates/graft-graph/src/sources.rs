@@ -47,6 +47,9 @@ pub enum ModelStatus {
 pub struct DeclaredModelRef {
     pub plugin: String,
     pub model: String,
+    /// Its title (`Qwen3-VL-8B text encoder`), for "needs …" when a pattern reference finds no file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 /// Read-only view of the model registry: the detected architecture of a referenced file.

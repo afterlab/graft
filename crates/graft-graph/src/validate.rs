@@ -350,10 +350,18 @@ fn check_constant(
                     ),
                     None => "Locate the file or download it".to_owned(),
                 };
+                // An open slot (a template's `*`) with a declared model of its kind and architecture
+                // names what it needs.
+                let message = match &declared {
+                    Some(d) if m.name.contains('*') && !d.title.is_empty() => {
+                        format!("needs {}: {}", d.title, m.not_installed())
+                    }
+                    _ => m.not_installed(),
+                };
                 let d = out.push(
                     Severity::Warning,
                     "model.missing",
-                    m.not_installed(),
+                    message,
                     scope,
                     Some(id),
                     Some(port),

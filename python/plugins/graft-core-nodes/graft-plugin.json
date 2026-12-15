@@ -1135,7 +1135,7 @@
       "version": "1.0",
       "title": "Empty latent",
       "category": "latent/empty",
-      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height. A size off the family's pixel step (8, 16 for FLUX) is sampled at the next valid size up; the VAE decode's `crop_to` crops it back (an interface size input sets it).",
       "inputs": [
         {
           "name": "arch",
@@ -1169,6 +1169,12 @@
               "1344x768",
               "640x1536",
               "1536x640",
+              "1920x1080",
+              "1080x1920",
+              "2560x1440",
+              "1440x2560",
+              "3840x2160",
+              "2160x3840",
               "custom"
             ]
           },
@@ -3387,7 +3393,14 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": null,
+              "arch_from": {
+                "input": "family",
+                "archs": {
+                  "h3": "qwen3vl_32b_h3",
+                  "h3_image": "qwen3vl_32b_h3"
+                }
+              }
             }
           },
           "constraints": {}
@@ -6154,6 +6167,14 @@
             "step": 8
           },
           "default": 64
+        },
+        {
+          "name": "crop_to",
+          "ty": "String",
+          "description": "WxH: crop the image (centred) to this size, for sizes sampled at the next valid size up. An interface size input sets it.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -8359,6 +8380,88 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "5bed0f6f8a17a7f4e6072c8bac7c48cb4f82dcfcd0c0b87ea9b1fbbfc50271d4",
-  "code_hash": "3665d6be49a45a2e46e3aa281f84b4a608e79c0dc4a0d2a2751a33644847b093"
+  "models": [
+    {
+      "id": "qwen3vl-8b-int8",
+      "title": "Qwen3-VL-8B text encoder (int8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image-2.1",
+        "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+        "patterns": [
+          "text_encoders/qwen3vl_8b_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "size": 9350798360,
+          "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+        }
+      ],
+      "description": "Qwen3-VL-8B text encoder (int8) for the families whose text slot reads qwen3vl_8b.",
+      "arch": "qwen3vl_8b",
+      "license": {
+        "name": "qwen-research",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+        "note": "read the licence before commercial use"
+      }
+    },
+    {
+      "id": "qwen3vl-4b-int8",
+      "title": "Qwen3-VL-4B text encoder (int8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Krea-2",
+        "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+        "patterns": [
+          "text_encoders/qwen3vl_4b_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+          "size": 4858559240,
+          "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c"
+        }
+      ],
+      "description": "Qwen3-VL-4B text encoder (int8) for the families whose text slot reads qwen3vl_4b.",
+      "arch": "qwen3vl_4b",
+      "license": {
+        "name": "krea-2-community-license",
+        "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
+        "note": "read the licence before commercial use"
+      }
+    },
+    {
+      "id": "qwen3-4b",
+      "title": "Qwen3-4B text encoder",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "patterns": [
+          "split_files/text_encoders/qwen_3_4b.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+          "size": 8044982048,
+          "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a"
+        }
+      ],
+      "description": "Qwen3-4B text encoder for the families whose text slot reads qwen3_4b.",
+      "arch": "qwen3_4b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    }
+  ],
+  "manifest_hash": "0a71dbbc4a2e1c7cf1fdde8c4df3f34440b6503c03f0ffe979c2741f79367ff6",
+  "code_hash": "cbc659952bbd253b89522434d22f1ca0d05155f775860e5265169af0f018091a"
 }

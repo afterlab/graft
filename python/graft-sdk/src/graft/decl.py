@@ -152,8 +152,13 @@ class w:
         return {"file": {"extensions": list(extensions)}}
 
     @staticmethod
-    def model(kind: str, arch: str | None = None) -> dict[str, Any]:
-        return {"model": {"kind": kind, "arch": arch}}
+    def model(kind: str, arch: str | None = None, *, arch_from: tuple[str, dict[str, str]] | None = None) -> dict[str, Any]:
+        """The model picker for `kind`, filtered by `arch` (an architecture or a detected sub-type). `arch_from` =
+        (input, {value: arch}): the filter follows that input's value (a text encoder's `family`)."""
+        spec: dict[str, Any] = {"kind": kind, "arch": arch}
+        if arch_from:
+            spec["arch_from"] = {"input": arch_from[0], "archs": dict(arch_from[1])}
+        return {"model": spec}
 
     @staticmethod
     def video() -> dict[str, Any]:
