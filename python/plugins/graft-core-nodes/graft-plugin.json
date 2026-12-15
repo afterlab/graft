@@ -259,6 +259,11 @@
       "id": "wan21.humo1_7b",
       "title": "HuMo 1.7B",
       "parent": "wan21"
+    },
+    {
+      "id": "wan21.infinitetalk",
+      "title": "InfiniteTalk (Wan 2.1 I2V 14B)",
+      "parent": "wan21"
     }
   ],
   "opaque_types": [
@@ -3548,7 +3553,8 @@
               "wan22",
               "wan21.animate",
               "wan21.animate2",
-              "wan21.s2v"
+              "wan21.s2v",
+              "wan21.infinitetalk"
             ]
           },
           "widget": {
@@ -8256,6 +8262,7 @@
               "wan21",
               "wan21.animate",
               "wan21.animate2",
+              "wan21.infinitetalk",
               "wan21.s2v",
               "wan22",
               "zimage"
@@ -9042,6 +9049,162 @@
         "talking",
         "UNETLoader",
         "wan"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanInfiniteTalk",
+      "version": "1.0",
+      "title": "Load Wan InfiniteTalk model",
+      "category": "loaders/diffusion-model",
+      "description": "Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or 720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch merged in. Defaults: shift 7 (11 suits 720p), 40 steps, text guidance 5 (the Sampler's CFG) and audio guidance 4, 25 fps, 81-frame clips. A model larger than the card streams block by block; a VRAM budget keeps that much on the card.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "description": "Wan 2.1 I2V 14B (480p or 720p).",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "InfiniteTalk file",
+          "description": "The InfiniteTalk or MultiTalk audio branch (single for one speaker, multi for two); not needed when the Wan file has it merged in.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the files; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.infinitetalk.nodes:load_wan_infinitetalk",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "dubbing",
+        "infinite talk",
+        "infinitetalk",
+        "lip sync",
+        "model patch",
+        "multi talk",
+        "multitalk",
+        "speech to video",
+        "talking head",
+        "UNETLoader",
+        "wan",
+        "wan 2.1"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -18346,6 +18509,367 @@
       }
     },
     {
+      "id": "WanInfiniteTalkDecode",
+      "version": "1.0",
+      "title": "Wan InfiniteTalk decode",
+      "category": "latent/vae",
+      "description": "Decode an InfiniteTalk / MultiTalk clip: a clip that continues the video drops its motion frames, the rest is appended to the video so far. With the speech wired the video is cut to the speech's length (the last clip runs past it) and the speech is muxed in.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "description": "The positive output of the clip's Wan InfiniteTalk to video node.",
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "description": "The audio output of Wan InfiniteTalk to video.",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.infinitetalk.nodes:wan_infinitetalk_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode",
+        "infinitetalk",
+        "multitalk",
+        "wan"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "WanInfiniteTalkToVideo",
+      "version": "1.0",
+      "title": "Wan InfiniteTalk to video",
+      "category": "conditioning/video",
+      "description": "Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length frames at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; clips tells how many clips the speech fills.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "label": "CLIP vision",
+          "description": "CLIP ViT-H/14 (clip_vision_h).",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio_encoder",
+          "ty": "ModelFile<audio_encoder>",
+          "description": "chinese-wav2vec2-base (the release's speech encoder; transformers names, one file).",
+          "widget": {
+            "model": {
+              "kind": "audio_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "label": "Speech",
+          "description": "Person 1's speech (any language; 16 kHz mono after loudness normalisation).",
+          "constraints": {}
+        },
+        {
+          "name": "audio_2",
+          "ty": "Audio",
+          "label": "Speech (person 2)",
+          "description": "A second speaker (needs the multi file): person 1 is on the left, person 2 on the right unless masks say otherwise.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ref_image",
+          "ty": "Image",
+          "label": "Reference image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ref_video",
+          "ty": "Video",
+          "label": "Reference video",
+          "description": "Video dubbing: each clip's conditioning frame is this video's frame at the clip's start (25 fps timeline).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "previous_video",
+          "ty": "Video",
+          "description": "The video so far (Wan InfiniteTalk decode of the clips before): continue it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Int",
+          "description": "Which clip of the speech; clip k starts k x (length - motion frames) frames in.",
+          "constraints": {
+            "min": 0,
+            "max": 9999
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per clip (4n+1; the release uses 81).",
+          "constraints": {
+            "min": 5,
+            "max": 401,
+            "step": 4
+          },
+          "default": 81
+        },
+        {
+          "name": "audio_cfg",
+          "ty": "Float",
+          "label": "Audio guidance",
+          "description": "The release: 4 with text guidance (Sampler CFG) 5; with a step-distillation LoRA, CFG 1 and audio guidance 2.",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "infinitetalk: each clip keeps the reference frame; multitalk: a clip is conditioned on the last frames of the video so far.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "infinitetalk",
+              "multitalk"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "infinitetalk"
+        },
+        {
+          "name": "motion_frames",
+          "ty": "Int",
+          "description": "Frames a clip takes over from the video so far (4n+1); 0: 9 for infinitetalk, 25 for multitalk.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 97,
+            "step": 4
+          },
+          "default": 0
+        },
+        {
+          "name": "audio_order",
+          "ty": "String",
+          "description": "Two speakers: their speech as given (together) or person 2's after person 1's.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "together",
+              "one after the other"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "together"
+        },
+        {
+          "name": "mask_1",
+          "ty": "Mask",
+          "description": "Person 1's region in the reference picture (two speakers).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_2",
+          "ty": "Mask",
+          "description": "Person 2's region in the reference picture (two speakers).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        },
+        {
+          "name": "clips",
+          "ty": "Int"
+        },
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.infinitetalk.nodes:wan_infinitetalk_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio to video",
+        "conversation",
+        "dubbing",
+        "InfiniteTalk",
+        "lip sync",
+        "MultiTalk",
+        "speech to video",
+        "talking head",
+        "two speakers",
+        "video dubbing",
+        "wan",
+        "WanInfiniteTalkToVideo",
+        "wav2vec2"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
       "id": "WanMagrefToVideo",
       "version": "1.0",
       "title": "Wan MAGREF reference to video",
@@ -20931,6 +21455,94 @@
       "description": "Whisper encoder (HuMo audio)"
     },
     {
+      "kind": "model_patch",
+      "arch": "wan21.infinitetalk",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "audio_proj.proj1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "audio_proj.proj1_vf.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.q_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.kv_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "InfiniteTalk / MultiTalk audio branch (Wan 2.1 I2V 14B)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.infinitetalk",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "audio_proj.proj1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "audio_proj.proj1_vf.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.q_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.kv_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "Wan 2.1 I2V 14B with the InfiniteTalk audio branch"
+    },
+    {
       "kind": "diffusion_model",
       "arch": "wan21",
       "prefixes": [
@@ -22443,6 +23055,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "aefc08b0b74c4556d5bbeb6ed81a48ca3a40465e7bdca8aaebb8213e8593c526",
-  "code_hash": "7bcfb603de1a8892165dc9c268fb41aa5919eb23a8533f23cb9594dcba9f7a3d"
+  "manifest_hash": "ae270e5711cebf198a62893a56c175d4cd94273a2135f1408267c6237b8dd052",
+  "code_hash": "c3fa86736ba0ffd7bde3efab44d6c3f3945c2d2f4477f0dd2e374ce97f251f99"
 }
