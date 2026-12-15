@@ -64,9 +64,19 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.families.wan.adapter import WanAdapter
+    from graft_core.families.wan.adapter import CONCAT_KEY, WanAdapter
 
-    return WanAdapter(module, device, descriptor)
+    class AnimateAdapter(WanAdapter):
+        """The Wan adapter; a latent crop the conditioning channels do not match is refused as a size error (regional
+        conditioning then runs that area on the whole latent)."""
+
+        def __call__(self, x_in, t, entries, extra=None):
+            y = next(((e.extras or {}).get(CONCAT_KEY) for e in entries if (e.extras or {}).get(CONCAT_KEY) is not None), None)
+            if y is not None and tuple(y.shape[-2:]) != tuple(x_in.shape[-2:]):
+                raise RuntimeError(f"Sizes of tensors must match: conditioning {tuple(y.shape[-2:])}, latent {tuple(x_in.shape[-2:])}")
+            return super().__call__(x_in, t, entries, extra)
+
+    return AnimateAdapter(module, device, descriptor)
 
 
 def _inspect(path: Path) -> Any:
@@ -92,14 +102,20 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
         return {}
     from graft_core.families.wan.animate.loaders import inspect
     from graft_core.families.wan.animate.network import WanAnimateModel
-    from graft_core.families.wan.lora_keys import VOCAB
+    from graft_core.families.wan.lora_keys import MODULATION, VOCAB
     from graft_core.loading.meta import empty_module
     from graft_core.loras import targets as t
     from graft_core.loras.vocab import vocab_index
 
     cfg = inspect(base)[1]
     shapes = t._cached(("shapes", ARCH, cfg), lambda: t.weight_shapes(empty_module(lambda: WanAnimateModel(cfg))))
-    return {"model": t._cached(t._model_key(ARCH, base), lambda: vocab_index("transformer", shapes, VOCAB, live="reference"))}
+
+    def build() -> Any:
+        index = vocab_index("transformer", shapes, VOCAB, live="reference")
+        index.mark_absent([f"blocks.{n}.modulation" for n in range(cfg.base.num_layers)] + ["head.modulation"], MODULATION)
+        return index
+
+    return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
 SPEC = FamilySpec(
