@@ -165,6 +165,11 @@ impl CanvasView {
         title_of(&self.editor)
     }
 
+    /// The file of the workflow on screen (none: never saved) and its title.
+    pub fn current_file(&self) -> (Option<PathBuf>, String) {
+        (self.editor.path(), self.workflow_title())
+    }
+
     fn changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();

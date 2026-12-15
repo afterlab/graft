@@ -11,7 +11,7 @@ use std::sync::Arc;
 use crate::actions;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::frames_panel::FramesPanel;
-use crate::canvas::{CanvasOptions, CanvasView, InputTarget};
+use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
 use crate::logs::LogPanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::runs::QueuePanel;
@@ -172,6 +172,19 @@ impl PanelSet {
         .detach();
         let workspace = cx.new(|cx| Workspace::new(graph.clone(), cx));
         let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), cx));
+        // The list shows where the workflow on screen is.
+        let list = workflows.clone();
+        let follow = move |graph: &Entity<CanvasView>, cx: &mut App| {
+            let (path, title) = graph.read(cx).current_file();
+            list.update(cx, |panel, cx| panel.set_current(path, title, cx));
+        };
+        follow(&graph, cx);
+        cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {
+            if matches!(event, CanvasEvent::WorkflowsChanged) {
+                follow(&graph, cx);
+            }
+        })
+        .detach();
         let frames = cx.new(|cx| FramesPanel::new(graph.clone(), cx));
         Self {
             graph,

@@ -7,7 +7,7 @@ use graft_core::project::{self, Project};
 use std::{path::PathBuf, sync::Arc};
 
 use super::families;
-use super::folds::Folds;
+use super::folds::{self, Folds};
 use super::scan::{self, Flow, Source};
 use crate::bridge::{EngineBridge, Severity};
 use crate::panels::PanelKind;
@@ -50,6 +50,9 @@ pub struct WorkflowsPanel {
     flows: Vec<Flow>,
     projects: Vec<Project>,
     folds: Folds,
+    /// The workflow on screen (its file, or the title of one that has none), and the group held open for it.
+    current: Option<(Option<PathBuf>, String)>,
+    shown: Option<String>,
     pub(super) loading: bool,
     query: String,
     search: Option<Entity<InputState>>,
@@ -70,6 +73,8 @@ impl WorkflowsPanel {
             flows: Vec::new(),
             projects: Vec::new(),
             folds,
+            current: None,
+            shown: None,
             loading: false,
             query: String::new(),
             search: None,
@@ -94,6 +99,7 @@ impl WorkflowsPanel {
                 panel.loading = false;
                 panel.flows = flows;
                 panel.projects = projects;
+                panel.show_current(cx);
                 cx.notify();
             })
             .ok();
@@ -113,7 +119,7 @@ impl WorkflowsPanel {
             &self.flows,
             &self.projects,
             &self.templates,
-            &self.folds,
+            &|group| self.shown.as_deref() == Some(group) || self.folds.is_open(group),
             &self.query,
         )
     }
@@ -121,9 +127,56 @@ impl WorkflowsPanel {
     /// Fold or unfold a group. A search shows all it finds, so it leaves the folds alone.
     pub(super) fn fold(&mut self, group: &Group, cx: &mut Context<Self>) {
         if self.query.trim().is_empty() {
-            self.folds.flip(&group.key);
+            if self.shown.as_deref() == Some(group.key.as_str()) {
+                self.shown = None;
+            }
+            self.folds.set(&group.key, !group.open);
             cx.notify();
         }
+    }
+
+    /// The workflow on screen changed (another tab, a file opened): its line is selected, its group held open and
+    /// scrolled into view. What the user folded comes back with the next workflow.
+    pub fn set_current(&mut self, path: Option<PathBuf>, title: String, cx: &mut Context<Self>) {
+        let current = Some((path, title));
+        if self.current == current {
+            return;
+        }
+        self.current = current;
+        if !self.show_current(cx) && self.current.as_ref().is_some_and(|(p, _)| p.is_some()) {
+            self.reload(cx); // a file opened for the first time
+        }
+    }
+
+    /// Whether the workflow on screen is in the list.
+    fn show_current(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((path, title)) = &self.current else {
+            return false;
+        };
+        let pick = match path {
+            Some(path) => Some(Pick::Workflow(path.clone())),
+            // A new workflow from a template has the template's title until it is saved.
+            None => self
+                .templates
+                .iter()
+                .find(|t| t.title == *title)
+                .map(|t| Pick::Template(t.name.clone())),
+        };
+        let all = list(&self.flows, &self.projects, &self.templates, &|_| true, "");
+        self.shown = pick.as_ref().and_then(|p| group_of(&all, p));
+        if self.shown.is_none() {
+            return false;
+        }
+        self.selected = pick;
+        if self.query.trim().is_empty()
+            && let Some(ix) = self.lines().iter().position(
+                |l| matches!(l, Line::Entry { pick, .. } if Some(pick) == self.selected.as_ref()),
+            )
+        {
+            self.scroll.scroll_to_item(ix, ScrollStrategy::Center);
+        }
+        cx.notify();
+        true
     }
 
     /// Move the selection by one entry (arrow keys).
@@ -169,6 +222,9 @@ impl WorkflowsPanel {
                 if matches!(event, InputEvent::Change) {
                     this.query = state.read(cx).value().to_string().to_lowercase();
                     this.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    if this.query.is_empty() {
+                        this.show_current(cx);
+                    }
                     cx.notify();
                 }
             },
@@ -289,6 +345,19 @@ fn ui_dir(bridge: &Entity<EngineBridge>, cx: &App) -> Option<PathBuf> {
     Some(engine.config.data_dir.join("ui"))
 }
 
+/// The key of the group `pick` stands in (the first one that has it).
+fn group_of(lines: &[Line], pick: &Pick) -> Option<String> {
+    let mut group = None;
+    for line in lines {
+        match line {
+            Line::Heading(g) => group = Some(&g.key),
+            Line::Entry { pick: p, .. } if p == pick => return group.cloned(),
+            Line::Entry { .. } => {}
+        }
+    }
+    None
+}
+
 /// The user's own workflows first (recent files, then each project's), then the shipped ones by model family,
 /// the technical tests last. Templates and examples of a family stand together, by title. A group with nothing
 /// in it is left out, but an empty project stays unless a search is on: its heading is the way to its folder.
@@ -296,7 +365,7 @@ fn list(
     flows: &[Flow],
     projects: &[Project],
     templates: &[Template],
-    folds: &Folds,
+    is_open: &dyn Fn(&str) -> bool,
     query: &str,
 ) -> Vec<Line> {
     let words: Vec<&str> = query.split_whitespace().collect();
@@ -309,7 +378,7 @@ fn list(
         if entries.is_empty() && (project.is_none() || !words.is_empty()) {
             return;
         }
-        let open = !words.is_empty() || folds.is_open(&key);
+        let open = !words.is_empty() || is_open(&key);
         lines.push(Line::Heading(Group {
             key,
             title,
@@ -334,10 +403,15 @@ fn list(
             .collect()
     };
     let own = "Your Workflows";
-    add("own".into(), own.into(), None, files(own, Source::Recent));
+    add(
+        folds::OWN.into(),
+        own.into(),
+        None,
+        files(own, Source::Recent),
+    );
     for p in projects {
         let entries = files(&p.name, Source::Project(p.path.clone()));
-        let key = format!("project:{}", p.path.display());
+        let key = format!("{}{}", folds::PROJECT, p.path.display());
         add(
             key,
             format!("Project: {}", p.name),
@@ -391,7 +465,9 @@ fn about(description: &str, detail: &str) -> String {
 #[cfg(test)]
 mod tests {
     // By name: gpui's own `test` attribute comes with a glob import.
-    use super::{Flow, Folds, Line, PathBuf, Project, Source, families, list, templates};
+    use super::{
+        Flow, Folds, Line, PathBuf, Pick, Project, Source, families, group_of, list, templates,
+    };
 
     fn flow(title: &str, tags: &[&str], source: Source) -> Flow {
         Flow {
@@ -415,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn own_work_comes_first_then_families_then_the_folded_tests() {
+    fn own_work_comes_first_then_the_folded_families_then_the_tests() {
         let shoot = PathBuf::from("shoot");
         let project = |name: &str, path: &str| Project {
             name: name.into(),
@@ -430,7 +506,9 @@ mod tests {
         ];
         let projects = [project("Shoot", "shoot"), project("Empty", "empty")];
         let mut folds = Folds::default();
-        let lines = |folds: &Folds, query: &str| drawn(&list(&flows, &projects, &[], folds, query));
+        let list =
+            |folds: &Folds, query: &str| list(&flows, &projects, &[], &|g| folds.is_open(g), query);
+        let lines = |folds: &Folds, query: &str| drawn(&list(folds, query));
         assert_eq!(
             lines(&folds, ""),
             [
@@ -440,15 +518,20 @@ mod tests {
                 "  Shot 1",
                 "Project: Empty 0",
                 "SDXL 1",
-                "  Portrait",
                 "Wan 1",
-                "  Wan clip",
                 "Technical Tests 1"
             ]
         );
+        folds.set("Wan", true);
+        assert!(lines(&folds, "").contains(&"  Wan clip".to_owned()));
+        folds.set("Wan", false);
+        // The group of a workflow, to hold it open while the workflow is on screen.
+        let open = super::list(&flows, &projects, &[], &|_| true, "");
+        let of = |file: &str| group_of(&open, &Pick::Workflow(PathBuf::from(file)));
+        assert_eq!(of("Wan clip.graft").as_deref(), Some("Wan"));
+        assert_eq!(of("Shot 1.graft").as_deref(), Some("project:shoot"));
+        assert_eq!(of("gone.graft"), None);
         // A search looks into folded groups too, and finds a group by its name.
-        folds.flip("Wan");
-        assert!(!lines(&folds, "").contains(&"  Wan clip".to_owned()));
         assert_eq!(
             lines(&folds, "wan"),
             [
@@ -469,7 +552,7 @@ mod tests {
 
     #[test]
     fn the_templates_stand_with_their_family() {
-        let lines = list(&[], &[], &templates(), &Folds::default(), "");
+        let lines = list(&[], &[], &templates(), &|_| true, "");
         let titles: Vec<String> = drawn(&lines);
         let at = |t: &str| titles.iter().position(|l| l.trim().starts_with(t));
         assert!(at("SDXL text to image") > at("SDXL "));
