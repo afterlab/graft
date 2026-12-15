@@ -1,0 +1,164 @@
+//! A canvas in a test window, driven with the pointer as a person would.
+
+use super::geometry;
+use super::model::{Side, Socket};
+use super::view::{CanvasOptions, CanvasView};
+use super::viewport::Viewport;
+use crate::editor::Catalog;
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext as _, Context, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, Window, point, px, size};
+use graft_graph::GraphDoc;
+use std::sync::Arc;
+
+pub(super) struct Stage<'a> {
+    pub view: Entity<CanvasView>,
+    pub cx: &'a mut VisualTestContext,
+}
+
+impl<'a> Stage<'a> {
+    pub fn open(doc: GraphDoc, catalog: Option<Arc<Catalog>>, cx: &'a mut TestAppContext) -> Self {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+            crate::actions::install(cx);
+        });
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let canvas = cx.new(|cx| CanvasView::with_engine(CanvasOptions::default(), None, cx));
+            view = Some(canvas.clone());
+            Root::new(canvas, window, cx)
+        });
+        cx.simulate_resize(size(px(1600.0), px(1000.0)));
+        let mut stage = Stage { view: view.unwrap(), cx };
+        stage.view.update(stage.cx, |v, cx| {
+            if let Some(catalog) = catalog {
+                v.editor.set_catalog(catalog);
+            }
+            v.open_workflow(doc, None, cx);
+            v.settings.show_grid = false;
+            v.settings.minimap = false;
+        });
+        stage.settle();
+        stage
+    }
+
+    pub fn settle(&mut self) {
+        self.view.update(self.cx, |_, cx| cx.notify());
+        self.cx.run_until_parked();
+    }
+
+    /// The view with its centre at graph point `center`.
+    pub fn look(&mut self, center: [f32; 2], zoom: f32) {
+        self.view.update(self.cx, |v, _| {
+            v.pending_fit = false;
+            v.auto_fit = None;
+            v.viewport = Viewport { center: point(center[0], center[1]), zoom };
+        });
+        self.settle();
+    }
+
+    pub fn act<R>(&mut self, f: impl FnOnce(&mut CanvasView, &mut Window, &mut Context<CanvasView>) -> R) -> R {
+        let out = self.view.update_in(self.cx, f);
+        self.settle();
+        out
+    }
+
+    pub fn doc(&self) -> GraphDoc {
+        self.view.read_with(self.cx, |v, _| (*v.editor.doc()).clone())
+    }
+
+    /// The row `name` on one side of card `node`.
+    #[track_caller]
+    pub fn row(&self, node: &str, side: Side, name: &str) -> Socket {
+        self.view.read_with(self.cx, |v, _| {
+            let graph = v.shared.graph.borrow();
+            let ix = graph.find(node).unwrap_or_else(|| panic!("no card {node}"));
+            let rows: Vec<_> = graph.nodes[ix as usize].ports().filter(|(s, ..)| *s == side).map(|(_, i, p)| (i, p.name.to_string())).collect();
+            let at = rows.iter().find(|(_, n)| n == name).unwrap_or_else(|| panic!("no row {name} on {node}: {rows:?}")).0;
+            Socket { node: ix, side, index: at as u16 }
+        })
+    }
+
+    /// The names of the rows on one side of card `node`.
+    pub fn rows(&self, node: &str, side: Side) -> Vec<String> {
+        self.view.read_with(self.cx, |v, _| {
+            let graph = v.shared.graph.borrow();
+            graph.nodes[graph.find(node).unwrap() as usize].ports().filter(|(s, ..)| *s == side).map(|(.., p)| p.name.to_string()).collect()
+        })
+    }
+
+    fn screen(&self, f: impl Fn(&super::model::CanvasNode) -> Point<f32>, node: u32) -> Point<Pixels> {
+        self.view.read_with(self.cx, |v, _| {
+            let graph = v.shared.graph.borrow();
+            v.viewport.to_screen(f(&graph.nodes[node as usize]), v.shared.bounds.get().unwrap())
+        })
+    }
+
+    /// Where the dot of a socket is on screen.
+    pub fn dot(&self, s: Socket) -> Point<Pixels> {
+        self.screen(|n| geometry::socket_anchor(n, s.side, s.index as usize), s.node)
+    }
+
+    /// The middle of a row's label line.
+    pub fn line(&self, s: Socket) -> Point<Pixels> {
+        self.screen(|n| geometry::row_rect(n, s.side, s.index as usize).unwrap().center(), s.node)
+    }
+
+    /// The remove button of a row.
+    pub fn cross(&self, s: Socket) -> Point<Pixels> {
+        self.screen(|n| geometry::remove_rect(n, s.side, s.index as usize).expect("a remove button").center(), s.node)
+    }
+
+    pub fn hover(&mut self, at: Point<Pixels>) {
+        self.cx.simulate_mouse_move(at, None, Modifiers::default());
+        self.settle();
+    }
+
+    pub fn click(&mut self, at: Point<Pixels>) {
+        self.hover(at);
+        self.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        self.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        self.settle();
+    }
+
+    pub fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
+        self.hover(from);
+        self.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        for i in 1..=6 {
+            let t = i as f32 / 6.0;
+            let at = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            self.cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::default());
+            self.cx.run_until_parked();
+        }
+        self.cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        self.settle();
+    }
+
+    pub fn undo(&mut self) {
+        self.act(|v, _, cx| v.undo(cx));
+    }
+
+    pub fn redo(&mut self) {
+        self.act(|v, _, cx| v.redo(cx));
+    }
+}
+
+/// What a test of the whole window does with its canvas.
+impl CanvasView {
+    /// Puts the cursor into the first field on screen (as a click on it does); false without one.
+    pub(crate) fn focus_a_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let rows: Vec<_> = {
+            let graph = self.shared.graph.borrow();
+            let nodes = graph.nodes.iter().enumerate();
+            nodes.flat_map(|(n, node)| (0..node.inputs.len()).map(move |i| (n as u32, i as u16))).collect()
+        };
+        rows.into_iter().any(|key| {
+            self.widgets.focus(key, window, cx);
+            self.widgets.focused_key(window, cx).is_some()
+        })
+    }
+
+    pub(crate) fn show_for_test(&mut self, scope: graft_graph::Scope, cx: &mut Context<Self>) {
+        self.show_scope(scope, cx);
+    }
+}

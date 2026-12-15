@@ -17,7 +17,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
         WidgetKind::Slider { min, max, step } => slider(&row, *min, *max, *step).into_any_element(),
         WidgetKind::Toggle => toggle(&row).into_any_element(),
-        WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
+        WidgetKind::Select { .. } => select_trigger(&row).into_any_element(),
         WidgetKind::Text { .. } if tall_text(row.kind, row.value) => super::rich::text_area(&row, window, cx),
         WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text { .. } => text_like(&row, window, cx).into_any_element(),
         _ => super::rich::control(&row, window, cx),
@@ -119,20 +119,17 @@ fn toggle(row: &RowCtx) -> impl IntoElement {
         .on_click(move |_, window, cx| set(key, Value::Bool(!on), window, cx))
 }
 
-fn select_trigger(row: &RowCtx, options: &[SharedString]) -> impl IntoElement {
-    let current = match row.value {
-        Value::Choice(i) => *i,
-        _ => 0,
-    };
+fn select_trigger(row: &RowCtx) -> impl IntoElement {
+    let chosen = matches!(row.value, Value::Choice(_));
     let (key, open) = (row.key, row.actions.open_menu.clone());
-    let label = options.get(current).cloned().unwrap_or_default();
+    let label = row.value.display(Some(row.kind));
     field(row.actions.menu_open.get() == Some(key))
         .id(id("select", key))
         .px(rem_space(Space::Xs))
         .gap(rem_space(Space::Xs))
         .cursor_pointer()
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
-        .child(div().flex_1().min_w_0().truncate().type_role_rem(TypeRole::Value).child(label))
+        .child(div().flex_1().min_w_0().truncate().type_role_rem(TypeRole::Value).when(!chosen, |d| d.text_color(theme::color(ColorRole::Muted))).child(label))
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
         .on_click(move |_, window, cx| open(key, window, cx))
 }

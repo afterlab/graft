@@ -30,7 +30,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::model::{CanvasGraph, InputRow, SEED_MAX, Value, WidgetKind, float_range};
+use super::model::{CanvasGraph, InputRow, SEED_MAX, Socket, Value, WidgetKind, float_range};
 
 /// Which control set node rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +106,12 @@ pub enum RowAct {
     Region(Key, bbox::RegionAct),
     /// Open the model picker for row `n` of a repeat-rows input (`n` = the row count adds a row).
     PickRow(Key, usize),
+    /// A press on a "+" row: adds the next part, or opens what a new subgraph socket can be.
+    Add(Socket),
+    /// The remove button of a part or a subgraph socket.
+    Remove(Socket),
+    /// The menu button of a subgraph socket.
+    SocketMenu(Socket),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }

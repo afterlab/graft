@@ -109,7 +109,11 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
         }
         WidgetKind::Select { options } => {
             let text = json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str)));
-            Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
+            // A value that is none of the options (or none at all) stays what it is: never the first option.
+            match options.iter().position(|o| Some(o.as_ref()) == text) {
+                Some(i) => Value::Choice(i),
+                None => Value::Text(text.unwrap_or_default().to_owned().into()),
+            }
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
         WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {

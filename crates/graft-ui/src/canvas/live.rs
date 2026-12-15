@@ -19,6 +19,11 @@ impl CanvasView {
         }
     }
 
+    /// Whether card `ix` is painted now, with no widgets of its own.
+    pub(super) fn painted(&self, ix: u32) -> bool {
+        Lod::for_zoom(self.viewport.zoom) == Lod::Compact && self.pressed_live != Some(ix)
+    }
+
     /// The pointer left the armed node and no field there holds focus: it goes back to painting.
     pub(super) fn disarm_compact(&mut self, window: &Window, cx: &App) {
         if self.pressed_live.is_some() && self.hover.node != self.pressed_live && self.widgets.focused_key(window, cx).is_none() {

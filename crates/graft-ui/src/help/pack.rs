@@ -135,15 +135,27 @@ pub(crate) fn node_document(doc: &GraphDoc, id: &SubgraphId) -> Result<GraphDoc,
             });
         }
     }
-    out.interface.outputs = sg
-        .outputs
-        .iter()
-        .map(|o| InterfaceOutput {
+    for o in &sg.outputs {
+        let name = crate::display::port(o.name.as_str(), o.label.as_deref());
+        let from = match &o.from {
+            Some(from) if !from.node.is_subgraph_inputs() => from.clone(),
+            Some(_) => {
+                return Err(format!(
+                    "the output {name} only passes an input through; put a node between them or remove it"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "nothing is connected to the output {name}; connect it or remove it"
+                ));
+            }
+        };
+        out.interface.outputs.push(InterfaceOutput {
             name: o.name.clone(),
-            from: o.from.clone(),
-            label: None,
-        })
-        .collect();
+            from,
+            label: o.label.clone(),
+        });
+    }
 
     // The plugins the nodes come from, so the pack is disabled (never half working) without them.
     let plugin_of = |nodes: &graft_graph::NodeMap,

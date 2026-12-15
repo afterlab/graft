@@ -1,5 +1,5 @@
 //! Painting the activity look over the canvas: the running node's pulsing glow (under its card),
-//! the outline of each phase, the in-node progress bar and step text, the phase tag above a node's
+//! the wash of a phase, the in-node progress bar and step text, the phase tag above a node's
 //! top-right corner, and the preview image in the node's slot under its rows. Placed from token geometry through the
 //! viewport, like the rest of the canvas.
 
@@ -9,13 +9,16 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use super::decor::outline;
+use super::borders;
 use super::geometry::{self as geo, title_band};
 use super::model::CanvasNode;
 use super::paint::{self, fills};
 use super::runinfo::Visual;
 use super::viewport::Viewport;
 use crate::theme;
+
+/// How much of the bar a running node without a step count fills.
+const SWEEP: f32 = 0.25;
 
 /// The glow's pulse, 0..1 over one period (a cosine: it rests at the low point and swells smoothly).
 pub fn pulse() -> f32 {
@@ -53,37 +56,17 @@ fn text_width(window: &mut Window, s: &SharedString, role: tk::TypeRole, size: P
     window.text_system().shape_line(s.clone(), size, &[run], None).width
 }
 
-/// The outline, wash, progress and header tag of a node's phase, painted over its card.
+/// The wash, progress and header tag of a node's phase, painted over its card and under its border
+/// (`borders`, which shows the phase too).
 pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>) {
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    let rad = radius(vp.zoom);
     header_tag(window, cx, node, v, r, vp);
-    let edge = |design: f32| px((design * vp.zoom).max(1.0));
     match v.phase {
-        ActivityPhase::Running => {
-            outline(window, r, rad, edge(act::ACTIVE_EDGE), ink(v.phase));
-            progress(window, cx, node, v, r, rad, vp);
-        }
-        ActivityPhase::Queued => {
-            wash(window, r, rad);
-            outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase));
-        }
-        ActivityPhase::Cached | ActivityPhase::Done => {
-            outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA));
-        }
-        // A failure stays compact: a thin settled outline, the title accent and the tag (the message
-        // is in the hover card).
-        ActivityPhase::Failed => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
-        // Stopped by the user: a full-strength Warn outline, not a failure's.
-        ActivityPhase::Cancelled => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase)),
-        // Never ran: washed like a queued node, with a dashed outline (a waiting Pick keeps its candidates clear).
-        ActivityPhase::Skipped => {
-            if !v.waiting {
-                wash(window, r, rad);
-            }
-            let e = edge(act::STATE_EDGE);
-            window.paint_quad(quad(r.dilate(e / 2.0), Corners::all(rad + e / 2.0), transparent_black(), Edges::all(e), ink(v.phase), BorderStyle::Dashed));
-        }
+        ActivityPhase::Running => progress(window, cx, node, v, r, vp),
+        ActivityPhase::Queued => wash(window, r, radius(vp.zoom)),
+        // A waiting Pick keeps its candidates clear.
+        ActivityPhase::Skipped if !v.waiting => wash(window, r, radius(vp.zoom)),
+        _ => {}
     }
 }
 
@@ -92,21 +75,34 @@ fn wash(window: &mut Window, r: Bounds<Pixels>, rad: Pixels) {
     window.paint_quad(quad(r, Corners::all(rad), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(act::QUEUED_WASH)), Edges::default(), transparent_black(), BorderStyle::Solid));
 }
 
-/// The bar along the bottom of the title band and the step count at its right end.
-fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r: Bounds<Pixels>, rad: Pixels, vp: &Viewport) {
+/// The bar along the bottom of the title band, from side to side of the card, and the step count at its
+/// right end. On a collapsed card the bar follows the rounded bottom, inside the border.
+fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r: Bounds<Pixels>, vp: &Viewport) {
     let band = px(title_band() * vp.zoom).min(r.size.height);
     let h = px((act::PROGRESS_HEIGHT * vp.zoom).max(2.0)).min(band);
-    let track = Bounds::new(point(r.origin.x + rad / 2.0, r.origin.y + band - h), size(r.size.width - rad, h));
+    let bottom = r.origin.y + band;
     let accent = ink(ActivityPhase::Running);
-    window.paint_quad(fill(track, accent.opacity(act::PROGRESS_TRACK_ALPHA)));
-    let frac = v.frac.unwrap_or(0.0);
-    if frac > 0.0 {
-        window.paint_quad(fill(Bounds::new(track.origin, size(track.size.width * frac, h)), accent));
-    } else if v.frac.is_none() {
+    let bar = |window: &mut Window, from: f32, to: f32, ink: Hsla| {
+        let (left, right) = (r.origin.x + r.size.width * from, r.origin.x + r.size.width * to);
+        if !node.collapsed {
+            return window.paint_quad(fill(Bounds::from_corners(point(left, bottom - h), point(right, bottom)), ink));
+        }
+        let h = h + borders::inside(window, ActivityPhase::Running, vp.zoom);
+        let part = Bounds::from_corners(point(left, r.origin.y), point(right, r.bottom()));
+        window.with_content_mask(Some(ContentMask { bounds: part }), |window| {
+            let edges = Edges { bottom: h, ..Edges::default() };
+            window.paint_quad(quad(r, Corners::all(radius(vp.zoom)), transparent_black(), edges, ink, BorderStyle::Solid));
+        });
+    };
+    bar(window, 0.0, 1.0, accent.opacity(act::PROGRESS_TRACK_ALPHA));
+    match v.frac {
+        Some(done) if done > 0.0 => bar(window, 0.0, done.min(1.0), accent),
+        Some(_) => {}
         // No step count: a short bar that sweeps with the pulse tells the node is busy.
-        let w = track.size.width * 0.25;
-        let x = track.origin.x + (track.size.width - w) * pulse();
-        window.paint_quad(fill(Bounds::new(point(x, track.origin.y), size(w, h)), accent));
+        None => {
+            let from = (1.0 - SWEEP) * pulse();
+            bar(window, from, from + SWEEP, accent);
+        }
     }
     // "12/28" over the category text.
     if v.frac.is_some() && vp.zoom >= act::TAG_TEXT_MIN_ZOOM {
@@ -130,12 +126,12 @@ fn header_end(node: &CanvasNode, r: Bounds<Pixels>, vp: &Viewport) -> Pixels {
     r.origin.x + px((node.width - geo::header_tail(node)) * vp.zoom)
 }
 
-/// The header's own fill over `area` (inside the card's border and the header's hairline), so the
-/// category under a step count or a tag does not show through.
+/// The header's own fill over `area` (above the header's hairline), so the category under a step count or a
+/// tag does not show through. The card's border is painted after it.
 fn cover(window: &mut Window, node: &CanvasNode, area: Bounds<Pixels>) {
     let hair = px(tk::size(Size::Hairline));
-    let inner = Bounds::new(point(area.origin.x, area.origin.y + hair), size(area.size.width, (area.size.height - hair * 2.0).max(Pixels::ZERO)));
-    window.paint_quad(fill(inner, fills(node).0));
+    let above = Bounds::new(area.origin, size(area.size.width, (area.size.height - hair).max(Pixels::ZERO)));
+    window.paint_quad(fill(above, fills(node).0));
 }
 
 /// Far out, the phase as a coloured dot above the node's top-right corner (painted last, over every
@@ -201,10 +197,4 @@ pub fn agent_glow(window: &mut Window, node: &CanvasNode, strength: f32, vp: &Vi
         inset: false,
     };
     window.paint_drop_shadows(r, Corners::all(radius(vp.zoom)), &[shadow]);
-}
-
-/// The agent-edit outline over the card.
-pub fn agent_outline(window: &mut Window, node: &CanvasNode, strength: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
-    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    outline(window, r, radius(vp.zoom), px((act::AGENT_EDGE * vp.zoom).max(1.0)), theme::color(act::AGENT_ROLE).opacity(strength.clamp(0.0, 1.0)));
 }

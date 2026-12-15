@@ -4,6 +4,7 @@
 //! view.
 
 use gpui_kit::*;
+use graft_tokens::activity::ActivityPhase;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -13,6 +14,7 @@ use std::time::Instant;
 
 use super::activity::Activity;
 use super::activity_paint as activity_paint;
+use super::borders;
 use super::compact;
 use super::decor::{self, Decor};
 use super::geometry;
@@ -59,6 +61,7 @@ pub struct CanvasElement {
     pub hovered_wire: Option<u32>,
     pub hovered_node: Option<u32>,
     pub hovered_socket: Option<Socket>,
+    pub hovered_row: Option<Socket>,
     pub decor: Decor,
     pub wire_style: WireStyle,
     pub minimap: bool,
@@ -201,7 +204,10 @@ impl Element for CanvasElement {
                         card.paint(window, cx);
                     }
                     (_, None) => {
-                        compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), self.renaming.0 != Some(ix), &vp, bounds);
+                        compact::compact(window, cx, &graph, ix, self.renaming.0 != Some(ix), &vp, bounds);
+                        if let Some(s) = self.hovered_row.filter(|s| s.node == ix) {
+                            compact::row_buttons(window, cx, &graph, s, &vp, bounds);
+                        }
                         if let Some((_, media)) = media_cards.get(&ix).map(|&i| &mut self.media_cards[i]) {
                             let clip = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[ix as usize]), bounds);
                             window.with_content_mask(Some(ContentMask { bounds: clip }), |window| media.paint(window, cx));
@@ -209,19 +215,25 @@ impl Element for CanvasElement {
                     }
                 }
                 if lod != Lod::Silhouette {
-                    paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);
-                    paint::fail_accent(window, &graph.nodes[ix as usize], &vp, bounds);
+                    paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);                }
+                decor::dim(window, &graph.nodes[ix as usize], &vp, bounds);
+                if lod != Lod::Silhouette {
+                    decor::lit_row(window, &graph, ix, &self.decor, &vp, bounds);
                 }
-                decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if let Some(v) = self.activity.nodes.get(&ix) {
                     if lod != Lod::Silhouette {
                         activity_paint::preview(window, v, &graph.nodes[ix as usize], &vp, bounds);
                     }
                     activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
-                if let Some(s) = self.agent.get(&ix) {
-                    activity_paint::agent_outline(window, &graph.nodes[ix as usize], *s, &vp, bounds);
-                }
+                // The one border, over everything that filled the card.
+                let marks = borders::Marks {
+                    hovered: self.hovered_node == Some(ix),
+                    selected: self.decor.selection.nodes.contains(&ix),
+                    phase: self.activity.nodes.get(&ix).map(|v| v.phase).or(graph.nodes[ix as usize].failed().then_some(ActivityPhase::Failed)),
+                    agent: self.agent.get(&ix).copied(),
+                };
+                borders::paint(window, &graph.nodes[ix as usize], marks, &vp, bounds);
                 if lod != Lod::Silhouette {
                     let emphasis = self.decor.snap.or(self.hovered_socket);
                     paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim, self.socket_pulse);

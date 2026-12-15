@@ -68,7 +68,7 @@ fn port(name: &'static str, role: SocketRole) -> PortSpec {
         SocketRole::Opaque | SocketRole::File => SocketShape::Square,
         _ => SocketShape::Circle,
     };
-    PortSpec { name: name.into(), label: crate::display::port(name, None).into(), role, shape, optional: false, ty: None }
+    PortSpec { name: name.into(), label: crate::display::port(name, None).into(), role, shape, optional: false, ty: None, edit: Default::default() }
 }
 
 fn list(name: &'static str, role: SocketRole) -> PortSpec {

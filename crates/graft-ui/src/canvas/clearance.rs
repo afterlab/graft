@@ -1,5 +1,5 @@
-//! Keep clear: a node whose media slot grew (a preview after a run, a loader's file) pushes the nodes
-//! under it down, so grown cards never land on the cards below them. Saved positions stay as they
+//! Keep clear: a node whose media slot grew (a preview after a run, a loader's file), or whose list of
+//! parts did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
 //! are: the push is a display offset (`CanvasNode::shift`) recomputed from the saved layout whenever
 //! a slot height changes, and a move or nudge of a pushed node commits where it was shown.
 //!
@@ -16,7 +16,8 @@ use graft_types::NodeId;
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode};
 
-/// A node's saved geometry: left, right, top, and the bottom of its rows without the media slot.
+/// A node's saved geometry: left, right, top, and the bottom of its rows without the media slot and the
+/// rows of a list past its minimum.
 #[derive(Clone, Copy)]
 struct Saved {
     left: f32,
@@ -30,7 +31,7 @@ fn saved(node: &CanvasNode) -> Saved {
     // A node sized by hand saved its height: only growth past it pushes.
     let bottom = match node.height {
         Some(h) => top + h.min(geometry::node_height(node)),
-        None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height),
+        None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height) - node.slots.extra,
     };
     Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom }
 }

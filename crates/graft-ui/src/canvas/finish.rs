@@ -14,13 +14,13 @@ use super::hit::Hit;
 use super::labels::{self, plural};
 use super::model::{Side, Socket};
 use super::palette::PendingLink;
-use super::project::is_fixed;
+use super::project::{ADD_SOCKET, is_fixed};
 use super::view::CanvasView;
 
 impl CanvasView {
     pub(super) fn finish(&mut self, g: Gesture, at: Point<Pixels>, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         match g {
-            Gesture::Pending(p) => self.click(p, cx),
+            Gesture::Pending(p) => self.click(p, window, cx),
             Gesture::Marquee { from, to, additive } => self.finish_marquee(from, to, additive, cx),
             Gesture::Move(m) => self.finish_move(m, cx),
             Gesture::Resize(r) => self.finish_resize(&r, cx),
@@ -29,13 +29,24 @@ impl CanvasView {
         }
     }
 
-    fn click(&mut self, p: Pending, cx: &mut Context<Self>) {
+    fn click(&mut self, p: Pending, window: &mut Window, cx: &mut Context<Self>) {
+        // A click on a subgraph socket's row makes it the one the keyboard renames, moves and removes.
+        if let Hit::Node(ix) = p.hit {
+            self.click_socket(ix, p.at, cx);
+        }
         let item = match p.hit {
             Hit::Node(ix) | Hit::NodeSize(ix, _) => self.node_item(ix),
             Hit::Reroute(r) => self.reroute_item(r),
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_item(f),
             Hit::Wire(w) => self.link_item(w),
-            Hit::Socket(_) | Hit::Widget(_) => return,
+            Hit::Socket(s) => {
+                let adds = self.shared.graph.borrow().nodes.get(s.node as usize).and_then(|n| n.port(s.side, s.index as usize)).is_some_and(|p| p.adds().is_some());
+                if adds {
+                    self.add_at(s, window, cx);
+                }
+                return;
+            }
+            Hit::Widget(_) => return,
             Hit::Canvas => None,
         };
         let op = match (item, p.extend) {
@@ -139,10 +150,10 @@ impl CanvasView {
             (0..count)
                 .filter_map(|k| {
                     let s = Socket { node: ix, side, index: k as u16 };
-                    self.connectable(s, other).filter(|c| c.is_allowed()).map(|c| (c.rank(), k as u16))
+                    self.connectable(s, other).filter(|c| c.is_allowed()).map(|c| (c.rank(), self.holds_part(s), k as u16))
                 })
                 .min()
-                .map(|(_, k)| k)
+                .map(|(_, _, k)| k)
         };
         let (input, output) = (best(Side::Input, n_in, src)?, best(Side::Output, n_out, dst)?);
         let graph = self.shared.graph.borrow();
@@ -188,6 +199,12 @@ impl CanvasView {
         };
         if let Some(s) = w.snap {
             let (from, to) = ends(s);
+            if let Some(edit) = [&from.port, &to.port].iter().any(|p| p.as_str() == ADD_SOCKET).then(|| self.new_socket(&from, &to)).flatten() {
+                drop(graph);
+                let before = picked_to.map(|to| EditOp::Disconnect { scope, to }).into_iter().collect();
+                self.apply_socket(edit, before, cx);
+                return;
+            }
             let (from_name, to_name) = (labels::output(&graph, &from), labels::input(&graph, &to));
             drop(graph);
             let (ops, label) = match picked_to {
@@ -225,6 +242,12 @@ impl CanvasView {
                 }
                 None => {
                     let graph = self.shared.graph.borrow();
+                    // The "+" row of a subgraph card has no type to look for nodes with.
+                    let loose = graph.nodes[w.fixed.node as usize].port(w.fixed.side, w.fixed.index as usize).is_none_or(|p| p.name.as_ref() == ADD_SOCKET);
+                    if loose {
+                        drop(graph);
+                        return self.refresh(cx);
+                    }
                     let link = match w.fixed.side {
                         Side::Output => PendingLink::FromOutput(out_ref(&graph, w.fixed.node, w.fixed.index), graph.nodes[w.fixed.node as usize].outputs[w.fixed.index as usize].ty.clone()),
                         Side::Input => PendingLink::FromInput(in_ref(&graph, w.fixed.node, w.fixed.index), graph.nodes[w.fixed.node as usize].inputs[w.fixed.index as usize].port.ty.clone()),
