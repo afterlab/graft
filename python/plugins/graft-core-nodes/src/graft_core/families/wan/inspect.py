@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from graft_core.components.quant.detect import quantization_layers
 from graft_core.families.wan.network import WanConfig, config_from
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.", "model.")
@@ -29,8 +30,8 @@ class NotWan(ValueError):
 @dataclass(frozen=True)
 class FileInfo:
     prefix: str
-    storage: str  # bf16 | fp16 | fp8_e4m3fn | int8 | gguf:Q4_K | ... (the block linears' most common format)
-    quant: str | None  # None | gguf | comfy_quant | scaled
+    storage: str  # bf16 | fp16 | fp8_e4m3fn | int8 | gguf:Q4_K | nvfp4/mxfp8 | ... (the block linears' most common format)
+    quant: str | None  # None | gguf | comfy_quant | scaled | mix
     config: WanConfig
     gguf: bool
 
@@ -46,7 +47,7 @@ def find_prefix(header: dict[str, Any]) -> str:
     raise NotWan("not a Wan DiT (no patch_embedding / head.modulation / time_projection / cross_attn tensors)")
 
 
-def detect(header: dict[str, Any], *, gguf: bool = False) -> FileInfo:
+def detect(header: dict[str, Any], *, gguf: bool = False, meta: dict[str, Any] | None = None) -> FileInfo:
     prefix = find_prefix(header)
     names = {network_name(k, prefix): v for k, v in header.items() if k.startswith(prefix) and not k.endswith(SKIPPED)}
     for marker, what in OTHERS.items():
@@ -64,11 +65,15 @@ def detect(header: dict[str, Any], *, gguf: bool = False) -> FileInfo:
             quant = "comfy_quant"
         elif SCALE_MARKER in names or any(k.endswith((".weight_scale", ".scale_weight")) for k in names):
             quant = "scaled"
+        # A per-layer quant table in the file's metadata names the formats (nvfp4, mxfp8 ...); the tensors' dtypes do not.
+        formats = Counter(str(c.get("format")) for c in quantization_layers(meta).values() if c.get("format"))
+        if formats:
+            storage, quant = "/".join(f for f, _ in formats.most_common()), "mix" if len(formats) > 1 else "comfy_quant"
     return FileInfo(prefix, storage, quant, config_from(names), gguf)
 
 
 def inspect(path: str | Path) -> FileInfo:
     from graft_core.loading.state_dict import is_gguf, read_header
 
-    header, _ = read_header(path)
-    return detect(header, gguf=is_gguf(Path(path)))
+    header, meta = read_header(path)
+    return detect(header, gguf=is_gguf(Path(path)), meta=meta)

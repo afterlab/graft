@@ -12517,7 +12517,7 @@
       "version": "1.0",
       "title": "SCAIL-2 animate",
       "category": "conditioning/video",
-      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames from OpenPose (DWPose) or another pose render of the driving clip). Masks tie the character to the motion: character_mask marks the character on the reference picture (drawn blue on white, white = its background shows), or wire reference_mask, a colour-coded picture (white background shows, black does not, one colour per character); driving_mask is the colour-coded clip of where each character moves (default: the drawn pose in blue on black). replace: put the character into the driving clip instead (replacement mode; the pose video is then the driving clip itself and driving_mask the region to replace). Sides are multiples of 32.",
+      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose (DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion into the picture (pose_video is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
       "inputs": [
         {
           "name": "positive",
@@ -12546,7 +12546,7 @@
         {
           "name": "pose_video",
           "ty": "Image",
-          "description": "One picture per frame; fewer than length: the last one is held.",
+          "description": "The driving clip's frames (with driving_person) or pose pictures of it, one per frame; fewer than length: the last one is held.",
           "constraints": {}
         },
         {
@@ -12570,6 +12570,13 @@
           "constraints": {}
         },
         {
+          "name": "driving_person",
+          "ty": "Mask",
+          "description": "The person on each frame of the driving clip (from Remove background on its frames), when pose_video is the clip itself.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
           "name": "reference_mask",
           "ty": "Image",
           "description": "Colour-coded reference mask (overrides character_mask).",
@@ -12580,7 +12587,7 @@
         {
           "name": "driving_mask",
           "ty": "Image",
-          "description": "Colour-coded driving mask frames (default: the pose in blue).",
+          "description": "Colour-coded driving mask frames (overrides driving_person; default: the pose in blue).",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -12632,7 +12639,7 @@
         {
           "name": "pose_start",
           "ty": "Int",
-          "description": "First frame of pose_video and driving_mask for this segment (long clips: previous pose_start + length - overlap).",
+          "description": "First frame of pose_video and its masks for this segment (long clips: previous pose_start + length - overlap).",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -12643,7 +12650,7 @@
         {
           "name": "replace",
           "ty": "Bool",
-          "description": "Replacement mode.",
+          "description": "Put the character into the driving clip, in place of its person.",
           "constraints": {},
           "default": false
         },
@@ -23628,6 +23635,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "475cd28dcdc736974ba2696e2b3dd1b99c60a0da2ab751b7c90899a570e73511",
-  "code_hash": "3fa2087cd7f504e3fc034763c47242aad81c9bd8bb3b43c18d6b084f04192b60"
+  "manifest_hash": "560cb66190678759531487c4f536c1f3ed49cc01a202f91d607f5d71683d93ad",
+  "code_hash": "a336dc70a8dce6c234bb74be3a94e786579d3ed19d91385fb78bd1b75f24e085"
 }
