@@ -72,17 +72,20 @@ fn fake_smi() -> Option<PathBuf> {
 }
 
 fn scratch(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("graft-smi-{tag}-{}", std::process::id()));
+    // Beside the test program, so the stand-in is on the same volume and can be linked.
+    let exe = std::env::current_exe().unwrap();
+    let dir = exe.with_file_name(format!("graft-smi-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-/// Copies the stand-in to `dir/<name>`.
+/// Links the stand-in to `dir/<name>` (it reads its own name). Not a copy: another test that starts a process while a
+/// copy is being written holds that file open for a moment, and running it then fails with "Text file busy".
 fn place(stub: &Path, dir: &Path, name: &str) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     let to = dir.join(name);
-    std::fs::copy(stub, &to).unwrap();
+    std::fs::hard_link(stub, &to).unwrap();
     to
 }
 
