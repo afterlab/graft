@@ -89,8 +89,9 @@ the same projection with the time embedder.
   (down to 22 frames) and other sizes run (unconfirmed quality; the node warns). 768p x 15 s is about 108k rows in one
   attention sequence: minutes per step on one card.
 - FL2VA: `FrameGuide` nodes with role `keyframe` at frame 0 (first) and/or -1 (last) into
-  `TextEncodeMiniMaxH3Keyframes` with the latent. Each keyframe is put on the latent's canvas (the first stretched with
-  LANCZOS, the last cover-cropped, as released: crop the pictures to the canvas aspect first), read by the encoder
+  `TextEncodeMiniMaxH3Keyframes` with the latent. Each keyframe is put on the latent's canvas (LANCZOS; the
+  first stretched, the last cover-cropped, as released; a first keyframe whose shape is more than 10% off the canvas is
+  cover-cropped too, since the release takes its canvas from that picture and never squashes it), read by the encoder
   (`"<Picture i>: "` then a vision block tagged video, then the prompt) and encoded by the video VAE (one latent frame,
   the posterior sampled with seed 42, fp16-rounded). Keyframe rows are noised to t = 0.999 with a fixed seeded noise per
   keyframe (diffusers draws it from the request's generator: same distribution, not bit for bit).

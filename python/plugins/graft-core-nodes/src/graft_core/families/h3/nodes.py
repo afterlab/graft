@@ -196,8 +196,8 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
     category="conditioning/text-encode",
     keywords=["first last frame", "flf2v", "fl2va", "image to video", "keyframe", "start frame", "end frame", "minimax", "h3"],
     description="Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe "
-                "at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last "
-                "cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) "
+                "at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (cover-cropped when its "
+                "shape differs), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) "
                 "and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in "
                 "the prompt if you like; describe the motion and the sound.",
     inputs=[
