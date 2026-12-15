@@ -315,15 +315,15 @@ fn titled(
     width: Pixels,
     height: Pixels,
 ) -> Div {
-    let mut head = div()
+    // A picture shrunk to fit a small pane has room for its title only.
+    let note = note.filter(|_| width >= theme::px_size(tk::Size::ViewerLabelColumn));
+    let head = div()
         .flex()
         .justify_between()
         .type_role(tk::TypeRole::UiSmall)
         .text_color(theme::color(tk::ColorRole::Muted))
-        .child(title.to_owned());
-    if let Some(note) = note {
-        head = head.child(note);
-    }
+        .child(div().min_w_0().truncate().child(title.to_owned()))
+        .children(note.map(|n| div().flex_none().child(n)));
     div()
         .flex()
         .flex_col()
