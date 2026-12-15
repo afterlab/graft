@@ -346,7 +346,18 @@ fn header(
         .pr(theme::px_space(tk::Space::Xs))
         .flex()
         .items_center()
+        .relative()
         .text_color(theme::color(tk::ColorRole::Foreground))
+        // The line under the workflow tabs goes on under the headers at their sides.
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(theme::px_size(tk::Size::Hairline))
+                .bg(theme::color(tk::ColorRole::Divider)),
+        )
         .child(names)
         .children(actions)
         .child(

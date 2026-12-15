@@ -26,6 +26,9 @@ pub struct CanvasSettings {
     /// Prompt fields offer completions for `embedding:`, `__bank__` wildcards and LoRA names.
     #[serde(default = "on")]
     pub prompt_complete: bool,
+    /// A single click in the Workflows panel shows a workflow in the preview tab (off: it only selects).
+    #[serde(default = "on")]
+    pub preview_tabs: bool,
 }
 
 fn shown() -> bool {
@@ -38,7 +41,7 @@ fn on() -> bool {
 
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default(), prompt_complete: on() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default(), prompt_complete: on(), preview_tabs: on() }
     }
 }
 

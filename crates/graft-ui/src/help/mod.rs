@@ -151,7 +151,8 @@ fn mark_seen(tour: &Tour) {
 
 pub(crate) fn install(cx: &mut App) {
     let marker = marker_path();
-    let skip = std::env::var_os("GRAFT_NO_TOUR").is_some();
+    // A window under test starts without it: it would lie over everything the pointer does.
+    let skip = cfg!(test) || std::env::var_os("GRAFT_NO_TOUR").is_some();
     let step = (!skip && !marker.exists()).then_some(0);
     cx.set_global(Tour { step, marker });
     cx.on_action(|_: &ShowTour, cx| {

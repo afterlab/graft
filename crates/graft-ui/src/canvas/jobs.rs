@@ -5,18 +5,21 @@
 
 use gpui_kit::*;
 use graft_core::{EngineApi, EngineEvent, GraphSource};
-use graft_engine::{JobId, RunEvent};
+use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_graph::Origin;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::agent;
 use super::runpaths;
 use super::view::CanvasView;
+use super::workflows::TabActivity;
 
 /// The workflow each job runs, and the Runs whose jobs the engine has not named yet.
 #[derive(Default)]
 pub(super) struct JobOwners {
     owner: HashMap<JobId, u64>,
+    /// The jobs that left the queue and go on now.
+    started: HashSet<JobId>,
     /// One entry per Run in flight, oldest first: the workflow that started it.
     claims: VecDeque<Claim>,
     /// The nodes a Run to Here runs to, by job (its other jobs run every output).
@@ -36,6 +39,7 @@ impl JobOwners {
     /// A job ended: it needs no owner any more, and the oldest ended one loses its titles.
     fn end(&mut self, job: &JobId) {
         self.owner.remove(job);
+        self.started.remove(job);
         self.targets.remove(job);
         self.ended.push_back(job.clone());
         if self.ended.len() > KEEP_ENDED
@@ -47,6 +51,16 @@ impl JobOwners {
 
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// What the runs of workflow `uid` do now; none when it has none.
+    pub fn live(&self, uid: u64) -> Option<TabActivity> {
+        let mut jobs = self.owner.iter().filter(|(_, u)| **u == uid).map(|(j, _)| j).peekable();
+        let waiting = jobs.peek().is_some() || self.claims.iter().any(|c| c.uid == uid);
+        if jobs.any(|j| self.started.contains(j)) {
+            return Some(TabActivity::Running);
+        }
+        waiting.then_some(TabActivity::Queued)
     }
 
     /// Remembers `title` for the node at `path` of `job` when there is one, else gives the last one known.
@@ -228,7 +242,22 @@ impl CanvasView {
             })
         });
         let on_screen = uid == self.editor.uid();
-        let Some((log, _)) = self.state_of(uid) else { return };
+        match event {
+            // Running a workflow keeps its preview.
+            RunEvent::JobQueued { .. } => self.keep_preview(uid, cx),
+            RunEvent::JobStarted { .. } => {
+                self.owners.started.insert(job.clone());
+            }
+            RunEvent::JobFinished { status: JobStatus::Failed, .. } if !on_screen && self.tab_of(uid).is_some() => self.flows.book.fail(uid),
+            _ => {}
+        }
+        let Some((log, _)) = self.state_of(uid) else {
+            // Its tab was closed while it ran.
+            if matches!(event, RunEvent::JobFinished { .. }) {
+                self.owners.end(job);
+            }
+            return;
+        };
         let failures = log.failures().len();
         log.apply(event);
         if let Some(Some(pending)) = pending {
@@ -327,8 +356,8 @@ impl CanvasView {
             }
             EngineEvent::DocOpened { doc } => self.adopt_document(doc, cx),
             EngineEvent::DocClosed { doc } => {
-                if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
-                    self.close_workflow_forced(tab, cx);
+                if let Some(uid) = self.uid_of_doc(doc) {
+                    self.close_forced(&[uid], cx);
                 }
             }
             _ => {}

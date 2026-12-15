@@ -149,6 +149,19 @@ impl Shell {
         }
     }
 
+    /// Run Until Cancelled runs a workflow as it is in its tab: with the tab closed, the run that is going now is
+    /// the last one, and the user is told at once.
+    pub(crate) fn end_until_closed(&mut self, cx: &mut Context<Self>) {
+        let Some(until) = &self.until else { return };
+        if self.panels.graph().read(cx).tab_of(until.uid).is_none() {
+            self.until = None;
+            self.tell(
+                "Run Until Cancelled ends with the run that is going now: its workflow was closed.",
+                cx,
+            );
+        }
+    }
+
     /// Called whenever the engine reports: Run Until Cancelled queues its next run once the last one has
     /// ended well, and stops when it failed or was cancelled.
     pub(crate) fn follow_until(&mut self, cx: &mut Context<Self>) {

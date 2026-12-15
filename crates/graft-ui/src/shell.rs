@@ -32,6 +32,9 @@ mod focus_tests;
 mod layout_tests;
 mod picker;
 mod status;
+#[cfg(test)]
+mod tab_tests;
+mod tabs;
 
 pub struct Shell {
     pub(crate) bridge: Entity<EngineBridge>,
@@ -39,6 +42,10 @@ pub struct Shell {
     pub(crate) panels: PanelSet,
     store: LayoutStore,
     saved: SavedLayouts,
+    /// The open workflow tabs between sessions.
+    tabs: tabs::TabKeeper,
+    /// The workflow switcher, while open.
+    switcher: Option<tabs::Switcher>,
     pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
     pub(crate) focus: FocusHandle,
@@ -214,6 +221,8 @@ impl Shell {
         });
         let saved = store.load();
         let mut shell = Self {
+            tabs: tabs::TabKeeper::new(store.path()),
+            switcher: None,
             bridge,
             area,
             panels,
@@ -472,6 +481,7 @@ impl Shell {
             || self.plugins_window.is_some()
             || self.plugin_prompt.is_some()
             || self.unsaved.is_some()
+            || self.switcher.is_some()
             || self.setup.read(cx).is_open()
     }
 
@@ -523,6 +533,7 @@ impl Shell {
 
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         self.write_layout(cx);
+        self.write_tabs(cx);
         self.updates.update(cx, |u, _| u.on_quit());
         cx.quit();
     }
@@ -597,10 +608,13 @@ impl Render for Shell {
                 }))
             })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The unsaved-changes question first, then the memory card, the loader picker, Preferences, the Plugins
+                // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, Preferences, the Plugins
                 // window, the interface dialog, else the Models dialog.
-                if this.unsaved_cancel(window, cx) || this.memory_close(cx) {
-                    // closed the card
+                if this.close_switcher(window, cx)
+                    || this.unsaved_cancel(window, cx)
+                    || this.memory_close(cx)
+                {
+                    // closed the switcher, the question or the card
                 } else if this.picker.is_some() {
                     this.close_picker(window, cx);
                 } else if this.prefs.is_some() {
@@ -686,14 +700,14 @@ impl Render for Shell {
                 this.setup.update(cx, |s, cx| s.show(cx))
             }))
             .on_action(cx.listener(|this, _: &actions::NewDocument, w, cx| {
+                this.set_start(false, cx);
                 this.focus_canvas(w, cx);
                 this.graph_do(cx, |c, cx| c.new_workflow(cx))
             }))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
             .on_action(
                 cx.listener(|this, a: &actions::OpenRecent, w, cx| {
-                    this.focus_canvas(w, cx);
-                    this.open_any(a.path.clone(), cx)
+                    this.open_file(a.path.clone(), w, cx)
                 }),
             )
             .on_action(cx.listener(|this, a: &actions::OpenGraph, w, cx| {
@@ -706,18 +720,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow_as(cx))
             }))
-            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, w, cx| {
-                this.focus_canvas(w, cx);
-                this.graph_do(cx, |c, cx| c.close_active_workflow(cx))
-            }))
-            .on_action(cx.listener(|this, _: &actions::NextWorkflow, w, cx| {
-                this.focus_canvas(w, cx);
-                this.graph_do(cx, |c, cx| c.step_workflow(true, cx))
-            }))
-            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, w, cx| {
-                this.focus_canvas(w, cx);
-                this.graph_do(cx, |c, cx| c.step_workflow(false, cx))
-            }))
+            .map(|root| self.tab_actions(root, cx))
             .on_action(
                 cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| {
                     this.import_png_dialog(cx)
@@ -807,6 +810,7 @@ impl Render for Shell {
             ))
             .child(self.setup.clone())
             .child(self.approvals.clone())
+            .children(self.switcher_list(cx))
             .children(self.unsaved_dialog(cx))
             .children(crate::popup::overlay(cx))
     }

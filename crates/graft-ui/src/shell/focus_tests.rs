@@ -61,14 +61,31 @@ fn shortcuts_work_when_the_graph_on_screen_changes(cx: &mut TestAppContext) {
     canvas.update(cx, |v, cx| v.open_workflow(doc("two"), None, cx));
     shortcuts_work(&shell, "opening a workflow", cx);
     type_in_a_field(&shell, cx);
-    cx.simulate_keystrokes("ctrl-tab");
-    shortcuts_work(&shell, "switching workflows", cx);
+    cx.simulate_keystrokes("ctrl-pagedown");
+    shortcuts_work(&shell, "the next workflow", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("alt-1");
+    shortcuts_work(&shell, "a workflow by its number", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-alt--");
+    shortcuts_work(&shell, "going back", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-alt-_");
+    shortcuts_work(&shell, "going forward", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-tab enter");
+    shortcuts_work(&shell, "the switcher", cx);
     type_in_a_field(&shell, cx);
     cx.simulate_keystrokes("ctrl-w");
     shortcuts_work(&shell, "closing a workflow", cx);
+    cx.simulate_keystrokes("ctrl-shift-t");
+    shortcuts_work(&shell, "reopening it", cx);
     type_in_a_field(&shell, cx);
     cx.dispatch_action(actions::NewDocument);
     shortcuts_work(&shell, "a new workflow", cx);
+    let preview = |graph| actions::OpenTemplate { graph: std::sync::Arc::new(graph), name: "t".into(), preview: true };
+    cx.dispatch_action(preview(doc("three")));
+    shortcuts_work(&shell, "a preview", cx);
 }
 
 #[gpui_kit::test]

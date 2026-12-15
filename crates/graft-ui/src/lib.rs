@@ -70,6 +70,7 @@ mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+mod tab_store;
 mod theme_map;
 mod titlebar;
 mod unsaved;
@@ -180,15 +181,16 @@ pub fn run_with(launch: Launch) {
                 let bridge = cx.new(|cx| Bridge::new(engine, events, cx));
                 cx.new(|cx| {
                     let mut shell = Shell::new(bridge, store, canvas, window, cx);
-                    if start_screen {
+                    // Documents already open in the engine (handed over from a headless session, or opened by an agent
+                    // before the window) get their tabs, then the workflows that were open last time.
+                    shell.graph_do(cx, |c, _| c.hold_notices());
+                    shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
+                    let restored = shell.restore_tabs(cx);
+                    if start_screen && restored == 0 {
                         shell.show_start_first(window, cx);
                     }
                     #[cfg(feature = "dev")]
                     at_launch.before_open(&mut shell, window, cx);
-                    // Documents already open in the engine (handed over from a headless session, or opened by an agent
-                    // before the window) get their tabs.
-                    shell.graph_do(cx, |c, _| c.hold_notices());
-                    shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     for path in open {
                         shell.open_any(path, cx);
                     }

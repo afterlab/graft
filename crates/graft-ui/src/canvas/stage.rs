@@ -158,6 +158,18 @@ impl CanvasView {
         })
     }
 
+    /// Types a whole text into the field that has the cursor; no frame is drawn in between.
+    pub(crate) fn type_for_test(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
+        match self.widgets.state(key) {
+            Some(super::controls::WidgetState::Area(s)) => s.update(cx, |s, cx| {
+                s.set_value(text.to_owned(), window, cx);
+                cx.emit(gpui_kit::component::input::InputEvent::Change);
+            }),
+            _ => self.widgets.type_text(key, text.to_owned(), window, cx),
+        }
+    }
+
     pub(crate) fn show_for_test(&mut self, scope: graft_graph::Scope, cx: &mut Context<Self>) {
         self.show_scope(scope, cx);
     }

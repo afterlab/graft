@@ -513,9 +513,21 @@ pub mod dock {
     pub const DIVIDER_HIT: f32 = 7.0;
     /// A divider's width while the pointer is over it or drags it.
     pub const DIVIDER_ACTIVE: f32 = 3.0;
-    /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
-    pub const TAB_MAX_WIDTH: f32 = 220.0;
+    /// A workflow tab is at least and at most this wide (a longer title is cut).
+    pub const TAB_MIN_WIDTH: f32 = 96.0;
+    pub const TAB_MAX_WIDTH: f32 = 240.0;
+    /// The place kept free on both sides of a tab's title: the run mark; the unsaved dot, close or pin.
+    pub const TAB_SLOT: f32 = 18.0;
     pub const DIRTY_DOT: f32 = 6.0;
+    /// Pinned tabs stay in view at the left end while they take at most this share of the row.
+    pub const TAB_PINNED_SHARE: f32 = 0.5;
+    /// A tab dragged this close to an end of the row scrolls it, by this much a frame.
+    pub const TAB_SCROLL_EDGE: f32 = 28.0;
+    pub const TAB_SCROLL_STEP: f32 = 8.0;
+    /// The width of the workflow switcher.
+    pub const SWITCHER_WIDTH: f32 = 420.0;
+    /// The space kept above and below the workflow switcher.
+    pub const SWITCHER_TOP: f32 = 112.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
 }
