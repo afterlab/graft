@@ -142,3 +142,19 @@ fn an_unconnected_subgraph_output_is_named_when_it_is_read() {
         "{d:?}"
     );
 }
+
+/// A number between the steps of a slider reaches the node as it was typed, here through a subgraph's input.
+#[test]
+fn a_number_between_steps_reaches_the_run() {
+    let doc = json!({"format": "graft.graph", "version": 1, "id": "t",
+        "nodes": {
+            "n_mix": {"type": "@sub/sg_mix", "inputs": {"amount": {"value": 0.537}}},
+            "n_show": {"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": "n_mix:out"}}},
+        },
+        "subgraphs": {"sg_mix": {"title": "Mix",
+            "inputs": [{"name": "amount", "type": "Float", "constraints": {"min": 0.0, "max": 1.0, "step": 0.01}}],
+            "outputs": [{"name": "out", "type": "Float", "from": "n_add:float"}],
+            "nodes": {"n_add": {"type": "graft.std@1.0/Math", "inputs": {"a": {"from": "$in:amount"}}}}}},
+    });
+    assert_eq!(value_of(compile_doc(doc)), Ok(json!(0.537)));
+}
