@@ -165,11 +165,20 @@ pub(super) async fn read_auth(store: &CredentialStore, hf: bool, civitai: bool) 
     }
 }
 
-/// Where models are downloaded, with Change… (at the top of the card, over the list of needed models and Get
+/// Where models are downloaded, with Change… (under the title of the list of needed models, else of Get
 /// models).
 pub(super) fn target(cx: &App) -> Option<Div> {
-    let (view, dir) = (view()?, engine(cx)?.download_folder());
+    let view = view()?;
     let said = view.read(cx).target_said.clone();
+    target_row(view, said, cx)
+}
+
+fn target_row(
+    view: Entity<GetModels>,
+    said: Option<(String, tk::ColorRole)>,
+    cx: &App,
+) -> Option<Div> {
+    let dir = engine(cx)?.download_folder();
     let small = |text: String, ink: tk::ColorRole| {
         div()
             .type_role(tk::TypeRole::UiSmall)
@@ -720,6 +729,12 @@ impl Render for GetModels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let first = self.first_run_open(cx);
         let expanded = self.expanded || first;
+        let listed = super::needs::view().is_some_and(|v| v.read(cx).visible());
+        let target = if expanded && !listed {
+            target_row(cx.entity(), self.target_said.clone(), cx)
+        } else {
+            None
+        };
         let small = |s: &'static str, ink: tk::ColorRole| {
             div()
                 .type_role(tk::TypeRole::UiSmall)
@@ -821,6 +836,7 @@ impl Render for GetModels {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(header)
+            .children(target)
             .when(expanded, |d| d.child(body))
             .when(has_rows, |d| d.child(rows))
     }
