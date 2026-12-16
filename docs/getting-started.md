@@ -121,7 +121,12 @@ reuses, a double click opens it to stay ([workflow tabs](workflows.md#workflow-t
 group of the workflow on screen is open, and the search box covers all of them, folded or not. Its + button adds a **project folder**: a folder
 of workflows that keeps its outputs in its own `outputs` folder, which the Outputs panel also lists.
 
-Double-click a result to open it in the viewer. Press G there (or Guides and Scopes in its menu) for frame guides (safe
+The Outputs panel shows the selected result in a box with its controls (Fit, 100 %, zoom for a picture; play, step and
+scrub for a clip; play and scrub for a sound) and its name, size, date and seed, and the results as plain thumbnails
+under it: click one to select it, right-click for its menu, drag the handle between the two to give either more room
+(double-click it to reset). The folder icon in the panel header shows the file in its folder; the ⋮ menu has Open Files,
+Refresh and a filter by kind. To get the workflow of a picture back, drop it on the canvas or use File > Import Workflow
+from PNG. Press G in the viewer (or Guides and Scopes in its menu) for frame guides (safe
 areas, thirds, format mattes, social-media interface zones) and scopes (histogram, waveform, vectorscope, pixel readout).
 A picture's context menu offers **recipes**: ready-made follow-up workflows (upscale, vary, refine, face fix) that start from it.
 

@@ -79,7 +79,16 @@ a first set of project and batch features.
 - The empty workflow shows a larger logo and two centered lines with Space drawn as a key.
 - Windows: the menu row is the title bar, with the window controls at its right edge (no second logo and name).
 - The hover and open backgrounds of the menu bar, the dropdowns and the context menus are small rounded boxes with space
-  around them.
+  around them, one step brighter so they can be seen, the open menu a little brighter than the hovered one.
+- **Outputs, simpler.** The selected output sits in one bordered box: the picture or the player, a row of controls
+  under it (Fit, 100 %, zoom out and in with the zoom shown for a picture; the clip's and the sound's own controls
+  stay in their players) and its name, size, date, seed and length. The box and the thumbnails are divided by a handle
+  you drag; Graft remembers where you left it and a double click puts it back. The thumbnails are plain squares with a
+  thin accent edge on the selected one, a clip shows its first frame with a play mark and its length, and the search
+  field is the only thing above them. Show in Folder is an icon in the panel header, the kind filter, Open Files and
+  Refresh are in its ⋮ menu, and the rest of an output's actions are in the ⋮ button under its picture and the right
+  click menu. Restore Graph and Reuse Seed are gone: drop the picture on the canvas or use File > Import Workflow
+  from PNG to get its workflow back.
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
 - Save text, Save image sequence with `overwrite` and Save character replace only files Graft wrote, and stop with the name
