@@ -4,7 +4,7 @@
  "id": "3ca69ea8-2f81-4ed6-9c3f-46b08420958e",
  "meta": {
   "title": "Wan 2.1 VACE reference and motion to video",
-  "description": "Wan 2.1 VACE (1.3B or 14B): a reference picture sets the subject and look, a clip's control map (depth by default, or pose, canny, lines ...) drives the motion of a new 81-frame clip at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 16; the reference frame is trimmed before decoding.",
+  "description": "Wan 2.1 VACE (1.3B or 14B): a reference picture sets the subject and look, a clip's control map (depth by default, or pose, canny, lines ...) drives the motion of a new 81-frame clip at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 16; the reference frame is trimmed before decoding. The 1.3B file loses faces and hands for single frames when they move fast; slower clips suit it.",
   "tags": [
    "wan",
    "video",
