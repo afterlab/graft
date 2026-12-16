@@ -12,6 +12,8 @@ pub(crate) struct Folders {
     downloads: PathBuf,
     /// The model folders the user listed.
     listed: Vec<ModelRoot>,
+    /// Where workflows are kept.
+    workflows: PathBuf,
     problems: FolderProblems,
 }
 
@@ -48,6 +50,7 @@ impl Folders {
         Self {
             downloads: config.download_folder(),
             listed: config.models.roots.clone(),
+            workflows: config.workflows_folder(),
             problems,
         }
     }
@@ -80,6 +83,17 @@ impl LocalEngine {
         }
         tracing::info!("outputs folder: {}", dir.display());
         self.runtime.set_outputs_dir(dir);
+        self.hub.publish(EngineEvent::FoldersChanged);
+    }
+
+    /// The folder workflows are saved in unless another one is chosen. It may not be there yet.
+    pub fn workflows_folder(&self) -> PathBuf {
+        lock(&self.folders).workflows.clone()
+    }
+
+    /// New workflows are saved in `dir` from now on. The files in the folder before it stay there.
+    pub fn set_workflows_folder(&self, dir: PathBuf) {
+        lock(&self.folders).workflows = dir;
         self.hub.publish(EngineEvent::FoldersChanged);
     }
 
