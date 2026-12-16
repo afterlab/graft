@@ -38,7 +38,12 @@ impl RunDock {
     ];
 
     /// The four places the minimap group can take.
-    pub const CORNERS: [RunDock; 4] = [RunDock::TopLeft, RunDock::TopRight, RunDock::BottomLeft, RunDock::BottomRight];
+    pub const CORNERS: [RunDock; 4] = [
+        RunDock::TopLeft,
+        RunDock::TopRight,
+        RunDock::BottomLeft,
+        RunDock::BottomRight,
+    ];
 
     /// The View menu row.
     pub fn label(self) -> &'static str {
@@ -91,7 +96,11 @@ pub fn pill_size(vertical: bool) -> gpui_kit::Size<Pixels> {
 /// The Run widget in its place, moved clear of `obstacles` (the minimap group, the breadcrumb strip): along a side
 /// edge up or down, along the top or bottom edge sideways while there is room, else above (or below) the obstacle.
 /// Never outside the canvas.
-pub fn place_run(canvas: Bounds<Pixels>, dock: RunDock, obstacles: &[Bounds<Pixels>]) -> Bounds<Pixels> {
+pub fn place_run(
+    canvas: Bounds<Pixels>,
+    dock: RunDock,
+    obstacles: &[Bounds<Pixels>],
+) -> Bounds<Pixels> {
     let vertical = dock.vertical();
     let sz = pill_size(vertical);
     let inset = scaled(pill::INSET);
@@ -101,11 +110,16 @@ pub fn place_run(canvas: Bounds<Pixels>, dock: RunDock, obstacles: &[Bounds<Pixe
         0 => lo + (extent - len) / 2.0,
         _ => lo + extent - inset - len,
     };
-    let mut at = point(place(canvas.origin.x, canvas.size.width, sz.width, h), place(canvas.origin.y, canvas.size.height, sz.height, v));
+    let mut at = point(
+        place(canvas.origin.x, canvas.size.width, sz.width, h),
+        place(canvas.origin.y, canvas.size.height, sz.height, v),
+    );
     let gap = px_space(Space::S);
     for _ in 0..3 {
         let rect = Bounds::new(at, sz);
-        let Some(hit) = obstacles.iter().find(|o| o.intersects(&rect)) else { break };
+        let Some(hit) = obstacles.iter().find(|o| o.intersects(&rect)) else {
+            break;
+        };
         let right_of_middle = hit.center().x > canvas.center().x;
         let left_room = hit.origin.x - gap - sz.width >= canvas.origin.x + inset;
         let right_room = hit.right() + gap + sz.width <= canvas.right() - inset;
@@ -200,7 +214,12 @@ impl CanvasView {
 
     /// The minimap group as drawn now: the minimap only when it has something to show, the controls box when it is on.
     pub(super) fn group_geometry(&self, canvas: Bounds<Pixels>) -> Option<widgets::Group> {
-        widgets::group(canvas, self.settings.minimap_place, self.minimap_shown(), self.settings.controls_shown)
+        widgets::group(
+            canvas,
+            self.settings.minimap_place,
+            self.minimap_shown(),
+            self.settings.controls_shown,
+        )
     }
 
     /// The Run widget in its place (positions are the canvas's own: it follows the canvas's size).
@@ -212,7 +231,16 @@ impl CanvasView {
         let canvas = self.canvas_bounds()?;
         let (rect, _) = self.run_widget_rect(self.run_dock())?;
         let at = rect.origin - canvas.origin;
-        Some(div().absolute().left(at.x).top(at.y).w(rect.size.width).h(rect.size.height).child(view).into_any_element())
+        Some(
+            div()
+                .absolute()
+                .left(at.x)
+                .top(at.y)
+                .w(rect.size.width)
+                .h(rect.size.height)
+                .child(view)
+                .into_any_element(),
+        )
     }
 
     /// The canvas in window coordinates (none before its first layout).
@@ -222,7 +250,11 @@ impl CanvasView {
 
     /// What the widget keeps clear of: the minimap group, and the breadcrumb strip.
     fn run_obstacles(&self, canvas: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
-        let mut out: Vec<_> = self.group_geometry(canvas).map(|g| g.bounds).into_iter().collect();
+        let mut out: Vec<_> = self
+            .group_geometry(canvas)
+            .map(|g| g.bounds)
+            .into_iter()
+            .collect();
         if !self.crumbs().is_empty() {
             let h = px_space(Space::S) + px_size(Size::Control) + px_space(Space::Xs) * 2.0;
             out.push(Bounds::new(canvas.origin, size(canvas.size.width, h)));
@@ -233,7 +265,10 @@ impl CanvasView {
     /// The widget's place in `dock` (window coordinates) and whether it is vertical there.
     pub fn run_widget_rect(&self, dock: RunDock) -> Option<(Bounds<Pixels>, bool)> {
         let canvas = self.canvas_bounds()?;
-        Some((place_run(canvas, dock, &self.run_obstacles(canvas)), dock.vertical()))
+        Some((
+            place_run(canvas, dock, &self.run_obstacles(canvas)),
+            dock.vertical(),
+        ))
     }
 
     /// The offered place nearest to `center` (where a dragged widget's centre was let go).
@@ -291,23 +326,38 @@ mod tests {
     fn the_eight_places_hold_the_widget_at_its_edges() {
         for dock in RunDock::ALL {
             let r = place_run(canvas(), dock, &[]);
-            assert!(canvas().contains(&r.origin) && canvas().contains(&point(r.right(), r.bottom())), "{dock:?}");
+            assert!(
+                canvas().contains(&r.origin) && canvas().contains(&point(r.right(), r.bottom())),
+                "{dock:?}"
+            );
             assert_eq!(dock.vertical(), r.size.height > r.size.width);
         }
-        assert_eq!(place_run(canvas(), RunDock::Bottom, &[]).center().x, canvas().center().x);
+        assert_eq!(
+            place_run(canvas(), RunDock::Bottom, &[]).center().x,
+            canvas().center().x
+        );
     }
 
     #[test]
     fn a_narrow_canvas_moves_the_widget_clear_of_the_group() {
         let narrow = Bounds::new(point(px(0.0), px(0.0)), size(px(420.0), px(600.0)));
-        let g = widgets::group(narrow, RunDock::BottomRight, true, true).unwrap().bounds;
+        let g = widgets::group(narrow, RunDock::BottomRight, true, true)
+            .unwrap()
+            .bounds;
         let r = place_run(narrow, RunDock::Bottom, &[g]);
         assert!(!r.intersects(&g));
-        let g = widgets::group(narrow, RunDock::BottomLeft, true, true).unwrap().bounds;
+        let g = widgets::group(narrow, RunDock::BottomLeft, true, true)
+            .unwrap()
+            .bounds;
         let r = place_run(narrow, RunDock::Bottom, &[g]);
         assert!(!r.intersects(&g));
-        let g = widgets::group(narrow, RunDock::BottomRight, true, true).unwrap().bounds;
+        let g = widgets::group(narrow, RunDock::BottomRight, true, true)
+            .unwrap()
+            .bounds;
         let r = place_run(narrow, RunDock::Right, &[g]);
-        assert!(!r.intersects(&g), "an edge place steps up out of the corner");
+        assert!(
+            !r.intersects(&g),
+            "an edge place steps up out of the corner"
+        );
     }
 }
