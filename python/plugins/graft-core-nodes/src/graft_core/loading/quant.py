@@ -171,13 +171,15 @@ def load_quantized(
     ignore_unexpected: Iterable[str] = (),
     storage: torch.dtype | None = None,
     compute: str | None = None,
+    stored: tuple[str, ...] = (),
 ) -> QuantReport:
     """Swap linears by storage format, cast the remaining tensors and assign everything to `module`.
 
     `storage` re-types the plain floating weights of linears first (fp8 from bf16, bf16 from fp8, ...); GGUF
     blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
     setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
-    when the device can run int8 matmul and the decoded model leaves it room.
+    when the device can run int8 matmul and the decoded model leaves it room. Plain tensors whose name ends with one of
+    `stored` keep the dtype of the file instead of taking `compute_dtype`.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """
@@ -202,7 +204,7 @@ def load_quantized(
             rest[key] = tensor.dense_all(compute_dtype) if hasattr(tensor, "dense_all") else tensor.dense(compute_dtype)
             report.storage[f"{_fmt(tensor)} (dequantised)"] += 1
             continue
-        if key in keep or not (tensor.is_floating_point() or is_quantized(tensor)):
+        if key in keep or not (tensor.is_floating_point() or is_quantized(tensor)) or (stored and key.endswith(stored) and not is_quantized(tensor)):
             rest[key] = tensor
         else:
             rest[key] = dequantize(tensor, compute_dtype)

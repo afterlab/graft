@@ -14,6 +14,7 @@ from torch import nn
 
 from graft_core.families.wan.humo.network import HuMoConfig, HuMoModel, config_from
 from graft_core.families.wan.inspect import _DTYPES, SCALE_MARKER, SKIPPED, find_prefix, network_name
+from graft_core.families.wan.network import STORED, float32_regions
 
 LOADER = "graft_core.wan_humo_dit"
 MARKER = "audio_proj.audio_proj_glob_1.layer.weight"
@@ -77,7 +78,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     info = inspect(path)
     model = empty_module(lambda: HuMoModel(info.config))
     state = convert(read_quant_state(path, prefixes=[info.prefix] if info.prefix else None), info)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

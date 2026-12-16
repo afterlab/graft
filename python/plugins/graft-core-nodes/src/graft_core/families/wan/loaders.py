@@ -11,7 +11,7 @@ import torch
 from torch import nn
 
 from graft_core.families.wan.inspect import SCALE_MARKER, SKIPPED, FileInfo, inspect, network_name
-from graft_core.families.wan.network import WanModel
+from graft_core.families.wan.network import STORED, WanModel, float32_regions
 
 LOADER = "graft_core.wan_dit"
 _STORAGE = {"auto": None, "bf16": torch.bfloat16, "fp8_e4m3fn": torch.float8_e4m3fn}
@@ -31,7 +31,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     info = inspect(path)
     model = empty_module(lambda: WanModel(info.config))
     state = convert(read_quant_state(path, prefixes=[info.prefix] if info.prefix else None), info)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

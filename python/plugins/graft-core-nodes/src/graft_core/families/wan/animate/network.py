@@ -28,8 +28,8 @@ from torch import nn
 
 from graft_core.components.attention import attention
 from graft_core.families.wan import config as C
-from graft_core.families.wan.network import (BLOCKS, POST, PRE, RMSNorm, WanBlock, WanConfig, WanModel, _dtype_for, _lin, config_from,
-                                             sinusoidal, unpatchify)
+from graft_core.families.wan.network import (BLOCKS, POST, PRE, RMSNorm, WanBlock, WanConfig, WanModel, _dtype_for, _lin, _lin32,
+                                             config_from, sinusoidal, unpatchify)
 from graft_core.families.wan.s2v.adapter import rows
 from graft_core.patches import PatchContext, point, run_blocks
 
@@ -334,8 +334,8 @@ class WanAnimateModel(WanModel):
 
         tt = torch.as_tensor(t, device=dev).float().reshape(-1)
         emb = sinusoidal(cfg.freq_dim, tt.expand(b) if tt.numel() == 1 else tt)
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float().unflatten(1, (6, cfg.dim))
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt).unflatten(1, (6, cfg.dim))
 
         if context.shape[1] < C.TEXT_LEN:
             context = F.pad(context, (0, 0, 0, C.TEXT_LEN - context.shape[1]))

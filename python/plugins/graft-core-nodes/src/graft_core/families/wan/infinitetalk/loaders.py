@@ -15,7 +15,7 @@ from torch import nn
 
 from graft_core.families.wan.infinitetalk.network import InfiniteTalkModel, TalkConfig, talk_config_from
 from graft_core.families.wan.inspect import PREFIXES, SKIPPED, FileInfo, NotWan, find_prefix, network_name
-from graft_core.families.wan.network import config_from
+from graft_core.families.wan.network import STORED, config_from, float32_regions
 from graft_core.families.wan.s2v.loaders import convert, storage_of
 
 LOADER = "graft_core.wan_infinitetalk"
@@ -88,7 +88,8 @@ def build(path: str, patch: str | None = None, *, storage: str = "auto", compute
     if not files.merged:
         pp = files.patch_prefix
         state.update(convert(read_quant_state(patch, prefixes=[pp] if pp else None), pp))
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

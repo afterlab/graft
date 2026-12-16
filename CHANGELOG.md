@@ -124,6 +124,8 @@ a first set of project and batch features.
 - The Wan 2.2 Fun Control template no longer burns bright colours.
 - UniPC on Wan and other flow models is the solver of the model releases. Clips could get streaked backgrounds and burnt
   colours, MAGREF most of all. The same seed gives another clip than before.
+- Wan models compute the timestep path and the head in float32, as the releases do. They were rounded to bf16, which shifts the
+  whole picture: MAGREF kept a face less well than the release's code.
 - Wan S2V: the mouth follows the speech with fp8 files too, and the lips are in time. The S2V, HuMo and InfiniteTalk examples
   come with a short speech clip, so they run as they are, and the HuMo 1.7B example keeps the person of the picture.
 - Wan Animate: no thin black bars around a clip that almost fits, no repeated frames, and the result keeps the frame rate of

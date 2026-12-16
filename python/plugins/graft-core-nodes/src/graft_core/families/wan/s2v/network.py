@@ -32,7 +32,7 @@ from torch import nn
 
 from graft_core.families.wan import config as C
 from graft_core.families.wan.network import (BLOCKS, POST, PRE, CrossAttention, WanBlock, WanConfig, WanModel, _dtype_for, _layer_norm,
-                                             _lin, config_from, sinusoidal, unpatchify)
+                                             _lin, _lin32, config_from, sinusoidal, unpatchify)
 from graft_core.patches import PatchContext, point, run_blocks
 
 MOTION_FRAMES = 73  # pixel frames of the previous clip the next one continues from
@@ -257,8 +257,8 @@ class WanS2VModel(WanModel):
     def _time(self, t: torch.Tensor, dt: torch.dtype) -> tuple[torch.Tensor, torch.Tensor]:
         cfg = self.config
         emb = sinusoidal(cfg.freq_dim, t)
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float().unflatten(1, (6, cfg.dim))
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt).unflatten(1, (6, cfg.dim))
         return e, e0
 
     def forward(self, x: torch.Tensor, t: torch.Tensor, context: torch.Tensor, clip: torch.Tensor | None = None, *,
