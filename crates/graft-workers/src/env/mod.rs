@@ -157,6 +157,8 @@ pub struct EnvManager {
     setup_active: AtomicUsize,
     /// One uv download at a time in this process (a file lock covers other processes).
     uv_fetch: tokio::sync::Mutex<()>,
+    /// The package index mirror and the offline switch of Preferences, for every uv run.
+    network: Mutex<Vec<(String, String)>>,
 }
 
 /// Drops the build approval of an environment when `ensure` returns.
@@ -189,7 +191,13 @@ impl EnvManager {
             progress: Fanout::default(),
             setup_active: AtomicUsize::new(0),
             uv_fetch: tokio::sync::Mutex::new(()),
+            network: Mutex::default(),
         }
+    }
+
+    /// The variables every uv run from now on gets (a package index mirror, `UV_OFFLINE`).
+    pub fn set_network(&self, vars: Vec<(String, String)>) {
+        *crate::lock(&self.network) = vars;
     }
 
     /// Lets the next build of `env` download (Python, wheels): the user approved that build. Builds
@@ -559,6 +567,7 @@ impl EnvManager {
             ("UV_NO_CONFIG".into(), "1".into()),
             ("UV_NO_PROGRESS".into(), "1".into()),
         ];
+        vars.extend(crate::lock(&self.network).iter().cloned());
         if !self.downloads_allowed(env) {
             vars.push(("UV_OFFLINE".into(), "1".into()));
         }

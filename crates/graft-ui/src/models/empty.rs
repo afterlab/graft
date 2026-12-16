@@ -92,10 +92,10 @@ impl ModelsPanel {
                     .child(
                         text_button("models-add-folder", "Add model folder…", true, true).on_click(
                             |_, window, cx| {
-                                // Model folders are listed on Preferences > General.
+                                // Model folders are listed on Preferences > Models.
                                 window.dispatch_action(
                                     Box::new(crate::actions::ShowPreferences {
-                                        page: crate::prefs::Page::General,
+                                        page: crate::prefs::Page::Models,
                                     }),
                                     cx,
                                 );

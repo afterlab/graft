@@ -1065,6 +1065,11 @@
           "format": "uint32",
           "minimum": 0
         },
+        "method": {
+          "description": "`latent_rgb` | `taesd` | `none`; empty: the method the worker started with.",
+          "type": "string",
+          "default": ""
+        },
         "min_interval_ms": {
           "type": "integer",
           "format": "uint32",

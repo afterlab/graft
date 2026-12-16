@@ -303,6 +303,7 @@ fn host_messages() -> Vec<HostMsg> {
             enabled: true,
             max_side: 320,
             min_interval_ms: 250,
+            method: String::new(),
         },
         hints: ExecHints {
             memory_mode: Some("model_offload".into()),

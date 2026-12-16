@@ -61,8 +61,6 @@ mod plugins;
 #[allow(dead_code)]
 mod popup;
 #[allow(dead_code)]
-mod privacy;
-#[allow(dead_code)]
 mod queue;
 mod recipes;
 mod rows;
@@ -142,6 +140,7 @@ pub fn run_with(launch: Launch) {
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
+                engine.set_network(&graft_core::sources::NetworkSettings::load());
                 let media = engine
                     .config
                     .media

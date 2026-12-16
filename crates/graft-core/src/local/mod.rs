@@ -436,8 +436,7 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
     wc.settings.attention = config.workers.attention.clone();
     wc.settings.preview_method = config.preview.method.clone();
-    wc.preview_side = config.preview.size.max(32);
-    wc.preview_interval_ms = config.preview.interval_ms;
+    *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media
         .with_managed(&config.data_dir.join("bin"))

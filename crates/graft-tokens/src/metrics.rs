@@ -540,6 +540,20 @@ pub mod window {
     pub const MIN_HEIGHT: f32 = 600.0;
 }
 
+/// The Preferences window.
+pub mod prefs {
+    pub const WIDTH: f32 = 1000.0;
+    pub const HEIGHT: f32 = 760.0;
+    pub const MIN_WIDTH: f32 = 560.0;
+    pub const MIN_HEIGHT: f32 = 360.0;
+    /// The list of pages, and how far it can be dragged.
+    pub const SIDEBAR: f32 = 230.0;
+    pub const SIDEBAR_MIN: f32 = 170.0;
+    pub const SIDEBAR_MAX: f32 = 340.0;
+    /// Room for the button right of a page's title.
+    pub const HEADER_BUTTON: f32 = 160.0;
+}
+
 /// Throttles that are timing tokens.
 pub mod timing {
     use std::time::Duration;
