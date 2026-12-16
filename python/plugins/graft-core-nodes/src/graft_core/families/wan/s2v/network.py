@@ -124,7 +124,10 @@ class MotionEncoderTC(nn.Module):
         if not self.need_global:
             return None, loc
         glob = self._tail(self.conv1_global(xc))
-        glob = F.linear(glob, self.final_linear.weight.float(), self.final_linear.bias.float())
+        if type(self.final_linear) is nn.Linear:
+            glob = F.linear(glob, self.final_linear.weight.float(), self.final_linear.bias.float())
+        else:  # quantised (the scaled fp8 release): only the layer itself can read its weight
+            glob = self.final_linear(glob).float()
         return glob.unsqueeze(2), loc
 
 
