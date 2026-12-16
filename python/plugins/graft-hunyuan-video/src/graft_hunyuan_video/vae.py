@@ -325,8 +325,7 @@ def load(descriptor: dict[str, Any]) -> HunyuanVideo15VAE:
 
 
 def _dtype(module: HunyuanVideo15VAE) -> tuple[torch.device, torch.dtype]:
-    p = next(module.decoder.parameters())
-    return p.device, p.dtype
+    return g.module_device(module), next(module.decoder.parameters()).dtype
 
 
 def _geometry(tile: int | None, overlap: int, side: int) -> tuple[int, int] | None:

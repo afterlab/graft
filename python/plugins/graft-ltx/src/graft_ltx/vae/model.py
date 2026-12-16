@@ -150,7 +150,7 @@ def encode(module: LtxVideoVAE, pixels: torch.Tensor, *, tile: int | None = None
     if module.encoder is None:
         raise g.UserError("this LTX-2.5 VAE file has no encoder")
     p = next(module.encoder.parameters())
-    x = pixels.to(p.device, p.dtype)
+    x = pixels.to(g.module_device(module), p.dtype)
     if x.ndim == 4:  # an image batch is one clip: 1 frame, or 8n+1 frames (the generic VAE encode node passes frames this way)
         x = x.transpose(0, 1).unsqueeze(0)
     _check_sizes(x.shape[2], x.shape[3], x.shape[4])
@@ -167,7 +167,7 @@ def decode(module: LtxVideoVAE, samples: torch.Tensor, *, tile: int | None = Non
            **_: Any) -> torch.Tensor:
     """Normalised latents `[B, 128, F', h, w]` -> pixels `[B, 3, (F'-1)*8+1, 32h, 32w]` in 0..1."""
     p = next(module.decoder.parameters())
-    z = samples.to(p.device, torch.float32)
+    z = samples.to(g.module_device(module), torch.float32)
     if z.ndim == 4:
         z = z.unsqueeze(2)
     mean, std = _stats(module, z)

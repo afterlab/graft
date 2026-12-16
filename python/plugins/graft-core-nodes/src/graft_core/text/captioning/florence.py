@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft import module_device
 from torch import nn
 
 SIZE = 768
@@ -119,12 +120,18 @@ def native_tensors(tensors: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
     return out
 
 
-def build_model(config_path: Path, tensors_of: Callable[[], dict[str, torch.Tensor]], dtype: torch.dtype) -> nn.Module:
-    from transformers import Florence2ForConditionalGeneration
+def model_class() -> type[nn.Module]:
+    """The native class, whose `device` (where `generate` puts its tokens) is the one the model runs on: transformers looks at
+    the first weight, which is on the CPU while the model is streamed."""
+    from transformers import Florence2ForConditionalGeneration as Native
 
+    return type(Native.__name__, (Native,), {"device": property(module_device), "__module__": Native.__module__})
+
+
+def build_model(config_path: Path, tensors_of: Callable[[], dict[str, torch.Tensor]], dtype: torch.dtype) -> nn.Module:
     config = native_config(json.loads(config_path.read_text(encoding="utf-8")))
     with torch.device("meta"):
-        model = Florence2ForConditionalGeneration(config)
+        model = model_class()(config)
     state = {k: (v.to(dtype) if v.is_floating_point() else v) for k, v in native_tensors(tensors_of()).items()}
     expected = model.state_dict()
     missing = sorted(set(expected) - set(state))
@@ -177,7 +184,7 @@ class Florence(nn.Module):
             raise ValueError(f"unknown task {task!r}; the tasks are {', '.join(TASKS)}")
         height, width = int(image.shape[0]), int(image.shape[1])
         tok, model = self.tokenizer, self.model
-        device = next(model.parameters()).device
+        device = module_device(model)
         dtype = next(model.parameters()).dtype
         ids = tok(self.prompt(task, text, (width, height)), add_special_tokens=True, return_tensors="pt").input_ids.to(device)
         features = model.get_image_features(pixel_values=self.pixels(image).to(device, dtype)).pooler_output

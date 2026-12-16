@@ -213,7 +213,7 @@ def clip_features(model: Any, pictures: torch.Tensor) -> torch.Tensor:
     """CLIP ViT-H penultimate-layer tokens `[1, n * 257, 1280]` of `pictures` `[n, H, W, 3]` in 0..1 (the reference's
     `visual(..., use_31_block=True)`: 224 x 224 bicubic, CLIP normalisation, the output of every block but the last)."""
     p = next(model.parameters())
-    x = pictures.permute(0, 3, 1, 2).to(p.device, torch.float32)
+    x = pictures.permute(0, 3, 1, 2).to(g.module_device(model), torch.float32)
     side = int(getattr(getattr(model, "config", None), "image_size", CLIP_SIZE) or CLIP_SIZE)
     x = F.interpolate(x, size=(side, side), mode="bicubic", align_corners=False)
     mean = torch.tensor(CLIP_MEAN, device=x.device).view(1, 3, 1, 1)

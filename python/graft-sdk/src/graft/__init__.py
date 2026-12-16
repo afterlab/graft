@@ -18,7 +18,7 @@ from graft.decl import (
     w,
 )
 from graft.loaders import model_loader
-from graft.memory import RESIDENCY, residency_input, residency_of, with_residency
+from graft.memory import RESIDENCY, module_device, residency_input, residency_of, with_residency
 from graft.opaque_registry import Bundle, opaque, opaque_classes
 from graft.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from graft.values import (
@@ -72,6 +72,7 @@ __all__ = [
     "declare_model",
     "model_loader",
     "model_rule",
+    "module_device",
     "node",
     "opaque",
     "opaque_classes",
