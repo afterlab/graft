@@ -1,10 +1,123 @@
 # Models
 
-Graft runs models from files you already have. It reads every file header to tell what a file is (kind,
-architecture, storage type) instead of trusting file names, keeps an index of what it found, and never moves,
-renames or writes model files.
+Every model in the first list was run with a workflow that ships with Graft, and the result was looked at. Open the
+workflow from **Templates** in the app, or the file linked here.
 
-## What runs today
+**<sup>NC</sup>** marks a licence for non-commercial use, **<sup>R</sup>** one with limits by region or company revenue. The notes are a short
+summary, not legal advice: read the licence on the model's page before you use a model for work. Text encoders, VAEs and
+LoRAs come with licences of their own.
+
+### Images
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | [text to image](../assets/templates/sd15-text-to-image.graft) | CreativeML OpenRAIL-M |
+| [SDXL 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) and checkpoints built on it, also v-prediction ones | [text to image](../assets/templates/sdxl-text-to-image.graft), [v-prediction](../assets/templates/sdxl-vpred.graft) | OpenRAIL++ (each checkpoint names its own) |
+| [FLUX.1 schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) | [text to image](../assets/templates/flux-schnell.graft), [for small cards](../examples/flux-schnell-fp8-offload.graft) | Apache 2.0 |
+| [FLUX.1 dev](https://huggingface.co/black-forest-labs/FLUX.1-dev) | [text to image](../assets/templates/flux-dev.graft), [with a speed LoRA](../examples/flux-speed-lora.graft) | FLUX.1 dev licence <sup>NC</sup> |
+| [FLUX.1 Krea dev](https://huggingface.co/black-forest-labs/FLUX.1-Krea-dev) | [text to image](../assets/templates/flux-krea-dev.graft) | FLUX.1 dev licence <sup>NC</sup> |
+| [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | [text to image](../assets/templates/flux2-klein-text-to-image.graft) | Apache 2.0 |
+| [FLUX.2 klein 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) | [text to image](../examples/flux2-klein-9b-gguf.graft) | FLUX non-commercial licence <sup>NC</sup> |
+| [FLUX.2 dev](https://huggingface.co/black-forest-labs/FLUX.2-dev) | [text to image](../assets/templates/flux2-dev-text-to-image.graft) | FLUX non-commercial licence <sup>NC</sup> |
+| [FLUX 3 Image Klein](https://huggingface.co/black-forest-labs/flux-3-image-klein) and [Klein Base](https://huggingface.co/black-forest-labs/flux-3-image-klein-base) | [text to image](../assets/templates/flux3-klein-text-to-image.graft), [Base](../examples/flux3-klein-base.graft) | FLUX Kommunity License <sup>NC</sup>; the pictures may be used commercially below 5 million USD yearly revenue |
+| [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [text to image](../assets/templates/zimage-turbo.graft) | Apache 2.0 |
+| [Qwen-Image 2512](https://huggingface.co/Qwen/Qwen-Image-2512) | [text to image](../assets/templates/qwen-image-text-to-image.graft), [8 steps](../examples/qwen-image-lightning.graft) | Apache 2.0 |
+| [Qwen-Image 2.1 and 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1) | [Turbo](../assets/templates/qwen-image-21-text-to-image.graft), [2.1 with a Turbo LoRA](../examples/qwen-image-21-turbo-lora.graft) | Qwen Research License <sup>NC</sup> |
+| [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License <sup>R</sup>: commercial use below 1 million USD yearly revenue |
+| [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence <sup>NC</sup>; the pictures may be used commercially |
+| [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
+| [MiniMax H3-Image](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) | [text to image](../assets/templates/h3-image-text-to-image.graft) | MiniMax H3-Image Community License <sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service |
+
+### Image editing
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [FLUX.1 Kontext dev](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | [edit a picture](../assets/templates/flux-kontext-edit.graft) | FLUX.1 dev licence <sup>NC</sup> |
+| [Qwen-Image-Edit 2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | [edit a picture](../assets/templates/qwen-image-edit.graft), [two pictures](../examples/qwen-image-edit-two-images.graft) | Apache 2.0 |
+| [Qwen-Image-Layered](https://huggingface.co/Qwen/Qwen-Image-Layered) | [split a picture into layers](../assets/templates/qwen-image-layered.graft) | Apache 2.0 |
+| FLUX.2 klein 4B | [two pictures](../examples/flux2-klein-edit.graft) | as above |
+| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above <sup>NC</sup> |
+| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above <sup>NC</sup> |
+| Krea 2 Turbo with an edit LoRA | [edit a picture](../assets/templates/krea-2-edit.graft) | as above <sup>R</sup> |
+| MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
+| MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above <sup>R</sup> |
+
+### Video
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.1 T2V 1.3B](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B) | [text to video](../assets/templates/wan21-text-to-video.graft), [video to video](../assets/templates/wan21-video-to-video.graft) | Apache 2.0 |
+| [Wan 2.1 I2V 14B](https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-480P) | [image to video](../assets/templates/wan21-image-to-video.graft), [for small cards](../examples/wan21-i2v-14b-streamed.graft) | Apache 2.0 |
+| [Wan 2.1 FLF2V 14B](https://huggingface.co/Wan-AI/Wan2.1-FLF2V-14B-720P) | [first and last frame](../assets/templates/wan21-first-last-frame.graft) | Apache 2.0 |
+| [Wan 2.2 TI2V 5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) | [image to video](../assets/templates/wan22-ti2v-image-to-video.graft) | Apache 2.0 |
+| [Wan 2.2 I2V A14B](https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B) | [image to video, 4 steps](../assets/templates/wan22-image-to-video-a14b-4-step.graft) | Apache 2.0 |
+| [HunyuanVideo 1.5](https://huggingface.co/tencent/HunyuanVideo-1.5) (480p, enlarged to 720p) | [text to video](../assets/templates/hunyuan-video15-text-to-video.graft), [image to video](../assets/templates/hunyuan-video15-image-to-video.graft), [to 720p](../assets/templates/hunyuan-video15-text-to-video-sr.graft), [video to video](../assets/templates/hunyuan-video15-video-to-video.graft) | Tencent Hunyuan Community License <sup>R</sup>: not for the EU, the UK or South Korea |
+
+### Video with sound
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (distilled) | [text to video](../assets/templates/ltx-2.5-text-to-video.graft), [image to video](../examples/ltx-2.5-i2v-two-stage.graft), [from a sound](../examples/ltx-2.5-audio-to-video.graft), [sound for a clip](../examples/ltx-2.5-video-to-audio.graft), [control video](../examples/ltx-2.5-ic-lora-control.graft) | LTX-2.x Community License <sup>R</sup>: paid licence from 10 million USD yearly revenue |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | [text to video](../assets/templates/h3-text-to-video.graft), [first and last frame](../assets/templates/h3-first-last-frame.graft), [from a picture and a voice](../assets/templates/h3-reference-to-video.graft), [continue a clip](../assets/templates/h3-continue-clip.graft) | MiniMax H3 Community License <sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue |
+
+### Guided video
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.1 VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B) | [picture and depth](../examples/wan21-vace-1.3b.graft) | Apache 2.0 |
+| [Wan 2.2 VACE Fun A14B](https://huggingface.co/alibaba-pai/Wan2.2-VACE-Fun-A14B) | [picture and pose](../examples/wan22-fun-vace-a14b.graft) | Apache 2.0 |
+| [Wan 2.2 Fun Control 5B](https://huggingface.co/alibaba-pai/Wan2.2-Fun-5B-Control) | [control video](../assets/templates/wan22-fun-control.graft) | Apache 2.0 |
+| [Wan 2.2 Animate 14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B) | [move a character](../examples/wan22-animate-14b.graft), [replace a person](../assets/templates/wan22-animate-replace.graft) | Apache 2.0 |
+| [SCAIL-2](https://huggingface.co/zai-org/SCAIL-2) | [move a character](../assets/templates/scail2-animate.graft), [long clip](../examples/wan21-scail2-long.graft) | MIT |
+| [MAGREF 14B](https://huggingface.co/MAGREF-Video/MAGREF) | [from pictures of a person or thing](../assets/templates/wan21-magref-reference-to-video.graft) | Apache 2.0 ([project page](https://github.com/MAGREF-Video/MAGREF)) |
+
+### Talking people
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.2 S2V 14B](https://huggingface.co/Wan-AI/Wan2.2-S2V-14B) | [picture and speech](../assets/templates/wan22-s2v-speech-to-video.graft) | Apache 2.0 |
+| [HuMo 1.7B and 17B](https://huggingface.co/bytedance-research/HuMo) | [1.7B](../examples/wan-humo-1.7b.graft), [17B](../examples/wan-humo-17b.graft) | Apache 2.0 |
+| [InfiniteTalk](https://huggingface.co/MeiGen-AI/InfiniteTalk) (one speaker) | [picture and speech](../assets/templates/wan21-infinitetalk-talking-video.graft) | Apache 2.0 |
+
+### Helpers
+
+| What | Files | Workflows to start with |
+|---|---|---|
+| ControlNet | SD 1.5 (v1.1 set), SDXL Union ProMax, Fun ControlNet Union for Z-Image Turbo, Qwen-Image 2512, Qwen-Image 2.1, FLUX.2 dev and MiniMax H3, LLLite depth for Anima | [SD 1.5](../assets/templates/sd15-controlnet.graft), [Z-Image](../examples/zimage-turbo-fun-controlnet.graft), [Qwen-Image](../examples/qwen-image-fun-controlnet.graft), [Qwen-Image 2.1](../examples/qwen-image-21-fun-controlnet.graft), [FLUX.2 dev](../examples/flux2-dev-fun-controlnet.graft), [MiniMax H3](../examples/h3-fun-controlnet.graft), [Anima](../examples/anima-lllite.graft) |
+| Pictures as a guide | IP-Adapter for SD 1.5, FLUX.1 Redux <sup>NC</sup> | [Redux](../examples/flux-redux-variation.graft) |
+| Keep a face | InstantID for SDXL, PuLID for SDXL and FLUX.1 dev <sup>NC</sup> (the InsightFace face models they need are for non-commercial research) | [InstantID](../examples/sdxl-instantid.graft), [PuLID SDXL](../examples/sdxl-pulid.graft), [PuLID FLUX](../examples/flux-pulid.graft) |
+| Select and cut out | SAM 3, BiRefNet, ultralytics detectors | [select by name](../examples/sam3-segment.graft), [follow in a clip](../examples/sam3-track-video.graft), [remove a background](../examples/birefnet-remove-background.graft) |
+| Upscale and repair | upscale models such as RealESRGAN, face detailer | [upscale](../assets/templates/recipe-upscale.graft), [face fix](../assets/templates/recipe-face-fix.graft) |
+| Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
+| Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
+
+## Known limits
+
+- Graft needs an NVIDIA graphics card for these models.
+- The video examples are sized for a card with 24 GB. Smaller cards can run some of them by streaming the model from system
+  memory, which takes longer ([Memory](#memory)).
+- Hands and small faces blur in fast movement. VACE 1.3B breaks them most; VACE Fun A14B holds up better.
+- MAGREF and Wan Animate keep a person's face only when it is large in the picture and the clip. Use a close shot.
+- HuMo can leave the mouth open in the last one or two frames, and HuMo 1.7B draws thin black lines at the top and bottom.
+- InfiniteTalk tends to hold a smile in the pauses of the speech.
+- HunyuanVideo 1.5 turns small, distant lettering into scribble.
+- There is no inpainting for the Wan models and FLUX 3.
+
+The pages in [families](families/) have the files, settings and limits of each model.
+
+## Getting a model
+
+The **Models** tab on the right of the window lists what is installed, what the open workflow still needs and what you can
+download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea dev, Qwen-Image 2.1 Turbo and Krea 2 Turbo,
+each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link. For the other models,
+download the files from the model's page; its page in [families](families/) says which ones and where they go.
+
+Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
+an index of what it found, and never renames or changes your files.
+
+## File formats
+
+This table says which files the loaders read. It names more variants than the list above; those have not had a full run.
 
 | Family | Files Graft loads |
 |---|---|
@@ -39,7 +152,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > General > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -62,7 +175,7 @@ never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
 downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
-subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > General
+subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
