@@ -10,7 +10,9 @@ The checkpoint has the Wan 2.1 I2V 14B layout, so **Load Wan model** loads it (`
 video** lays up to eight pictures out on one white canvas at the video size (1, 2, 3, 4, 6 or 8 blocks, the smallest that
 holds them, in the order given), each scaled to fit with white padding (a transparent background becomes white). The canvas
 is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch. The
-canvas output shows the layout. The release's settings: 480p (832x480), 81 frames at 16 fps, 40 UniPC steps, CFG 5, sigma
+canvas output shows the layout. Describe every subject in the prompt (hair, clothes, "one corgi with a blue collar") and
+the shot: with a short prompt two subjects can appear twice. A face needs room: with the eyes about 15 pixels apart, as in a
+full-body shot at 832x480, clothes and hair are kept but not the face, also in the release's code; in a close shot it is. The release's settings: 480p (832x480), 81 frames at 16 fps, 40 UniPC steps, CFG 5, sigma
 shift 3 (**Set flow shift**, mode sigma_shift).
 
 | Role | Where | Notes |
@@ -38,7 +40,8 @@ without audio, text and pictures.
 | Frames | 97 at 25 fps (480p and 720p) | 97 at 25 fps |
 
 Describe the person of the pictures in the prompt too: hair, clothes, place. HuMo 1.7B needs it most: with a short prompt it
-keeps the face but can invent patterns on the clothes. It may also leave a few black lines at the top and bottom of an 832x480 clip.
+keeps the face but can invent patterns on the clothes. At 832x480 it draws six
+black lines at the top and bottom, as the release's own code does.
 The last one or two frames of a clip sit next to the reference pictures' frames and may show an open or skewed mouth.
 
 Each step runs three passes (17B, pictures and audio; four in the first steps) or four (1.7B), as the release does.

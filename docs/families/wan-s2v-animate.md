@@ -42,6 +42,8 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 | Animate | 5 | 20 (DPM++) | 1 (above 1 only for expression control) | 30 | 77 frames, overlap 1 (or 5) |
 | Animate-2 | 5 | 40 (DPM++) | 3 | 24 | 81 frames, overlap 1 |
 
+Animate keeps a face when it has room: in a full-body shot at 832x480 (eyes about 16 pixels apart) clothes, hair and pose are kept
+but the face changes while the person moves. Use a closer picture and driving clip, or a larger size.
 The Animate prompt is the release's "视频中的人在做动作"; Animate-2's reference prompt "人物动作的参考视频". Examples:
 `examples/wan22-s2v-14b.graft`, `examples/wan22-animate-14b.graft`; templates: Wan 2.2 S2V picture and speech
 to video, Wan 2.2 Animate replace a character.

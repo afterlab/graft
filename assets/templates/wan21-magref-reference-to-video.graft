@@ -94,7 +94,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "the person from the reference picture walks along a sunlit beach at golden hour, waves rolling in behind, the camera tracking alongside"
+          "value": "A close-up shot of the person from the reference picture standing on a sunlit beach at golden hour. Head and shoulders fill the frame. The person looks into the camera and smiles while the wind moves the hair, and waves roll in behind out of focus."
         }
       }
     },
@@ -244,7 +244,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "the person from the reference picture walks along a sunlit beach at golden hour, waves rolling in behind, the camera tracking alongside",
+        "default": "A close-up shot of the person from the reference picture standing on a sunlit beach at golden hour. Head and shoulders fill the frame. The person looks into the camera and smiles while the wind moves the hair, and waves roll in behind out of focus.",
         "widget": {
           "prompt": {}
         }

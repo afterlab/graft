@@ -6,6 +6,7 @@ running an example fills each one with an installed file of that kind (pick anot
 The examples read their pictures and clips from `input/`: a drawn fox (`source.png`), a photo-like fox (`fox.jpg`), a
 person in full view (`character.jpg`), a person at a desk (`speaker.jpg`) and a short dance (`driving.mp4`). The people do
 not exist: the last four were generated with Graft (Z-Image Turbo, and Wan 2.2 I2V A14B for the dance, both Apache-2.0).
+`character-close.jpg` and `driving-close.mp4` are their upper halves, enlarged.
 The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0).
 
 | file | shows |
@@ -70,7 +71,7 @@ The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0).
 | `wan21-t2v-1.3b` | Wan 2.1 text to video, fixed seed: 33 frames at 832x480, 20 UniPC steps, CFG 6 (shift 8), saved as mp4 (needs graft.media) |
 | `wan22-s2v-14b` | Wan 2.2 S2V 14B: `input/speaker.jpg` speaks `input/speech.wav`, 48 frames at 832x480, 20 UniPC steps, CFG 4.5 (needs graft.media) |
 | `wan21-infinitetalk-14b` | InfiniteTalk on Wan 2.1 I2V 14B: `input/speaker.jpg` speaks `input/speech.wav`, two 81-frame clips at 832x480 and 25 fps (the second continues from the first's last 9 frames), 20 Euler steps, text guidance 5 and audio guidance 4 (needs graft.media) |
-| `wan22-animate-14b` | Wan 2.2 Animate 14B: `input/character.jpg` performs the motion of `input/driving.mp4` (a short dance), pose and face from ONNX YOLOv10m + ViTPose-H, one 77-frame segment at 832x480, 20 steps, CFG 1 (needs graft.media) |
+| `wan22-animate-14b` | Wan 2.2 Animate 14B: `input/character-close.jpg` performs the motion of `input/driving-close.mp4` (a short dance), pose and face from ONNX YOLOv10m + ViTPose-H, one 77-frame segment at 832x480, 20 steps, CFG 1 (needs graft.media) |
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B: `input/fox.jpg` as the first frame of a 41-frame 1280x704 clip, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-i2v-14b-streamed` | Wan 2.1 I2V 14B with a 10 GB VRAM budget (the rest streams): `input/fox.jpg` as the first frame of 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
 | `wan21-flf2v-14b` | Wan 2.1 first and last frame to video, 832x480: from `input/source.png` to its centre crop in 33 frames at 832x480, 20 steps, CFG 5 (needs graft.media) |
@@ -80,7 +81,7 @@ The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0).
 | `wan21-scail2-long` | SCAIL-2 long clip: 61 frames of `input/driving.mp4` in two 33-frame segments, the second continuing from the first's last 5 frames, trimmed and joined (needs graft.detect, graft.media) |
 | `wan21-vace-1.3b` | Wan 2.1 VACE 1.3B: `input/fox.jpg` as the reference picture and its depth video (Depth Anything 3 + parallax) as control, 33 frames at 832x480, 20 UniPC steps, CFG 5 (needs graft.control, graft.utils, graft.media) |
 | `wan22-fun-vace-a14b` | Wan 2.2 VACE Fun A14B (two experts): the person of `input/character.jpg` moves as a DWPose pose video of `input/driving.mp4` shows, 33 frames at 832x480, 20 Euler steps, CFG 5 (needs graft.control, graft.media) |
-| `wan21-magref-references` | Wan MAGREF: `input/character.jpg` as the subject on the reference canvas, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
+| `wan21-magref-references` | Wan MAGREF: `input/speaker.jpg` as the subject on the reference canvas, in a close shot, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
 | `wan-humo-17b` | HuMo 17B: a reference picture and a speech clip (`input/speech.wav`) to a 97-frame 832x480 clip at 25 fps with the speech muxed in (needs graft.media) |
 | `wan-humo-1.7b` | HuMo 1.7B: the same graph on the 1.3B-sized model with its scales (text 7, audio 7.5, image 4) (needs graft.media) |
 | `image-captions` | Describe (Qwen3-VL), Caption (Florence-2) and Tag image (WD tagger) of one picture, saved as a `.txt` beside the saved picture and as numbered text files |
