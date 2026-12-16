@@ -25,6 +25,19 @@ use super::values;
 use super::view::CanvasView;
 use super::wires;
 
+/// Every folder input shows the folder an empty one stands for: the outputs folder of the workflow's project,
+/// else the one of Preferences.
+pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_core::LocalEngine>, editor: &crate::editor::Editor) {
+    let project = || graft_core::project::outputs_dir(editor.path()?.parent()?);
+    let mut folder: Option<SharedString> = None;
+    for row in graph.nodes.iter_mut().flat_map(|n| &mut n.inputs) {
+        if let Some(WidgetKind::Folder { usual }) = &mut row.widget {
+            let shown = || project().or_else(|| Some(engine?.outputs_folder())).map_or_else(|| "Outputs folder".into(), |d| d.display().to_string().into());
+            *usual = folder.get_or_insert_with(shown).clone();
+        }
+    }
+}
+
 /// How many recently added nodes keep their place on top.
 const RAISED_MAX: usize = 256;
 
@@ -272,6 +285,7 @@ impl CanvasView {
             self.raised.drain(..excess);
         }
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
+        show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {

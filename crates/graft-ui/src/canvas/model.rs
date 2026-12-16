@@ -125,6 +125,9 @@ pub enum WidgetKind {
     Color,
     /// A file path: a field, a browse button, drop, and an inline preview for images.
     File { kind: FileKind, extensions: Rc<[String]> },
+    /// The folder a save node writes into: a path field and a button that opens the folder dialog. `usual`: the
+    /// folder an empty field stands for, shown in its place.
+    Folder { usual: SharedString },
     /// Launches the mask painter on the image the node's `image_port` input holds.
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
@@ -162,6 +165,7 @@ impl WidgetKind {
             WidgetKind::Prompt => "prompt",
             WidgetKind::Color => "color",
             WidgetKind::File { .. } => "file",
+            WidgetKind::Folder { .. } => "folder",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Pose { .. } => "pose",

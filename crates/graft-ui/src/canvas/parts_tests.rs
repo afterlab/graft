@@ -72,6 +72,27 @@ fn one_filled_part_leaves_the_others_shown() {
 }
 
 #[test]
+fn every_save_node_has_a_folder_that_shows_where_it_saves() {
+    use super::model::WidgetKind;
+    let catalog = catalog();
+    let saves: Vec<_> = catalog
+        .entries()
+        .iter()
+        .filter(|e| e.spec.output_node && e.spec.inputs.iter().any(|p| matches!(p.name.as_str(), "filename_prefix" | "filename" | "folder")))
+        .map(|e| e.ty.clone())
+        .collect();
+    assert!(saves.len() >= 14, "only {} save nodes found", saves.len());
+    for ty in saves {
+        let editor = Editor::new(one(&ty, serde_json::json!({})), catalog.clone());
+        let mut graph = super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+        super::commit::show_save_folder(&mut graph, None, &editor);
+        let row = graph.nodes[0].inputs.iter().find(|r| r.port.name.as_ref() == "folder");
+        let row = row.unwrap_or_else(|| panic!("{ty} has no folder input"));
+        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.as_ref() == "Outputs folder"), "{ty}");
+    }
+}
+
+#[test]
 fn disconnecting_leaves_the_empty_part_in_place() {
     let catalog = catalog();
     for (ty, _, port) in variadics(&catalog) {

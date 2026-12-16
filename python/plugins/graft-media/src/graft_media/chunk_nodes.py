@@ -189,6 +189,7 @@ def save_video_chunk(ctx: g.Context, *, video, job, index, format, quality, code
         In("job", "String", description="The job output of Split video into chunks."),
         In("chunks", "List<" + VIDEO_FILE + ">", description="The files of Save video chunk (the Map's output): joining waits for them."),
         In("filename_prefix", "String", default="", description="May name sub-folders (a/b/name); empty = the job's name."),
+        sinks.SAVE_FOLDER,
         In("sound", "String", default="source", choices=["source", "none"], description="source: the original sound of the chunked range."),
         In("audio", "File<audio/*>", optional=True, description="Use this sound instead (cut or padded to the video's length)."),
         In("keep_chunks", "Bool", default=True, description="Keep the chunk files after joining (a later run with the same job reuses them)."),
@@ -198,7 +199,7 @@ def save_video_chunk(ctx: g.Context, *, video, job, index, format, quality, code
     cache="none",
     output_node=True,
 )
-def join_video_chunks(ctx: g.Context, *, job, chunks, filename_prefix, sound, audio, keep_chunks) -> dict:
+def join_video_chunks(ctx: g.Context, *, job, chunks, filename_prefix, folder="", sound, audio, keep_chunks) -> dict:
     folder = Path(str(job))
     plan = jobs.load_plan(folder)
     track: tuple[Path, float, float] | None = None

@@ -249,23 +249,23 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
 
 /// The output files in `dir` (not below it), newest first: every image, clip and sound, and any other file
 /// that has a sidecar manifest. Sidecars themselves and mask folders are skipped.
-pub fn scan_dirs(dirs: &[PathBuf]) -> Vec<PathBuf> {
+pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
         .iter()
-        .filter_map(|dir| fs::read_dir(dir).ok())
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .map(|e| e.path())
-        .filter(|p| {
+        .filter_map(|(dir, ours)| Some((fs::read_dir(dir).ok()?, *ours)))
+        .flat_map(|(files, ours)| files.map(move |f| (f, ours)))
+        .filter_map(|(f, ours)| Some((f.ok()?, ours)))
+        .filter(|(e, _)| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|(e, ours)| (e.path(), ours))
+        .filter(|(p, ours)| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
                 super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio
             );
-            !name.ends_with(SIDECAR_SUFFIX) && (media || sidecar_of(p).exists())
+            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours) || sidecar_of(p).exists())
         })
-        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .filter_map(|(p, _)| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     found.into_iter().take(SCAN_LIMIT).map(|(_, p)| p).collect()

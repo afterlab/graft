@@ -3,10 +3,12 @@
 //! and statistics.
 
 use super::Fail;
-use crate::{jobs::*, manifest::*, runtime::Inner};
+use crate::{jobs::*, manifest::*, runtime::Inner, value::Value};
+use graft_compile::PlanNode;
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
 use graft_std::BankSource;
+use graft_types::{ConstValue, PortName, WidgetHint};
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -110,6 +112,16 @@ impl JobState {
     }
 }
 
+/// The input that names the folder an output node saves into (the one with the `folder` widget).
+pub(crate) fn folder_input(n: &PlanNode) -> Option<&PortName> {
+    let port = n
+        .spec
+        .inputs
+        .iter()
+        .find(|p| matches!(p.widget, Some(WidgetHint::Folder {})));
+    port.map(|p| &p.name)
+}
+
 /// One running job: the runtime, its state, and what the executor needs on the way.
 pub(crate) struct JobCtx {
     pub rt: Arc<Inner>,
@@ -117,8 +129,9 @@ pub(crate) struct JobCtx {
     pub cache: crate::CacheMode,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
-    /// A project folder's outputs folder, when the workflow lives in one (else the configured outputs folder).
-    pub outputs_dir: Option<PathBuf>,
+    /// Where this job's saved files go: the outputs folder of the project the workflow lives in, else the
+    /// outputs folder as it was when the job started. A save node's own folder input comes before it.
+    pub outputs_dir: PathBuf,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
@@ -132,11 +145,18 @@ impl JobCtx {
         &self.state.id
     }
 
-    /// Where this job's saved files go.
-    pub fn outputs_dir(&self) -> PathBuf {
-        self.outputs_dir
-            .clone()
-            .unwrap_or_else(|| self.rt.config.outputs_dir.clone())
+    /// Where output node `n` saves: the folder its `folder` widget input names (a relative one is inside the
+    /// job's outputs folder), else the job's outputs folder.
+    pub fn save_folder(
+        &self,
+        n: &PlanNode,
+        inputs: &BTreeMap<PortName, Value>,
+    ) -> Result<PathBuf, String> {
+        let own = folder_input(n).and_then(|p| inputs.get(p)?.as_const());
+        match own {
+            Some(ConstValue::String(text)) => graft_types::folder::resolve(&self.outputs_dir, text),
+            _ => Ok(self.outputs_dir.clone()),
+        }
     }
 
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).

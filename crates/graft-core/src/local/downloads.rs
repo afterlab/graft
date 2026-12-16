@@ -23,7 +23,7 @@ impl LocalEngine {
     /// Every model the loaded plugins declare, with its install state and download plan (the model
     /// browser and picker read it synchronously).
     pub fn declared_models(&self) -> Vec<DeclaredModelInfo> {
-        let dir = self.config.models_folder();
+        let dir = self.download_folder();
         let active = lock(&self.model_downloads).clone();
         self.models
             .declared()
@@ -117,7 +117,7 @@ impl LocalEngine {
             skipped: false,
             error: None,
         };
-        let dir = self.config.models_folder();
+        let dir = self.download_folder();
         if let Some(e) = self.models.installed(d) {
             out.skipped = true;
             out.path = Some(e.path);
@@ -150,10 +150,11 @@ impl LocalEngine {
             String::new()
         };
         let summary = format!(
-            "Download {} ({}{resumed}) from {} into Graft's model folder{}{}",
+            "Download {} ({}{resumed}) from {} into {}{}{}",
             d.model.title,
             size_label(plan.download_bytes),
             plan.source,
+            dir.display(),
             license
                 .as_ref()
                 .map(|l| format!("; licence {l}"))

@@ -96,7 +96,7 @@ fn saved_key(
     if !save || job.cache != CacheMode::Use {
         return None;
     }
-    let dir = job.outputs_dir();
+    let dir = job.save_folder(n, inputs).ok()?;
     let dir = dir.to_string_lossy();
     Some(hex(&digest(&[
         b"saved",

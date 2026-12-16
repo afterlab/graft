@@ -63,6 +63,7 @@ def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
     inputs=[
         In("audio", "File<audio/*>"),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="flac", choices=list(audio_io.FORMATS)),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3, opus and vorbis only."),
         *audio_io.TAG_INPUTS,
@@ -72,7 +73,7 @@ def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
     cache="none",
     output_node=True,
 )
-def save_audio(ctx: g.Context, *, audio, filename_prefix, format, quality, title="", prompt="", lyrics="", workflow="") -> dict:
+def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, quality, title="", prompt="", lyrics="", workflow="") -> dict:
     src = Path(audio.path)
     if format not in audio_io.FORMATS:
         raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")

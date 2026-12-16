@@ -177,6 +177,7 @@ pub fn exec(task: TaskId, node: &str, inputs: &[(&str, &str, Value)]) -> Execute
             min_interval_ms: 250,
         },
         hints: ExecHints::default(),
+        outputs_dir: None,
         sink: None,
         effect: None,
     }

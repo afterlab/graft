@@ -187,7 +187,7 @@ impl OutputsPanel {
         let outputs_dir = startup
             .outputs_dir
             .clone()
-            .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()));
+            .or_else(|| bridge.read(cx).engine().map(|e| e.outputs_folder()));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
         let media = cx.new(|_| MediaViewer::dock());
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
@@ -317,7 +317,7 @@ impl OutputsPanel {
     /// Read the outputs folder again: files that are gone leave the list, new ones join it.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.outputs_dir.is_none() {
-            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone());
+            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.outputs_folder());
         }
         let (dir, ui_dir) = (self.outputs_dir.clone(), self.ui_dir(cx));
         let listed: Vec<PathBuf> = self.items.iter().map(|i| i.path.clone()).collect();
@@ -483,6 +483,10 @@ impl OutputsPanel {
     }
 
     fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
+        if matches!(event, EngineEvent::FoldersChanged) {
+            self.outputs_dir = None;
+            return self.refresh(cx);
+        }
         let EngineEvent::Run { run } = event else { return };
         if matches!(run, RunEvent::JobStarted { .. }) {
             self.user_picked = false;
@@ -807,12 +811,15 @@ impl Panel for OutputsPanel {
     }
 }
 
-/// The folders whose files the panel lists: the outputs folder and every project's.
-fn folders(outputs: Option<PathBuf>, ui_dir: Option<&std::path::Path>) -> Vec<PathBuf> {
+/// The folders whose files the panel lists: the outputs folder, every project's, and the others files were saved
+/// into (a save node's own folder), of which only what Graft wrote is listed (`true`).
+fn folders(outputs: Option<PathBuf>, ui_dir: Option<&std::path::Path>) -> Vec<(PathBuf, bool)> {
     let projects = ui_dir.map(graft_core::project::registered).unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = outputs.into_iter().chain(projects.into_iter().map(|p| p.path.join(graft_core::project::OUTPUTS))).collect();
-    dirs.dedup();
-    dirs
+    let saved = ui_dir.map(graft_core::save_folders::remembered).unwrap_or_default();
+    let whole = outputs.into_iter().chain(projects.into_iter().map(|p| p.path.join(graft_core::project::OUTPUTS)));
+    let all = whole.map(|d| (d, false)).chain(saved.into_iter().map(|d| (d, true)));
+    let mut seen = std::collections::HashSet::new();
+    all.filter(|(d, _)| seen.insert(d.canonicalize().unwrap_or_else(|_| d.clone()))).collect()
 }
 
 /// Remove an output and the manifest beside it; a file already gone is fine. The inner error is the
@@ -845,6 +852,24 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["a.png", "b.png"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_nodes_own_folder_lists_what_graft_wrote_there() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-own-{}", std::process::id()));
+        let (ui, outputs, own) = (dir.join("ui"), dir.join("outputs"), dir.join("own"));
+        for d in [&ui, &outputs, &own] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(ui.join("output-folders.json"), serde_json::to_vec(&[&own, &outputs]).unwrap()).unwrap();
+        let (saved, mine) = (own.join("graft_00001.png"), own.join("holiday.png"));
+        for path in [&saved, &item::sidecar_of(&saved), &mine, &outputs.join("a.png")] {
+            std::fs::write(path, b"x").unwrap();
+        }
+        let mut found = item::scan_dirs(&super::folders(Some(outputs.clone()), Some(&ui)));
+        found.sort();
+        assert_eq!(found, [outputs.join("a.png"), saved]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

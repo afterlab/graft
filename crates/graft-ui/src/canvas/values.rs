@@ -73,6 +73,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
             WidgetKind::Crop { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())), min, max, step }
         }
         WidgetHint::File { extensions: ext } => WidgetKind::File { kind: FileKind::of_extensions(ext), extensions: extensions(ext) },
+        WidgetHint::Folder {} => WidgetKind::Folder { usual: SharedString::default() },
         WidgetHint::Text {} => WidgetKind::Text { multiline: c.multiline },
         WidgetHint::Video {} => WidgetKind::File { kind: FileKind::Video, extensions: extensions(&[]) },
         WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
@@ -124,7 +125,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             }
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
+        WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

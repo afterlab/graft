@@ -207,6 +207,7 @@ pub fn downloads_card(
                     .absolute()
                     .inset_0(),
             )
+            .children(get::target(cx).filter(|_| needs_view.is_some() || get_view.is_some()))
             .children(needs_view.map(|v| v.into_any_element()))
             .children(get_view.map(|v| v.into_any_element()))
             .when(!shown.is_empty(), |d| {

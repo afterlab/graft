@@ -22,7 +22,7 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
         WidgetKind::Prompt => prompt_area(row, window, cx),
         WidgetKind::Color => color(row, window, cx),
-        WidgetKind::File { .. } => file(row, window, cx),
+        WidgetKind::File { .. } | WidgetKind::Folder { .. } => file(row, window, cx),
         WidgetKind::Mask { .. } => mask(row),
         WidgetKind::Curve { .. } => curve_plot(row),
         WidgetKind::Model { .. } => model_trigger(row),
@@ -420,7 +420,8 @@ fn color(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 /// A path field with a browse button (the dialog; dropping a file on the card does the same). Out of
-/// focus it shows the file's name, cut from the start; a click on it edits the whole path.
+/// focus it shows the file's name, cut from the start; a click on it edits the whole path. A folder field shows
+/// the whole path, or faint the folder used while it is empty.
 fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(state) = row.state.clone() else { return field(false).into_any_element() };
     let is_focused = focused(&state, window, cx);
@@ -432,7 +433,12 @@ fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     } else if let (true, WidgetState::Area(state)) = (is_focused, &state) {
         div().h(rem_size(Size::NodeControl)).child(rem_line(state, TypeRole::Value)).into_any_element()
     } else {
-        let name = if path.is_empty() { div().text_color(theme::color(ColorRole::Faint)).child("Choose a file") } else { file_name(leaf(&path)) };
+        let name = match row.kind {
+            WidgetKind::Folder { usual } if path.is_empty() => file_name(usual).text_color(theme::color(ColorRole::Faint)),
+            WidgetKind::Folder { .. } => file_name(&path),
+            _ if path.is_empty() => div().text_color(theme::color(ColorRole::Faint)).child("Choose a file"),
+            _ => file_name(leaf(&path)),
+        };
         div()
             .id(id("file-name", key))
             .h(rem_size(Size::NodeControl))

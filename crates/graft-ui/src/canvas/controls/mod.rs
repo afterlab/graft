@@ -94,7 +94,7 @@ pub enum RowAct {
     Download(u32, usize),
     /// Open the model picker for a model input (it opens under the input's field).
     PickModel(Key),
-    /// Open the file dialog for a file input.
+    /// Open the file dialog for a file input, the folder dialog for a folder input.
     PickFile(Key),
     /// Launch the mask painter for a mask input.
     PaintMask(Key),
@@ -164,7 +164,8 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Bbox { .. }
         | WidgetKind::Points { .. }
         | WidgetKind::Crop { .. }
-        | WidgetKind::File { .. } => true,
+        | WidgetKind::File { .. }
+        | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
         WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
     }
@@ -191,7 +192,7 @@ pub fn tall_text(kind: &WidgetKind, value: &Value) -> bool {
 
 /// Whether a row's text needs the field that keeps every character.
 fn wants_area(kind: &WidgetKind, value: &Value) -> bool {
-    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. });
+    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. });
     tall_text(kind, value) || (one_line && matches!(value, Value::Text(t) if has_breaks(t)))
 }
 
@@ -230,7 +231,8 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
         }
         _ => {
             let text = input_text(value, kind);
-            WidgetState::Input(cx.new(|cx| InputState::new(window, cx).default_value(text)))
+            let hint = if let WidgetKind::Folder { usual } = kind { usual.clone() } else { SharedString::default() };
+            WidgetState::Input(cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(text)))
         }
     })
 }
@@ -244,7 +246,7 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
-        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
+        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
             Value::Text(s.read(cx).value())
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {

@@ -1,7 +1,7 @@
 //! Worker nodes: wait for the worker in its run queue, describe the inputs, execute, forward progress,
 //! previews and logs, and retry once after an out-of-memory failure in `auto` memory mode.
 
-use super::{Fail, Instance, JobCtx, Outs, convert};
+use super::{Fail, Instance, JobCtx, Outs, convert, job::folder_input};
 use crate::{
     hold::{Hold, Holder},
     jobs::*,
@@ -150,17 +150,28 @@ fn kind_name(k: ErrorKind) -> String {
         .unwrap_or_else(|| "internal".into())
 }
 
-fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
+/// What an output node writes with. A save node's folder is made here; one that cannot be written to fails
+/// the node before it starts.
+fn sink(
+    inst: &Instance,
+    n: &PlanNode,
+    path: &str,
+    inputs: &BTreeMap<PortName, Value>,
+) -> Result<Option<SinkCtx>, Fail> {
     if !n.spec.output_node {
-        return None;
+        return Ok(None);
     }
     let job = &inst.job;
     let dir = if n.spec.id.starts_with("Preview") {
         job.temp_dir()
     } else {
-        let d = job.outputs_dir();
-        let _ = std::fs::create_dir_all(&d);
-        d
+        let fail = |message| Fail::error(path, "invalid_input", message);
+        let dir = job.save_folder(n, inputs).map_err(fail)?;
+        let ready = graft_types::folder::ready(&dir);
+        if folder_input(n).is_some() {
+            ready.map_err(fail)?;
+        }
+        dir
     };
     let safe: String = path
         .chars()
@@ -182,12 +193,12 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
         .chars()
         .rev()
         .collect::<String>();
-    Some(SinkCtx {
+    Ok(Some(SinkCtx {
         manifest_json: serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default(),
         graph_json: job.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
-    })
+    }))
 }
 
 fn forward(
@@ -326,7 +337,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 oom_retry: retried,
                 ..Default::default()
             },
-            sink: sink(inst, n, path),
+            outputs_dir: Some(job.outputs_dir.to_string_lossy().into_owned()),
+            sink: sink(inst, n, path, &call.inputs)?,
             effect: call.idem.clone().map(|k| EffectCtx {
                 idempotency_key: k,
                 approved: true,

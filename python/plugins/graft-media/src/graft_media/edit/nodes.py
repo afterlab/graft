@@ -224,13 +224,14 @@ def _clip_info(video: g.VideoValue, index: int) -> timeline.Clip:
         In("title", "String", default="Graft timeline"),
         In("transition_frames", "Int", default=0, min=0, max=1000, step=1),
         In("filename_prefix", "String", default="timeline", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
     ],
     outputs=[Out("files", "List<File<text/plain>>")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def export_timeline(ctx: g.Context, *, video_a, video_b=None, video_c=None, video_d=None, more=None, format, title, transition_frames, filename_prefix) -> dict:
+def export_timeline(ctx: g.Context, *, video_a, video_b=None, video_c=None, video_d=None, more=None, format, title, transition_frames, filename_prefix, folder="") -> dict:
     videos = _gather(video_a, video_b, video_c, video_d, more)
     fps = float(videos[0].fps)
     clips = [_clip_info(v, i) for i, v in enumerate(videos)]

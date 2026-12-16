@@ -240,7 +240,8 @@ impl CanvasView {
     pub fn with_engine(options: CanvasOptions, engine: Option<Arc<graft_core::LocalEngine>>, cx: &mut Context<Self>) -> Self {
         let (editor, problem) = open(&options, engine.as_ref());
         let issues = project::issues_by_node(&editor, editor.scope());
-        let graph = project::project(&editor, &HashSet::new(), &issues, &[]);
+        let mut graph = project::project(&editor, &HashSet::new(), &issues, &[]);
+        super::commit::show_save_folder(&mut graph, engine.as_deref(), &editor);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
         // `--center` names a node, or a graph point as `x,y`.
         let point_given = options.center.as_deref().and_then(|c| {
