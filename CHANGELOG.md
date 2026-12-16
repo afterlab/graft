@@ -5,10 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0-alpha.5] - 2026-12-15
+## [0.1.0-alpha.5] - 2026-12-17
 
-The Video release: video model families with sound, long-video tools, an editing and delivery toolkit around them, and
-a first set of project and batch features.
+The Video release, in a new window: video models with sound, long-video and editing tools around them, and Preferences,
+Workflows, Templates, Models, Outputs and the Queue built anew. [Models](docs/models.md) lists what works out of the box.
+
+### Known limits
+
+- Hands and small faces blur in fast movement. MAGREF and Wan Animate keep a face only when it is large in the picture.
+  More under [Known limits](docs/models.md#known-limits).
+- The same seed gives another clip than before with UniPC on Wan models. SCAIL-2, VACE 1.3B, Wan 2.1 first/last frame and
+  Wan Animate passed their check before the last sampler and memory changes and were not run again after them.
+- These can be loaded but have not been checked with the real model files yet: Wan 2.1 text to video 14B and VACE 14B, Wan 2.2 text to
+  video A14B, Fun Control-Camera, Animate-2, MultiTalk, the LTX-2.5 dev model, and HunyuanVideo 1.5 at 1080p.
+- The example "folder-batch" looks for its folder in the directory Graft was started from. Pick the folder in its node.
+- The new title bar on Windows was tested by the automated tests only.
 
 ### Added
 
@@ -35,7 +46,7 @@ a first set of project and batch features.
   workflows.
 - **Workflows is a file tree.** The Workflows panel shows the recent workflows, your workflows folder (Graft Workflows in your
   documents, or the one set in Preferences) and every folder added with File > Open Folder…, and follows the disk. Make, rename,
-  duplicate, move by dragging and trash files and folders there; an open workflow keeps its tab, its unsaved changes and its
+  move by dragging and trash files and folders there, and duplicate workflows; an open workflow keeps its tab, its unsaved changes and its
   input files when it moves. An opened folder can keep the outputs of its workflows
   ([Workflows](docs/workflows.md#your-workflow-files)).
 - **Templates is a tab of its own.** Beside Workflows, templates and examples are grouped by model family with their own search,

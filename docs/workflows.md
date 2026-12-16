@@ -106,7 +106,7 @@ another one in Preferences > General; it is made when you first save a workflow.
 
 - **Open Folder…** (File menu, and the + button of the tab) adds a folder; **Remove from Sidebar** in its menu takes it out
   again and leaves the files alone.
-- **Right-click** a folder or a workflow for New Workflow, New Folder, Rename (F2), Duplicate, Move to Trash (Del), Show in
+- **Right-click** a folder or a workflow for New Workflow, New Folder, Rename (F2), Duplicate (workflows), Move to Trash (Del), Show in
   Folder and Copy Path. Drag a workflow or a folder into another folder to move it.
 - An open workflow that is renamed or moved keeps its tab and its unsaved changes. Files it names by a relative path are
   still found: a path that would break is written in full. A name that is taken is refused.
