@@ -36,6 +36,8 @@ actions!(
         Quit,
         NewDocument,
         OpenDocument,
+        // A folder joins the tree of the Workflows panel.
+        OpenFolder,
         SaveDocument,
         SaveDocumentAs,
         ImportWorkflowPng,
@@ -71,7 +73,7 @@ actions!(
         ResetLayout,
         ShowGraph,
         ShowWorkflows,
-        ShowFrames,
+        ShowTemplates,
         ShowOutputs,
         ShowQueue,
         ShowModels,
@@ -191,7 +193,7 @@ pub struct OpenGraph {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
 }
 
-/// A new workflow from a template of the Workflows panel (nothing is on disk yet): in the preview tab, or in a
+/// A new workflow from a template of the Templates panel (nothing is on disk yet): in the preview tab, or in a
 /// tab of its own, which is the preview tab when that shows this template already.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
@@ -236,6 +238,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
+    shortcut!("", Some(ctx::SHELL), "Open folder", OpenFolder),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
     shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
@@ -248,7 +251,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
-    shortcut!("secondary-8", Some(ctx::SHELL), "Show frames", ShowFrames),
+    shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),
     // The workflow tabs, with the Zed editor's keys where Graft had not given them away: Ctrl+1 to Ctrl+8 show
     // panels here, so a tab by its number is Alt with the digit (as in Zed on Linux and Windows). Rows without
     // keys can be given some in Preferences.

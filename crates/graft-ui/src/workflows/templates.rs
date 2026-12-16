@@ -1,0 +1,496 @@
+//! The Templates panel: the starter templates and the shipped examples in one folded group for each model family,
+//! the technical tests last, with one search. Opening one makes a new workflow.
+
+use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::*;
+use graft_tokens as tk;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use super::families;
+use super::folds::Folds;
+use super::scan::{self, Example};
+use crate::bridge::EngineBridge;
+use crate::canvas::CanvasView;
+use crate::icons::Icon;
+use crate::panels::PanelKind;
+use crate::popup::{self, Item};
+use crate::rows;
+use crate::start::templates::{Template, templates};
+use crate::widgets::message;
+
+/// What is selected: a template by name, or an example by its file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pick {
+    Template(String),
+    Example(PathBuf),
+}
+
+/// One line of the list.
+enum Line {
+    Heading {
+        group: &'static str,
+        count: usize,
+        open: bool,
+    },
+    Entry {
+        pick: Pick,
+        title: String,
+        /// The tooltip: what it is, and what it needs or where it is.
+        about: String,
+    },
+}
+
+pub struct TemplatesPanel {
+    focus: FocusHandle,
+    bridge: Entity<EngineBridge>,
+    graph: Entity<CanvasView>,
+    templates: Vec<Template>,
+    examples: Vec<Example>,
+    folds: Folds,
+    /// The title of the workflow on screen, and the group held open for it.
+    current: String,
+    shown: Option<&'static str>,
+    query: String,
+    search: Option<Entity<InputState>>,
+    selected: Option<Pick>,
+    scroll: UniformListScrollHandle,
+    subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PanelEvent> for TemplatesPanel {}
+
+impl TemplatesPanel {
+    pub fn new(
+        bridge: Entity<EngineBridge>,
+        graph: Entity<CanvasView>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let ui_dir = bridge.read(cx).engine().map(|e| e.config.ui_folder());
+        let mut panel = Self {
+            focus: cx.focus_handle(),
+            bridge,
+            graph,
+            templates: templates(),
+            examples: Vec::new(),
+            folds: Folds::load(ui_dir),
+            current: String::new(),
+            shown: None,
+            query: String::new(),
+            search: None,
+            selected: None,
+            scroll: UniformListScrollHandle::new(),
+            subscriptions: Vec::new(),
+        };
+        panel.reload(cx);
+        panel
+    }
+
+    /// Reads the examples folder (off the UI thread).
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let examples = cx
+                .background_executor()
+                .spawn(async { scan::examples() })
+                .await;
+            this.update(cx, |panel, cx| {
+                panel.examples = examples;
+                panel.show_current(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn lines(&self) -> Vec<Line> {
+        let open = |group: &str| self.shown == Some(group) || self.folds.is_open(group, false);
+        list(&self.examples, &self.templates, &open, &self.query)
+    }
+
+    /// The titles of the groups that are open.
+    #[cfg(test)]
+    pub fn open_groups(&self) -> Vec<&'static str> {
+        let open = |l: Line| match l {
+            Line::Heading {
+                group, open: true, ..
+            } => Some(group),
+            _ => None,
+        };
+        self.lines().into_iter().filter_map(open).collect()
+    }
+
+    /// Fold or unfold a group. A search shows all it finds, so it leaves the folds alone.
+    fn fold(&mut self, group: &'static str, open: bool, cx: &mut Context<Self>) {
+        if self.query.trim().is_empty() {
+            if self.shown == Some(group) {
+                self.shown = None;
+            }
+            self.folds.set(group, !open);
+            cx.notify();
+        }
+    }
+
+    /// The workflow on screen changed. One made from a template has the template's title until it is saved: its
+    /// line is selected, its group held open and scrolled into view.
+    pub fn set_current(&mut self, path: Option<PathBuf>, title: String, cx: &mut Context<Self>) {
+        let title = if path.is_some() { String::new() } else { title };
+        if self.current != title {
+            self.current = title;
+            self.show_current(cx);
+        }
+    }
+
+    fn show_current(&mut self, cx: &mut Context<Self>) {
+        let all = list(&self.examples, &self.templates, &|_| true, "");
+        let mut group = None;
+        let mut found = None;
+        for line in all {
+            match line {
+                Line::Heading { group: g, .. } => group = Some(g),
+                Line::Entry { pick, title, .. } if title == self.current => {
+                    found = Some(pick);
+                    break;
+                }
+                Line::Entry { .. } => {}
+            }
+        }
+        self.shown = group.filter(|_| found.is_some());
+        cx.notify();
+        if found.is_none() {
+            return;
+        }
+        self.selected = found;
+        if self.query.trim().is_empty() {
+            let at = |l: &Line| matches!(l, Line::Entry { pick, .. } if Some(pick) == self.selected.as_ref());
+            if let Some(ix) = self.lines().iter().position(at) {
+                self.scroll.scroll_to_item(ix, ScrollStrategy::Center);
+            }
+        }
+    }
+
+    /// Move the selection by one entry (arrow keys).
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let picks: Vec<(usize, Pick)> = (self.lines().into_iter().enumerate())
+            .filter_map(|(ix, l)| match l {
+                Line::Entry { pick, .. } => Some((ix, pick)),
+                Line::Heading { .. } => None,
+            })
+            .collect();
+        let at = picks
+            .iter()
+            .position(|(_, p)| Some(p) == self.selected.as_ref());
+        let next = at.map_or(0, |at| at.saturating_add_signed(by).min(picks.len() - 1));
+        if let Some((ix, pick)) = picks.into_iter().nth(next) {
+            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+            self.selected = Some(pick);
+            cx.notify();
+        }
+    }
+
+    /// The search field, made on first render (it needs a window).
+    fn search_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some(state) = &self.search {
+            return state.clone();
+        }
+        let state = cx.new(|cx| InputState::new(window, cx).placeholder("Search templates"));
+        self.subscriptions
+            .push(cx.subscribe(&state, |this, state, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.query = state.read(cx).value().to_string().to_lowercase();
+                    this.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    if this.query.is_empty() {
+                        this.show_current(cx);
+                    }
+                    cx.notify();
+                }
+            }));
+        self.search = Some(state.clone());
+        state
+    }
+
+    /// A new workflow from a template (model slots filled from the installed files) or an example, in the preview
+    /// tab or in a tab that stays.
+    fn open(&mut self, pick: &Pick, preview: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let made = match pick {
+            Pick::Template(name) => self.templates.iter().find(|t| t.name == *name).map(|t| {
+                let engine = self.bridge.read(cx).engine();
+                let models = engine
+                    .map(|e| e.models().list(&graft_registry::ModelQuery::default()))
+                    .unwrap_or_default();
+                Ok((t.instantiate(&models), name.clone()))
+            }),
+            Pick::Example(path) => Some(
+                self.graph
+                    .read(cx)
+                    .copy_of(path)
+                    .map(|doc| (doc, path.display().to_string())),
+            ),
+        };
+        match made {
+            Some(Ok((graph, name))) => {
+                let graph = Arc::new(graph);
+                window.dispatch_action(
+                    Box::new(crate::actions::OpenTemplate {
+                        graph,
+                        name,
+                        preview,
+                    }),
+                    cx,
+                );
+            }
+            Some(Err(e)) => self.graph.update(cx, |g, cx| {
+                g.tell(format!("Could not open the example: {e}"), cx)
+            }),
+            None => {}
+        }
+    }
+
+    fn line(&self, ix: usize, line: Line, cx: &mut Context<Self>) -> AnyElement {
+        let (pick, title, about) = match line {
+            Line::Heading { group, count, open } => {
+                return rows::fold_heading(("template-group", ix), group, open, count)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.focus, cx);
+                        this.fold(group, open, cx);
+                    }))
+                    .into_any_element();
+            }
+            Line::Entry { pick, title, about } => (pick, title, SharedString::from(about)),
+        };
+        let right = pick.clone();
+        rows::row(("template", ix), self.selected.as_ref() == Some(&pick))
+            .child(rows::glyph(Icon::Star))
+            .child(rows::name(title))
+            .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
+            .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.selected = Some(pick.clone());
+                // One click looks at the workflow in the preview tab (a setting), a second one keeps it.
+                if e.click_count() <= 2 {
+                    this.open(&pick, e.click_count() == 1, window, cx);
+                }
+                cx.notify();
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.selected = Some(right.clone());
+                    cx.notify();
+                    let (me, pick) = (cx.entity(), right.clone());
+                    let open = Item::new("New Workflow from Template", move |window, cx| {
+                        me.update(cx, |this, cx| this.open(&pick, false, window, cx))
+                    });
+                    popup::open(vec![open], e.position, window, cx);
+                }),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for TemplatesPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = self.search_state(window, cx);
+        let count = self.lines().len();
+        let list = if count == 0 {
+            let text = message(
+                Icon::Search,
+                "No template matches the search.",
+                tk::ColorRole::Muted,
+            );
+            div().flex_1().child(text).into_any_element()
+        } else {
+            uniform_list(
+                "templates-list",
+                count,
+                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                    let lines = this.lines().into_iter().enumerate();
+                    let shown = lines.skip(range.start).take(range.len());
+                    shown
+                        .map(|(ix, line)| this.line(ix, line, cx))
+                        .collect::<Vec<_>>()
+                }),
+            )
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .into_any_element()
+        };
+        rows::body(&self.focus)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                match e.keystroke.key.as_str() {
+                    "up" => this.step(-1, cx),
+                    "down" => this.step(1, cx),
+                    "enter" => {
+                        if let Some(pick) = this.selected.clone() {
+                            this.open(&pick, false, window, cx);
+                        }
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
+            .child(rows::search(&search))
+            .child(list)
+    }
+}
+
+impl Focusable for TemplatesPanel {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl BasePanel for TemplatesPanel {
+    fn panel_name(&self) -> &'static str {
+        PanelKind::Templates.name()
+    }
+
+    fn closable(&self, _: &App) -> bool {
+        false
+    }
+}
+
+impl Panel for TemplatesPanel {
+    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        PanelKind::Templates.title()
+    }
+}
+
+/// The groups by model family, the technical tests last; templates and examples of a family stand together, by
+/// title. A group with nothing in it is left out.
+fn list(
+    examples: &[Example],
+    templates: &[Template],
+    is_open: &dyn Fn(&str) -> bool,
+    query: &str,
+) -> Vec<Line> {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let found = |group: &str, key: &str| {
+        let group = group.to_lowercase();
+        words.iter().all(|w| key.contains(w) || group.contains(w))
+    };
+    let mut lines = Vec::new();
+    for group in families::all() {
+        let of = |tags: &[String]| families::named(tags).unwrap_or(families::OTHER) == group;
+        let shipped = examples
+            .iter()
+            .filter(|e| of(&e.tags) && found(group, &e.key()))
+            .map(|e| Line::Entry {
+                pick: Pick::Example(e.path.clone()),
+                title: e.title.clone(),
+                about: about(&e.description, &e.path.display().to_string()),
+            });
+        let starters = templates
+            .iter()
+            .filter(|t| of(&t.tags) && found(group, &template_key(t)))
+            .map(|t| {
+                let needs = match t.needs.as_slice() {
+                    [] => String::new(),
+                    needs => format!("Needs: {}", needs.join(", ")),
+                };
+                Line::Entry {
+                    pick: Pick::Template(t.name.clone()),
+                    title: t.title.clone(),
+                    about: about(&t.description, &needs),
+                }
+            });
+        let mut entries: Vec<Line> = starters.chain(shipped).collect();
+        entries.sort_by_cached_key(|l| match l {
+            Line::Entry { title, .. } => title.to_lowercase(),
+            Line::Heading { .. } => String::new(),
+        });
+        if entries.is_empty() {
+            continue;
+        }
+        let open = !words.is_empty() || is_open(group);
+        lines.push(Line::Heading {
+            group,
+            count: entries.len(),
+            open,
+        });
+        if open {
+            lines.extend(entries);
+        }
+    }
+    lines
+}
+
+/// The lower-case text the search looks in.
+fn template_key(t: &Template) -> String {
+    let (tags, needs) = (t.tags.join(" "), t.needs.join(" "));
+    format!("{} {} {tags} {needs}", t.title, t.description).to_lowercase()
+}
+
+fn about(description: &str, detail: &str) -> String {
+    match (description.is_empty(), detail.is_empty()) {
+        (true, _) => detail.to_owned(),
+        (_, true) => description.to_owned(),
+        _ => format!("{description}\n{detail}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{Example, Folds, Line, families, list, templates};
+
+    fn example(title: &str, tags: &[&str]) -> Example {
+        Example {
+            path: format!("{title}.graft").into(),
+            title: title.into(),
+            description: String::new(),
+            tags: tags.iter().map(|t| (*t).to_owned()).collect(),
+        }
+    }
+
+    /// Each line as text: a heading with its count, an entry indented.
+    fn drawn(lines: &[Line]) -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| match l {
+                Line::Heading { group, count, .. } => format!("{group} {count}"),
+                Line::Entry { title, .. } => format!("  {title}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_folded_families_then_the_tests() {
+        let examples = [
+            example("Round trip", &["vae", "wan"]),
+            example("Wan clip", &["wan", "video"]),
+            example("Portrait", &["sdxl"]),
+        ];
+        let mut folds = Folds::default();
+        let lines = |folds: &Folds, query: &str| {
+            drawn(&list(&examples, &[], &|g| folds.is_open(g, false), query))
+        };
+        assert_eq!(lines(&folds, ""), ["SDXL 1", "Wan 1", "Technical Tests 1"]);
+        folds.set("Wan", true);
+        assert!(lines(&folds, "").contains(&"  Wan clip".to_owned()));
+        folds.set("Wan", false);
+        // A search looks into folded groups too, and finds a group by its name.
+        assert_eq!(
+            lines(&folds, "wan"),
+            ["Wan 1", "  Wan clip", "Technical Tests 1", "  Round trip"]
+        );
+        assert_eq!(
+            lines(&folds, "technical"),
+            ["Technical Tests 1", "  Round trip"]
+        );
+    }
+
+    #[test]
+    fn the_templates_stand_with_their_family() {
+        let titles = drawn(&list(&[], &templates(), &|_| true, ""));
+        let at = |t: &str| titles.iter().position(|l| l.trim().starts_with(t));
+        assert!(at("SDXL text to image") > at("SDXL "));
+        assert!(
+            !titles.iter().any(|t| t.starts_with(families::OTHER)),
+            "{titles:?}"
+        );
+    }
+}

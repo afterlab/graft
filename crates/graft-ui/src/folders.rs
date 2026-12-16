@@ -33,6 +33,29 @@ pub fn set_outputs(
     Ok(dir)
 }
 
+/// New workflows are saved in the folder `text` names from now on (empty: the default in the documents). It is made
+/// at the first save.
+pub fn set_workflows(
+    engine: &LocalEngine,
+    config: Option<&Path>,
+    text: &str,
+) -> Result<PathBuf, String> {
+    let chosen = folder::typed(text)
+        .map(|_| folder::accept(text))
+        .transpose()?;
+    let mut now = engine.config.clone();
+    now.workflows_dir = chosen.clone();
+    let dir = now.workflows_folder();
+    engine.set_workflows_folder(dir.clone());
+    store::update(config.ok_or(NOT_KEPT)?, |doc| match &chosen {
+        Some(p) => doc["workflows_dir"] = toml_edit::value(p.to_string_lossy().into_owned()),
+        None => {
+            doc.remove("workflows_dir");
+        }
+    })?;
+    Ok(dir)
+}
+
 /// Models are downloaded to the folder `text` names from now on (empty: Graft's own).
 pub fn set_downloads(
     engine: &LocalEngine,

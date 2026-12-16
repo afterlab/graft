@@ -4,7 +4,7 @@ use crate::frame;
 use gpui_kit::component::tooltip::Tooltip;
 
 /// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
-const LEFT_PANELS: [PanelKind; 2] = [PanelKind::Workflows, PanelKind::Frames];
+const LEFT_PANELS: [PanelKind; 2] = [PanelKind::Workflows, PanelKind::Templates];
 const RIGHT_PANELS: [PanelKind; 4] = [
     PanelKind::Queue,
     PanelKind::Log,
@@ -15,7 +15,7 @@ const RIGHT_PANELS: [PanelKind; 4] = [
 fn panel_icon(kind: PanelKind) -> Icon {
     match kind {
         PanelKind::Workflows => Icon::Tree,
-        PanelKind::Frames => Icon::Frame,
+        PanelKind::Templates => Icon::Star,
         PanelKind::Queue => Icon::Stack,
         PanelKind::Log => Icon::Terminal,
         PanelKind::Outputs => Icon::Image,

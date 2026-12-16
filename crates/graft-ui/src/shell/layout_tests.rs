@@ -141,8 +141,8 @@ fn the_toggles_and_the_panel_buttons(cx: &mut TestAppContext) {
         assert_eq!(regions(&shell, cx), [false; 3]);
     }
 
-    press(&shell, PanelKind::Frames, cx);
-    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    press(&shell, PanelKind::Templates, cx);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Templates));
     press(&shell, PanelKind::Workflows, cx);
     assert_eq!(
         shown(&shell, Left, cx),
@@ -165,14 +165,14 @@ fn the_toggles_and_the_panel_buttons(cx: &mut TestAppContext) {
 fn the_regions_come_back(cx: &mut TestAppContext) {
     let dir = Dir::new("restore");
     let (shell, _events, cx) = open(&dir.0, cx);
-    press(&shell, PanelKind::Frames, cx);
+    press(&shell, PanelKind::Templates, cx);
     press(&shell, PanelKind::Log, cx);
     shell.update(cx, |s, cx| s.write_layout(cx));
 
     let mut next = cx.cx.clone();
     let (shell, _events, cx) = open(&dir.0, &mut next);
     assert_eq!(regions(&shell, cx), [true, false, true]);
-    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Templates));
     assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
 }
 
@@ -221,7 +221,11 @@ fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
     std::fs::write(dir.layout(), ALPHA_4).expect("written");
     let (shell, _events, cx) = open(&dir.0, cx);
     assert_eq!(regions(&shell, cx), [true; 3]);
-    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    assert_eq!(
+        shown(&shell, Left, cx),
+        Some(PanelKind::Workflows),
+        "Frames, which it showed, is gone"
+    );
     assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
     assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
     press(&shell, PanelKind::Models, cx);
@@ -267,14 +271,14 @@ fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     assert!(!regions(&shell, cx)[1], "nor in the next session");
 }
 
-/// The Workflows panel starts with every model group folded; the group of the workflow on screen is open, and folds
+/// The Templates panel starts with every model group folded; the group of the workflow on screen is open, and folds
 /// again when a workflow of another group comes on screen.
 #[gpui_kit::test]
-fn the_workflows_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppContext) {
-    let dir = Dir::new("workflows");
+fn the_templates_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppContext) {
+    let dir = Dir::new("templates");
     let (shell, _events, cx) = open(&dir.0, cx);
     let groups = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |s, cx| s.panels.workflows().read(cx).open_groups())
+        shell.read_with(cx, |s, cx| s.panels.templates().read(cx).open_groups())
     };
     let show = |title: &str, cx: &mut VisualTestContext| {
         let doc = serde_json::json!({"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d78",

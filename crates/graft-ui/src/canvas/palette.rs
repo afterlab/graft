@@ -4,7 +4,7 @@
 //! to it) or from a link's context menu (the picked node is inserted on the link). Arrows move,
 //! Enter adds, Escape closes. With an empty query the list is the browsable category tree of the
 //! installed nodes (Right and Left expand and collapse, Enter on a category toggles it). In find mode
-//! (Edit > Find Node…, `find`) it lists the nodes of the graph on screen instead.
+//! (Edit > Find Node…, `find`) it lists the nodes and frames of the graph on screen instead.
 
 use gpui_kit::component::input::{Enter, Escape, Input, InputState, MoveDown, MoveUp};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -53,7 +53,7 @@ pub struct Palette {
     /// The visible rows: the tree while the query is empty, else the matches.
     rows: Vec<Row>,
     browsing: bool,
-    /// Find mode: the nodes of the graph on screen (rows index it).
+    /// Find mode: the nodes and frames of the graph on screen (rows index it).
     find: Option<Vec<super::find::Found>>,
     /// The list scrolls (wheel, scrollbar); the arrow keys keep the lit row in view.
     scroll: ScrollHandle,
@@ -66,7 +66,7 @@ enum Row {
     Heading(&'static str),
     Cat { id: usize, depth: usize },
     Entry { ix: usize, depth: usize },
-    /// A node of the graph (find mode).
+    /// A node or frame of the graph (find mode).
     Node { at: usize },
 }
 
@@ -276,7 +276,7 @@ impl CanvasView {
         };
         let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec, src.as_ref()))).collect();
         let filter = link.as_ref().map_or_else(|| "none".to_owned(), PendingLink::describe);
-        let hint = if find.is_some() { "Find a node in this graph" } else { "Search nodes" };
+        let hint = if find.is_some() { "Find a node or frame in this graph" } else { "Search nodes" };
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         query.update(cx, |s, cx| s.focus(window, cx));
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
@@ -412,7 +412,10 @@ impl CanvasView {
             Some(Row::Node { at }) => {
                 let Some(id) = self.palette.take().and_then(|p| p.find).and_then(|f| f.get(at).map(|n| n.id.clone())) else { return };
                 window.focus(&self.focus, cx);
-                self.show_node(&id, cx);
+                match id {
+                super::find::Target::Node(id) => self.show_node(&id, cx),
+                super::find::Target::Frame(id) => self.jump_to_frame(&id, cx),
+            }
             }
             Some(Row::Heading(_)) | None => {}
         }

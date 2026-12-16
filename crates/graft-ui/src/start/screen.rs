@@ -116,6 +116,12 @@ impl StartScreen {
         cx.notify();
     }
 
+    /// Workflow files went to another place: the recent list follows.
+    pub fn files_moved(&mut self, from: &std::path::Path, to: &std::path::Path, cx: &mut Context<Self>) {
+        self.recent = self.store.moved(from, to);
+        cx.notify();
+    }
+
     fn say(&mut self, ok: bool, text: String, cx: &mut Context<Self>) {
         self.notice = Some((ok, text));
         cx.notify();

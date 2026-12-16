@@ -48,6 +48,8 @@ impl PrefsWindow {
         let data_row = shown_folder("Data folder", "prefs-open-data", engine.as_ref().map(|e| e.config.data_dir.clone()));
         // Wildcard banks are looked up in the configured folders, then here (created at start).
         let wildcards_row = shown_folder("Wildcards folder", "prefs-open-wildcards", engine.as_ref().map(|e| e.config.wildcards_folder()));
+        let workflows_row = shown_folder("Workflows folder", "prefs-open-workflows", engine.as_ref().map(|e| e.workflows_folder()))
+            .child(text_button("prefs-workflows-choose", "Choose…", false, engine.is_some()).on_click(cx.listener(|this, _, _, cx| this.choose_workflows(cx))));
         let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
         let outputs_dir = engine.as_ref().map(|e| e.outputs_folder());
         let outputs = row(
@@ -104,7 +106,7 @@ impl PrefsWindow {
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
             .child(heading("General", ""))
-            .child(group("Folders").child(data_row).children(data_note).child(wildcards_row).child(outputs).child(outputs_note))
+            .child(group("Folders").child(data_row).children(data_note).child(wildcards_row).child(workflows_row).child(outputs).child(outputs_note))
             .child(
                 group("Model folders")
                     .child(note(format!("Searched in order, then {own}. {files} files found."), tk::ColorRole::Faint))
@@ -138,6 +140,17 @@ impl PrefsWindow {
         self.pick_folder(cx, |this, picked, cx| match picked {
             Ok(path) => this.save_outputs_text(path.display().to_string(), cx),
             Err(e) => this.outputs_said = Some((e, tk::ColorRole::Error)),
+        });
+    }
+
+    fn choose_workflows(&mut self, cx: &mut Context<Self>) {
+        self.pick_folder(cx, |this, picked, cx| {
+            let Some(engine) = this.engine(cx) else { return };
+            let set = |path: PathBuf| folders::set_workflows(&engine, this.user_file.as_deref(), &path.display().to_string());
+            match picked.and_then(set) {
+                Ok(dir) => this.say(format!("New workflows are saved in {}. The files in the folder before it stay there.", dir.display()), tk::ColorRole::Ok, cx),
+                Err(e) => this.say(e, tk::ColorRole::Error, cx),
+            }
         });
     }
 

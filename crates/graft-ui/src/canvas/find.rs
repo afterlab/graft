@@ -1,22 +1,38 @@
-//! Edit > Find Node… (Ctrl+F): the palette in find mode lists the nodes of the graph on screen,
+//! Edit > Find Node… (Ctrl+F): the palette in find mode lists the nodes and frames of the graph on screen,
 //! matched on their title, then their type; Enter (or a click) centres the view on the pick and
 //! selects it.
 
 use gpui_kit::*;
 use graft_graph::{Item, SelectOp};
-use graft_types::NodeId;
+use graft_types::{FrameId, NodeId};
 
 use super::geometry;
 use super::palette::fuzzy;
 use super::project::is_fixed;
 use super::view::CanvasView;
 
-/// One node of the graph on screen in the find list.
+/// What a find row goes to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    Node(NodeId),
+    Frame(FrameId),
+}
+
+impl Target {
+    fn as_str(&self) -> &str {
+        match self {
+            Target::Node(id) => id.as_str(),
+            Target::Frame(id) => id.as_str(),
+        }
+    }
+}
+
+/// One node or frame of the graph on screen in the find list.
 #[derive(Clone, Debug)]
 pub struct Found {
-    pub id: NodeId,
+    pub id: Target,
     pub title: String,
-    /// The node type's title (shown muted when it differs from the node's own).
+    /// The node type's title, or "Frame" (shown muted when it differs from the title).
     pub kind: String,
 }
 
@@ -35,25 +51,30 @@ pub fn rank(found: &[Found], query: &str) -> Vec<usize> {
 }
 
 impl CanvasView {
-    /// Edit > Find Node…: the palette over the nodes of the scope on screen.
+    /// Edit > Find Node…: the palette over the nodes and frames of the scope on screen.
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.findable();
+        let at = self.drop_point();
+        self.open_list(at, None, Some(found), window, cx);
+    }
+
+    /// The nodes of the scope on screen, then its frames.
+    pub(super) fn findable(&self) -> Vec<Found> {
         let doc = self.editor.doc();
         let nodes = doc.scope_nodes(self.editor.scope());
-        let found: Vec<Found> = self
-            .shared
-            .graph
-            .borrow()
+        let graph = self.shared.graph.borrow();
+        let frames = graph.frames.iter().map(|f| Found { id: Target::Frame(FrameId::new(f.id.as_ref())), title: f.title.to_string(), kind: "Frame".into() });
+        graph
             .nodes
             .iter()
             .filter(|n| !is_fixed(&n.id))
             .map(|n| {
                 let id = NodeId::new(n.id.as_ref());
                 let kind = nodes.and_then(|m| m.get(&id)).and_then(|d| self.editor.instance_spec(&doc, d)).map(|s| crate::display::title(&s.title)).unwrap_or_default();
-                Found { id, title: n.title.to_string(), kind }
+                Found { id: Target::Node(id), title: n.title.to_string(), kind }
             })
-            .collect();
-        let at = self.drop_point();
-        self.open_list(at, None, Some(found), window, cx);
+            .chain(frames)
+            .collect()
     }
 
     /// Centres the view on node `id` of the scope on screen, zoomed in to a readable level (out again

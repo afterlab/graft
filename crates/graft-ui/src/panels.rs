@@ -9,20 +9,19 @@ use std::sync::Arc;
 
 use crate::actions;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
-use crate::canvas::frames_panel::FramesPanel;
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
 use crate::logs::LogPanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
-use crate::workflows::WorkflowsPanel;
+use crate::workflows::{TemplatesPanel, WorkflowsPanel};
 use crate::workspace::Workspace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PanelKind {
     Graph,
     Workflows,
-    Frames,
+    Templates,
     Outputs,
     Models,
     Queue,
@@ -34,7 +33,7 @@ impl PanelKind {
     pub const ALL: [PanelKind; 7] = [
         PanelKind::Graph,
         PanelKind::Workflows,
-        PanelKind::Frames,
+        PanelKind::Templates,
         PanelKind::Outputs,
         PanelKind::Models,
         PanelKind::Queue,
@@ -46,7 +45,7 @@ impl PanelKind {
         match self {
             PanelKind::Graph => "graft.graph",
             PanelKind::Workflows => "graft.workflows",
-            PanelKind::Frames => "graft.frames",
+            PanelKind::Templates => "graft.templates",
             PanelKind::Outputs => "graft.outputs",
             PanelKind::Queue => "graft.queue",
             PanelKind::Log => "graft.log",
@@ -62,7 +61,7 @@ impl PanelKind {
         match self {
             PanelKind::Graph => "Graph",
             PanelKind::Workflows => "Workflows",
-            PanelKind::Frames => "Frames",
+            PanelKind::Templates => "Templates",
             PanelKind::Outputs => "Outputs",
             PanelKind::Queue => "Queue",
             PanelKind::Log => "Log",
@@ -74,7 +73,7 @@ impl PanelKind {
     pub fn home(self) -> Option<DockPlacement> {
         match self {
             PanelKind::Graph => None,
-            PanelKind::Workflows | PanelKind::Frames => Some(DockPlacement::Left),
+            PanelKind::Workflows | PanelKind::Templates => Some(DockPlacement::Left),
             PanelKind::Outputs | PanelKind::Models => Some(DockPlacement::Right),
             PanelKind::Queue | PanelKind::Log => Some(DockPlacement::Bottom),
         }
@@ -92,7 +91,7 @@ impl PanelKind {
         match self {
             PanelKind::Graph => Box::new(actions::ShowGraph),
             PanelKind::Workflows => Box::new(actions::ShowWorkflows),
-            PanelKind::Frames => Box::new(actions::ShowFrames),
+            PanelKind::Templates => Box::new(actions::ShowTemplates),
             PanelKind::Outputs => Box::new(actions::ShowOutputs),
             PanelKind::Queue => Box::new(actions::ShowQueue),
             PanelKind::Log => Box::new(actions::ShowLog),
@@ -108,7 +107,7 @@ pub struct PanelSet {
     /// The middle column: the workflow tabs and the canvas under them.
     workspace: Entity<Workspace>,
     workflows: Entity<WorkflowsPanel>,
-    frames: Entity<FramesPanel>,
+    templates: Entity<TemplatesPanel>,
     outputs: Entity<OutputsPanel>,
     models: Entity<ModelsPanel>,
     log: Entity<LogPanel>,
@@ -167,12 +166,14 @@ impl PanelSet {
         })
         .detach();
         let workspace = cx.new(|cx| Workspace::new(graph.clone(), cx));
-        let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), cx));
-        // The list shows where the workflow on screen is.
-        let list = workflows.clone();
+        let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), graph.clone(), cx));
+        let templates = cx.new(|cx| TemplatesPanel::new(bridge.clone(), graph.clone(), cx));
+        // The lists show where the workflow on screen is.
+        let (list, shipped) = (workflows.clone(), templates.clone());
         let follow = move |graph: &Entity<CanvasView>, cx: &mut App| {
             let (path, title) = graph.read(cx).current_file();
-            list.update(cx, |panel, cx| panel.set_current(path, title, cx));
+            list.update(cx, |panel, cx| panel.set_current(path.clone(), cx));
+            shipped.update(cx, |panel, cx| panel.set_current(path, title, cx));
         };
         follow(&graph, cx);
         cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {
@@ -181,12 +182,11 @@ impl PanelSet {
             }
         })
         .detach();
-        let frames = cx.new(|cx| FramesPanel::new(graph.clone(), cx));
         Self {
             graph,
             workspace,
             workflows,
-            frames,
+            templates,
             outputs,
             models,
             log,
@@ -249,7 +249,7 @@ impl PanelSet {
         match kind {
             PanelKind::Graph => self.workspace.entity_id(),
             PanelKind::Workflows => self.workflows.entity_id(),
-            PanelKind::Frames => self.frames.entity_id(),
+            PanelKind::Templates => self.templates.entity_id(),
             PanelKind::Outputs => self.outputs.entity_id(),
             PanelKind::Models => self.models.entity_id(),
             PanelKind::Log => self.log.entity_id(),
@@ -274,12 +274,16 @@ impl PanelSet {
     pub fn header_actions(&self, kind: PanelKind, cx: &App) -> Vec<AnyElement> {
         match kind {
             PanelKind::Workflows => WorkflowsPanel::header_actions(&self.workflows),
-            PanelKind::Frames => FramesPanel::header_actions(&self.frames, cx),
             PanelKind::Outputs => OutputsPanel::header_actions(&self.outputs),
             PanelKind::Models => ModelsPanel::header_actions(&self.models),
             PanelKind::Log => LogPanel::header_actions(&self.log, cx),
             _ => Vec::new(),
         }
+    }
+
+    #[cfg(test)]
+    pub fn templates(&self) -> &Entity<TemplatesPanel> {
+        &self.templates
     }
 
     pub fn workflows(&self) -> &Entity<WorkflowsPanel> {
@@ -298,7 +302,7 @@ impl PanelSet {
         match kind {
             PanelKind::Graph => panel_handle(self.workspace.clone()),
             PanelKind::Workflows => panel_handle(self.workflows.clone()),
-            PanelKind::Frames => panel_handle(self.frames.clone()),
+            PanelKind::Templates => panel_handle(self.templates.clone()),
             PanelKind::Outputs => panel_handle(self.outputs.clone()),
             PanelKind::Models => panel_handle(self.models.clone()),
             PanelKind::Log => panel_handle(self.log.clone()),

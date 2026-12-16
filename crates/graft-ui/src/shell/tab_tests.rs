@@ -838,3 +838,131 @@ fn a_workflow_opened_without_an_engine_draws_no_card(cx: &mut TestAppContext) {
         "nothing to say, nothing drawn"
     );
 }
+
+#[gpui_kit::test]
+fn tabs_follow_moved_files_with_their_unsaved_work(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-moved");
+    let mut t = Tabs::new(&dir, cx);
+    let root = graft_types::docfile::canonical(&dir.0);
+    let paths = t.files(&dir, &["shots/a", "shots/b", "c"]);
+    t.go("a");
+    t.edit();
+    let to = root.join("client");
+    let from = paths[0].parent().expect("a folder").to_path_buf();
+    let moved = t.canvas.update(t.cx, |c, cx| c.move_files(&from, &to, cx));
+    t.cx.run_until_parked();
+    assert_eq!(moved, Ok(()));
+    assert_eq!(t.row(), "[a*] b c", "unsaved work stays unsaved");
+    let files: Vec<_> = t.all().into_iter().filter_map(|w| w.path).collect();
+    assert_eq!(
+        files,
+        [to.join("a.graft"), to.join("b.graft"), paths[2].clone()]
+    );
+    // The recent list too, and the name of a file that is there is refused.
+    let recent = crate::start::RecentStore::in_dir(&dir.0.join("ui")).load();
+    assert!(
+        recent.iter().any(|r| r.path == to.join("a.graft")),
+        "{recent:?}"
+    );
+    let taken = t.canvas.update(t.cx, |c, cx| {
+        c.move_files(&to.join("a.graft"), &to.join("b.graft"), cx)
+    });
+    assert!(taken.is_err_and(|e| e.contains("is there already")));
+    let inside = t
+        .canvas
+        .update(t.cx, |c, cx| c.move_files(&to, &to.join("in"), cx));
+    assert!(inside.is_err() && to.is_dir());
+    // Thrown away: the saved one closes, the one with unsaved work stays.
+    std::fs::remove_dir_all(&to).expect("removed");
+    t.canvas.update(t.cx, |c, cx| c.files_trashed(&to, cx));
+    t.cx.run_until_parked();
+    assert_eq!(t.row(), "[a*] c");
+    // Saving it brings its folder back.
+    let uid = t.uid("a");
+    let saved = t.canvas.update(t.cx, |c, cx| c.save_uid(uid, cx));
+    t.cx.run_until_parked();
+    drop(saved);
+    assert!(to.join("a.graft").is_file());
+    assert_eq!(t.row(), "[a] c");
+}
+
+#[gpui_kit::test]
+fn a_moved_workflow_finds_its_input_files(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-inputs");
+    let mut t = Tabs::new(&dir, cx);
+    let root = graft_types::docfile::canonical(&dir.0);
+    let flow = |name: &str, bank: &str| {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+        let node = json!({"type": "graft.std@1.0/RandomChoice", "inputs": {"bank_file": {"value": {"path": bank}}}});
+        let doc: GraphDoc =
+            serde_json::from_value(json!({"format": "graft.graph", "version": 1, "id": name,
+            "meta": {"title": name}, "nodes": {"n_pick": node}}))
+            .expect("a document");
+        std::fs::write(&path, doc.to_json_pretty()).expect("written");
+        path
+    };
+    let bank = |path: &std::path::Path| {
+        let doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("a file")).expect("json");
+        doc["nodes"]["n_pick"]["inputs"]["bank_file"]["value"]["path"]
+            .as_str()
+            .expect("a path")
+            .to_owned()
+    };
+    for (name, words) in [("set/words.txt", "a"), ("outside.txt", "b")] {
+        std::fs::create_dir_all(root.join("set")).expect("made");
+        std::fs::write(root.join(name), words).expect("written");
+    }
+    let (near, far) = (
+        flow("set/near.graft", "words.txt"),
+        flow("set/far.graft", "../outside.txt"),
+    );
+    t.act(|s, w, cx| s.open_file(near.clone(), w, cx));
+    let go = |t: &mut Tabs, from: &std::path::Path, to: &std::path::Path| {
+        let done = t.canvas.update(t.cx, |c, cx| c.move_files(from, to, cx));
+        t.cx.run_until_parked();
+        assert_eq!(done, Ok(()));
+    };
+    // A folder takes what is in it along; what is outside is named in full where the way to it changed.
+    std::fs::create_dir(root.join("deep")).expect("made");
+    let set = root.join("deep").join("set");
+    go(&mut t, &root.join("set"), &set);
+    assert_eq!(bank(&set.join("near.graft")), "words.txt");
+    assert_eq!(
+        bank(&set.join("far.graft")),
+        root.join("outside.txt").display().to_string()
+    );
+    assert!(!far.exists());
+    // One workflow on its own leaves the file behind.
+    go(&mut t, &set.join("near.graft"), &root.join("near.graft"));
+    let full = set.join("words.txt").display().to_string();
+    assert_eq!(bank(&root.join("near.graft")), full);
+    let open = t
+        .canvas
+        .read_with(t.cx, |c, _| c.active_graph())
+        .to_json_pretty();
+    assert!(
+        open.contains(&serde_json::to_string(&full).expect("json")),
+        "{open}"
+    );
+    assert_eq!(t.row(), "[near]", "and it is still saved");
+}
+
+#[gpui_kit::test]
+fn find_lists_the_frames_too(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-find");
+    let mut t = Tabs::new(&dir, cx);
+    let mut graph = serde_json::to_value(doc("a")).expect("json");
+    graph["layout"]["root"]["frames"] =
+        json!({"f_one": {"title": "Upscale", "rect": [-40, -80, 400, 300], "color": "label1"}});
+    let graph: GraphDoc = serde_json::from_value(graph).expect("a document");
+    t.act(|s, _, cx| s.graph_do(cx, |c, cx| c.open_workflow(graph, None, cx)));
+    t.keys("ctrl-f");
+    t.cx.simulate_input("upsc");
+    t.cx.run_until_parked();
+    t.canvas.update(t.cx, |_, cx| cx.notify());
+    t.cx.run_until_parked();
+    t.keys("enter");
+    assert_eq!(t.canvas.read_with(t.cx, |c, _| c.frames_selected()), 1);
+}

@@ -1,17 +1,20 @@
-//! Which groups of the Workflows panel are folded, kept in `workflows.json` next to the layout file. The user's own
-//! workflows and projects start open, the shipped groups folded; the file holds what the user changed.
+//! Which headings and folders of the Workflows and Templates panels are folded, kept in `workflows.json` next to
+//! the layout file. The file holds what the user changed; each panel says how the others start.
 
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
 
-/// The key of the group of the user's own workflows.
-pub const OWN: &str = "own";
-/// What the key of a project's group starts with (its folder follows).
-pub const PROJECT: &str = "project:";
+/// The key of the recent files.
+pub const RECENT: &str = "recent";
 
-#[derive(Debug, Default)]
+/// The key of a folder in the tree.
+pub fn dir(path: &Path) -> String {
+    format!("dir:{}", path.display())
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Folds {
     open: BTreeMap<String, bool>,
     file: Option<PathBuf>,
@@ -25,13 +28,17 @@ impl Folds {
         Self { open, file }
     }
 
-    pub fn is_open(&self, group: &str) -> bool {
-        let own = group == OWN || group.starts_with(PROJECT);
-        self.open.get(group).copied().unwrap_or(own)
+    /// Whether `key` is open; `start` is how it is until the user changes it.
+    pub fn is_open(&self, key: &str, start: bool) -> bool {
+        self.open.get(key).copied().unwrap_or(start)
     }
 
-    pub fn set(&mut self, group: &str, open: bool) {
-        self.open.insert(group.to_owned(), open);
+    pub fn set(&mut self, key: &str, open: bool) {
+        // The other panel keeps its folds in the same file.
+        if let Some(now) = self.file.as_deref().and_then(read) {
+            self.open = now;
+        }
+        self.open.insert(key.to_owned(), open);
         if let Some(file) = &self.file
             && let Err(e) = write(file, &self.open)
         {
@@ -56,17 +63,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn own_work_starts_open_the_models_folded_and_a_change_is_kept() {
+    fn a_change_is_kept_and_the_panels_share_the_file() {
         let dir = std::env::temp_dir().join(format!("graft-folds-{}", std::process::id()));
-        let mut folds = Folds::load(Some(dir.clone()));
-        assert!(folds.is_open(OWN) && folds.is_open("project:/shoot"));
-        assert!(!folds.is_open("Wan") && !folds.is_open("Technical Tests"));
-        folds.set("Wan", true);
-        folds.set(OWN, false);
-        let mut again = Folds::load(Some(dir.clone()));
-        assert!(again.is_open("Wan") && !again.is_open(OWN) && !again.is_open("SDXL"));
-        again.set("Wan", false);
-        assert!(!Folds::load(Some(dir.clone())).is_open("Wan"));
+        let mut tree = Folds::load(Some(dir.clone()));
+        let mut templates = Folds::load(Some(dir.clone()));
+        assert!(tree.is_open(RECENT, true) && !templates.is_open("Wan", false));
+        tree.set(RECENT, false);
+        templates.set("Wan", true);
+        let again = Folds::load(Some(dir.clone()));
+        assert!(!again.is_open(RECENT, true) && again.is_open("Wan", false));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

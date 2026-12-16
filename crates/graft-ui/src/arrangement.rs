@@ -1,5 +1,5 @@
 //! The window's regions and how they start: the workspace (workflow tabs and canvas) in the middle, the
-//! left sidebar (Workflows, Frames), the right sidebar (Outputs, Models) and the bottom panel (Queue, Log).
+//! left sidebar (Workflows, Templates), the right sidebar (Outputs, Models) and the bottom panel (Queue, Log).
 //! All three start closed; the right sidebar opens by itself once, at the first output, and the bottom
 //! panel at the first job or log error.
 //!
