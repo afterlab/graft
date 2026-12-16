@@ -139,7 +139,7 @@ def load(path: str, dtype: torch.dtype) -> LatentUpsampler:
 @torch.no_grad()
 def upscale(module: LatentUpsampler, latent: torch.Tensor, mean: torch.Tensor, std: torch.Tensor) -> torch.Tensor:
     """Normalised latents -> normalised latents, upscaled once."""
-    dev = next(module.parameters()).device
+    dev = g.module_device(module)
     dt = next(module.parameters()).dtype
     m, s = mean.to(dev).view(1, -1, 1, 1, 1), std.to(dev).view(1, -1, 1, 1, 1)
     x = (latent.to(dev, torch.float32) * s + m).to(dt)

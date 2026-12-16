@@ -90,7 +90,7 @@ def _stats(module: LtxAudioVAE, like: torch.Tensor) -> tuple[torch.Tensor, torch
 def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | None = None, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
     """Waveform `[B, C, S]` in -1..1 (mono is duplicated) at `sample_rate` (48 kHz by default) -> normalised latents `[B, 128, T]`."""
-    dev = next(module.audio_vae.parameters()).device
+    dev = g.module_device(module)
     wave = waveform.to(dev, torch.float32)
     if wave.ndim == 2:
         wave = wave.unsqueeze(0)
@@ -116,7 +116,7 @@ def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | No
 @torch.no_grad()
 def decode(module: LtxAudioVAE, samples: torch.Tensor, *, check: Callable | None = None, **_: Any) -> torch.Tensor:
     """Normalised latents `[B, 128, T]` -> stereo waveform `[B, 2, (4T - 3) * 480]` at 48 kHz in -1..1."""
-    dev = next(module.audio_vae.parameters()).device
+    dev = g.module_device(module)
     out = []
     for x in _tokens(samples.to(dev, torch.float32)).split(1):
         m, s = _stats(module, x)

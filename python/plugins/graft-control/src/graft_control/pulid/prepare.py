@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
+from graft import module_device
 
 from graft_control.face import parsing
 from graft_control.pulid import eva
@@ -39,10 +40,9 @@ def background(crop: torch.Tensor, parser: torch.nn.Module | None) -> torch.Tens
         m = np.zeros((SIZE, SIZE), np.uint8)
         cv2.ellipse(m, ELLIPSE[0], ELLIPSE[1], 0, 0, 360, 1, -1)
         return torch.from_numpy(m == 0)[None, None]
-    p = next(parser.parameters())
     mean = torch.tensor(parsing.MEAN).view(1, 3, 1, 1)
     std = torch.tensor(parsing.STD).view(1, 3, 1, 1)
-    labels = parser(((crop - mean) / std).to(p.device, p.dtype)).argmax(1, keepdim=True).cpu()
+    labels = parser(((crop - mean) / std).to(module_device(parser), next(parser.parameters()).dtype)).argmax(1, keepdim=True).cpu()
     return torch.isin(labels, torch.tensor(BACKGROUND))
 
 

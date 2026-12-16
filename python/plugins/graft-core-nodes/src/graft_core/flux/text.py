@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import torch
+from graft import module_device
 
 from graft_core.conditioning.prompt import parse_prompt, strip_embeddings
 from graft_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer, t5_tokenizer
@@ -51,9 +52,8 @@ def clip_pooled(clip_l, prompt: str) -> torch.Tensor:
     ids = [i for word in plain_text(prompt).split(" ") if word for i in table.tokenize(word, plain)][: CLIP_TOKENS - 2]
     ids = [CLIP_BOS, *ids, CLIP_EOS]
     ids += [CLIP_EOS] * (CLIP_TOKENS - len(ids))
-    param = next(clip_l.parameters())
     with table.inject(text_tower(clip_l), "clip_l"):
-        out = clip_l(input_ids=torch.tensor([ids], device=param.device))
+        out = clip_l(input_ids=torch.tensor([ids], device=module_device(clip_l)))
     return out.pooler_output.float().cpu()
 
 
@@ -70,8 +70,7 @@ def t5_ids(prompt: str, max_length: int) -> tuple[torch.Tensor, int]:
 def t5_hidden(t5, prompt: str, max_length: int) -> tuple[torch.Tensor, int]:
     """T5 encoder last hidden state for the padded prompt (no attention mask), float32 on the CPU."""
     ids, used = t5_ids(prompt, max_length)
-    device = next(p for p in t5.parameters() if not p.is_meta).device
-    out = t5(input_ids=ids.to(device)).last_hidden_state
+    out = t5(input_ids=ids.to(module_device(t5))).last_hidden_state
     return out.float().cpu(), used
 
 

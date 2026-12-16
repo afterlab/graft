@@ -47,7 +47,7 @@ def _size(n: int) -> str:
 
 
 class ModelOutOfMemory(MemoryError):
-    """The models of a call do not fit even after offloading everything unpinned."""
+    """The models of a call do not fit even after offloading everything unpinned, or streamed a block at a time."""
 
 
 def module_nbytes(module: Any) -> int:
@@ -504,6 +504,14 @@ class ModelManager:
         if e.tier == "gpu":
             self._move(e, "cpu", "sequential offload keeps the module on the CPU")
         available = self._stream_room(e, workspace)
+        try:
+            self._stream(e, available)
+        except Exception as exc:
+            if type(exc).__name__ != "OutOfMemoryError":  # the card's; a MemoryError is the host's
+                raise
+            raise ModelOutOfMemory(f"{e.label} does not fit the free memory of the graphics card, even streamed one part at a time") from exc
+
+    def _stream(self, e: Entry, available: int) -> None:
         if e.hooks is None:
             if self._torch is None:  # a manager made with only a backend (SimulatedBackend checks)
                 import torch

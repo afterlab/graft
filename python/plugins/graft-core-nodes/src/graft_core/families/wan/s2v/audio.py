@@ -131,7 +131,7 @@ def hidden_states(model: torch.nn.Module, wave: torch.Tensor) -> torch.Tensor:
     output, after its final norm, as the models were trained with; transformers 5 lists the large (pre-norm) encoder's
     last layer before that norm, so it is taken from `last_hidden_state`."""
     p = next(model.parameters())
-    out = model(wave[None].to(p.device, p.dtype), output_hidden_states=True)
+    out = model(wave[None].to(g.module_device(model), p.dtype), output_hidden_states=True)
     return torch.cat([h.float() for h in (*out.hidden_states[:-1], out.last_hidden_state)]).cpu()
 
 

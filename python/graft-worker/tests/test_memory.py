@@ -9,14 +9,17 @@ import os
 import sys
 import threading
 import unittest
+from unittest import mock
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
 import graft as g
 import torch
+from graft.memory import is_streamed, mark_streamed
 from graft_worker import _protocol as p
-from graft_worker import ram, sizes, system, values
-from graft_worker.models.manager import ModelManager
+from graft_worker import errors, ram, sizes, system, values
+from graft_worker.models import SimulatedBackend, offload
+from graft_worker.models.manager import ModelManager, ModelOutOfMemory
 
 MB = 1 << 20
 
@@ -191,6 +194,128 @@ class Models(unittest.TestCase):
         with m.use(a, device="cpu"):
             m._enforce_ram()
             self.assertEqual(self.tiers(m), {"A": "cpu", "B": "cpu"})
+
+
+class Net(torch.nn.Module):
+    """Two layers outside the stack and four in it, each weight 256 KiB."""
+
+    def __init__(self, layers: int = 4):
+        super().__init__()
+        torch.manual_seed(0)
+        self.first, self.second = torch.nn.Linear(256, 256), torch.nn.Linear(256, 256)
+        self.layers = torch.nn.ModuleList(torch.nn.Linear(256, 256) for _ in range(layers))
+
+    def forward(self, x):
+        x = self.second(self.first(x))
+        for layer in self.layers:
+            x = layer(x)
+        return x
+
+
+class FullCard:
+    """torch, with room on the device for `room` more allocations."""
+
+    TEXT = "CUDA out of memory. Tried to allocate 20.00 MiB. GPU 0 has a total capacity of 23.54 GiB of which 8.00 MiB is free."
+
+    def __init__(self, room: int):
+        self.room = room
+
+    def __getattr__(self, name):
+        return getattr(torch, name)
+
+    def empty(self, *size, device=None, **kw):
+        if device is not None:
+            self.room -= 1
+            if self.room < 0:
+                raise torch.OutOfMemoryError(self.TEXT)
+        return torch.empty(*size, **kw)
+
+
+class NothingFits(unittest.TestCase):
+    def setUp(self):
+        self.x = torch.randn(2, 256)
+        guard = torch.inference_mode()
+        guard.__enter__()
+        self.addCleanup(guard.__exit__, None, None, None)
+
+    def test_a_model_that_does_not_fit_keeps_its_weights(self):
+        for move in (lambda t, m: offload.install(t, m, "cpu", available=0), lambda t, m: offload.to_device(t, m, "cpu")):
+            room = 0
+            while True:
+                net = Net()
+                want = net(self.x)
+                try:
+                    move(FullCard(room), net)
+                    break
+                except torch.OutOfMemoryError:
+                    self.assertTrue(torch.equal(net(self.x), want), f"other weights after running out at allocation {room}")
+                    self.assertFalse(any(m._forward_pre_hooks for m in net.modules()))
+                room += 1
+            self.assertGreater(room, 2)
+
+    def test_the_manager_says_which_model_and_runs_it_once_there_is_room(self):
+        m = ModelManager(FullCard(1), backend=SimulatedBackend(1 << 20))
+        e = m.get("enc", load=Net, bytes_hint=1 << 30, label="encoder.safetensors")
+        want = e.module(self.x)
+        with self.assertRaises(ModelOutOfMemory) as caught, m.use(e):
+            pass
+        self.assertIn("encoder.safetensors does not fit the free memory of the graphics card", str(caught.exception))
+        self.assertEqual(errors.error_info(caught.exception).kind, "out_of_memory")
+        m._torch = torch
+        with m.use(e):
+            self.assertIn("plan for 0 MB", e.hooks.describe())
+            self.assertTrue(torch.equal(e.module(self.x), want))
+
+    def test_the_message_names_other_programs_on_the_card(self):
+        raw, ours = torch.OutOfMemoryError(FullCard.TEXT), ModelOutOfMemory("encoder.safetensors does not fit")
+        with mock.patch.object(errors, "card_use", lambda _device: (22_000_000_000, 24_000_000_000)):
+            said = [errors.error_info(e) for e in (raw, ours)]
+            host = errors.error_info(MemoryError("no host memory"))
+        for info in said:
+            self.assertEqual(info.kind, "out_of_memory")
+            self.assertTrue(info.message.endswith("Other programs are using 22.0 GB of the card's 24.0 GB"), info.message)
+            self.assertIn("Close the other program", info.hint)
+        self.assertTrue(said[0].message.startswith("The graphics card is out of memory"))
+        self.assertTrue(said[1].message.startswith("encoder.safetensors does not fit"))
+        self.assertIn("Tried to allocate 20.00 MiB", said[0].detail)  # PyTorch's own words stay in the details
+        self.assertEqual((host.message, host.hint), ("no host memory", errors.HINTS["out_of_memory"]))
+        with mock.patch.object(errors, "card_use", lambda _device: (2_000_000_000, 24_000_000_000)):
+            self.assertTrue(errors.error_info(raw).message.startswith("CUDA out of memory"))
+
+
+class ModuleDevice(unittest.TestCase):
+    card = torch.device("cuda", 0)
+
+    def test_a_streamed_model_runs_where_it_is_streamed_to(self):
+        holder = torch.nn.Module()
+        holder.net, card = Net(), self.card
+        self.assertEqual(g.module_device(holder), torch.device("cpu"))
+        s = offload.install(torch, holder, "cpu", available=0)
+        s.remove()
+        self.assertFalse(is_streamed(holder.net))
+        mark_streamed(holder, card)  # every weight is on the CPU: only the streamer knows
+        self.assertEqual([g.module_device(m) for m in (holder, holder.net, holder.net.layers)], [card] * 3)
+        self.assertTrue(is_streamed(holder.net))
+        mark_streamed(holder, None)
+        self.assertEqual(g.module_device(holder.net), torch.device("cpu"))
+
+    def test_tensors_without_data_do_not_count(self):
+        with torch.device("meta"):
+            net = Net()
+        self.assertEqual(g.module_device(net), torch.device("cpu"))
+        self.assertEqual(g.module_device(torch.nn.Identity()), torch.device("cpu"))
+
+    def test_the_only_layer_of_a_held_encoder_is_streamed(self):
+        holder = torch.nn.Module()  # a holder has no forward: hooks on it would never run
+        holder.net = Net(layers=1)
+        x = torch.randn(2, 256)
+        with torch.inference_mode():
+            want = holder.net(x)
+            s = offload.install(torch, holder, "cpu", available=0)
+            self.assertEqual([b.module for b in s.blocks], [holder.net.first, holder.net.second, holder.net.layers[0]])
+            self.assertTrue(torch.equal(holder.net(x), want))
+            self.assertEqual(s.stats["uploads"] > 0, True)
+            s.remove()
 
 
 class Machine(unittest.TestCase):

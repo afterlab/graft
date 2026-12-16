@@ -56,7 +56,7 @@ def frame_states(model: torch.nn.Module, wave: torch.Tensor, fps: float) -> torc
 
     hook = model.feature_extractor.register_forward_hook(resample)
     try:
-        out = model(wave[None].to(p.device, p.dtype), output_hidden_states=True)
+        out = model(wave[None].to(g.module_device(model), p.dtype), output_hidden_states=True)
     finally:
         hook.remove()
     return torch.stack([h.float() for h in out.hidden_states[1:]], dim=2)[0].cpu()

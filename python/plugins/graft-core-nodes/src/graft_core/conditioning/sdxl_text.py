@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import torch
+from graft import module_device
 
 from graft_core.conditioning.prompt import CHUNK_TOKENS, pack_chunks, parse_prompt
 from graft_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer
@@ -66,7 +67,7 @@ def _weigh(z: torch.Tensor, weights: torch.Tensor, empty: torch.Tensor | None, m
 
 
 def encode_sdxl(clip_l, clip_g, text: str, *, last_layer: int = -2, weighting: str = "comfy", device=None) -> SdxlText:
-    """Both encoders on `device` (default: where the first parameter of each lives)."""
+    """Both encoders on `device` (default: where the encoders run)."""
     if weighting not in WEIGHTINGS:
         raise ValueError(f"weighting must be one of {WEIGHTINGS}")
     if not -48 <= last_layer <= -1:
@@ -79,7 +80,7 @@ def encode_sdxl(clip_l, clip_g, text: str, *, last_layer: int = -2, weighting: s
     weights = None
     pooled = None
     for name, model in (("clip_l", clip_l), ("clip_g", clip_g)):
-        device = device or next(model.parameters()).device
+        device = device or module_device(model)
         rows = [_ids(chunk, _PAD[name]) for chunk in batch]
         ids = torch.tensor([r[0] for r in rows], device=device)
         weights = torch.tensor([r[1] for r in rows], device=device)

@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 import torch
+from graft import module_device
 
 from graft_core.configs import load_config
 from graft_core.loading.meta import assign_weights, empty_module
@@ -170,8 +171,7 @@ def checked(module, check: Callable[[], None] | None) -> Iterator[None]:
 
 
 def _device_dtype(vae) -> tuple[torch.device, torch.dtype]:
-    param = next(vae.decoder.parameters())
-    return param.device, param.dtype
+    return module_device(vae), next(vae.decoder.parameters()).dtype
 
 
 @torch.inference_mode()
