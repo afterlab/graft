@@ -373,6 +373,8 @@ class Execute:
     node_path: str
     # Full node type id.
     node_type: str
+    # The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.
+    outputs_dir: str | None = None
     preview: PreviewSpec
     # Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
     sink: SinkCtx | None = None
@@ -392,6 +394,7 @@ class Execute:
             job=_field(d, "job", _str, "Execute"),
             node_path=_field(d, "node_path", _str, "Execute"),
             node_type=_field(d, "node_type", _str, "Execute"),
+            outputs_dir=_field_or(d, "outputs_dir", _opt(_str), "Execute", None),
             preview=_field(d, "preview", PreviewSpec.from_wire, "Execute"),
             sink=_field_or(d, "sink", _opt(SinkCtx.from_wire), "Execute", None),
             task=_field(d, "task", _int, "Execute"),
@@ -408,6 +411,7 @@ class Execute:
             "job": self.job,
             "node_path": self.node_path,
             "node_type": self.node_type,
+            "outputs_dir": self.outputs_dir,
             "preview": PreviewSpec.to_wire(self.preview),
             "sink": _eopt(SinkCtx.to_wire)(self.sink),
             "task": self.task,

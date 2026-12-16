@@ -1963,6 +1963,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "timeline"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -2401,6 +2411,16 @@
           "name": "filename_prefix",
           "ty": "String",
           "description": "May name sub-folders (a/b/name); empty = the job's name.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
           "constraints": {},
           "default": ""
         },
@@ -4353,6 +4373,16 @@
           "default": "graft_remux"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4567,6 +4597,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4680,6 +4720,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4747,7 +4797,7 @@
       "version": "1.0",
       "title": "Save image sequence",
       "category": "image/io",
-      "description": "Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on. png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames.",
+      "description": "Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on, and then only files Graft wrote. png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames.",
       "inputs": [
         {
           "name": "images",
@@ -4775,6 +4825,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft_seq"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -4862,7 +4922,7 @@
         {
           "name": "overwrite",
           "ty": "Bool",
-          "description": "Replace files that already exist.",
+          "description": "Replace files that already exist. A file Graft did not write is never replaced.",
           "advanced": true,
           "constraints": {},
           "default": false
@@ -4952,6 +5012,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -5299,6 +5369,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -5615,6 +5695,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -6627,6 +6717,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "035bfdb70197ad7f51cda378ef9803f69d44fa8cecb163a1c55e640e6a76dc8b",
-  "code_hash": "335a152114fe403125be75db1c3a6fe3075413db53a22bedeb71d5311a202615"
+  "manifest_hash": "0a545c89ee82325957b25bcc73462f558410de76433be688276b2d1fb8587cae",
+  "code_hash": "f73e0731ba48f020fd772d8209a80aeae950afaf7dd7f6ffacb2d1df0be2f416"
 }

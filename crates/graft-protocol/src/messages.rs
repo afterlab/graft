@@ -220,6 +220,9 @@ pub struct Execute {
     pub preview: PreviewSpec,
     #[serde(default)]
     pub hints: ExecHints,
+    /// The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.
+    #[serde(default)]
+    pub outputs_dir: Option<String>,
     /// Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
     #[serde(default)]
     pub sink: Option<SinkCtx>,

@@ -111,8 +111,10 @@ pub(crate) struct GetModels {
     folder: usize,
     lookup: Lookup,
     installs: Vec<Install>,
-    /// Starter id → every file is installed (cleared after each install).
+    /// Starter id → every file is installed (cleared after each install and with another download folder).
     installed: RefCell<HashMap<String, bool>>,
+    /// What changing the download folder said.
+    target_said: Option<(String, tk::ColorRole)>,
     /// First run (nothing installed, the offer not answered), re-read every few seconds.
     first_run: Cell<Option<(bool, Instant)>>,
     dismissed: bool,
@@ -128,6 +130,7 @@ impl Default for GetModels {
             lookup: Lookup::Idle,
             installs: Vec::new(),
             installed: RefCell::new(HashMap::new()),
+            target_said: None,
             first_run: Cell::new(None),
             dismissed: false,
         }
@@ -162,7 +165,81 @@ pub(super) async fn read_auth(store: &CredentialStore, hf: bool, civitai: bool) 
     }
 }
 
+/// Where models are downloaded, with Change… (under the title of the list of needed models, else of Get
+/// models).
+pub(super) fn target(cx: &App) -> Option<Div> {
+    let view = view()?;
+    let said = view.read(cx).target_said.clone();
+    target_row(view, said, cx)
+}
+
+fn target_row(
+    view: Entity<GetModels>,
+    said: Option<(String, tk::ColorRole)>,
+    cx: &App,
+) -> Option<Div> {
+    let dir = engine(cx)?.download_folder();
+    let small = |text: String, ink: tk::ColorRole| {
+        div()
+            .type_role(tk::TypeRole::UiSmall)
+            .text_color(theme::color(ink))
+            .child(text)
+    };
+    let row = div()
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::S))
+        .child(
+            small(
+                format!("Downloads to {}", dir.display()),
+                tk::ColorRole::Muted,
+            )
+            .flex_1()
+            .min_w_0(),
+        )
+        .child(
+            text_button("download-target", "Change…", false, true)
+                .on_click(move |_, _, cx| view.update(cx, |v, cx| v.change_target(cx))),
+        );
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xxs))
+            .child(row)
+            .children(said.map(|(text, ink)| small(text, ink))),
+    )
+}
+
 impl GetModels {
+    /// Change…: the chosen folder is the download folder from now on.
+    fn change_target(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = engine(cx) else { return };
+        let picked = crate::folders::pick(cx);
+        cx.spawn(async move |this, cx| {
+            let Some(picked) = picked.await.transpose() else {
+                return;
+            };
+            this.update(cx, |_, cx| {
+                crate::rt::call(
+                    cx,
+                    async move {
+                        let text = picked?.display().to_string();
+                        let config = crate::prefs::store::user_file();
+                        crate::folders::set_downloads(&engine, config.as_deref(), &text)
+                    },
+                    |this, done, cx| {
+                        this.target_said = done.err().map(|e| (e, tk::ColorRole::Error));
+                        this.installed.borrow_mut().clear();
+                        cx.notify();
+                    },
+                );
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn running(&self) -> bool {
         self.installs
             .iter()
@@ -201,7 +278,7 @@ impl GetModels {
         let Some(s) = sources::starters().iter().find(|s| s.id == id) else {
             return false;
         };
-        let dir = engine.config.models_folder();
+        let dir = engine.download_folder();
         let models = engine.models();
         let model = s.resolved(&NetworkSettings::default());
         let all = model.files.iter().all(|f| {
@@ -312,7 +389,7 @@ impl GetModels {
             )
             .await;
             let net = NetworkSettings::load();
-            let dir = engine.config.models_folder();
+            let dir = engine.download_folder();
             let progress = tx.clone();
             let done = tokio::task::spawn_blocking(move || {
                 installer::install(&model, &dir, &auth, &net, &cancel, &move |p| {
@@ -570,10 +647,11 @@ impl GetModels {
                         f.folder = folder.to_owned();
                     }
                 }
+                let dir = engine(cx).map(|e| e.download_folder()).unwrap_or_default();
                 let target = m
                     .files
                     .iter()
-                    .map(|f| f.relative())
+                    .map(|f| dir.join(f.relative()).display().to_string())
                     .collect::<Vec<_>>()
                     .join(", ");
                 let size = if m.total_bytes() > 0 {
@@ -610,7 +688,7 @@ impl GetModels {
                                 .child(m.title.clone()),
                         )
                         .child(small(format!("{size} from {}", m.source), tk::ColorRole::Muted))
-                        .child(small(format!("Into Graft's model folder: {target}"), tk::ColorRole::Faint))
+                        .child(small(format!("Downloads to {target}"), tk::ColorRole::Faint))
                         .children(licence.map(|l| small(l, tk::ColorRole::Muted)))
                         .when(m.gated, |d| {
                             d.child(small(
@@ -651,6 +729,12 @@ impl Render for GetModels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let first = self.first_run_open(cx);
         let expanded = self.expanded || first;
+        let listed = super::needs::view().is_some_and(|v| v.read(cx).visible());
+        let target = if expanded && !listed {
+            target_row(cx.entity(), self.target_said.clone(), cx)
+        } else {
+            None
+        };
         let small = |s: &'static str, ink: tk::ColorRole| {
             div()
                 .type_role(tk::TypeRole::UiSmall)
@@ -752,6 +836,7 @@ impl Render for GetModels {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(header)
+            .children(target)
             .when(expanded, |d| d.child(body))
             .when(has_rows, |d| d.child(rows))
     }

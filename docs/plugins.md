@@ -175,6 +175,7 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 | `text()`, `prompt()` | String; `text` is one line, or several when the input is `multiline` or its text has line breaks or tabs; `prompt` is multiline with weight-syntax highlighting |
 | `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
 | `color(alpha=False)`, `curve(channels)` | String |
+| `folder()` | String, on an output node's `folder` input: where it saves, with a button for the folder dialog. Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder |
 | `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |
 | `file(*extensions)`, `text_file(*extensions)`, `video()`, `audio()` | `File<...>` pick / drop with previews |
 | `model(kind, arch=None)` | `ModelFile<kind>`: the registry's files of that kind (and arch), with badges |
@@ -195,6 +196,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
 | `ctx.resolve_model(ref)` | model file paths (pickle files load like any other, with no approval) |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
+| `ctx.cache_dir` | a folder the worker keeps between runs, for small files of your own |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
 
 ## Errors

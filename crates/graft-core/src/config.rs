@@ -9,6 +9,7 @@
 //! falls back to the defaults.
 
 use graft_registry::ModelRoot;
+use graft_types::folder;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -429,24 +430,33 @@ impl Config {
         }
     }
 
-    /// Graft's own (writable) model folder: declared models are downloaded here.
-    pub fn models_folder(&self) -> PathBuf {
+    /// Where models are downloaded at the start (`LocalEngine::download_folder` is the one in use).
+    pub(crate) fn download_folder(&self) -> PathBuf {
         self.models
             .download_dir
             .clone()
-            .unwrap_or_else(|| self.data_dir.join("models"))
+            .unwrap_or_else(|| self.own_models())
     }
 
-    /// The configured model roots plus Graft's own model folder (ComfyUI layout: `<kind>/…`).
-    pub(crate) fn model_roots(&self) -> Vec<ModelRoot> {
-        let mut roots = self.models.roots.clone();
-        let own = self.models_folder();
-        if !roots.iter().any(|r| r.path == own) {
-            roots.push(ModelRoot {
-                path: own,
-                layout: Default::default(),
-                read_only: false,
-            });
+    /// Graft's own model folder, `<data>/models`: the download folder unless another one is set.
+    pub fn own_models(&self) -> PathBuf {
+        self.data_dir.join("models")
+    }
+
+    /// The folders searched for models: the configured ones, then the download folder, then Graft's own one
+    /// when it exists (models downloaded before another folder was set stay). All in ComfyUI layout: `<kind>/…`.
+    pub(crate) fn model_roots(&self, configured: &[ModelRoot], download: &Path) -> Vec<ModelRoot> {
+        let mut roots = configured.to_vec();
+        let own = Some(self.own_models()).filter(|d| d.is_dir());
+        for dir in [Some(download.to_path_buf()), own].into_iter().flatten() {
+            match roots.iter_mut().find(|r| folder::same(&r.path, &dir)) {
+                Some(listed) => listed.read_only = false,
+                None => roots.push(ModelRoot {
+                    path: dir,
+                    layout: Default::default(),
+                    read_only: false,
+                }),
+            }
         }
         roots
     }
@@ -456,6 +466,11 @@ impl Config {
         self.recipes_dir
             .clone()
             .unwrap_or_else(|| self.data_dir.join("recipes"))
+    }
+
+    /// What the interface keeps between sessions (`<data>/ui`).
+    pub fn ui_folder(&self) -> PathBuf {
+        self.data_dir.join("ui")
     }
 
     /// Graft's own wildcard folder (`<data>/wildcards`): bank files put there are found by name.

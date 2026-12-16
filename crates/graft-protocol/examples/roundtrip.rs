@@ -310,6 +310,7 @@ fn host_messages() -> Vec<HostMsg> {
             dtype: Some("bf16".into()),
             oom_retry: true,
         },
+        outputs_dir: Some("<outputs>".into()),
         sink: Some(SinkCtx {
             manifest_json: "{}".into(),
             graph_json: "{\"nodes\":{}}".into(),

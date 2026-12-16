@@ -29,11 +29,7 @@ fn subfolder(kind: &str) -> &str {
 impl ModelsPanel {
     /// Shown instead of the list while nothing is installed (the picker: nothing that fits its input).
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> Div {
-        let own = self
-            .bridge
-            .read(cx)
-            .engine()
-            .map(|e| e.config.models_folder());
+        let own = self.bridge.read(cx).engine().map(|e| e.download_folder());
         let (headline, where_to) = match &self.mode {
             Mode::Picker { kind, arch, .. } => {
                 let what = match arch {

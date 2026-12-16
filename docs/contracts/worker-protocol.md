@@ -39,8 +39,8 @@ worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, device
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
-host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
-        hints: {memory_mode?, device_index?, dtype?, oom_retry}
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job
 worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
 worker: model_state
 ```

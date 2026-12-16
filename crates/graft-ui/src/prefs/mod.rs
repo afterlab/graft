@@ -18,7 +18,7 @@ mod performance;
 mod plugins;
 mod python;
 mod shell;
-mod store;
+pub(crate) mod store;
 mod ui;
 
 pub use pages::ExtraPage;
@@ -118,6 +118,9 @@ pub struct PrefsWindow {
     pub(super) overrides: store::Overrides,
     /// What the last change on the page said.
     pub(super) status: Option<(String, tk::ColorRole)>,
+    /// What the last change of the outputs folder and of the download folder said, shown under its field.
+    pub(super) outputs_said: Option<(String, tk::ColorRole)>,
+    pub(super) download_said: Option<(String, tk::ColorRole)>,
     pub(super) outputs: Entity<InputState>,
     pub(super) new_folder: Entity<InputState>,
     pub(super) token: Entity<InputState>,
@@ -146,10 +149,10 @@ impl PrefsWindow {
     pub fn new(bridge: Entity<EngineBridge>, canvas: Entity<CanvasView>, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let engine = bridge.read(cx).engine().cloned();
         let field = |window: &mut Window, cx: &mut Context<Self>, value: String, hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(value));
-        let outputs = field(window, cx, engine.as_ref().map(|e| e.config.outputs_dir.display().to_string()).unwrap_or_default(), "Outputs folder");
+        let outputs = field(window, cx, engine.as_ref().map(|e| e.outputs_folder().display().to_string()).unwrap_or_default(), "Outputs folder");
         let new_folder = field(window, cx, String::new(), "A models folder");
         let token = cx.new(|cx| InputState::new(window, cx).placeholder("Hugging Face token (read access)").masked(true));
-        let download_dir = field(window, cx, engine.as_ref().map(|e| e.config.models_folder().display().to_string()).unwrap_or_default(), "Download folder");
+        let download_dir = field(window, cx, engine.as_ref().map(|e| e.download_folder().display().to_string()).unwrap_or_default(), "Download folder");
         let (ffmpeg_now, ffprobe_now) = engine.as_ref().map(|e| (e.config.media.ffmpeg.clone(), e.config.media.ffprobe.clone())).unwrap_or_default();
         let shown = |p: Option<PathBuf>| p.map(|p| p.display().to_string()).unwrap_or_default();
         let ffmpeg = field(window, cx, shown(ffmpeg_now), "Automatic");
@@ -162,6 +165,8 @@ impl PrefsWindow {
             user_file: store::user_file(),
             overrides: store::Overrides::read(),
             status: None,
+            outputs_said: None,
+            download_said: None,
             outputs,
             new_folder,
             token,

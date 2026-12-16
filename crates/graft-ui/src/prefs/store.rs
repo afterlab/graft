@@ -49,6 +49,16 @@ pub fn set_path(doc: &mut DocumentMut, table: &str, key: &str, path: Option<&Pat
     }
 }
 
+/// Adds a folder to the end of `[models] roots`.
+pub fn add_root(doc: &mut DocumentMut, root: &graft_registry::ModelRoot) {
+    let listed = doc.to_string().parse::<toml::Table>().ok();
+    let mut roots = listed.and_then(|t| t.get("models")?.get("roots")?.as_array().cloned()).unwrap_or_default();
+    roots.extend(toml::Value::try_from(root));
+    if let Some(item) = item(&toml::Value::Array(roots)) {
+        set(doc, "models", "roots", item);
+    }
+}
+
 /// A value serialized by `toml` (a model folder list) as an item of the document.
 pub fn item(value: &toml::Value) -> Option<Item> {
     value.to_string().parse::<toml_edit::Value>().ok().map(Item::Value)
@@ -78,7 +88,7 @@ impl Overrides {
 /// development config that replaces it (`None`: nothing does).
 fn overridden(env: Option<&str>, dev_key: &[&str]) -> Option<String> {
     if let Some(var) = env.filter(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())) {
-        return Some(format!("Overridden by {var}."));
+        return Some(format!("The environment variable {var} sets this and replaces it at the next start."));
     }
     let layers = graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default());
     let dev = layers.dev_file?;

@@ -5,11 +5,11 @@ use gpui_kit::component::input::Input;
 use gpui_kit::*;
 use graft_core::HF_TOKEN_ACCOUNT;
 use graft_tokens as tk;
-use std::path::PathBuf;
 
+use super::general::{folder_note, saved};
 use super::ui::{group, heading, note, row, text_button};
-use super::{store, Field, PrefsWindow};
-use crate::theme;
+use super::{Field, PrefsWindow};
+use crate::{folders, theme};
 
 /// What the page says when the OS keychain does not answer; the error itself goes to the Log.
 const KEYCHAIN_DOWN: &str = "The OS keychain is not available, so Graft cannot store or read the token (the Log has the details).";
@@ -54,19 +54,21 @@ impl PrefsWindow {
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.download_dir)))
                     .child(text_button("prefs-download-choose", "Choose…", false, true).on_click(cx.listener(|this, _, _, cx| {
-                        this.pick_folder(cx, |this, path, cx| {
-                            this.refill.push((Field::DownloadDir, path.display().to_string()));
-                            this.save_download_dir(Some(path), cx);
+                        this.pick_folder(cx, |this, picked, cx| match picked {
+                            Ok(path) => this.save_download_dir(path.display().to_string(), cx),
+                            Err(e) => this.download_said = Some((e, tk::ColorRole::Error)),
                         })
                     })))
                     .child(text_button("prefs-download-save", "Save", true, true).on_click(cx.listener(|this, _, _, cx| {
-                        let text = this.download_dir.read(cx).value().trim().to_owned();
-                        this.save_download_dir((!text.is_empty()).then(|| PathBuf::from(text)), cx);
+                        let text = this.download_dir.read(cx).value().to_string();
+                        this.save_download_dir(text, cx);
                     }))),
             ))
-            .child(note(
-                self.overrides.download_dir.clone().unwrap_or_else(|| "Empty: Graft's own folder. Used from the next start.".into()),
-                tk::ColorRole::Faint,
+            .child(folder_note(
+                &self.download_said,
+                self.engine(cx).and_then(|e| e.folder_problems().downloads),
+                &self.overrides.download_dir,
+                "Downloads that start from now on go here, and it is searched for models. Empty: Graft's own folder.",
             ));
         div()
             .flex()
@@ -131,10 +133,18 @@ impl PrefsWindow {
         });
     }
 
-    fn save_download_dir(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
-        if let Some(p) = path.as_ref().filter(|p| !p.is_absolute()) {
-            return self.say(format!("{} is not an absolute path", p.display()), tk::ColorRole::Error, cx);
-        }
-        self.save_config(cx, "download location (used from the next start)", |doc| store::set_path(doc, "models", "download_dir", path.as_deref()));
+    fn save_download_dir(&mut self, text: String, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine(cx) else { return };
+        let file = self.user_file.clone();
+        crate::rt::call(cx, async move { folders::set_downloads(&engine, file.as_deref(), &text) }, |this, done, cx| {
+            this.download_said = Some(match done {
+                Ok(dir) => {
+                    this.refill.push((Field::DownloadDir, dir.display().to_string()));
+                    saved("Saved. Downloads that start from now on go here.", &this.overrides.download_dir)
+                }
+                Err(e) => (e, tk::ColorRole::Error),
+            });
+            cx.notify();
+        });
     }
 }

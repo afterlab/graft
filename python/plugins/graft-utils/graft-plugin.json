@@ -551,6 +551,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -3085,14 +3095,14 @@
       "version": "1.0",
       "title": "Save character",
       "category": "text/character",
-      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the resulting character.json in a Character node.",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces the card and images this node wrote (never other files). Pick the resulting character.json in a Character node.",
       "inputs": [
         {
           "name": "folder",
           "ty": "String",
-          "description": "The folder that holds your character cards.",
+          "description": "The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a missing one is made.",
           "widget": {
-            "text": {}
+            "folder": {}
           },
           "constraints": {},
           "default": ""
@@ -3232,6 +3242,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "width",
@@ -4321,6 +4341,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "448eb7a458d120bec763fe45eb0dcca261974be76a216fbf1028ebb3ea8f5b06",
-  "code_hash": "e12a961c6629933264d19bf6d02310398d700149b17078c7dbe0b37284507e6e"
+  "manifest_hash": "ac7b94896171889e868a07bbfa4d7278fc804a928844bb8b83502caf2855112c",
+  "code_hash": "44e9c3ea4709716487e327accf5b70924ce966a6192f8b9a75afcaa05e9f3c43"
 }

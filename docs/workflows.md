@@ -151,6 +151,19 @@ mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about
 Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
 Another Run (and Queue N More Runs) is in the widget's menu.
 
+## Where outputs go
+
+Every save node has a **Folder** field. Empty, it saves into the outputs folder, which the field shows in grey: the
+project's own for a workflow in a project folder, else the one in Edit > Preferences… > General > Outputs
+folder. Type a folder or pick one with the button in the field to save somewhere else. A relative folder
+(`shots/day 1`) is inside the outputs folder, a missing one is made, and a folder that cannot be written to fails the
+node with its path. Outputs lists these folders too, showing only the files Graft wrote there.
+
+Saving never replaces a file Graft did not write. Nodes that can write over their own files (Save text, Save image
+sequence with `overwrite`, Save character) stop with the file's name when there is another file in the way.
+
+A new outputs folder in Preferences applies to the next run, without a restart.
+
 ## Running from the command line
 
 ```sh
@@ -164,7 +177,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
 | `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times, 1 to 9999: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
-| `--out DIR` | write the outputs to this folder |
+| `--out DIR` | write the outputs to this folder (a save node with a folder of its own writes there; a relative one is inside DIR). Change a node's folder with `--set 'n_save:folder="shots"'` |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |
 | `--logs` | also print worker logs and the memory picture |

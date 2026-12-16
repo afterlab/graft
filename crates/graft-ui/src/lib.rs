@@ -31,6 +31,7 @@ mod display;
 mod docops;
 mod editor;
 mod file_dialog;
+mod folders;
 mod frame;
 #[allow(dead_code)]
 mod help;

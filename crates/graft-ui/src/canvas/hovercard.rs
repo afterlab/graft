@@ -257,6 +257,9 @@ fn num_row(name: &str, value: String, ink: ColorRole) -> Div {
 /// The folder of the file or model an input names (the card shows only the file's name).
 fn folder_row(input: &super::model::InputRow) -> Option<Div> {
     use super::model::{Value, WidgetKind};
+    if let (Some(WidgetKind::Folder { usual }), Value::Text(path), false) = (&input.widget, &input.value, input.linked) {
+        return Some(row(&input.port.label, if path.is_empty() { usual } else { path }.to_string(), ColorRole::Muted));
+    }
     let (Some(WidgetKind::File { .. } | WidgetKind::Model { .. }), Value::Text(path), false) = (&input.widget, &input.value, input.linked) else { return None };
     let (folder, _) = path.rsplit_once(['/', '\\'])?;
     Some(row(&input.port.label, format!("{folder}/"), ColorRole::Muted))

@@ -269,6 +269,14 @@
           "description": "Full node type id.",
           "type": "string"
         },
+        "outputs_dir": {
+          "description": "The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "preview": {
           "$ref": "#/$defs/PreviewSpec"
         },

@@ -10,7 +10,7 @@ from graft import In, Out
 
 from graft_core.image import encode
 from graft_core.image.load import load_frames
-from graft_core.image.save import safe_prefix
+from graft_core.image.save import Written, safe_prefix
 from graft_core.image.tensors import check_side, rgb_of, to_pil, to_pil_rgba
 from graft_media import common, sinks
 from graft_media import ffmpeg as ff
@@ -103,7 +103,7 @@ def load_image_sequence(ctx: g.Context, *, file=None, pattern="", fps=24.0, firs
     description="Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), "
                 "numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so "
                 "a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as "
-                "start_number). Existing files are never replaced unless overwrite is on. png and tiff can hold 16 bits per "
+                "start_number). Existing files are never replaced unless overwrite is on, and then only files Graft wrote. png and tiff can hold 16 bits per "
                 "channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video "
                 "instead of images to write its frames.",
     inputs=[
@@ -111,20 +111,21 @@ def load_image_sequence(ctx: g.Context, *, file=None, pattern="", fps=24.0, firs
         In("video", "Video", optional=True, description="Used when images is not connected."),
         In("alpha", "Mask", optional=True, description="Transparency, 1 = opaque."),
         In("filename_prefix", "String", default="graft_seq", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="png", choices=list(FORMATS)),
         In("start_number", "Int", default=1001, min=0, max=99999999, step=1, description="Number of the first frame."),
         In("padding", "Int", default=4, min=1, max=8, step=1, description="Digits of the number (zero padded)."),
         In("separator", "String", default=".", choices=[".", "_", ""], advanced=True, description="Between the prefix and the number."),
         In("bit_depth", "String", default="8", choices=["8", "16"], advanced=True, description="16 for png and tiff."),
         In("quality", "Int", default=90, min=1, max=100, step=1, advanced=True, description="jpeg and webp."),
-        In("overwrite", "Bool", default=False, advanced=True, description="Replace files that already exist."),
+        In("overwrite", "Bool", default=False, advanced=True, description="Replace files that already exist. A file Graft did not write is never replaced."),
     ],
     outputs=[Out("first_file", "File<image/*>"), Out("pattern", "String"), Out("frame_count", "Int"), Out("first_number", "Int"), Out("last_number", "Int")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, filename_prefix="graft_seq", format="png", start_number=1001, padding=4,
+def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, filename_prefix="graft_seq", folder="", format="png", start_number=1001, padding=4,
                         separator=".", bit_depth="8", quality=90, overwrite=False) -> dict:
     if format not in FORMATS:
         raise g.UserError(f"format must be one of {list(FORMATS)}, got {format!r}")
@@ -166,6 +167,8 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
     if clash and not overwrite:
         more = f" and {len(clash) - 1} more" if len(clash) > 1 else ""
         raise g.UserError(f"{clash[0]}{more} already exist; change start_number or the prefix, or turn overwrite on")
+    ours = Written(ctx)
+    ours.check(paths)
     written: list[Path] = []
     try:
         for i, path in enumerate(paths):
@@ -185,6 +188,7 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
                 else:
                     img.save(path, "JPEG", quality=int(quality), subsampling=0 if int(quality) >= 90 else 2)
             written.append(path)
+            ours.add(path)
             ctx.progress(i + 1, n, "write")
     except BaseException:
         for p in written:
@@ -264,13 +268,14 @@ def read_video_timecode(ctx: g.Context, *, file) -> dict:
         In("timecode", "String", default="01:00:00:00", description="hh:mm:ss:ff, or hh:mm:ss;ff for drop-frame; empty keeps the file's."),
         In("reel_name", "String", default="", description="Tape / reel name (up to 64 characters); empty keeps the file's."),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
     ],
     outputs=[Out("file", "File<video/*>")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_prefix) -> dict:
+def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_prefix, folder="") -> dict:
     src = Path(file.path)
     info = ff.probe(src)
     if not info.has_video:

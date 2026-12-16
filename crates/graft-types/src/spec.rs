@@ -496,6 +496,10 @@ pub enum WidgetHint {
         #[serde(default)]
         extensions: Vec<String>,
     },
+    /// On a `String` port of an output node: the folder it saves into, a path field with a button that opens
+    /// the folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes
+    /// the folder and hands it to the node as `output_dir`.
+    Folder {},
     /// A list of rows the user adds, removes and reorders; each row has one cell per column. On a
     /// `String` port the value is a JSON array of row objects keyed by column name (`[{"lora": {…},
     /// "on": true, "model_strength": 1.0}]`, a model cell holding the model reference); on a

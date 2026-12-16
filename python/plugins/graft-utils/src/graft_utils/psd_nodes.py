@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
-from graft_core.image.save import next_path, safe_prefix
+from graft_core.image.save import SAVE_FOLDER, next_path, safe_prefix
 from graft_utils import psd
 
 MIME = "image/vnd.adobe.photoshop"
@@ -34,13 +34,14 @@ def _to_u8(t: torch.Tensor) -> np.ndarray:
         In("offsets_x", "List<Int>", optional=True, advanced=True),
         In("offsets_y", "List<Int>", optional=True, advanced=True),
         In("filename", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        SAVE_FOLDER,
         In("width", "Int", default=0, min=0, max=psd.MAX_SIDE, advanced=True, description="Canvas width; 0 = fit the layers."),
         In("height", "Int", default=0, min=0, max=psd.MAX_SIDE, advanced=True, description="Canvas height; 0 = fit the layers."),
     ],
     outputs=[Out("file", "File<image/vnd.adobe.photoshop>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets_y, filename, width, height) -> dict:
+def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets_y, filename, folder="", width, height) -> dict:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save layers as PSD is an output node; the host gave it no output folder")

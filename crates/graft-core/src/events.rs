@@ -29,6 +29,8 @@ pub enum EngineEvent {
         run: RunEvent,
     },
     ModelsChanged,
+    /// The outputs folder or the download folder is another one now.
+    FoldersChanged,
     /// The memory picture changed (a worker reported, a model moved, a worker stopped): status bar
     /// VRAM / RAM and the resident-model card.
     Memory {

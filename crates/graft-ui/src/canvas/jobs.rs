@@ -354,6 +354,7 @@ impl CanvasView {
                 }
                 cx.notify();
             }
+            EngineEvent::FoldersChanged => self.refresh(cx),
             EngineEvent::DocOpened { doc } => self.adopt_document(doc, cx),
             EngineEvent::DocClosed { doc } => {
                 if let Some(uid) = self.uid_of_doc(doc) {

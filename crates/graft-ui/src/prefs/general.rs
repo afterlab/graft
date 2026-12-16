@@ -5,11 +5,12 @@ use gpui_kit::component::input::Input;
 use gpui_kit::*;
 use graft_registry::ModelRoot;
 use graft_tokens as tk;
+use graft_types::folder;
 use std::path::PathBuf;
 
 use super::ui::{group, heading, note, row, text_button, value};
 use super::{store, PrefsWindow};
-use crate::theme;
+use crate::{folders, theme};
 
 /// A folder Graft chooses itself: its path and Open Folder.
 fn shown_folder(label: &'static str, id: &'static str, path: Option<PathBuf>) -> Div {
@@ -22,6 +23,25 @@ fn shown_folder(label: &'static str, id: &'static str, path: Option<PathBuf>) ->
     row(label, div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(shown)).child(open))
 }
 
+/// The line under a folder field: what the last change said, why another folder is in use, what replaces the
+/// setting, else `usual`.
+pub(super) fn folder_note(said: &Option<(String, tk::ColorRole)>, problem: Option<String>, replaced: &Option<String>, usual: &str) -> Div {
+    let (text, ink) = said
+        .clone()
+        .or(problem.map(|p| (p, tk::ColorRole::Warn)))
+        .or(replaced.clone().map(|r| (r, tk::ColorRole::Faint)))
+        .unwrap_or_else(|| (usual.to_owned(), tk::ColorRole::Faint));
+    note(text, ink)
+}
+
+/// What a saved folder says, with what replaces it at the next start.
+pub(super) fn saved(text: &str, replaced: &Option<String>) -> (String, tk::ColorRole) {
+    match replaced {
+        Some(r) => (format!("{text} {r}"), tk::ColorRole::Warn),
+        None => (text.to_owned(), tk::ColorRole::Ok),
+    }
+}
+
 impl PrefsWindow {
     pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Div {
         let engine = self.engine(cx);
@@ -29,7 +49,7 @@ impl PrefsWindow {
         // Wildcard banks are looked up in the configured folders, then here (created at start).
         let wildcards_row = shown_folder("Wildcards folder", "prefs-open-wildcards", engine.as_ref().map(|e| e.config.wildcards_folder()));
         let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
-        let outputs_dir = engine.as_ref().map(|e| e.config.outputs_dir.clone());
+        let outputs_dir = engine.as_ref().map(|e| e.outputs_folder());
         let outputs = row(
             "Outputs folder",
             div()
@@ -47,7 +67,8 @@ impl PrefsWindow {
                     }
                 })),
         );
-        let outputs_note = note(self.overrides.outputs_dir.clone().unwrap_or_else(|| "A new folder is used from the next start.".into()), tk::ColorRole::Faint);
+        let problem = engine.as_ref().and_then(|e| e.folder_problems().outputs);
+        let outputs_note = folder_note(&self.outputs_said, problem, &self.overrides.outputs_dir, "Runs that start from now on save here. A project's workflows save in the project; a save node can have its own folder. Empty: Graft's own folder.");
         let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
         let count = folders.len();
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
@@ -68,7 +89,7 @@ impl PrefsWindow {
                     .child(text_button(("prefs-folder-remove", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| this.remove_folder(i, cx)))),
             );
         }
-        let own = engine.as_ref().map(|e| e.config.models_folder().display().to_string()).unwrap_or_default();
+        let own = engine.as_ref().map(|e| e.download_folder().display().to_string()).unwrap_or_default();
         let files = engine.as_ref().map(|e| e.models().list(&Default::default()).len()).unwrap_or(0);
         let add = div()
             .flex()
@@ -94,55 +115,58 @@ impl PrefsWindow {
     }
 
     fn save_outputs(&mut self, cx: &mut Context<Self>) {
-        let text = self.outputs.read(cx).value().trim().to_owned();
+        let text = self.outputs.read(cx).value().to_string();
         self.save_outputs_text(text, cx);
     }
 
     fn save_outputs_text(&mut self, text: String, cx: &mut Context<Self>) {
-        let path = (!text.is_empty()).then(|| PathBuf::from(&text));
-        if let Some(p) = path.as_ref().filter(|p| !p.is_absolute()) {
-            return self.say(format!("{} is not an absolute path", p.display()), tk::ColorRole::Error, cx);
-        }
-        self.save_config(cx, "outputs folder (used from the next start)", |doc| {
-            match &path {
-                Some(p) => doc["outputs_dir"] = toml_edit::value(p.to_string_lossy().into_owned()),
-                None => {
-                    doc.remove("outputs_dir");
+        let Some(engine) = self.engine(cx) else { return };
+        let file = self.user_file.clone();
+        crate::rt::call(cx, async move { folders::set_outputs(&engine, file.as_deref(), &text) }, |this, done, cx| {
+            this.outputs_said = Some(match done {
+                Ok(dir) => {
+                    this.refill.push((super::Field::Outputs, dir.display().to_string()));
+                    saved("Saved. Runs that start from now on save here.", &this.overrides.outputs_dir)
                 }
-            }
+                Err(e) => (e, tk::ColorRole::Error),
+            });
+            cx.notify();
         });
     }
 
     fn choose_outputs(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, path, cx| {
-            let text = path.display().to_string();
-            // The field shows it at the next draw (setting a field's text needs the window).
-            this.refill.push((super::Field::Outputs, text.clone()));
-            this.save_outputs_text(text, cx);
+        self.pick_folder(cx, |this, picked, cx| match picked {
+            Ok(path) => this.save_outputs_text(path.display().to_string(), cx),
+            Err(e) => this.outputs_said = Some((e, tk::ColorRole::Error)),
         });
     }
 
     fn browse_folder(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, path, cx| this.add_folder(path, cx));
+        self.pick_folder(cx, |this, picked, cx| match picked {
+            Ok(path) => this.add_folder(path, cx),
+            Err(e) => this.say(e, tk::ColorRole::Error, cx),
+        });
     }
 
-    /// The system folder dialog; `then` gets the chosen folder.
-    pub(super) fn pick_folder(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static) {
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Choose".into()) });
+    /// The system folder dialog; `then` gets the chosen folder, or why the dialog did not open.
+    pub(super) fn pick_folder(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, Result<PathBuf, String>, &mut Context<Self>) + 'static) {
+        let picked = folders::pick(cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            this.update(cx, |this, cx| then(this, path, cx)).ok();
+            let Some(picked) = picked.await.transpose() else { return };
+            this.update(cx, |this, cx| {
+                then(this, picked, cx);
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }
 
     fn add_typed_folder(&mut self, cx: &mut Context<Self>) {
-        let text = self.new_folder.read(cx).value().trim().to_owned();
-        if text.is_empty() {
-            return self.say("Type or browse to a folder first.", tk::ColorRole::Warn, cx);
+        match folder::typed(&self.new_folder.read(cx).value()) {
+            Some(path) => self.add_folder(path, cx),
+            None => self.say("Type or browse to a folder first.", tk::ColorRole::Warn, cx),
         }
-        self.add_folder(PathBuf::from(text), cx);
     }
 
     fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -150,7 +174,7 @@ impl PrefsWindow {
             return self.say(format!("{} is not a folder", path.display()), tk::ColorRole::Error, cx);
         }
         let mut folders = self.engine(cx).map(|e| e.model_folders()).unwrap_or_default();
-        if folders.iter().any(|r| r.path == path) {
+        if folders.iter().any(|r| folder::same(&r.path, &path)) {
             return self.say(format!("{} is already in the list", path.display()), tk::ColorRole::Warn, cx);
         }
         folders.push(ModelRoot { path, layout: Default::default(), read_only: true });

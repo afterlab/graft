@@ -584,6 +584,9 @@ impl CanvasView {
         self.flows.last_dir = path.parent().map(Path::to_path_buf);
         self.log(format_args!("saved {}", path.display()));
         cx.emit(CanvasEvent::PathUsed { path, title });
+        if uid == self.editor.uid() {
+            self.refresh(cx); // saved into a project: its outputs folder is the one save nodes show
+        }
         self.changed(cx);
         Task::ready(true)
     }

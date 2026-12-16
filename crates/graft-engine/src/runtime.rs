@@ -149,11 +149,17 @@ pub(crate) struct Inner {
     rust_nodes: Mutex<Option<RustNodes>>,
     task_seq: AtomicU64,
     pub job_seq: AtomicU64,
+    /// The outputs folder of jobs outside a project (`config.outputs_dir` until it is changed).
+    outputs_dir: Mutex<PathBuf>,
     /// Held while this runtime uses its session folder (`session::claim`).
     _session_lock: Option<std::fs::File>,
 }
 
 impl Inner {
+    pub fn outputs_dir(&self) -> PathBuf {
+        crate::lock(&self.outputs_dir).clone()
+    }
+
     pub fn log(&self, level: &str, source: &str, message: String) {
         self.events.send(RunEvent::Log {
             level: level.into(),
@@ -378,6 +384,7 @@ impl Runtime {
             rust_nodes: Mutex::default(),
             task_seq: AtomicU64::new(0),
             job_seq: AtomicU64::new(0),
+            outputs_dir: Mutex::new(config.outputs_dir.clone()),
             _session_lock: session_lock,
         });
         let rt = Self {
@@ -394,6 +401,16 @@ impl Runtime {
         tokio::spawn(crate::hold::release(Arc::downgrade(&rt.inner), released));
         tokio::spawn(watch_memory(Arc::downgrade(&rt.inner)));
         rt
+    }
+
+    /// Where jobs outside a project save their files.
+    pub fn outputs_dir(&self) -> PathBuf {
+        self.inner.outputs_dir()
+    }
+
+    /// Jobs that start from now on save there.
+    pub fn set_outputs_dir(&self, dir: PathBuf) {
+        *crate::lock(&self.inner.outputs_dir) = dir;
     }
 
     /// Plans the worker environments of the registry's Python plugins (again after plugin changes).

@@ -351,7 +351,7 @@ async fn run_job(
         cache: bits.cache,
         banks,
         input_dir: bits.input_dir,
-        outputs_dir: bits.outputs_dir,
+        outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),

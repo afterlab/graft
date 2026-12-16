@@ -1,0 +1,146 @@
+//! The outputs folder and the download folder of a running engine.
+
+use crate::{Config, LocalEngine, download, sources::*};
+use graft_registry::ModelRoot;
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicBool},
+};
+
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("graft-folders-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn config(dir: &Path) -> Config {
+    let data_dir = dir.join("data");
+    Config {
+        outputs_dir: data_dir.join("outputs"),
+        data_dir,
+        ..Config::defaults()
+    }
+}
+
+fn start(config: Config) -> Arc<LocalEngine> {
+    LocalEngine::start(config, true).unwrap()
+}
+
+/// Downloads a four-byte LoRA from a server on this machine into the engine's download folder.
+fn download_into(engine: &LocalEngine, name: &str) -> PathBuf {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/{name}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            while lines.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
+            let head = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(format!("{head}lora").as_bytes());
+        }
+    });
+    let model = ResolvedModel {
+        key: format!("test:{name}"),
+        title: name.into(),
+        host: Host::Web,
+        source: "127.0.0.1".into(),
+        page: None,
+        license: None,
+        gated: false,
+        files: vec![ResolvedFile {
+            name: name.into(),
+            folder: "loras".into(),
+            size: 4,
+            sha256: None,
+            url,
+            origin: None,
+        }],
+    };
+    let files = download::install(
+        &model,
+        &engine.download_folder(),
+        &Auth::default(),
+        &NetworkSettings::default(),
+        &AtomicBool::new(false),
+        &|_| {},
+    );
+    files.map_err(|e| e.message).unwrap().remove(0).path
+}
+
+#[test]
+fn a_new_download_folder_is_used_and_searched_at_once() {
+    let dir = temp("downloads");
+    let engine = start(config(&dir));
+    let own = engine.config.own_models();
+    assert_eq!(engine.download_folder(), own);
+
+    let (first, second) = (dir.join("first"), dir.join("second"));
+    for folder in [&first, &second] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    assert!(engine.set_download_folder(first.clone()).is_none());
+    let file = download_into(&engine, "one.safetensors");
+    assert!(file.starts_with(&first) && file.is_file(), "{file:?}");
+    engine.models().scan().unwrap();
+    let found = |engine: &LocalEngine| engine.models().list(&Default::default()).len();
+    assert_eq!(found(&engine), 1);
+
+    // Another folder: the models of the one before it stay, because it joins the model folders.
+    let kept = engine.set_download_folder(second.clone()).unwrap();
+    assert_eq!(kept.path, first);
+    let listed: Vec<_> = engine.model_folders().into_iter().map(|r| r.path).collect();
+    assert_eq!(listed, [first]);
+    let file = download_into(&engine, "two.safetensors");
+    assert!(file.starts_with(&second), "{file:?}");
+    engine.models().scan().unwrap();
+    assert_eq!(found(&engine), 2);
+    drop(engine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_download_folder_that_is_a_model_folder_stays_in_the_list() {
+    let dir = temp("listed");
+    let models = dir.join("models");
+    std::fs::create_dir_all(&models).unwrap();
+    let mut config = config(&dir);
+    config.models.roots = vec![ModelRoot {
+        path: models.clone(),
+        layout: Default::default(),
+        read_only: true,
+    }];
+    let engine = start(config);
+    engine.set_download_folder(models.clone());
+    assert_eq!(engine.model_folders().len(), 1);
+    let searched = engine.models().roots();
+    assert_eq!(searched.iter().filter(|r| r.path == models).count(), 1);
+    drop(engine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_folder_that_cannot_be_opened_does_not_stop_the_start() {
+    let dir = temp("gone");
+    let file = dir.join("not-a-folder");
+    std::fs::write(&file, b"x").unwrap();
+    let mut config = config(&dir);
+    config.outputs_dir = file.join("outputs");
+    config.models.download_dir = Some(file.join("models"));
+    let engine = start(config);
+    assert_eq!(engine.outputs_folder(), dir.join("data").join("outputs"));
+    assert_eq!(engine.download_folder(), engine.config.own_models());
+    let problems = engine.folder_problems();
+    assert!(problems.outputs.unwrap().contains("not-a-folder"));
+    assert!(problems.downloads.is_some());
+    // Choosing a folder ends the problem; the Outputs panel keeps the folder before it.
+    let next = dir.join("next");
+    engine.set_outputs_folder(next.clone());
+    assert_eq!(engine.outputs_folder(), next);
+    assert!(engine.folder_problems().outputs.is_none());
+    let listed = crate::save_folders::remembered(&engine.config.ui_folder());
+    assert_eq!(listed, [dir.join("data").join("outputs")]);
+    drop(engine);
+    let _ = std::fs::remove_dir_all(&dir);
+}

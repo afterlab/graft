@@ -577,6 +577,7 @@ impl Render for Needs {
                         .child("Graft is set to work offline (Preferences > Network and privacy): lookups are off."),
                 )
             })
+            .children(get::target(cx))
             .child(list)
     }
 }

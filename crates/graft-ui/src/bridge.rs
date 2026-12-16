@@ -149,6 +149,11 @@ impl EngineBridge {
                 format!("This log is also written to {}", path.display()),
             );
         }
+        let problems = bridge.engine.as_ref().map(|e| e.folder_problems());
+        let problems = problems.into_iter().flat_map(|p| [p.outputs, p.downloads]);
+        for problem in problems.flatten().collect::<Vec<_>>() {
+            bridge.push_log(Severity::Warn, "folders", problem);
+        }
         if let Some(message) = bridge.missing_packs() {
             bridge.push_log(Severity::Error, "plugins", message);
         }
@@ -406,6 +411,11 @@ impl EngineBridge {
             EngineEvent::ModelsChanged => {
                 self.push_log(Severity::Info, "models", "The model list changed")
             }
+            EngineEvent::FoldersChanged => self.push_log(
+                Severity::Info,
+                "folders",
+                "The outputs or the download folder changed",
+            ),
             EngineEvent::RecipesChanged => {
                 self.push_log(Severity::Info, "recipes", "The recipes changed")
             }

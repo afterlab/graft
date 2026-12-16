@@ -12243,6 +12243,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -12431,7 +12441,7 @@
       "version": "1.0",
       "title": "Save text",
       "category": "text/io",
-      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file; append adds the text as a new line.",
+      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces a file Graft wrote before (never another one); append adds the text as a new line.",
       "inputs": [
         {
           "name": "texts",
@@ -12463,6 +12473,16 @@
           "description": "Name and optional sub-folders for texts without images.",
           "constraints": {},
           "default": "graft_text"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "mode",
@@ -23635,6 +23655,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "10e38a6bffc35735e98dd350c01d75a8d51a009f5c0ffd28e991d363cf985eec",
-  "code_hash": "bb742f43fc377a668741db493c5a9e44ba3145ec50c4160c16ac5f08df5cb30c"
+  "manifest_hash": "fe3cd260252d13aaaeb33dced47762374a113d3e89090407c1dca16526d7f6eb",
+  "code_hash": "a8354da4aefa437ff90b794ba891feee9082c8fcfa730ef45b26b32a55711034"
 }

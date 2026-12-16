@@ -127,10 +127,15 @@ impl CanvasView {
         cx.emit(CanvasEvent::PaintMask { target, image });
     }
 
-    /// The file dialog; the chosen path becomes one edit of the input.
+    /// The file or folder dialog; the chosen path becomes one edit of the input.
     fn pick_file(&mut self, key: Key, cx: &mut Context<Self>) {
         let Some(target) = self.target_of(key) else { return };
-        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
+        let folder = {
+            let graph = self.shared.graph.borrow();
+            let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
+            matches!(row.and_then(|r| r.widget.as_ref()), Some(WidgetKind::Folder { .. }))
+        };
+        let options = PathPromptOptions { files: !folder, directories: folder, multiple: false, prompt: None };
         let picked = cx.prompt_for_paths(options);
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else { return };

@@ -54,6 +54,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Prompt => (json!({"prompt": {}}), json!({"multiline": true})),
         WidgetKind::Color => (json!({"color": {"alpha": false}}), json!({})),
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
+        WidgetKind::Folder { .. } => (json!({"folder": {}}), json!({})),
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
         WidgetKind::Pose { .. } => (json!({"pose": {}}), json!({})),

@@ -1,9 +1,8 @@
-//! What Preferences changes on a running engine: the approval settings, the agents switch, the model
-//! folders (the registry rescans), the media programs and an environment rebuild.
+//! What Preferences changes on a running engine: the approval settings, the agents switch, the media
+//! programs and an environment rebuild (`folders` has the folders).
 
 use super::LocalEngine;
-use crate::{AgentPresence, ApprovalsSection, EngineEvent, MediaSection, util::lock};
-use graft_registry::ModelRoot;
+use crate::{AgentPresence, ApprovalsSection, MediaSection, util::lock};
 use std::sync::Arc;
 
 impl LocalEngine {
@@ -19,38 +18,6 @@ impl LocalEngine {
     /// The agents attached over MCP and the switch that lets them attach (the IPC server shares it).
     pub fn agents(&self) -> Arc<AgentPresence> {
         self.agents.clone()
-    }
-
-    /// The model folders the user configured, without Graft's own (downloads) folder.
-    pub fn model_folders(&self) -> Vec<ModelRoot> {
-        let own = self.config.models_folder();
-        self.models
-            .roots()
-            .into_iter()
-            .filter(|r| r.path != own)
-            .collect()
-    }
-
-    /// Replaces the configured model folders (Graft's own folder stays last), rescans them and watches
-    /// the new set. The Models dialog and pickers update through `ModelsChanged`.
-    pub fn set_model_folders(&self, roots: Vec<ModelRoot>) {
-        let own = self.config.models_folder();
-        let mut all: Vec<ModelRoot> = roots.into_iter().filter(|r| r.path != own).collect();
-        all.push(ModelRoot {
-            path: own,
-            layout: Default::default(),
-            read_only: false,
-        });
-        self.models.set_roots(all);
-        self.watch_models();
-        let (models, hub) = (self.models.clone(), self.hub.clone());
-        self.handle.spawn_blocking(move || match models.scan() {
-            Ok(_) => {
-                drop(models.start_hashing(2, |_| {}));
-                hub.publish(EngineEvent::ModelsChanged);
-            }
-            Err(e) => tracing::warn!("model scan: {e}"),
-        });
     }
 
     /// The ffmpeg and ffprobe the media nodes use: every worker started from now on gets them as
