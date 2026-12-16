@@ -44,7 +44,7 @@ first).
 
 - Flow matching with the release's sigma shift per variant: T2V 1.3B shift 8, CFG 6; T2V 14B and I2V 14B shift 5, CFG 5;
   FLF2V 14B shift 16; Wan 2.2 T2V A14B shift 12; Wan 2.2 I2V A14B shift 5; TI2V 5B shift 5, CFG 5. 16 fps (TI2V 5B: 24).
-  UniPC is the release's solver.
+  UniPC is the release's solver: on flow models `uni_pc` runs it as the release does (order 2, bh2, on the plain schedule).
 - Wan 2.2 A14B: wire the high-noise expert to the Sampler's `model` and the low-noise one to `model_2`; the hand-off is at
   model time 0.875 (T2V) or 0.9 (I2V). The release guidance is per expert: T2V 4 (high) and 3 (low, `cfg_2`), I2V 3.5
   and 3.5. A LoRA for an expert (such as a 4-step distillation LoRA pair) goes on that expert's Load LoRA.

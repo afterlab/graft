@@ -122,6 +122,14 @@ a first set of project and batch features.
   background, and asks for the person to replace. The examples and the template
   run this way and no longer need the DWPose files.
 - The Wan 2.2 Fun Control template no longer burns bright colours.
+- UniPC on Wan and other flow models is the solver of the model releases. Clips could get streaked backgrounds and burnt
+  colours, MAGREF most of all. The same seed gives another clip than before.
+- Wan S2V: lips are in time with the speech, and fp8 files no longer lose the picture. Its example, HuMo's and InfiniteTalk's come
+  with a short speech clip, so they run as they are, and the HuMo 1.7B example keeps the person of the picture.
+- Wan Animate: no thin black bars around a clip that almost fits, no repeated frames, and the result keeps the frame rate of
+  the pose video.
+- Long Wan clips (HuMo 17B, S2V, Animate) plan their memory before the first step instead of running out of it and starting
+  over, and the pose and face models leave the card when the sampler needs the room.
 - Before a long or large clip is sampled, models that earlier nodes used leave the card when the sampling needs their room.
   81 frames with SCAIL-2 ran out of memory on a 24 GB card with a mask model and a vision model still there.
 - The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
