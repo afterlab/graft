@@ -11,8 +11,10 @@ video** lays up to eight pictures out on one white canvas at the video size (1, 
 holds them, in the order given), each scaled to fit with white padding (a transparent background becomes white). The canvas
 is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch. The
 canvas output shows the layout. Describe every subject in the prompt (hair, clothes, "one corgi with a blue collar") and
-the shot: with a short prompt two subjects can appear twice. A face needs room: with the eyes about 15 pixels apart, as in a
-full-body shot at 832x480, clothes and hair are kept but not the face, also in the release's code; in a close shot it is. The release's settings: 480p (832x480), 81 frames at 16 fps, 40 UniPC steps, CFG 5, sigma
+the shot: with a short prompt two subjects can appear twice. A face must be large on that canvas, or the clip shows somebody
+else in the right clothes, with the release's code too: cut the picture to head and shoulders, and with two or more pictures
+to the shape of their block (two at 832x480: 416x480 each, so a wide picture shrinks to half). Full-body shots keep clothes and
+hair, not the face. The release's settings: 480p (832x480), 81 frames at 16 fps, 40 UniPC steps, CFG 5, sigma
 shift 3 (**Set flow shift**, mode sigma_shift).
 
 | Role | Where | Notes |
