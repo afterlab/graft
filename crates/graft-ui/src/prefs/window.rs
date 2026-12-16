@@ -93,6 +93,7 @@ impl Shell {
             cx.new(|cx| {
                 let mut prefs = PrefsWindow::new(bridge, canvas, layers, window, cx);
                 prefs.remember_place(data_dir, window, cx);
+                prefs.first = page;
                 prefs.show_page(page, window, cx);
                 let search = prefs.settings.focus_handle(cx);
                 window.focus(&search, cx);

@@ -110,7 +110,7 @@ not protocol errors.
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered or allowed, with a message naming
-     Preferences > Approvals ("Agent actions": Allow approves an agent's requests without a question). MCP
+     Preferences > Agents and Approvals ("Agent actions": Allow approves an agent's requests without a question). MCP
      tools have no approval input, and grants carried by an MCP-origin request are ignored: MCP requests
      cannot carry grants. Origins are what a client says it is: policy for well-behaved clients, not a
      security boundary.

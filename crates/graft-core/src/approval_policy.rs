@@ -1,6 +1,6 @@
 //! The user's approval settings (config `[approvals]`): per kind of request, Ask (the default: the
 //! app asks every time, unless a remembered approval answers) or Allow (approved without a question).
-//! Preferences > Approvals writes them. A request an agent made over MCP follows the agents row
+//! Preferences > Agents and Approvals writes them. A request an agent made over MCP follows the agents row
 //! alone, whatever its kind, so allowing your own model downloads never lets an agent download.
 //! Side-effect nodes ask only for an agent's runs (the agents row); your own runs perform them.
 
@@ -16,7 +16,7 @@ pub enum ApprovalMode {
     Allow,
 }
 
-/// `[approvals]`: one mode per row of Preferences > Approvals.
+/// `[approvals]`: one mode per row of Preferences > Agents and Approvals.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApprovalsSection {
     /// Installing a plugin from git (and updating, pinning or syncing one).
@@ -33,7 +33,7 @@ pub struct ApprovalsSection {
     pub agent_actions: ApprovalMode,
 }
 
-/// The rows of Preferences > Approvals, in order.
+/// The rows of Preferences > Agents and Approvals, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApprovalRow {
     InstallPlugin,

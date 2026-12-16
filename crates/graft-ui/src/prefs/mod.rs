@@ -154,6 +154,8 @@ pub struct PrefsWindow {
     key_recording: Option<usize>,
     canvas_seen: CanvasSettings,
     place: Option<window::Place>,
+    /// The page the window opened with: its sections are unfolded in the list.
+    first: Page,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -231,6 +233,7 @@ impl PrefsWindow {
             busy: false,
             key_recording: None,
             place: None,
+            first: Page::General,
             _subscriptions: subscriptions,
         };
         this.check_media(cx);
@@ -372,12 +375,12 @@ impl PrefsWindow {
         let title = tk::font(tk::TypeRole::NodeTitle);
         let header = StyleRefinement::default()
             .border_b_0()
-            .px(theme::px_space(tk::Space::Xxl))
+            .pl(theme::px_space(tk::Space::Xxl))
             .pt(theme::px_space(tk::Space::Xl))
             .pr(theme::scaled(tk::prefs::HEADER_BUTTON))
             .text_size(theme::scaled(title.size))
             .font_weight(FontWeight(f32::from(title.weight)));
-        SettingPage::new(page.title()).header_style(&header).groups(sections)
+        SettingPage::new(page.title()).default_open(page.index().page_ix == self.first.index().page_ix).header_style(&header).groups(sections)
     }
 }
 

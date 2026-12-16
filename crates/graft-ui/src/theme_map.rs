@@ -158,7 +158,7 @@ pub fn colors() -> ThemeColor {
     t.sidebar = c(R::Surface);
     t.sidebar_foreground = c(R::Foreground);
     t.sidebar_border = c(R::Border);
-    t.sidebar_accent = c(R::SurfaceRaised);
+    t.sidebar_accent = wash;
     t.sidebar_accent_foreground = c(R::Foreground);
     t.sidebar_primary = c(R::Accent);
     t.sidebar_primary_foreground = c(R::OnAccent);

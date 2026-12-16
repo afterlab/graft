@@ -81,7 +81,7 @@ pub struct LocalEngine {
     pub(crate) model_watch: Mutex<Option<Box<dyn Any + Send>>>,
     /// The download and model folders in use (the outputs folder in use is the runtime's).
     pub(crate) folders: Mutex<folders::Folders>,
-    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Approvals).
+    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Agents and Approvals).
     pub(crate) policy: Mutex<crate::ApprovalsSection>,
     /// Agents attached over MCP and the switch that lets them attach.
     pub(crate) agents: Arc<crate::AgentPresence>,

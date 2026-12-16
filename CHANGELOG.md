@@ -69,6 +69,17 @@ a first set of project and batch features.
 
 ### Changed
 
+- **Preferences is a window of its own.** It stays open beside the main window, which keeps working and shows each change at
+  once. A search over the list of pages finds settings on every page by name, description and similar words, and each row is
+  one setting: name, what it does, the control at the right. Opening it again brings it to the front, Esc and Ctrl+W close
+  it, and its size is remembered.
+- Every setting is in one place: model folders, the download folder, the Hugging Face token and the Civitai key on Models;
+  notifications, keep awake and update checks on General; ffmpeg with Python; approvals with the agents. The canvas widgets
+  have rows to show, hide and place them. Open config.toml opens the file behind it all.
+- Folders, programs and mirrors are saved with Enter or when you leave the field; their Save buttons are gone. A row says
+  when an environment variable or a development config replaces its setting.
+- Step previews (method, interval, size) and the mirrors apply at once, not from the next start. Attention and compile
+  apply to the next Python worker, and the row offers the restart while one still runs with the setting before.
 - **Run widget.** It is a card with the node cards' radius and a drop shadow: Run (Stop while its runs go), minus, the Run
   count as a number field, plus, and a three-dots button for the Run menu. Type any Run count from 1 to 9999 (it was a
   list of fixed counts up to 100); the list is gone from the Run menu, whose Run Count… puts the keyboard in the field.

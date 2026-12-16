@@ -20,7 +20,7 @@ pub(crate) fn headless_decision(
     let mut why = match (&req.kind, &req.origin) {
         // An agent's requests follow one row of the user's settings.
         (_, Origin::Mcp { .. }) => format!(
-            "{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Approvals (Allow approves them; Ask asks in the Graft app)",
+            "{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Agents and Approvals (Allow approves them; Ask asks in the Graft app)",
             req.summary
         ),
         // Building environments has its own command, and running it is the consent.

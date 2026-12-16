@@ -8,7 +8,7 @@ use crate::{AgentPresence, ApprovalsSection, MediaSection, util::lock};
 use std::sync::Arc;
 
 impl LocalEngine {
-    /// Ask or Allow per kind (Preferences > Approvals); every later request follows it.
+    /// Ask or Allow per kind (Preferences > Agents and Approvals); every later request follows it.
     pub fn approval_policy(&self) -> ApprovalsSection {
         *lock(&self.policy)
     }

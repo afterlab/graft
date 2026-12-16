@@ -45,10 +45,10 @@ pub struct Config {
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
-    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Approvals).
+    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Agents and Approvals).
     #[serde(default)]
     pub approvals: crate::ApprovalsSection,
-    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents).
+    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents and Approvals).
     #[serde(default)]
     pub agents: crate::AgentsSection,
     /// Plugin folders, besides `<data>/plugins`, whose manifest Graft rebuilds in the folder itself: the one

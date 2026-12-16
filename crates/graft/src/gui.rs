@@ -51,7 +51,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
         );
     }
     let server = rt
-        // The app counts the agents that attach and refuses them while Preferences > Agents says so.
+        // The app counts the agents that attach and refuses them while Preferences > Agents and Approvals says so.
         .block_on(IpcServer::serve_with(
             local.clone(),
             config.data_dir.clone(),

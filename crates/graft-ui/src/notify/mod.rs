@@ -142,8 +142,5 @@ pub(crate) fn test_sound() {
 }
 
 pub(crate) fn test_notification() {
-    toast::show(
-        "Graft: Run finished",
-        "This is how a finished run looks.",
-    );
+    toast::show("Graft: Run finished", "This is how a finished run looks.");
 }

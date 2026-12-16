@@ -286,7 +286,7 @@ impl EnvManager {
         }
     }
 
-    /// Forgets an environment's build (Preferences > Python > Rebuild): removes its build record and its
+    /// Forgets an environment's build (Preferences > Python and Media > Rebuild): removes its build record and its
     /// `.venv`, so it reads Missing and the next setup builds it from scratch (uv's cache keeps that quick).
     /// Callers stop its worker first (`WorkerPool::stop`).
     pub fn reset(&self, env: &EnvId) -> std::io::Result<()> {

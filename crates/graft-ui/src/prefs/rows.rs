@@ -7,7 +7,6 @@ use gpui_kit::component::{
     input::{Input, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
     setting::{SettingGroup, SettingItem},
-    switch::Switch,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -18,6 +17,8 @@ use super::PrefsWindow;
 use crate::theme::{self, StyledExt};
 
 type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+type Click = Rc<dyn Fn(&mut PrefsWindow, &mut Window, &mut Context<PrefsWindow>)>;
 
 /// An entry of a dropdown: its text, whether it is the one in use, whether it can be chosen.
 pub(super) struct Choice {
@@ -40,7 +41,7 @@ pub(super) struct Row {
     notes: Vec<(SharedString, tk::ColorRole)>,
     controls: Vec<Draw>,
     below: Vec<Draw>,
-    reset: Option<(bool, Rc<dyn Fn(&mut Window, &mut App)>)>,
+    reset: Option<(bool, Act)>,
 }
 
 impl Row {
@@ -75,7 +76,7 @@ impl Row {
         let (view, title, set) = (self.view.clone(), self.title.clone(), Rc::new(set));
         self.control(move |_, _| {
             let (view, set) = (view.clone(), set.clone());
-            Switch::new("switch").accessibility_label(title.clone()).checked(on).on_click(move |on, _, cx| view.update(cx, |this, cx| set(this, *on, cx))).into_any_element()
+            toggle(on).accessibility_label(title.clone()).on_change(move |on, _, _, cx| view.update(cx, |this, cx| set(this, on, cx))).into_any_element()
         })
     }
 
@@ -138,7 +139,8 @@ impl Row {
         let below: Vec<AnyElement> = self.below.iter().map(|draw| draw(window, cx)).collect();
         div()
             .w_full()
-            .pt_4()
+            .pt_5()
+            .pb_1()
             .border_t_1()
             .border_color(theme::color(tk::ColorRole::Border))
             .type_role(tk::TypeRole::Ui)
@@ -176,11 +178,31 @@ pub(super) fn section(title: &'static str, rows: impl IntoIterator<Item = Row>) 
         .title(title)
         .items(rows.into_iter().map(SettingItem::from))
         .px(theme::px_space(tk::Space::L))
+        .mt(theme::px_space(tk::Space::L))
         .font_family(mono.family)
         .text_size(theme::scaled(mono.size))
 }
 
-pub(super) fn button(view: &Entity<PrefsWindow>, id: impl Into<ElementId>, label: &'static str, enabled: bool, click: Rc<dyn Fn(&mut PrefsWindow, &mut Window, &mut Context<PrefsWindow>)>) -> Button {
+/// The switch: the app's toggle in greys.
+fn toggle(on: bool) -> base::Switch {
+    let (track, knob) = if on { (tk::ColorRole::BorderActive, tk::ColorRole::Foreground) } else { (tk::ColorRole::Field, tk::ColorRole::Muted) };
+    let inset = (theme::px_size(tk::Size::ToggleTrackHeight) - theme::px_size(tk::Size::ToggleKnob)) / 2.0;
+    base::Switch::new("switch")
+        .checked(on)
+        .w(theme::px_size(tk::Size::ToggleTrackWidth))
+        .h(theme::px_size(tk::Size::ToggleTrackHeight))
+        .px(inset)
+        .flex()
+        .items_center()
+        .when(on, |d| d.justify_end())
+        .cursor_pointer()
+        .rounded(theme::px_radius(tk::Radius::Full))
+        .bg(theme::color(track))
+        .focus_visible(|s| s.bg(theme::color(tk::ColorRole::Accent)))
+        .child(div().size(theme::px_size(tk::Size::ToggleKnob)).rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(knob)))
+}
+
+pub(super) fn button(view: &Entity<PrefsWindow>, id: impl Into<ElementId>, label: &'static str, enabled: bool, click: Click) -> Button {
     let view = view.clone();
     Button::new(id).label(label).outline().small().disabled(!enabled).on_click(move |_, window, cx| view.update(cx, |this, cx| click(this, window, cx)))
 }

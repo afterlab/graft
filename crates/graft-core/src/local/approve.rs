@@ -38,7 +38,7 @@ impl LocalEngine {
         }
         if lock(&self.policy).allows(req.kind.tag(), &req.origin) {
             tracing::info!(
-                "approval {}: allowed in Preferences > Approvals ({})",
+                "approval {}: allowed in Preferences > Agents and Approvals ({})",
                 req.kind.tag(),
                 req.summary
             );

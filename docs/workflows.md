@@ -106,7 +106,7 @@ when you look at the tab. Two workflows with one name show their folders. Rest o
 
 - **Preview.** A single click on an entry of the Workflows panel shows it in a preview tab, its name in italics, and the
   next single click takes its place. Editing or running it, double-clicking the tab or the entry, or dragging the tab keeps
-  it. Preferences > Canvas > Workflow tabs turns previews off; a double click opens an entry either way.
+  it. Preferences > Canvas > Preview workflows turns previews off; a double click opens an entry either way.
 - **Pin.** Right-click > Pin Tab puts a tab at the left end with a pin in place of its close button. Close Others, Close
   Left, Close Right, Close Saved and Close All leave it open.
 - **Close and reopen.** Closing several workflows asks once about all that have unsaved changes. After a close the tab you
@@ -190,7 +190,7 @@ Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ct
 `--input` (`{"path": "photo.png"}`) is read from the current directory; input files named inside a workflow
 (`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
 (`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
-agent starts over MCP asks first (Preferences > Approvals, "Agent actions").
+agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions").
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
