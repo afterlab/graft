@@ -132,6 +132,10 @@ a first set of project and batch features.
   over, and the pose and face models leave the card when the sampler needs the room.
 - Before a long or large clip is sampled, models that earlier nodes used leave the card when the sampling needs their room.
   81 frames with SCAIL-2 ran out of memory on a 24 GB card with a mask model and a vision model still there.
+- Text encoding and text generation with Qwen, Gemma, Mistral, umT5 and similar models work while another program holds most
+  of the graphics card. They stopped with "Expected all tensors to be on the same device" when no layer of the model could
+  stay on the card. When a model does not fit at all, the message names it and says how much of the card other programs use,
+  and the next try no longer runs on damaged weights.
 - The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
   finds an installed one.
 - Files in a kind folder one level below a model folder (`restore/frame_interpolation/`, `comfy/upscale_models/`) get their
