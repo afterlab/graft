@@ -176,11 +176,7 @@ The header decides the architecture in both layouts; the folder only decides the
 never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
-<<<<<<< HEAD
 downloaded models go. In the app, an empty Models panel or model picker has Open folder for it (the
-=======
-downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
->>>>>>> origin/docs/a5-readme
 subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.

@@ -51,6 +51,7 @@ impl History {
         self.samples.push_back(s);
     }
 
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.samples.len()
     }
