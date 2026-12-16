@@ -31,6 +31,8 @@ impl Drop for Dir {
 }
 
 fn shell<'a>(dir: &Path, engine: Option<Arc<LocalEngine>>, cx: &'a mut TestAppContext) -> (Entity<Shell>, &'a mut VisualTestContext) {
+    // The keychain and the engine answer from threads of their own.
+    cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
@@ -92,7 +94,6 @@ fn one_window_that_goes_with_the_main_one(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_folder_typed_in_is_used_and_kept_and_a_refused_one_is_not(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let dir = Dir::new("folder");
     let file = dir.0.join("config.toml");
     let layers = Layers { user_file: Some(file.clone()), ..Default::default() };
