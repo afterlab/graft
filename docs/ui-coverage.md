@@ -14,12 +14,12 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft mcp` | Preferences > Agents (MCP): the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
 | `graft nodes describe` | The hover card of a node type in the palette, and of a placed node (ports, types, defaults). |
-| `graft models list` | Window > Models… (Ctrl+5) and the model picker of a loader node. |
-| `graft models scan` | Automatic: model folders are watched and rescanned when they change; Window > Models… has Rescan. |
-| `graft models hash` | Automatic: files are hashed in the background; Window > Models… shows each file's SHA-256 with Copy hash. |
-| `graft models declared` | Window > Models… lists the models plugins declare, with size, source, licence and whether they are installed. |
-| `graft models download` | Window > Models… Download on a declared model; a refused Run offers Download… for a missing declared model. |
-| `graft models cancel` | Cancel on the download card. |
+| `graft models list` | The Models panel (Ctrl+5) and the model picker of a loader node. |
+| `graft models scan` | Automatic: model folders are watched and rescanned when they change; the ⋮ menu of the Models panel has Rescan. |
+| `graft models hash` | Automatic: files are hashed in the background; a model's details in the Models panel show its SHA-256 with Copy hash. |
+| `graft models declared` | The Models panel lists the models plugins declare that are not installed, with size, source and licence, under Available to download. |
+| `graft models download` | The Models panel: Download on a declared model; a refused Run offers Download… for a missing declared model. |
+| `graft models cancel` | Cancel under Downloads in the Models panel. |
 | `graft models token` | Preferences > Models: Save Token, Clear Token and whether one is stored (OS keychain only). |
 | `graft env status` | Preferences > Python lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
@@ -67,6 +67,6 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `check_plugins` | Opening a workflow checks the plugins it records and shows the install prompt when one is missing. |
 | `install_plugin` | Window > Plugins… > Add from git, then Install. |
 | `sync_plugins` | The missing-plugins prompt's Install. |
-| `list_models` | Window > Models… (Ctrl+5) and the model picker of a loader node. |
-| `list_declared_models` | Window > Models…: the declared models section. |
-| `download_models` | Window > Models… > Download. |
+| `list_models` | The Models panel (Ctrl+5) and the model picker of a loader node. |
+| `list_declared_models` | The Models panel: Available to download. |
+| `download_models` | The Models panel > Download. |

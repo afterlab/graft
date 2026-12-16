@@ -60,7 +60,7 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
-    /// The Models window on the model input `row` of node `ix` holds.
+    /// The Models panel on the model input `row` of node `ix` holds.
     ModelInfo(u32, u32),
     /// The selected node's help page / publish the subgraph to the user's node pack.
     NodeHelp,

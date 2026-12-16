@@ -84,5 +84,5 @@ the architecture.
 | A starter graph | the Workflows panel (Ctrl+6), grouped by model family, or the start screen |
 | Your own and the example workflows | the Workflows panel (Ctrl+6): yours and your project folders first, then the examples |
 | Past results | the Outputs panel (Ctrl+3) |
-| Installed models | Window > Models (Ctrl+5) |
+| Installed models | the Models panel (Ctrl+5) |
 | Check a graph without running it | Graph > Validate |

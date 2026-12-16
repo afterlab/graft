@@ -128,8 +128,8 @@ pub struct ModelsPanel {
     pub(super) search: Option<Entity<InputState>>,
     pub(super) selected: Option<PathBuf>,
     pub(super) page: Page,
-    /// The folded groups and kinds.
-    pub(super) folded: HashSet<Fold>,
+    /// The headings that were pressed: the groups start open, the kinds of installed models folded.
+    pub(super) pressed: HashSet<Fold>,
     /// What the list showed last, with its scroll state.
     pub(super) lines: Vec<Line>,
     pub(super) list: ListState,
@@ -192,7 +192,7 @@ impl ModelsPanel {
             search: None,
             selected: None,
             page: Page::default(),
-            folded: HashSet::new(),
+            pressed: HashSet::new(),
             lines: Vec::new(),
             list: ListState::new(
                 0,
@@ -448,8 +448,8 @@ impl ModelsPanel {
     }
 
     pub(super) fn toggle(&mut self, fold: Fold, cx: &mut Context<Self>) {
-        if !self.folded.remove(&fold) {
-            self.folded.insert(fold);
+        if !self.pressed.remove(&fold) {
+            self.pressed.insert(fold);
         }
         cx.notify();
     }
@@ -458,7 +458,8 @@ impl ModelsPanel {
     /// installed and what can be downloaded, and opens every fold.
     pub(super) fn read_lines(&self, cx: &App) -> Vec<Line> {
         let searching = !self.query.trim().is_empty();
-        let open = |fold: &Fold| searching || !self.folded.contains(fold);
+        let open =
+            |fold: &Fold| searching || self.pressed.contains(fold) == matches!(fold, Fold::Kind(_));
         let mut out = Vec::new();
         let heading = |out: &mut Vec<Line>, fold: Fold, count: usize| {
             let open = open(&fold);
@@ -519,7 +520,12 @@ impl ModelsPanel {
         let head = same(&mut self.lines.iter().zip(&lines));
         let tail =
             same(&mut self.lines.iter().rev().zip(lines.iter().rev())).min(old.min(new) - head);
+        // A group that comes in above keeps the lines on screen in place, but a list at its top stays there.
+        let top = self.list.logical_scroll_top();
         self.list.splice(head..old - tail, new - head - tail);
+        if top.item_ix == 0 && top.offset_in_item <= px(0.) {
+            self.list.scroll_to(ListOffset::default());
+        }
         self.lines = lines;
     }
 
@@ -582,9 +588,10 @@ impl ModelsPanel {
             get.update(cx, |g, cx| g.set_query("", cx));
         }
         self.refilter();
-        self.folded.remove(&Fold::Group(Group::Installed));
-        self.folded
-            .retain(|f| !matches!((f, at), (Fold::Kind(k), Some(i)) if *k == self.rows[i].kind));
+        self.pressed.remove(&Fold::Group(Group::Installed));
+        if let Some(ix) = at {
+            self.pressed.insert(Fold::Kind(self.rows[ix].kind.clone()));
+        }
         self.sync_lines(cx);
         if let Some(line) = self
             .lines
@@ -738,7 +745,12 @@ mod tests {
             row("lora", "loras/two.safetensors"),
             row("lora", "loras/three.safetensors"),
         ];
-        panel.update(cx, |p, cx| p.apply((rows, Vec::new()), cx));
+        panel.update(cx, |p, cx| {
+            p.apply((rows, Vec::new()), cx);
+            for kind in ["checkpoint", "lora"] {
+                p.toggle(Fold::Kind(kind.into()), cx);
+            }
+        });
     }
 
     /// The list in words: "v Installed 3", "> LoRA 2", the file names, the bodies.
@@ -815,6 +827,8 @@ mod tests {
             "Body(Loaded)",
         ];
         assert_eq!(lines(&panel, cx), [&top[..], &files, &END].concat());
+        let first = panel.read_with(cx, |p, _| p.list.logical_scroll_top().item_ix);
+        assert_eq!(first, 0, "the new groups are in view");
         let status = cx.read(|cx| downloads::status(bridge.read(cx), cx));
         assert_eq!((status.missing, status.percent), (2, None));
 

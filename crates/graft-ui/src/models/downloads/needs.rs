@@ -54,6 +54,14 @@ pub(super) fn refresh(cx: &mut App) {
     }
 }
 
+/// Whether the list offers downloads: a slot with no file chosen names none.
+pub(super) fn offers(cx: &App) -> bool {
+    view().is_some_and(|v| {
+        let mut rows = v.read(cx).rows.iter();
+        rows.any(|r| !origins::is_open(&r.need.model))
+    })
+}
+
 /// How many models the workflow on screen needs that are not installed.
 pub(in crate::models) fn count(cx: &App) -> usize {
     view().map_or(0, |v| v.read(cx).rows.len())
@@ -299,6 +307,15 @@ impl Needs {
                 .child(s)
         };
         let m = &row.need.model;
+        if origins::is_open(m) {
+            // A template's slot: any file of the kind will do.
+            let kind = crate::display::words(m.kind.as_str());
+            let what = match &m.arch {
+                Some(a) => format!("{} {kind}", crate::models::arch_label(a.as_str())),
+                None => kind,
+            };
+            return div().truncate().child(what);
+        }
         let size = m.size.map(size_label).unwrap_or_default();
         let state = match (&row.local, row.need.state) {
             (Local::Searching, _) => "Looking for a renamed copy…",
@@ -475,6 +492,8 @@ impl Needs {
 impl Render for Needs {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let offline = NetworkSettings::load().offline;
+        let offers = self.rows.iter().any(|r| !origins::is_open(&r.need.model));
+        let open = self.rows.iter().any(|r| origins::is_open(&r.need.model));
         let rows: Vec<Div> = (0..self.rows.len())
             .map(|ix| self.render_row(ix, &self.rows[ix], offline, cx))
             .collect();
@@ -492,8 +511,16 @@ impl Render for Needs {
                         .child("Graft is set to work offline (Preferences > Network and privacy): lookups are off."),
                 )
             })
-            .children(get::target(cx))
+            .children(offers.then(|| get::target(cx)).flatten())
             .children(rows)
+            .when(open, |d| {
+                d.child(
+                    div()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child("Any file of these kinds will do: download one below, or choose yours on the node."),
+                )
+            })
     }
 }
 

@@ -111,7 +111,8 @@ the graph back.
 </p>
 
 The window has three regions around the canvas, each closed until you need it: the Left Sidebar (Workflows and
-Frames, Ctrl+B), the Bottom Panel (Queue and Log, Ctrl+J) and the Right Sidebar (Outputs, Ctrl+Alt+B). The buttons at
+Frames, Ctrl+B), the Bottom Panel (Queue and Log, Ctrl+J) and the Right Sidebar (Outputs and
+Models, Ctrl+Alt+B). The buttons at
 the two ends of the status bar open a panel, and close it when it is the one that shows. Drag the line between two
 regions to resize them; Graft remembers sizes and what was open, and Window > Reset Layout brings the default back.
 
@@ -129,6 +130,11 @@ Refresh and a filter by kind. To get the workflow of a picture back, drop it on 
 from PNG. Press G in the viewer (or Guides and Scopes in its menu) for frame guides (safe
 areas, thirds, format mattes, social-media interface zones) and scopes (histogram, waveform, vectorscope, pixel readout).
 A picture's context menu offers **recipes**: ready-made follow-up workflows (upscale, vary, refine, face fix) that start from it.
+
+The Models panel (Ctrl+5) is one list with one search: the models the workflow on screen needs and does not find, downloads,
+the models loaded now (with Unload and Free VRAM), everything installed by kind, and what can be downloaded: starter models, or
+any model by its Hugging Face, Civitai or https link. Click a model for its details, drag it onto the canvas to add its loader. The
+number beside the Models button of the status bar is how many models the workflow on screen misses. [Models](models.md) has more.
 
 Building your own graph: press Space (or Shift+A, or double-click the canvas) to open **Add Node**, then type
 to search. Dropping a wire from an output on an empty spot opens Add Node too, and the node you pick is connected. F fits the

@@ -494,7 +494,7 @@ impl GetModels {
             return i.clone();
         }
         let state = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Hugging Face repo, Civitai link or https link")
+            InputState::new(window, cx).placeholder("Hugging Face, Civitai or https link")
         });
         self.subscriptions.push(cx.subscribe_in(
             &state,
@@ -707,7 +707,7 @@ impl GetModels {
 
 impl Render for GetModels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let listed = super::needs::count(cx) > 0;
+        let listed = super::needs::offers(cx);
         let target = (!listed)
             .then(|| target_row(cx.entity(), self.target_said.clone(), cx))
             .flatten();

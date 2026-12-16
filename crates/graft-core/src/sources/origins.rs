@@ -89,15 +89,18 @@ pub fn label(source: &ModelSource) -> String {
 }
 
 /// A JSON value that is a model reference (an object with string `name` and `kind`, e.g. a loader
-/// input or a LoRA stack row) and not a pattern (`*`, examples and templates).
+/// input or a LoRA stack row). Its name may be a pattern (`*`, examples and templates).
 fn model_ref(v: &Value) -> Option<ModelRef> {
     let o = v.as_object()?;
     if !(o.get("name")?.is_string() && o.get("kind")?.is_string()) {
         return None;
     }
-    serde_json::from_value::<ModelRef>(v.clone())
-        .ok()
-        .filter(|m| !m.name.contains('*'))
+    serde_json::from_value::<ModelRef>(v.clone()).ok()
+}
+
+/// Whether the reference names no file yet: a pattern that any file of its kind and architecture fits.
+pub fn is_open(m: &ModelRef) -> bool {
+    m.name.contains('*')
 }
 
 /// Visits every model reference in constant inputs (nested ones too) of every scope.
@@ -157,7 +160,10 @@ fn sources_of(models: &ModelRegistry, m: &ModelRef, entry: &ModelEntry) -> Vec<M
 pub fn stamp(doc: &mut GraphDoc, models: &ModelRegistry) -> usize {
     let mut changed = 0;
     each_ref(doc, &mut |value, m| {
-        let Some(entry) = models.resolve(&m) else {
+        let Some(entry) = Some(&m)
+            .filter(|m| !is_open(m))
+            .and_then(|m| models.resolve(m))
+        else {
             return;
         };
         let mut sources = m.sources.clone();
@@ -239,9 +245,11 @@ pub fn state(models: &ModelRegistry, m: &ModelRef) -> Option<NeedState> {
     }
 }
 
-/// The models `doc` names that are not installed (one row per file: by hash, else by kind and name).
+/// The models `doc` names that are not installed (one row per file: by hash, else by kind, architecture and
+/// name), and the slots with no file chosen yet ([`is_open`]) that no installed file fits.
 pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
     let mut doc = doc.clone();
+    graft_registry::fill_open_slots(&mut doc, &models.list(&ModelQuery::default()));
     let mut out: Vec<Need> = Vec::new();
     each_ref(&mut doc, &mut |_, m| {
         let Some(state) = state(models, &m) else {
@@ -249,7 +257,7 @@ pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
         };
         let same = |n: &Need| match (&n.model.sha256, &m.sha256) {
             (Some(a), Some(b)) => a == b,
-            _ => n.model.name == m.name && n.model.kind == m.kind,
+            _ => (&n.model.name, &n.model.kind, &n.model.arch) == (&m.name, &m.kind, &m.arch),
         };
         if out.iter().any(same) {
             return;
@@ -359,7 +367,9 @@ mod tests {
         assert_eq!(m.sha256.as_ref(), Some(&sha));
         assert_eq!(m.size, Some(a.size));
         assert_eq!(m.sources, vec![hf.clone()]);
-        assert!(needs(&d, &models).is_empty());
+        // Only the LoRA row with no file chosen is left: no LoRA is installed.
+        let n = needs(&d, &models);
+        assert!(n.len() == 1 && is_open(&n[0].model), "{n:?}");
         assert_eq!(
             input_for(&hf),
             Some(SourceInput::HuggingFace {
@@ -378,7 +388,8 @@ mod tests {
         safetensors(&root.join("checkpoints/other.safetensors"), 2);
         models.scan().unwrap();
         let d = doc(shared);
-        let n = needs(&d, &models);
+        let mut n = needs(&d, &models);
+        n.retain(|n| !is_open(&n.model));
         assert_eq!(n.len(), 1);
         assert_eq!(n[0].state, NeedState::Missing);
         assert_eq!(n[0].lookup(), input_for(&hf));

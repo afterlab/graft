@@ -135,6 +135,7 @@ impl ModelsPanel {
                 .children(super::downloads::needs_view())
                 .into_any_element(),
             Line::Body(Group::Downloads) => div()
+                .w_full()
                 .flex()
                 .flex_col()
                 .gap(theme::px_space(tk::Space::M))
@@ -168,6 +169,8 @@ impl ModelsPanel {
             .chain(Some(row.folder.as_str()).filter(|f| !f.is_empty()))
             .collect();
         let tip: SharedString = format!("{}\n{}", row.entry.name, row.why()).into();
+        // Nearly every file is one: the others keep their ending.
+        let name = row.leaf.strip_suffix(".safetensors").unwrap_or(&row.leaf);
         let (path, right) = (row.entry.path.clone(), row.entry.path.clone());
         let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
         let label = row.leaf.clone();
@@ -185,7 +188,7 @@ impl ModelsPanel {
                             .flex()
                             .items_center()
                             .gap(theme::px_space(tk::Space::S))
-                            .child(rows::name(row.leaf.clone()).text_color(theme::color(ink)))
+                            .child(rows::name(name.to_owned()).text_color(theme::color(ink)))
                             .child(rows::note(size_label(row.entry.size))),
                     )
                     .child(

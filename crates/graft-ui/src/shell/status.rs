@@ -93,10 +93,19 @@ impl Shell {
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
     fn panel_button(&self, kind: PanelKind, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.panel_button_as(kind, kind.title(), cx)
+    }
+
+    fn panel_button_as(
+        &self,
+        kind: PanelKind,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let shown = kind.home().and_then(|r| self.shown_panel(r, cx)) == Some(kind);
-        let hint = frame::hint(kind.title(), kind.show_action().as_ref());
+        let hint = frame::hint(label, kind.show_action().as_ref());
         chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
-            .aria_label(kind.title())
+            .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
@@ -105,13 +114,12 @@ impl Shell {
     /// The Models button, with how many models the workflow on screen misses, or how far a download is.
     fn models_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let status = crate::models::status(self.bridge.read(cx), cx);
-        let button = self.panel_button(PanelKind::Models, cx);
         let (said, label) = match status {
             Status {
                 percent: Some(done),
                 ..
             } => (format!("{done}%"), format!("Models: downloading, {done}%")),
-            Status { missing: 0, .. } => return button,
+            Status { missing: 0, .. } => return self.panel_button(PanelKind::Models, cx),
             Status { missing: 1, .. } => (
                 "1".to_owned(),
                 "Models: this workflow needs 1 that is not installed".to_owned(),
@@ -121,14 +129,11 @@ impl Shell {
                 format!("Models: this workflow needs {missing} that are not installed"),
             ),
         };
-        let hint = frame::hint(&label, &actions::ShowModels);
-        button
+        self.panel_button_as(PanelKind::Models, &label, cx)
             .w_auto()
             .px(theme::px_space(tk::Space::Xs))
             .gap(theme::px_space(tk::Space::Xs))
             .child(chrome::status_text(said).text_color(theme::color(tk::ColorRole::Foreground)))
-            .aria_label(label)
-            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
     }
 
     /// The node running now (name, step, bar, ETA); a click pans the canvas to it. With nothing

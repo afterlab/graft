@@ -443,7 +443,7 @@ impl Render for StoragePage {
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
             .child(if no_engine {
-                message(Icon::Stack, "No engine is attached.", tk::ColorRole::Faint)
+                message(Icon::Cube, "No engine is attached.", tk::ColorRole::Faint)
                     .into_any_element()
             } else {
                 div()

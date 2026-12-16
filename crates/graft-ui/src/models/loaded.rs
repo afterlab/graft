@@ -63,7 +63,7 @@ impl ModelsPanel {
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
         };
-        let mut body = div().flex().flex_col().px(rows::inset());
+        let mut body = div().w_full().flex().flex_col().px(rows::inset());
         for (ix, m) in models.iter().enumerate() {
             let (env, key, label) = (m.env.clone(), m.key.clone(), m.label.clone());
             // "dir/model.safetensors (UNet)": the file without its folder.

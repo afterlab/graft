@@ -123,7 +123,7 @@ impl InfoPane {
     fn render_info(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(row) = self.row.clone() else {
             return message(
-                Icon::Stack,
+                Icon::Cube,
                 "Choose a model in the list to see its details.",
                 tk::ColorRole::Faint,
             )
@@ -131,7 +131,7 @@ impl InfoPane {
         };
         let Some(info) = self.info.clone() else {
             return message(
-                Icon::Stack,
+                Icon::Cube,
                 "Reading the model's sidecars...",
                 tk::ColorRole::Faint,
             )

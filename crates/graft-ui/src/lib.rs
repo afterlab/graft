@@ -1,7 +1,7 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
 //! (the core session does). The window is a menu row, a left sidebar (workflows, frames), the workspace
-//! (workflow tabs over the graph canvas), a right sidebar (outputs), a bottom panel (queue, log) and a
-//! status bar, plus the Models window.
+//! (workflow tabs over the graph canvas), a right sidebar (outputs, models), a bottom panel (queue, log) and a
+//! status bar.
 use gpui_kit::*;
 use graft_core::{EngineApi, LocalEngine};
 use graft_tokens as tk;
