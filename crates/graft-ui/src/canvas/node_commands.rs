@@ -30,6 +30,11 @@ impl CanvasView {
             .on_action(cx.listener(|this, _: &actions::WireStyleAngled, _, cx| this.set_wire_style(WireStyle::Angled, cx)))
             .on_action(cx.listener(|this, _: &actions::WireStyleStraight, _, cx| this.set_wire_style(WireStyle::Straight, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleMinimap, _, cx| this.toggle_minimap(cx)))
+            .on_action(cx.listener(|this, _: &actions::ToggleRunWidget, _, cx| this.toggle_run_widget(cx)))
+            .on_action(cx.listener(|this, _: &actions::ToggleZoomControls, _, cx| this.toggle_controls(cx)))
+            .on_action(cx.listener(|this, a: &actions::SetMinimapPlace, _, cx| {
+                this.set_minimap_place(a.place, cx);
+            }))
             .on_action(cx.listener(|this, _: &actions::ToggleSnap, _, cx| this.toggle_snap(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleGrid, _, cx| this.toggle_grid(cx)))
             .on_action(cx.listener(|this, _: &actions::AlignToGrid, _, cx| this.align_to_grid(cx)))
@@ -198,10 +203,17 @@ impl CanvasView {
     }
 
     pub(super) fn toggle_minimap(&mut self, cx: &mut Context<Self>) {
-        self.settings.minimap = !self.settings.minimap;
-        self.log(format_args!("minimap {}", if self.settings.minimap { "shown" } else { "hidden" }));
-        self.save_settings();
-        cx.notify();
+        let on = !self.settings.minimap;
+        self.log(format_args!("minimap {}", if on { "shown" } else { "hidden" }));
+        self.set_minimap_enabled(on, cx);
+    }
+
+    pub(super) fn toggle_run_widget(&mut self, cx: &mut Context<Self>) {
+        self.set_run_widget_shown(!self.settings.run_widget_shown, cx);
+    }
+
+    pub(super) fn toggle_controls(&mut self, cx: &mut Context<Self>) {
+        self.set_controls_shown(!self.settings.controls_shown, cx);
     }
 
     /// The canvas settings now (Preferences > Canvas reads them).
@@ -212,6 +224,8 @@ impl CanvasView {
     /// Preferences > Canvas: replaces the settings, saves them and redraws (Reset to Defaults passes the defaults).
     pub fn set_canvas_settings(&mut self, next: settings::CanvasSettings, cx: &mut Context<Self>) {
         self.actions.prompt.set_enabled(next.prompt_complete);
+        let mut next = next;
+        next.settle();
         self.settings = next;
         self.save_settings();
         self.reindex();

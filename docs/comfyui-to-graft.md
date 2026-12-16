@@ -71,7 +71,7 @@ the architecture.
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
 - **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows panel and the start screen
   open more.
-- **Run count.** The number beside the Run button queues that many runs, each with its own seeds.
+- **Run count.** The number between minus and plus in the Run widget queues that many runs, each with its own seeds.
 
 ## Where things are in the window
 

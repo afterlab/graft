@@ -140,6 +140,9 @@ pub struct CanvasView {
     pub(super) settings: CanvasSettings,
     /// The floating Run widget the shell made; the canvas places it in its dock.
     pub(super) run_widget: Option<AnyView>,
+    /// A press on the zoom controls box (it drags the minimap group), and the drag that ended ate its click.
+    pub(super) group_press: Option<super::widgets::Press>,
+    pub(super) group_eaten: bool,
     /// Alt is held during a drag: snapping is bypassed.
     pub(super) snap_bypass: bool,
     /// The open workflows (tabs); the active one is in the fields above.
@@ -322,6 +325,8 @@ impl CanvasView {
             pending_fit,
             auto_fit: None,
             run_widget: None,
+            group_press: None,
+            group_eaten: false,
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
@@ -620,7 +625,7 @@ impl Render for CanvasView {
             hovered_row: self.hover.row,
             decor: self.decor(bounds),
             wire_style: self.settings.wire_style,
-            minimap: self.minimap_shown(),
+            minimap: bounds.and_then(|b| self.minimap_rect(b)),
             grid: self.settings.show_grid,
             #[cfg(feature = "dev")]
             harness: self.options.harness.clone(),
@@ -693,7 +698,7 @@ impl Render for CanvasView {
             .children(self.context_element(cx))
             .children(self.hover_card_element(cx))
             .children(self.edge_indicator_element(cx))
-            .child(self.zoom_controls_element(cx))
+            .children(self.zoom_controls_element(cx))
             .children(self.run_widget_slot())
             .children(self.rename_element(cx))
             .children(self.question_element(cx))

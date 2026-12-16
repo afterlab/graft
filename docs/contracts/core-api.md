@@ -52,7 +52,7 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `add_note`, `update_note`, `remove_notes` (sticky notes), `collapse_to_subgraph` ("Convert to Subgraph"), `expand_subgraph_call` ("Unpack Subgraph"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
-`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `set_run_count` (the app's Run count, 1 to 100, in `layout.root.run_count`), `paste` (`at`: where the
+`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `set_run_count` (the app's Run count, 1 to 9999, in `layout.root.run_count`), `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
 back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout; a `width` or `height` that is not a positive
@@ -277,7 +277,7 @@ hit equals a miss.
 | `set_selection(doc, SelectOp, origin) -> Selection` | outside undo; emits `selection_changed` |
 | `undo`, `redo` | |
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
-| `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 100, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
+| `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |

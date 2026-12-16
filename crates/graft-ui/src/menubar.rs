@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_tokens::{self as tk, ColorRole, Radius, Space, TypeRole};
+use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
 use crate::actions::{CloseOverlay, action_shortcut};
 use crate::canvas::CanvasView;
@@ -21,7 +21,7 @@ use crate::menu::{self, Entry, Hover, Level, Mark, Nav, Spec, Stack};
 use crate::menus;
 use crate::shell::Shell;
 use crate::start::StartScreen;
-use crate::theme::{self, StyledExt, px_radius, px_space};
+use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
 /// One row of a dropdown: an index into the bar's node table.
 #[derive(Clone, Copy, PartialEq)]
@@ -223,26 +223,10 @@ impl MenuBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_run(anchor, false, window, cx);
+        self.open_run(anchor, window, cx);
     }
 
-    /// The Run widget's count: Run > Run Count on its own beside the widget.
-    pub fn open_run_count(
-        &mut self,
-        anchor: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_run(anchor, true, window, cx);
-    }
-
-    fn open_run(
-        &mut self,
-        anchor: Bounds<Pixels>,
-        count_only: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_run(&mut self, anchor: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.rebuild(true, cx);
         let Some(top) = self
             .tops
@@ -251,15 +235,7 @@ impl MenuBar {
         else {
             return;
         };
-        let items = if count_only {
-            let counts = self.tops[top].1.iter().copied().find(|i| matches!(i, Item::Submenu(n) if matches!(&self.nodes[*n], Node::Submenu { name, .. } if name.as_ref() == "Run Count")));
-            match counts {
-                Some(sub) => self.items_of(sub),
-                None => return,
-            }
-        } else {
-            self.tops[top].1.clone()
-        };
+        let items = self.tops[top].1.clone();
         self.open_items(top, items, anchor.origin, window, cx);
         // Below, above, right of or left of the widget: the first side the whole menu fits on.
         let win = window.viewport_size();
@@ -545,25 +521,38 @@ impl Render for MenuBar {
             .enumerate()
             .map(|(i, (name, _))| {
                 let bounds = self.bounds.clone();
+                // The click area is the full height of the bar; the hover and open background is a small rounded box
+                // inset from the bar's top and bottom and from its neighbours.
+                let group: SharedString = format!("menu-name-{i}").into();
                 div()
                     .id(("menu-name", i))
+                    .group(group.clone())
                     .role(Role::MenuItem)
                     .aria_label(name.clone())
                     .aria_expanded(open_top == Some(i))
                     .relative()
                     .h_full()
-                    .px(px_space(Space::S))
+                    .px(px_space(Space::Xxs))
                     .flex()
                     .items_center()
-                    .rounded(px_radius(Radius::Small))
                     .cursor_pointer()
                     .type_role(TypeRole::Ui)
                     .text_color(theme::color(ColorRole::Foreground))
-                    .when(open_top == Some(i), |d| {
-                        d.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
-                    })
-                    .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                    .child(name.clone())
+                    .child(
+                        div()
+                            .h(px_size(Size::Control))
+                            .px(px_space(Space::S))
+                            .flex()
+                            .items_center()
+                            .rounded(px_radius(Radius::Small))
+                            .when(open_top == Some(i), |d| {
+                                d.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
+                            })
+                            .group_hover(group, |s| {
+                                s.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
+                            })
+                            .child(name.clone()),
+                    )
                     .child(
                         canvas(move |b, _, _| bounds.borrow_mut()[i] = b, |_, _, _, _| {})
                             .absolute()

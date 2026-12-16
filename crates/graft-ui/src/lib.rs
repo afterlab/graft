@@ -166,7 +166,8 @@ pub fn run_with(launch: Launch) {
             let (width, height) =
                 window_size.unwrap_or((tk::window::DEFAULT_WIDTH, tk::window::DEFAULT_HEIGHT));
             let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-            let options = WindowOptions {
+            #[allow(unused_mut)]
+            let mut options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
                 // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`, StartupWMClass=graft) maps it to the `graft` icon.
@@ -177,6 +178,15 @@ pub fn run_with(launch: Launch) {
                 }),
                 ..Default::default()
             };
+            // Windows: the menu row is the title bar (gpui-component's TitleBar draws the window controls).
+            #[cfg(target_os = "windows")]
+            {
+                options.titlebar = Some(TitlebarOptions {
+                    title: Some(about::PRODUCT.into()),
+                    ..gpui_kit::component::TitleBar::title_bar_options()
+                });
+                options.app_owns_titlebar_drag = true;
+            }
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let bridge = cx.new(|cx| Bridge::new(engine, events, cx));
                 cx.new(|cx| {

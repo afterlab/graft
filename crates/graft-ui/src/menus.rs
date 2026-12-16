@@ -44,23 +44,6 @@ impl Default for RunState {
     }
 }
 
-/// The Run Count submenu's numbers (and the current count when it is none of them).
-pub(crate) const RUN_COUNTS: [u32; 9] = [1, 2, 3, 4, 5, 10, 20, 50, 100];
-
-/// Run > Run Count (also what the Run widget's count opens).
-pub(crate) fn run_count_menu(count: u32) -> Menu {
-    let mut counts = RUN_COUNTS.to_vec();
-    if !counts.contains(&count) {
-        counts.push(count);
-        counts.sort_unstable();
-    }
-    let items = counts
-        .into_iter()
-        .map(|n| MenuItem::action(format!("×{n}"), SetRunCount { count: n }))
-        .collect();
-    menu("Run Count", items)
-}
-
 /// "Run", "Run 4 Times", or while jobs run "Queue Another Run" / "Queue 4 More Runs".
 pub(crate) fn run_label(live: usize, count: u32) -> String {
     match (live > 0, count) {
@@ -186,6 +169,15 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Snap to Grid", ToggleSnap),
                 item("Show Grid", ToggleGrid),
                 item("Minimap", ToggleMinimap),
+                item("Zoom Controls", ToggleZoomControls),
+                item("Run Widget", ToggleRunWidget),
+                MenuItem::submenu(menu(
+                    "Minimap Position",
+                    crate::canvas::RunDock::CORNERS
+                        .into_iter()
+                        .map(|place| item(place.label(), SetMinimapPlace { place }))
+                        .collect(),
+                )),
                 MenuItem::submenu(menu(
                     "Run Widget Position",
                     crate::canvas::RunDock::ALL
@@ -238,7 +230,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Run to Selected", RunToSelected),
                 MenuItem::action(cancel, CancelRun),
                 sep(),
-                MenuItem::submenu(run_count_menu(count)),
+                item("Run Count…", FocusRunCount),
                 sep(),
                 item("Free VRAM", FreeVram),
                 item("Unload All Models", UnloadAllModels),

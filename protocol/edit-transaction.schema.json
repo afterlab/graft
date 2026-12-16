@@ -1135,7 +1135,7 @@
           ]
         },
         {
-          "description": "The app's Run count for the document (`layout.root.run_count`, 1 to 100; 1 clears it). Never\nrecorded in history, like the viewport.",
+          "description": "The app's Run count for the document (`layout.root.run_count`, 1 to 9999; 1 clears it). Never\nrecorded in history, like the viewport.",
           "type": "object",
           "properties": {
             "count": {

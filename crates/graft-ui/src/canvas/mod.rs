@@ -118,6 +118,7 @@ mod row_acts;
 mod runinfo;
 pub mod rows;
 pub mod run_dock;
+pub mod widgets;
 mod seed_mode;
 mod select_menu;
 mod snap;
@@ -152,13 +153,28 @@ pub use view::{CanvasOptions, CanvasView};
 pub use harness::Harness;
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, ColorRole, Space, TypeRole};
+use graft_tokens::{self as tk, ColorRole, Space};
 
 use crate::icons::{Icon, icon};
-use crate::theme::{self, StyledExt};
+use crate::theme;
 
 /// The graph panel's empty state.
 fn empty_state() -> impl IntoElement {
+    let key = |label: &'static str| {
+        div()
+            .h(theme::scaled(24.0))
+            .min_w(theme::scaled(24.0))
+            .px(theme::px_space(Space::S))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .border_1()
+            .border_color(theme::color(ColorRole::Border))
+            .bg(theme::color(ColorRole::SurfaceRaised))
+            .text_color(theme::color(ColorRole::Muted))
+            .child(label)
+    };
     div()
         .absolute()
         .inset_0()
@@ -166,8 +182,25 @@ fn empty_state() -> impl IntoElement {
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(theme::px_space(Space::S))
-        .text_color(theme::color(ColorRole::Faint))
-        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint))
-        .child(div().type_role(TypeRole::Ui).child("This workflow is empty. Double-click the canvas or press Space to add a node."))
+        .gap(theme::px_space(Space::L))
+        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint).size(theme::scaled(72.0)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(theme::px_space(Space::S))
+                .child(div().text_size(theme::scaled(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(theme::color(ColorRole::Muted)).child("This workflow is empty"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(Space::S))
+                        .text_size(theme::scaled(14.0))
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child("Double-click the canvas or press")
+                        .child(key("Space"))
+                        .child("to add a node"),
+                ),
+        )
 }

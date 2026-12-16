@@ -63,6 +63,17 @@ a first set of project and batch features.
 
 ### Changed
 
+- **Run widget.** It is a card with the node cards' radius and a drop shadow: Run (Stop while its runs go), minus, the Run
+  count as a number field, plus, and a three-dots button for the Run menu. Type any Run count from 1 to 9999 (it was a
+  list of fixed counts up to 100); the list is gone from the Run menu, whose Run Count… puts the keyboard in the field.
+- **Minimap, zoom controls and Run widget share one placement.** The minimap takes any corner with its Snap, Fit and
+  zoom box on the outer side (one box like the Run widget's, as wide as the minimap; alone in its corner when no
+  minimap shows). The Run widget takes any of the eight places the minimap does not hold. Both can be dragged, and
+  View has rows to show or hide each and to place them.
+- The empty workflow shows a larger logo and two centered lines with Space drawn as a key.
+- Windows: the menu row is the title bar, with the window controls at its right edge (no second logo and name).
+- The hover and open backgrounds of the menu bar, the dropdowns and the context menus are small rounded boxes with space
+  around them.
 - Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
   one used before it comes on screen.
 - Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and

@@ -196,7 +196,7 @@ fn main() {
             None
         );
         println!(
-            "   set_run_count: kept in the layout (5), 0 and 101 refused, 1 clears it; never in history"
+            "   set_run_count: kept in the layout (5), 0 and 10000 refused, 1 clears it; never in history"
         );
     }
     sessions::run(&mut s, &example);

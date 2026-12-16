@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub type Revision = u64;
 
 /// The most runs one request queues (the app's Run count, `graft run --count`, MCP `run` count).
-pub const MAX_RUN_COUNT: u32 = 100;
+pub const MAX_RUN_COUNT: u32 = 9999;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Transaction {
@@ -261,7 +261,7 @@ pub enum EditOp {
         scope: Scope,
         viewport: Viewport,
     },
-    /// The app's Run count for the document (`layout.root.run_count`, 1 to 100; 1 clears it). Never
+    /// The app's Run count for the document (`layout.root.run_count`, 1 to 9999; 1 clears it). Never
     /// recorded in history, like the viewport.
     SetRunCount {
         count: u32,

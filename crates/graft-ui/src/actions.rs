@@ -139,6 +139,10 @@ actions!(
         WireStyleAngled,
         WireStyleStraight,
         ToggleMinimap,
+        ToggleRunWidget,
+        ToggleZoomControls,
+        // Run > Run Count…: puts the keyboard in the Run widget's count field.
+        FocusRunCount,
         ToggleSnap,
         ToggleGrid,
         // Arrow keys: move the selection one grid cell.
@@ -158,11 +162,11 @@ pub struct ShowPreferences {
     pub page: crate::prefs::Page,
 }
 
-/// Run > Run Count > a number, and the Run widget's count: how many runs Run queues for the workflow on screen.
+/// View > Minimap Position > a corner: where the minimap and its controls box sit.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
-pub struct SetRunCount {
-    pub count: u32,
+pub struct SetMinimapPlace {
+    pub place: crate::canvas::RunDock,
 }
 
 /// View > Run Widget Position > a place: where the floating Run widget sits.

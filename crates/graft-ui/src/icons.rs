@@ -54,6 +54,7 @@ icons! {
     Search => "magnifying-glass",
     Minus => "minus",
     More => "dots-three",
+    MoreVertical => "dots-three-vertical",
     Copy => "copy",
     Pause => "pause",
     Play => "play",

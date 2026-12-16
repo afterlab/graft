@@ -94,6 +94,11 @@ pub fn margin() -> Pixels {
     px_space(Space::S)
 }
 
+/// The space between a menu's frame and its rows: the row highlight is inset by it.
+fn pad() -> Pixels {
+    px_space(Space::Xs)
+}
+
 fn border() -> Pixels {
     px_size(Size::Hairline)
 }
@@ -114,14 +119,14 @@ fn row_height<T: Entry>(item: T) -> Pixels {
 /// Top of row `row` relative to the level's origin.
 fn row_top<T: Entry>(items: &[T], row: usize) -> Pixels {
     border()
-        + px_space(Space::Xxs)
+        + pad()
         + items[..row]
             .iter()
             .fold(Pixels::ZERO, |y, c| y + row_height(*c))
 }
 
 fn content_height<T: Entry>(items: &[T]) -> Pixels {
-    row_top(items, items.len()) + px_space(Space::Xxs) + border()
+    row_top(items, items.len()) + pad() + border()
 }
 
 /// A level's width: its widest label, shortcut and chevron, never below the menu minimum.
@@ -145,7 +150,7 @@ fn level_width(specs: &[Spec]) -> Pixels {
     let fixed = 2.0 * tk::space(Space::MenuItemX)
         + tk::size(Size::Icon)
         + tk::space(Space::S)
-        + 2.0 * tk::space(Space::Xxs)
+        + 2.0 * tk::space(Space::Xs)
         + 2.0;
     px((widest + fixed).max(tk::size(Size::MenuMinWidth)))
 }
@@ -178,7 +183,7 @@ pub fn layout<T: Entry>(
             } else {
                 right
             };
-            let top = p.origin.y + row_top(&p.items, row) - px_space(Space::Xxs) - border();
+            let top = p.origin.y + row_top(&p.items, row) - pad() - border();
             point(x, top.clamp(margin(), max_y))
         }
     };
@@ -463,7 +468,7 @@ pub fn body<T>(id: ElementId, level: &Level<T>) -> Stateful<Div> {
         .max_h(level.size.height)
         .overflow_y_scroll()
         .track_scroll(&level.scroll)
-        .p(px_space(Space::Xxs))
+        .p(pad())
         .flex()
         .flex_col()
         .rounded(px_radius(Radius::Medium))

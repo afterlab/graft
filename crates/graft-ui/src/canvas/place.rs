@@ -41,32 +41,52 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
 }
 
 impl CanvasView {
-    /// The canvas corner the minimap and the zoom controls cover (window px).
-    fn overlay(&self, canvas: Bounds<Pixels>) -> Bounds<Pixels> {
+    /// The canvas corner the minimap group covers, with its margin (window px); none when it shows nothing.
+    fn group_overlay(&self, canvas: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
         let m = px_space(Space::M);
-        let minimap = if self.minimap_room() { px_size(Size::MinimapHeight) + px_space(Space::S) } else { Pixels::ZERO };
-        let w = px_size(Size::MinimapWidth) + m * 2.0;
-        let h = minimap + px_size(Size::Control) + px_space(Space::Xs) * 2.0 + m * 2.0;
-        Bounds::new(point(canvas.right() - w, canvas.bottom() - h), size(w, h))
+        self.group_geometry(canvas).map(|g| g.bounds.dilate(m))
     }
 
-    /// The viewport that shows `content` whole and clear of the minimap and zoom controls: the canvas
-    /// left of them or above them, whichever shows it larger.
+    /// The same, an empty rectangle in the bottom-right corner when there is none.
+    fn overlay(&self, canvas: Bounds<Pixels>) -> Bounds<Pixels> {
+        self.group_overlay(canvas).unwrap_or_else(|| Bounds::new(canvas.bottom_right(), size(Pixels::ZERO, Pixels::ZERO)))
+    }
+
+    /// The viewport that shows `content` whole and clear of the minimap group: the canvas beside it or above (below)
+    /// it, whichever shows it larger.
     fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
-        let o = self.overlay(canvas);
         // Inside a group the breadcrumb sits at the top left: the content starts below it.
         let top = if self.crumbs().is_empty() { Pixels::ZERO } else { px_size(Size::Control) + px_space(Space::Xxs) * 2.0 + px_space(Space::S) };
         let origin = point(canvas.left(), canvas.top() + top);
-        let left = Bounds::new(origin, size(o.left() - canvas.left(), canvas.size.height - top));
-        let above = Bounds::new(origin, size(canvas.size.width, o.top() - canvas.top() - top));
+        let whole = Bounds::from_corners(origin, canvas.bottom_right());
+        let areas = match self.group_overlay(canvas) {
+            None => vec![whole],
+            Some(o) => {
+                let beside = if o.center().x > canvas.center().x {
+                    Bounds::from_corners(origin, point(o.left(), canvas.bottom()))
+                } else {
+                    Bounds::from_corners(point(o.right(), origin.y), canvas.bottom_right())
+                };
+                let above = if o.center().y > canvas.center().y {
+                    Bounds::from_corners(origin, point(canvas.right(), o.top()))
+                } else {
+                    Bounds::from_corners(point(canvas.left(), o.bottom().max(origin.y)), canvas.bottom_right())
+                };
+                vec![beside, above]
+            }
+        };
         let in_area = |area: Bounds<Pixels>| {
             let fit = Viewport::fit(content, area);
             // The view's centre is the canvas centre: shift it so the content sits in the middle of `area`.
             let d = canvas.center() - area.center();
             Viewport { center: point(fit.center.x + f32::from(d.x) / fit.zoom, fit.center.y + f32::from(d.y) / fit.zoom), zoom: fit.zoom }
         };
-        let (a, b) = (in_area(left), in_area(above));
-        if a.zoom >= b.zoom { a } else { b }
+        areas
+            .into_iter()
+            .filter(|a| a.size.width > px(1.0) && a.size.height > px(1.0))
+            .map(in_area)
+            .max_by(|a, b| a.zoom.total_cmp(&b.zoom))
+            .unwrap_or_else(|| in_area(whole))
     }
 
     /// Fit the selected nodes, or the whole graph when none is selected.

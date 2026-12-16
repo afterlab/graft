@@ -64,7 +64,8 @@ pub struct CanvasElement {
     pub hovered_row: Option<Socket>,
     pub decor: Decor,
     pub wire_style: WireStyle,
-    pub minimap: bool,
+    /// The minimap's place, when it shows.
+    pub minimap: Option<Bounds<Pixels>>,
     /// Whether the dotted grid shows.
     pub grid: bool,
     #[cfg(feature = "dev")]
@@ -251,8 +252,8 @@ impl Element for CanvasElement {
             }
             decor::temp_wire(window, &self.decor, &vp, bounds, shape);
             decor::marquee(window, &self.decor, &vp, bounds);
-            if self.minimap {
-                minimap::paint(window, &self.shared, &vp, bounds);
+            if let Some(r) = self.minimap {
+                minimap::paint(window, &self.shared, &vp, bounds, r);
             }
         });
         #[cfg(feature = "dev")]

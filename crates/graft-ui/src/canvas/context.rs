@@ -779,7 +779,10 @@ impl CanvasView {
         match () {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
-            _ if is(&a::ToggleMinimap) => Some(self.settings.minimap),
+            _ if is(&a::ToggleMinimap) => Some(self.minimap_enabled()),
+            _ if is(&a::ToggleRunWidget) => Some(self.run_widget_shown()),
+            _ if is(&a::ToggleZoomControls) => Some(self.controls_shown()),
+            _ if action.as_any().downcast_ref::<a::SetMinimapPlace>().is_some() => action.as_any().downcast_ref::<a::SetMinimapPlace>().map(|p| p.place == self.settings.minimap_place),
             _ if is(&a::ToggleHistory) => Some(self.history_open),
             _ if is(&a::WireStyleSpline) => Some(wire(WireStyle::Spline)),
             _ if is(&a::WireStyleAngled) => Some(wire(WireStyle::Angled)),

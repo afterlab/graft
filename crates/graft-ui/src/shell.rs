@@ -51,6 +51,8 @@ pub struct Shell {
     pub(crate) focus: FocusHandle,
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
+    /// The floating Run widget in the canvas (Run > Run Count… puts the keyboard in its count field).
+    run_widget: Option<Entity<crate::run_widget::RunWidget>>,
     /// The jobs the Run button started (Cancel stops them).
     pub(crate) jobs: Vec<graft_engine::JobId>,
     /// Run Until Cancelled, while it goes.
@@ -233,6 +235,7 @@ impl Shell {
             save_generation: 0,
             focus: cx.focus_handle(),
             menu_bar,
+            run_widget: None,
             jobs: Vec::new(),
             until: None,
             pending_runs: 0,
@@ -260,7 +263,8 @@ impl Shell {
         // The floating Run widget lives in the canvas, which places it in its dock.
         let me = cx.entity();
         let (graph, bridge) = (shell.panels.graph().clone(), shell.bridge.clone());
-        let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, cx));
+        let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, window, cx));
+        shell.run_widget = Some(widget.clone());
         shell
             .panels
             .graph()
@@ -751,14 +755,20 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::RunUntilCancelled, _, cx| {
                 this.run_until_cancelled(cx)
             }))
-            .on_action(
-                cx.listener(|this, a: &actions::SetRunCount, _, cx| {
-                    this.set_run_count(a.count, cx)
-                }),
-            )
+            .on_action(cx.listener(|this, _: &actions::FocusRunCount, window, cx| {
+                // A hidden widget has no field: it shows first.
+                this.graph_do(cx, |c, cx| c.set_run_widget_shown(true, cx));
+                if let Some(w) = this.run_widget.clone() {
+                    window.defer(cx, move |window, cx| {
+                        w.update(cx, |w, cx| w.focus_count(window, cx))
+                    });
+                }
+            }))
             .on_action(cx.listener(|this, a: &actions::SetRunDock, _, cx| {
                 let dock = a.dock;
-                this.graph_do(cx, |c, cx| c.set_run_dock(dock, cx));
+                this.graph_do(cx, |c, cx| {
+                    c.set_run_dock(dock, cx);
+                });
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))

@@ -133,9 +133,11 @@ Preferences > Keyboard Shortcuts changes them and gives keys to the other tab co
 
 ## Batch runs in the app
 
-The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner, or pick a place in
-View > Run Widget Position). Its play button runs the workflow on screen; the number beside it ("×4") is the
-Run count, 1 to 100: click it to pick one (also Run > Run Count), or scroll over it. Run and Ctrl+Enter queue
+The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner the minimap does not hold,
+or pick a place in View > Run Widget Position; View > Run Widget hides it). Left to right it holds the Run button
+(Stop while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
+number field, 1 to 9999: type one and press Enter, press minus or plus (hold to repeat), scroll over it or use the Up
+and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
 count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
@@ -161,7 +163,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
 | `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
-| `--count N` | queue the workflow N times, 1 to 100: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
+| `--count N` | queue the workflow N times, 1 to 9999: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
 | `--out DIR` | write the outputs to this folder |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |

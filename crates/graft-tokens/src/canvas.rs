@@ -193,31 +193,39 @@ pub mod socket {
     pub const MISSING_PULSE_GROWTH: f32 = 2.4;
 }
 
-/// The floating Run widget: a pill inside the canvas (screen px). Its thickness, its distance from the
-/// canvas edge, the Run button's filled circle, the icon size, the pitch between items, and its colours.
+/// The floating Run widget (screen px): a card with the node cards' radius and a drop shadow. Left to right (top to
+/// bottom on the left and right edges): the Run button, a divider, minus, the typed count, plus and the more button.
+/// `THICKNESS` is its size across, which is also the height of the zoom controls box under the minimap.
 pub mod run_pill {
-    use crate::Rgba;
-    pub const THICKNESS: f32 = 52.0;
-    pub const INSET: f32 = 27.0;
-    pub const BUTTON: f32 = 40.0;
+    pub const THICKNESS: f32 = 44.0;
+    /// Space around the items.
+    pub const PAD: f32 = 4.0;
+    /// Distance from the canvas edge.
+    pub const INSET: f32 = 12.0;
+    /// The Run (Stop) button, a square across the whole inner height.
+    pub const BUTTON: f32 = 36.0;
+    /// Minus, plus and more.
+    pub const STEP: f32 = 32.0;
+    /// The count field's length along the axis (four digits fit).
+    pub const FIELD: f32 = 45.0;
+    /// The count field's length along the axis on the left and right edges.
+    pub const FIELD_TALL: f32 = 28.0;
+    /// Between the step items, and around the divider.
+    pub const GAP: f32 = 2.0;
+    pub const SEPARATION: f32 = 4.0;
+    pub const DIVIDER: f32 = 1.0;
     pub const ICON: f32 = 18.0;
-    pub const PITCH: f32 = 45.0;
-    /// Run, the count and the menu chevron.
-    pub const ITEMS: usize = 3;
-    pub const FILL: Rgba = Rgba::hex(0x191919);
-    pub const BORDER: Rgba = Rgba::hex(0x1e1e1e);
-    /// The Run button: a white circle with a dark icon; the other items are light on the pill.
-    pub const BUTTON_FILL: Rgba = Rgba::hex(0xffffff);
-    pub const BUTTON_ICON: Rgba = Rgba::hex(0x101010);
-    pub const ITEM_INK: Rgba = Rgba::hex(0xeaeaea);
     /// The Run button with no engine attached.
     pub const DISABLED_ALPHA: f32 = 0.4;
     /// The empty places the widget can snap to while it is dragged.
     pub const TARGET_ALPHA: f32 = 0.35;
+    /// The most runs one press of Run queues.
+    pub const MAX_DIGITS: usize = 4;
 
-    /// The pill's length along its axis.
-    pub const fn length() -> f32 {
-        (THICKNESS - BUTTON) + BUTTON + PITCH * (ITEMS as f32 - 1.0)
+    /// The widget's length along its axis (it is as wide as the minimap when laid out flat).
+    pub const fn length(vertical: bool) -> f32 {
+        let field = if vertical { FIELD_TALL } else { FIELD };
+        2.0 * PAD + BUTTON + 2.0 * SEPARATION + DIVIDER + 3.0 * STEP + field + 3.0 * GAP
     }
 }
 

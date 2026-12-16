@@ -36,7 +36,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 |---|---|
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
 | Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `get_graph`, `edit_graph`, `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
-| Running | `run` (`count`: 1 to 100 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
+| Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
 | Models | `list_models`, `list_declared_models`, `download_models` |
 | Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
 
