@@ -196,10 +196,8 @@ pub enum Size {
     MemoryBarWidth,
     /// The resident-model card above the status bar.
     MemoryCardWidth,
-    /// The model name column of the resident-model card.
-    MemoryNameColumn,
-    /// The size column of the resident-model card.
-    MemorySizeColumn,
+    /// One chart of the resource card.
+    MemoryChartHeight,
     /// The Plugins window.
     PluginsDialogWidth,
     /// Tallest plugin list in the Plugins window before it scrolls.
@@ -303,9 +301,8 @@ pub fn size(s: Size) -> f32 {
         ModelsHashColumn => 57.6,
         ModelsRow => 51.2,
         MemoryBarWidth => 44.0,
-        MemoryCardWidth => 560.0,
-        MemoryNameColumn => 230.0,
-        MemorySizeColumn => 70.0,
+        MemoryCardWidth => 380.0,
+        MemoryChartHeight => 44.0,
         PluginsDialogWidth => 820.0,
         PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
@@ -476,9 +473,7 @@ pub mod breakpoints {
     }
 
     /// The status bar leaves readings out as the window narrows (logical px at interface scale 1): below
-    /// these widths the GPU's power, its temperature, the meter bars, then RAM.
-    pub const STATUS_POWER: f32 = 1500.0;
-    pub const STATUS_TEMPERATURE: f32 = 1350.0;
+    /// these widths the meter bars, then RAM.
     pub const STATUS_BARS: f32 = 1240.0;
     pub const STATUS_RAM: f32 = 1060.0;
 

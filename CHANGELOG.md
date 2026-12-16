@@ -209,8 +209,9 @@ a first set of project and batch features.
   other limits; a config with only `memory_entries` still works ([Models](docs/models.md#memory)).
 - Models moved off the card stay within 60 % of the RAM, and idle ones leave it when the system runs low. Before, they were
   not limited unless `[workers] ram_budget_mb` was set.
-- The memory card shows how much memory the cached results hold, with Clear results there and in the Run menu. Unload
-  All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
+- Clear Results in the Run menu clears the cached results. The resource card over the status bar only shows: GPU, VRAM
+  and RAM with a chart of the last ten minutes each, the temperature and power of the GPU, and the models held. The GPU's
+  temperature and power left the status bar for it. Unload All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
 - A long session no longer keeps every job with its workflow, every output's thumbnail and every replaced preview in
   memory.
 - Scope titles are written in full in a small viewer.
