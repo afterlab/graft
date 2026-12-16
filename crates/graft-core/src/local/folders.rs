@@ -39,10 +39,11 @@ impl Folders {
         for dir in [&config.outputs_dir, &config.download_folder()] {
             let _ = std::fs::create_dir_all(dir);
         }
-        for problem in [&problems.outputs, &problems.downloads] {
-            if let Some(problem) = problem {
-                tracing::warn!("{problem}");
-            }
+        for problem in [&problems.outputs, &problems.downloads]
+            .into_iter()
+            .flatten()
+        {
+            tracing::warn!("{problem}");
         }
         Self {
             downloads: config.download_folder(),
