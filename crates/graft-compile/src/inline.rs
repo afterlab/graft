@@ -135,11 +135,7 @@ pub(crate) fn body(cx: &Ctx<'_>, info: &FlowInfo, sg: &SubgraphId, path: &str) -
 }
 
 /// Why nothing comes from `from`: it is an output of a subgraph that has nothing wired to it inside.
-fn unconnected(
-    doc: &GraphDoc,
-    nodes: &graft_graph::NodeMap,
-    from: &OutPortRef,
-) -> Option<String> {
+fn unconnected(doc: &GraphDoc, nodes: &graft_graph::NodeMap, from: &OutPortRef) -> Option<String> {
     let call = nodes.get(&from.node)?;
     let NodeTypeRef::Subgraph(id) = &call.ty else {
         return None;
@@ -148,7 +144,10 @@ fn unconnected(
     let o = sg.outputs.iter().find(|o| o.name == from.port)?;
     o.from.is_none().then(|| {
         let title = call.title.as_deref().unwrap_or(&sg.title);
-        format!("nothing is connected to the output {} inside {title}", o.name)
+        format!(
+            "nothing is connected to the output {} inside {title}",
+            o.name
+        )
     })
 }
 

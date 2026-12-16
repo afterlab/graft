@@ -136,10 +136,10 @@ pub enum Size {
     ImageThumbnail,
     /// The narrowest thumbnail of the Outputs grid; the columns share the width that is left.
     OutputThumbMin,
-    /// An Outputs panel narrower than this shows its actions as icons, without their words.
-    OutputLabelsMin,
     /// The shortest view of the selected output above the grid.
     OutputViewMin,
+    /// The least height the search and one row of thumbnails keep when the divider is dragged down.
+    OutputGridMin,
     SelectionEdge,
     Hairline,
     WireWidth,
@@ -268,8 +268,8 @@ pub fn size(s: Size) -> f32 {
         NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
         OutputThumbMin => 84.0,
-        OutputLabelsMin => 280.0,
         OutputViewMin => 180.0,
+        OutputGridMin => 110.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
         WireWidth => 1.0,

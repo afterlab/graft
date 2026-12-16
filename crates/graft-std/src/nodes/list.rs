@@ -24,9 +24,7 @@ pub(super) fn switch(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError
     let port = selected(a)?;
     let value = a.get(port.as_str()).ok_or_else(|| {
         let index = a.int("index").unwrap_or_default();
-        invalid(format!(
-            "set to index {index}, but Index {index} is empty"
-        ))
+        invalid(format!("set to index {index}, but Index {index} is empty"))
     })?;
     Ok(out("value", value.clone()))
 }

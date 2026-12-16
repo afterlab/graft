@@ -84,10 +84,15 @@ pub fn socket_control(
     default: Option<&str>,
 ) -> Result<ControlPlan, String> {
     let missing = || "that input no longer exists".to_owned();
-    let before = doc.subgraphs.get(id).and_then(|s| s.inputs.iter().find(|p| &p.name == name));
+    let before = doc
+        .subgraphs
+        .get(id)
+        .and_then(|s| s.inputs.iter().find(|p| &p.name == name));
     let before = before.ok_or_else(missing)?.clone();
     if before.ty != TypeExpr::Concrete(Type::String) {
-        return Err(format!("{name} does not hold text, so it cannot have a list of options"));
+        return Err(format!(
+            "{name} does not hold text, so it cannot have a list of options"
+        ));
     }
     let options: &[ChoiceOption] = match control {
         TextControl::Dropdown(options) => {
@@ -102,7 +107,11 @@ pub fn socket_control(
     let mut doc2 = doc.clone();
     let all = twins(doc, id);
     for sg in &all {
-        let inputs = doc2.subgraphs.get_mut(sg).into_iter().flat_map(|s| s.inputs.iter_mut());
+        let inputs = doc2
+            .subgraphs
+            .get_mut(sg)
+            .into_iter()
+            .flat_map(|s| s.inputs.iter_mut());
         for p in inputs.filter(|p| &p.name == name) {
             p.constraints.choices = options.iter().map(|o| o.name.clone()).collect();
             p.constraints.multiline = *control == TextControl::Lines;
@@ -118,7 +127,11 @@ pub fn socket_control(
     let relabel = label.map(str::trim).filter(|l| *l != shown);
     let (mut ops, new) = match relabel {
         Some(to) => {
-            let edit = SocketEdit::Rename { input: true, name: name.clone(), to: to.to_owned() };
+            let edit = SocketEdit::Rename {
+                input: true,
+                name: name.clone(),
+                to: to.to_owned(),
+            };
             let plan = socket_edit(&doc2, id, edit)?;
             (plan.ops, plan.name)
         }
@@ -144,7 +157,10 @@ pub fn socket_control(
     let new_default = default.map(str::to_owned);
     // A renamed default is the same choice.
     let same_default = match old_default {
-        Some(d) => follows(d).map_or(d, |o| o.name.as_str()) == default.unwrap_or_default() && default.is_some(),
+        Some(d) => {
+            follows(d).map_or(d, |o| o.name.as_str()) == default.unwrap_or_default()
+                && default.is_some()
+        }
         None => default.is_none(),
     };
     let mut changes = Vec::new();
@@ -155,13 +171,29 @@ pub fn socket_control(
         }
     }
     for user in &users {
-        let to = InPortRef { node: user.node.clone(), port: new.clone() };
-        let change = |from: &str, to: Becomes| ValueChange { scope: user.scope.clone(), node: user.node.clone(), from: from.to_owned(), to };
-        let stored = doc.node(&user.scope, &user.node).and_then(|n| n.inputs.get(name));
+        let to = InPortRef {
+            node: user.node.clone(),
+            port: new.clone(),
+        };
+        let change = |from: &str, to: Becomes| ValueChange {
+            scope: user.scope.clone(),
+            node: user.node.clone(),
+            from: from.to_owned(),
+            to,
+        };
+        let stored = doc
+            .node(&user.scope, &user.node)
+            .and_then(|n| n.inputs.get(name));
         match stored {
             Some(Input::Link { .. }) => {}
-            Some(Input::Const { value: Value::String(v) }) => {
-                let op = |value: Value| EditOp::SetInput { scope: user.scope.clone(), to: to.clone(), value };
+            Some(Input::Const {
+                value: Value::String(v),
+            }) => {
+                let op = |value: Value| EditOp::SetInput {
+                    scope: user.scope.clone(),
+                    to: to.clone(),
+                    value,
+                };
                 match follows(v) {
                     Some(o) if &o.name == v => {}
                     Some(o) => {
@@ -171,39 +203,61 @@ pub fn socket_control(
                     // Text typed before, or a name that is an option now.
                     None if options.is_empty() || options.iter().any(|o| &o.name == v) => {}
                     None if was_option(v) => {
-                        ops.push(EditOp::ResetInput { scope: user.scope.clone(), to });
+                        ops.push(EditOp::ResetInput {
+                            scope: user.scope.clone(),
+                            to,
+                        });
                         changes.push(change(v, Becomes::Default(new_default.clone())));
                     }
                     None => changes.push(change(v, Becomes::Stays)),
                 }
             }
             // A Map over the input holds a list: renamed options are renamed in it.
-            Some(Input::Const { value: Value::Array(items) }) => {
+            Some(Input::Const {
+                value: Value::Array(items),
+            }) => {
                 let renamed: Vec<Value> = items
                     .iter()
-                    .map(|v| v.as_str().and_then(follows).map_or_else(|| v.clone(), |o| json!(o.name)))
+                    .map(|v| {
+                        v.as_str()
+                            .and_then(follows)
+                            .map_or_else(|| v.clone(), |o| json!(o.name))
+                    })
                     .collect();
                 if &renamed != items {
-                    ops.push(EditOp::SetInput { scope: user.scope.clone(), to, value: renamed.into() });
+                    ops.push(EditOp::SetInput {
+                        scope: user.scope.clone(),
+                        to,
+                        value: renamed.into(),
+                    });
                 }
             }
             Some(Input::Const { .. }) => {}
             None if same_default => {}
-            None => changes.push(change(old_default.unwrap_or_default(), Becomes::NewDefault(new_default.clone()))),
+            None => changes.push(change(
+                old_default.unwrap_or_default(),
+                Becomes::NewDefault(new_default.clone()),
+            )),
         }
     }
 
     // An input of the workflow itself (a recipe's) that offers the same list offers the new one. An input is
     // changed by exposing it again, so the ones after it are too: they keep their order.
     let bound = |i: &InterfaceInput| {
-        let runs = |b: &InPortRef| &b.port == name && users.iter().any(|u| u.scope.is_root() && u.node == b.node);
+        let runs = |b: &InPortRef| {
+            &b.port == name && users.iter().any(|u| u.scope.is_root() && u.node == b.node)
+        };
         i.bind.iter().any(runs)
     };
     let offered = &before.constraints.choices;
-    let same = |i: &InterfaceInput| !offered.is_empty() && &i.port.constraints.choices == offered && bound(i);
+    let same = |i: &InterfaceInput| {
+        !offered.is_empty() && &i.port.constraints.choices == offered && bound(i)
+    };
     let face = &doc.interface.inputs;
     let again = &face[face.iter().position(same).unwrap_or(face.len())..];
-    ops.extend(again.iter().map(|i| EditOp::UnexposeInput { name: i.port.name.clone() }));
+    ops.extend(again.iter().map(|i| EditOp::UnexposeInput {
+        name: i.port.name.clone(),
+    }));
     for old in again {
         let mut input = old.clone();
         for b in &mut input.bind {
@@ -216,11 +270,17 @@ pub fn socket_control(
             if options.is_empty() {
                 input.port.widget = None;
             } else if let Some(d) = old.port.default.as_ref().and_then(Value::as_str) {
-                let kept = follows(d).map(|o| o.name.as_str()).or(options.iter().any(|o| o.name == d).then_some(d));
+                let kept = follows(d)
+                    .map(|o| o.name.as_str())
+                    .or(options.iter().any(|o| o.name == d).then_some(d));
                 input.port.default = kept.or(default).map(|d| json!(d));
             }
         }
         ops.push(EditOp::ExposeInput { input });
     }
-    Ok(ControlPlan { ops, name: new, changes })
+    Ok(ControlPlan {
+        ops,
+        name: new,
+        changes,
+    })
 }

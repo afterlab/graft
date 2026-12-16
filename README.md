@@ -69,9 +69,8 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
       button you can dock to any edge.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/outputs.jpg" alt="The Outputs panel showing a FLUX.1 schnell image of a fox in the snow, with the earlier outputs and Restore graph, Show in folder and Open with system app below">
-      <br><sub><b>Outputs.</b> Every image you made with its file, search, compare modes, and Restore graph to get
-      back the workflow that made it.</sub>
+      <img src="docs/images/outputs.jpg" alt="The Outputs panel showing a FLUX.1 schnell image of a fox in the snow, with the earlier outputs as thumbnails below">
+      <br><sub><b>Outputs.</b> Every image, clip and sound you made with its file, search and compare modes.</sub>
     </td>
   </tr>
   <tr>

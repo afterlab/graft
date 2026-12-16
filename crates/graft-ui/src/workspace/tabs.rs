@@ -320,7 +320,12 @@ impl Workspace {
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     // Under the header row, not on the tab it belongs to.
-                    let below = this.tabs.places.borrow().get(&uid).map(|b| point(e.position.x, b.bottom()));
+                    let below = this
+                        .tabs
+                        .places
+                        .borrow()
+                        .get(&uid)
+                        .map(|b| point(e.position.x, b.bottom()));
                     this.open_menu(uid, below.unwrap_or(e.position), window, cx);
                 }),
             )

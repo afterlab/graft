@@ -2,8 +2,8 @@
 
 use super::links::{replace_input, unlink};
 use super::remap::{Remap, pick};
-use crate::sockets::{port_ident, unique_port};
 use super::*;
+use crate::sockets::{port_ident, unique_port};
 use graft_tokens::{self as tk, Size};
 use std::{cmp::Ordering, collections::BTreeSet};
 

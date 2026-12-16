@@ -487,7 +487,10 @@ fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: 
                 None => continue,
             },
             None if filled(p.name.as_str()) > 0 => continue,
-            None => (p.name.clone(), format!("{} needs a value or a link", p.name)),
+            None => (
+                p.name.clone(),
+                format!("{} needs a value or a link", p.name),
+            ),
         };
         out.push(
             Severity::Error,

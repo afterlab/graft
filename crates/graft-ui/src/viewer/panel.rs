@@ -1,9 +1,10 @@
-//! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff, reuse seed,
+//! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff,
 //! graph restore from a dropped PNG and the mask painter. State and behaviour live here; `render.rs` and
 //! `grid.rs` draw it, `surface.rs` paints and reports pointer input, `keys.rs` binds the keys.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::resizable::ResizableState;
 use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_engine::{OutputRecord, RunEvent};
@@ -77,8 +78,6 @@ impl ViewMode {
 /// (open a document, set a node's seed); the viewer itself never edits a graph.
 #[derive(Clone, Debug)]
 pub enum ViewerEvent {
-    /// "Reuse seed": set `node`'s seed input to `seed`.
-    ReuseSeed { node: String, seed: u64 },
     /// A dropped or chosen PNG carries a graph: open it as a new document.
     RestoreGraph { graph: Arc<GraphDoc> },
     /// The mask painter saved a mask file.
@@ -147,6 +146,11 @@ pub struct OutputsPanel {
     pub(super) query: String,
     search: Option<(Entity<InputState>, Subscription)>,
     pub(super) filter: Option<Group>,
+    /// The divider between the viewer and the thumbnails, and where the person left it (a share of the height).
+    pub(super) split: Entity<ResizableState>,
+    pub(super) split_at: Option<f32>,
+    /// The two sides together, from the last paint.
+    pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
     /// The output Delete was asked for, until it is confirmed or cancelled.
     pub(super) confirm_delete: Option<ItemId>,
     /// The first reading of the outputs folder is not finished.
@@ -214,6 +218,9 @@ impl OutputsPanel {
             query: String::new(),
             search: None,
             filter: None,
+            split: cx.new(|_| ResizableState::default()),
+            split_at: None,
+            split_area: Rc::new(Cell::new(Bounds::default())),
             confirm_delete: None,
             scanning: true,
             notice_generation: 0,
@@ -232,6 +239,7 @@ impl OutputsPanel {
             _subscription: subscription,
             _media_events: media_events,
         };
+        panel.split_at = panel.ui_dir(cx).and_then(|dir| super::split::load(&dir));
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
@@ -688,6 +696,47 @@ impl OutputsPanel {
     pub(super) fn cycle_gain(&mut self, cx: &mut Context<Self>) {
         self.gain = self.gain.next();
         self.recompute_diff(cx);
+    }
+
+    /// Zoom the picture by `factor` about the middle of the view.
+    pub(super) fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        let bounds = self.bounds.get();
+        self.xform.zoom_about(bounds.center(), factor, bounds);
+        cx.notify();
+    }
+
+    /// The picture's scale on screen, in percent of its own pixels.
+    pub(super) fn zoom_percent(&self) -> Option<u32> {
+        let dims = self.pixels_of(self.a)?.rgba.dimensions();
+        Some((Xform::fit_scale(self.bounds.get(), dims) * self.xform.zoom * 100.0).round() as u32)
+    }
+
+    /// The divider was let go: keep where it is.
+    pub(super) fn split_moved(&mut self, cx: &mut Context<Self>) {
+        let state = self.split.read(cx);
+        let (viewer, whole) = (f32::from(state.sizes().first().copied().unwrap_or_default()), f32::from(state.container_size()));
+        if whole < 1.0 {
+            return;
+        }
+        let at = (viewer / whole).clamp(super::split::MIN, 1.0 - super::split::MIN);
+        self.split_at = Some(at);
+        if let Some(dir) = self.ui_dir(cx) {
+            super::split::save(&dir, Some(at));
+        }
+    }
+
+    /// Double click on the divider: back to the default place.
+    pub(super) fn split_reset(&mut self, cx: &mut Context<Self>) {
+        self.split_at = None;
+        self.split.update(cx, |state, cx| {
+            for ix in 0..2 {
+                state.reset_panel(ix, cx);
+            }
+        });
+        if let Some(dir) = self.ui_dir(cx) {
+            super::split::save(&dir, None);
+        }
+        cx.notify();
     }
 
     pub(super) fn fit(&mut self, cx: &mut Context<Self>) {

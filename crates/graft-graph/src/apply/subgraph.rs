@@ -75,13 +75,18 @@ fn check_flow(w: &Work, user: &SubgraphUser, ins: &Moves, outs: &Moves) -> Resul
             }
         }
         for name in moves.new.iter().filter(|n| !moves.had(n)) {
-            let own = if input { kind.own_inputs() } else { kind.own_outputs() };
+            let own = if input {
+                kind.own_inputs()
+            } else {
+                kind.own_outputs()
+            };
             if own.contains(&name.as_str()) && kind.needs_socket(input, name.as_str()).is_none() {
                 return Err(w.bad(format!("{title} has a {name} of its own; use another name")));
             }
         }
     }
-    let state = |n: &PortName| n.as_str().starts_with("state_") || n.as_str().starts_with("collect_");
+    let state =
+        |n: &PortName| n.as_str().starts_with("state_") || n.as_str().starts_with("collect_");
     if kind == FlowKind::Loop
         && outs.old.iter().all(state)
         && let Some(name) = outs.new.iter().find(|n| !state(n))
@@ -104,7 +109,13 @@ fn check_flow(w: &Work, user: &SubgraphUser, ins: &Moves, outs: &Moves) -> Resul
 
 /// Whether the other body of an If still has the socket: its ports are both bodies', so a wire stays
 /// until both have let go of it.
-fn other_body_has(w: &Work, user: &SubgraphUser, id: &SubgraphId, input: bool, name: &PortName) -> bool {
+fn other_body_has(
+    w: &Work,
+    user: &SubgraphUser,
+    id: &SubgraphId,
+    input: bool,
+    name: &PortName,
+) -> bool {
     if user.flow != Some(FlowKind::If) {
         return false;
     }
@@ -158,7 +169,11 @@ pub(super) fn set_interface(
     let from_inputs = |from: &OutPortRef| from.node.is_subgraph_inputs();
     let mut outputs = outputs.to_vec();
     for o in &mut outputs {
-        if let Some(from) = o.from.as_ref().filter(|f| from_inputs(f) && !ins.new.contains(&f.port)) {
+        if let Some(from) = o
+            .from
+            .as_ref()
+            .filter(|f| from_inputs(f) && !ins.new.contains(&f.port))
+        {
             o.from = ins.to(&from.port).map(|port| OutPortRef {
                 port,
                 ..from.clone()
@@ -176,7 +191,14 @@ pub(super) fn set_interface(
         sg.outputs = outputs.clone();
     }
     for (to, port) in read {
-        follow(w, &scope, &to, &NodeId::new(NodeId::SUBGRAPH_INPUTS), &port, ins.to(&port))?;
+        follow(
+            w,
+            &scope,
+            &to,
+            &NodeId::new(NodeId::SUBGRAPH_INPUTS),
+            &port,
+            ins.to(&port),
+        )?;
     }
     let out_node = NodeId::new(NodeId::SUBGRAPH_OUTPUTS);
     rename_routes(w, &scope, &out_node, &|p| outs.to(p));
@@ -193,9 +215,9 @@ pub(super) fn set_interface(
                 // A call has no inputs but the subgraph's.
                 return (!call || !input || moves.new.contains(name)).then(|| name.clone());
             }
-            moves.to(name).or_else(|| {
-                other_body_has(w, &user, id, input, name).then(|| name.clone())
-            })
+            moves
+                .to(name)
+                .or_else(|| other_body_has(w, &user, id, input, name).then(|| name.clone()))
         };
         let node = w.node(&user.scope, &user.node)?;
         let in_map: BTreeMap<PortName, Option<PortName>> = node
@@ -250,7 +272,13 @@ pub(super) fn set_interface(
             if over.iter().any(|p| ins.had(p)) {
                 let over: Vec<PortName> = over
                     .iter()
-                    .filter_map(|p| if ins.had(p) { ins.to(p) } else { Some(p.clone()) })
+                    .filter_map(|p| {
+                        if ins.had(p) {
+                            ins.to(p)
+                        } else {
+                            Some(p.clone())
+                        }
+                    })
                     .collect();
                 node.props.insert("over".to_owned(), json!(over));
             }
@@ -314,7 +342,11 @@ fn check_sources(
 ) -> Result<(), EditError> {
     for o in outputs {
         let Some(from) = &o.from else { continue };
-        if before.outputs.iter().any(|b| b.from.as_ref() == Some(from) && b.ty == o.ty) {
+        if before
+            .outputs
+            .iter()
+            .any(|b| b.from.as_ref() == Some(from) && b.ty == o.ty)
+        {
             continue;
         }
         let to = InPortRef {
