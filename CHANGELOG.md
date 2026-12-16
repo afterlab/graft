@@ -87,8 +87,8 @@ a first set of project and batch features.
 
 - A shipped example opens under its title in the tab, the tab list, the switcher and File > Open Recent, like in the Workflows
   panel; your own files go by their file name everywhere. A file is listed once in Your Workflows, and two files of one name
-  show their folders. The tab menu opens under the tab row instead of over the tab, and no empty card appears at the
-  bottom right while the engine is not running.
+  show their folders. No empty card appears at the bottom right
+  while the engine is not running.
 - Connecting the first part of And, Or, Combine conditioning or Batch latents no longer hides the other one.
 - The border of a running node is even all around (it was thinner above the step count), a selected card's border is
   complete above its tag, and the progress bar meets the border on both sides.
