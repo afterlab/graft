@@ -3,7 +3,7 @@
 The canvas is in the middle. Around it are three areas that stay closed until you need them.
 
 <p align="center">
-  <img src="images/canvas.jpg" alt="A workflow on the canvas: connected nodes, the Run widget at the bottom and the minimap in a corner">
+  <img src="images/canvas.jpg" alt="The whole window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right, the Queue below">
 </p>
 
 | Where | Tabs | Open or close |
