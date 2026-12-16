@@ -111,7 +111,7 @@ class Executor:
         except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
                 raise
-            self._send(p.WorkerFailed(task=msg.task, error=errors.error_info(e)))
+            self._send(p.WorkerFailed(task=msg.task, error=errors.error_info(e, device=self.device(msg.hints.device_index))))
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}

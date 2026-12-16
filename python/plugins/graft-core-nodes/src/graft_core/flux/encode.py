@@ -45,7 +45,7 @@ def encode(ctx: g.Context, clip: g.ModelHandle, clip_text: str, t5_text: str, le
     device = encoder_device(ctx, clip.descriptor)
     with use_model(ctx, clip, device=device) as entry:
         towers = entry.module
-        placed = str(next(towers.t5.parameters()).device) if device is None else "cpu"
+        placed = str(g.module_device(towers.t5)) if device is None else "cpu"
         hidden, used = t5_hidden(towers.t5, t5_text, length)
         pooled = clip_pooled(towers.clip_l, clip_text)
     cache.put(key, (hidden, pooled, length, used))

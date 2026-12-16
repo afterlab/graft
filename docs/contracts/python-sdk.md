@@ -41,6 +41,9 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   scheduler's trim, off the accelerator only when a call cannot fit otherwise; its worker skips the idle shutdown);
   Unload Model and Unload All Models still drop it. `unload_after_use`: the engine unloads the loader's models once the
   last node of the run that uses them has finished (also when the loader was a cache hit).
+- Where a model runs: `g.module_device(module)` gives the `torch.device` a placed model, or a part of one, computes on; send
+  its inputs there. Do not take it from a parameter (`next(module.parameters()).device`): between calls the blocks of a
+  streamed model are on the CPU, all of them when little of the card is free, while it runs on the accelerator.
 - Manifests list nodes ordered by id and hash them in that order (`manifest_hash`), so the order in which modules
   declare nodes, or in which a process imported them, never makes a manifest stale. `[tool.graft].category_labels`
   (category path or segment → display label) is written to the manifest, and the entries that apply to a node's
@@ -184,7 +187,9 @@ Implemented by `graft_worker.models.ModelManager`.
   entry stays in the `cpu` tier; what it holds on the accelerator counts as accelerator memory and is taken off first
   (the hooks come off) when another model needs room. A descriptor's `budget_gb` (decimal GB) caps what its entry may
   hold on the accelerator, and an entry larger than its budget always streams (`ModelManager.set_budget` sets it in
-  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU).
+  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU). With nothing free the plan
+  is for 0 bytes: no block is resident, and the rest and one slot still go on the accelerator. If they do not fit, the
+  module gets its CPU tensors back and `use` raises `ModelOutOfMemory` with the model's name.
 - **Text encoders.** A descriptor with a `device` (`auto | gpu | stream | cpu`) is a text encoder: `cpu` runs it on the
   CPU (`loading.memory.encoder_device`), `stream` always streams it, `gpu` and `auto` place it like any model (whole
   when it fits the memory free now, else streamed; a large encoder no longer falls back to the CPU).
@@ -193,7 +198,8 @@ Implemented by `graft_worker.models.ModelManager`.
 - **OOM capture.** A `MemoryError` / torch `OutOfMemoryError` leaving `use()` gets a note with the mode, level,
   accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
   every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
-  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
+  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`). While other programs hold a quarter of
+  the card or more, the message says how much they use and the hint is to close them.
 - **Descriptors and loaders.** `@g.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
   (`graft.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
   `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old

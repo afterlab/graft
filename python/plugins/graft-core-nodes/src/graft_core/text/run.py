@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import torch
+from graft import module_device
 
 from graft_core.text.load import TextEncoder
 from graft_core.text.registry import resolve_tap
@@ -201,8 +202,7 @@ def forward_taps(module: TextEncoder, ids: torch.Tensor, mask: torch.Tensor | No
                 continue
             target = model.embed_tokens if where == "embed" else model.norm if where == "norm" else model.layers[layer]
             handles.append(target.register_forward_hook(hook(where, layer, last)))
-        # the layers' device: a host-RAM quantised embedding table stays on the CPU and returns rows on the ids' device
-        device = next((p.device for p in model.layers.parameters()), model.embed_tokens.weight.device)
+        device = module_device(model)
         kwargs: dict[str, Any] = {"input_ids": ids.to(device)}
         if mask is not None:
             kwargs["attention_mask"] = mask.to(device=device, dtype=torch.long)
@@ -210,6 +210,8 @@ def forward_taps(module: TextEncoder, ids: torch.Tensor, mask: torch.Tensor | No
             kwargs["position_ids"] = positions.to(device)
         if vision:
             module.ensure_vision()
+            if module_device(module.visual) != device:  # attached for an earlier call that ran elsewhere
+                module.visual.to(device)
             if "attention_mask" not in kwargs:
                 kwargs["attention_mask"] = torch.ones_like(kwargs["input_ids"])
             kwargs["mm_token_type_ids"] = (types if types is not None else torch.zeros_like(ids)).to(device)

@@ -99,14 +99,14 @@ def features(encoder: torch.nn.Module, audio: g.AudioValue, check=None) -> torch
     fe = WhisperFeatureExtractor(feature_size=cfg.num_mel_bins, sampling_rate=HC.SAMPLE_RATE)
     mels = torch.cat([fe(mono[i:i + HC.WHISPER_CHUNK], sampling_rate=HC.SAMPLE_RATE, return_tensors="pt").input_features
                       for i in range(0, max(1, len(mono)), HC.WHISPER_CHUNK)], dim=-1)
-    p = next(encoder.parameters())
+    device, p = g.module_device(encoder), next(encoder.parameters())
     window = 2 * cfg.max_source_positions  # mel frames per encoder call (3000)
     states = []
     with torch.inference_mode():
         for i in range(0, mels.shape[-1], window):
             if check is not None:
                 check()
-            hs = encoder(mels[:, :, i:i + window].to(p.device, p.dtype), output_hidden_states=True).hidden_states
+            hs = encoder(mels[:, :, i:i + window].to(device, p.dtype), output_hidden_states=True).hidden_states
             states.append(torch.stack([h.float().cpu() for h in hs], dim=2))  # [1, 1500, layers + 1, width]
     emb = torch.cat(states, dim=1)[:, : (len(mono) // 640) * 2]  # 50 per second, cut to the audio (640 samples = 1/25 s)
     parts = [emb[0, :, a:b].mean(dim=1) for a, b in groups(cfg.encoder_layers)]
