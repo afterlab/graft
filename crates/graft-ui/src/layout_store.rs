@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Bump when panel names or the arrangement structure change. 4: the sidebars hold Workflows, Frames and
-/// Outputs, and the bottom panel the Queue and the Log. 5: Models is in the right sidebar.
+/// Outputs, and the bottom panel the Queue and the Log. 5: Models is in the right sidebar, and Templates
+/// takes the place of Frames.
 pub const LAYOUT_VERSION: usize = 5;
 
 /// The oldest version whose regions are the same: its layouts only get the panels that are new.

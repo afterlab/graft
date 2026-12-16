@@ -109,6 +109,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             vec![
                 item("New", NewDocument),
                 item("Open…", OpenDocument),
+                item("Open Folder…", OpenFolder),
                 open_recent(recent),
                 sep(),
                 item("Save", SaveDocument),
@@ -268,7 +269,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Outputs", ShowOutputs),
                 item("Log", ShowLog),
                 item("Workflows", ShowWorkflows),
-                item("Frames", ShowFrames),
+                item("Templates", ShowTemplates),
                 item("Models", ShowModels),
                 sep(),
                 item("Plugins…", ShowPlugins),

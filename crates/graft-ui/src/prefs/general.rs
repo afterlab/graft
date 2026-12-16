@@ -1,20 +1,27 @@
-//! Preferences > General: the data, outputs and wildcards folders, what happens when a run finishes and after an
+//! Preferences > General: the workflows, outputs, data and wildcards folders, what happens when a run finishes and after an
 //! edit, and update checks.
 
 use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
+use graft_core::LocalEngine;
 use graft_tokens as tk;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::rows::{Row, section};
 use super::{Field, PrefsWindow};
 use crate::folders;
 use crate::notify::{self, settings as run};
 
+type SetFolder = fn(&LocalEngine, Option<&Path>, &str) -> Result<PathBuf, String>;
+
 impl Field {
     /// The row of a folder field.
     fn folder_row(self) -> &'static str {
-        if self == Field::Downloads { "download-folder" } else { "outputs-folder" }
+        match self {
+            Field::Downloads => "download-folder",
+            Field::Workflows => "workflows-folder",
+            _ => "outputs-folder",
+        }
     }
 }
 
@@ -25,6 +32,8 @@ impl PrefsWindow {
         // Wildcard banks are looked up in the configured folders, then here (created at start).
         let wildcards = engine.as_ref().map(|e| e.config.wildcards_folder());
         let folders = [
+            self.folder_row(Field::Workflows, "Workflows folder", "Where new workflows are saved, and the first folder of the Workflows panel. Files in the folder before it stay there. Empty: Graft Workflows in your documents.", cx)
+                .words("workflow save location path directory documents"),
             self.folder_row(Field::Outputs, "Outputs folder", "Where runs save. A project's workflows save in the project, and a save node can have its own folder. Empty: Graft's own folder.", cx)
                 .words("output folder save location path directory"),
             self.shown_folder("data-folder", "Data folder", "Graft's environments, caches, logs and settings.", data, cx).words("cache logs location path directory"),
@@ -70,10 +79,14 @@ impl PrefsWindow {
             .value(shown)
     }
 
-    /// The outputs folder or the download folder: typed or chosen, used at once.
+    /// The workflows, outputs or download folder: typed or chosen, used at once.
     pub(super) fn folder_row(&self, field: Field, title: &'static str, about: &'static str, cx: &Context<Self>) -> Row {
         let engine = self.engine(cx);
-        let problem = engine.as_ref().map(|e| e.folder_problems()).and_then(|p| if field == Field::Downloads { p.downloads } else { p.outputs });
+        let problem = engine.as_ref().map(|e| e.folder_problems()).and_then(|p| match field {
+            Field::Downloads => p.downloads,
+            Field::Workflows => None,
+            _ => p.outputs,
+        });
         let row = self.row(field.folder_row(), title, about, cx);
         let row = match problem.filter(|_| !self.said.contains_key(field.folder_row())) {
             Some(why) => row.note(why, tk::ColorRole::Warn),
@@ -90,7 +103,11 @@ impl PrefsWindow {
 
     fn folder_now(&self, field: Field, cx: &App) -> Option<PathBuf> {
         let engine = self.engine(cx)?;
-        Some(if field == Field::Downloads { engine.download_folder() } else { engine.outputs_folder() })
+        Some(match field {
+            Field::Downloads => engine.download_folder(),
+            Field::Workflows => engine.workflows_folder(),
+            _ => engine.outputs_folder(),
+        })
     }
 
     fn choose_folder(&mut self, field: Field, cx: &mut Context<Self>) {
@@ -113,11 +130,14 @@ impl PrefsWindow {
     pub(super) fn save_folder(&mut self, field: Field, text: String, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
         let file = self.user_file.clone();
-        let set = if field == Field::Downloads { folders::set_downloads } else { folders::set_outputs };
+        let (set, said): (SetFolder, _) = match field {
+            Field::Downloads => (folders::set_downloads, "Saved. Downloads that start from now on go here."),
+            Field::Workflows => (folders::set_workflows, "Saved. New workflows are saved here."),
+            _ => (folders::set_outputs, "Saved. Runs that start from now on save here."),
+        };
         crate::rt::call(cx, async move { set(&engine, file.as_deref(), &text) }, move |this, done, cx| match done {
             Ok(dir) => {
                 this.fill(field, dir.display().to_string());
-                let said = if field == Field::Downloads { "Saved. Downloads that start from now on go here." } else { "Saved. Runs that start from now on save here." };
                 this.say(field.folder_row(), said, tk::ColorRole::Ok, cx);
             }
             Err(e) => this.say(field.folder_row(), e, tk::ColorRole::Error, cx),
@@ -126,7 +146,7 @@ impl PrefsWindow {
 
     /// The download folder can also be changed where a download starts.
     pub(super) fn follow_folders(&mut self, cx: &mut Context<Self>) {
-        for field in [Field::Outputs, Field::Downloads] {
+        for field in [Field::Workflows, Field::Outputs, Field::Downloads] {
             let Some(now) = self.folder_now(field, cx).map(|d| d.display().to_string()) else { return };
             if self.saved.get(&field) != Some(&now) {
                 self.said.remove(field.folder_row());

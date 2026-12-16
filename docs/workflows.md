@@ -98,13 +98,33 @@ Graph > Interface and Recipe is something else: the inputs and outputs of the wh
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
 
+## Your workflow files
+
+The **Workflows** tab of the left sidebar (Ctrl+6) is a tree of real folders. At the top are the workflows opened last, then the
+workflows folder, then every folder you opened. The workflows folder is `Graft Workflows` in your documents until you choose
+another one in Preferences > General; it is made when you first save a workflow. The portable app keeps it beside its data.
+
+- **Open Folder…** (File menu, and the + button of the tab) adds a folder; **Remove from Sidebar** in its menu takes it out
+  again and leaves the files alone.
+- **Right-click** a folder or a workflow for New Workflow, New Folder, Rename (F2), Duplicate, Move to Trash (Del), Show in
+  Folder and Copy Path. Drag a workflow or a folder into another folder to move it.
+- An open workflow that is renamed or moved keeps its tab and its unsaved changes. Files it names by a relative path are
+  still found: a path that would break is written in full. A name that is taken is refused.
+- **Keep Outputs in This Folder**, in the menu of an opened folder, makes it a project: its workflows save into its own
+  `outputs` folder. It writes `graft-project.json` there.
+- The tree shows folders and workflows, no other files, and follows what other programs change. Links to folders are not
+  followed. The search looks into closed folders too.
+
+The **Templates** tab (Ctrl+8) has the workflows that come with Graft. Opening one makes a new workflow, so the original stays
+as it is.
+
 ## Workflow tabs
 
 Every open workflow is a tab over the canvas. The active tab has the colour of the canvas. A dot means unsaved changes, a
 small broken ring a run that waits or works, and an exclamation mark a run that failed while you were elsewhere; it goes
 when you look at the tab. Two workflows with one name show their folders. Rest on a tab for its full name and file.
 
-- **Preview.** A single click on an entry of the Workflows panel shows it in a preview tab, its name in italics, and the
+- **Preview.** A single click on an entry of Workflows or Templates shows it in a preview tab, its name in italics, and the
   next single click takes its place. Editing or running it, double-clicking the tab or the entry, or dragging the tab keeps
   it. Preferences > Canvas > Preview workflows turns previews off; a double click opens an entry either way.
 - **Pin.** Right-click > Pin Tab puts a tab at the left end with a pin in place of its close button. Close Others, Close
@@ -171,7 +191,7 @@ With the Queue clicked, Up and Down go through the jobs and Enter opens the deta
 ## Where outputs go
 
 Every save node has a **Folder** field. Empty, it saves into the outputs folder, which the field shows in grey: the
-project's own for a workflow in a project folder, else the one in Edit > Preferences… > General > Outputs
+folder's own for a workflow in an opened folder that keeps its outputs, else the one in Edit > Preferences… > General > Outputs
 folder. Type a folder or pick one with the button in the field to save somewhere else. A relative folder
 (`shots/day 1`) is inside the outputs folder, a missing one is made, and a folder that cannot be written to fails the
 node with its path. Outputs lists these folders too, showing only the files Graft wrote there.
@@ -366,7 +386,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/fox.jpg becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps. |
 | `wan22-vae-round-trip` | Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other. |
 
-Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Workflows
-panel, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
+Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Templates
+tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

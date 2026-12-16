@@ -98,27 +98,33 @@ fn a_folder_typed_in_is_used_and_kept_and_a_refused_one_is_not(cx: &mut TestAppC
     let layers = Layers { user_file: Some(file.clone()), ..Default::default() };
     let engine = LocalEngine::start(Config { data_dir: dir.0.join("data"), outputs_dir: dir.0.join("before"), ..Config::defaults() }, true).unwrap();
     let (view, cx) = prefs(&dir.0, Some(engine.clone()), layers, cx);
-    let enter = |text: &str, cx: &mut VisualTestContext| {
+    let enter_in = |field: Field, row: &str, text: &str, cx: &mut VisualTestContext| {
         view.update_in(cx, |p, window, cx| {
-            p.fields[&Field::Outputs].update(cx, |s, cx| s.set_value(text.to_owned(), window, cx));
+            p.fields[&field].update(cx, |s, cx| s.set_value(text.to_owned(), window, cx));
             p.said.clear();
-            p.commit(Field::Outputs, true, cx);
+            p.commit(field, true, cx);
         });
         for _ in 0..500 {
             cx.run_until_parked();
-            if let Some((said, _)) = view.read_with(cx, |p, _| p.said.get("outputs-folder").cloned()) {
+            if let Some((said, _)) = view.read_with(cx, |p, _| p.said.get(row).cloned()) {
                 return said;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         panic!("the row said nothing");
     };
+    let enter = |text: &str, cx: &mut VisualTestContext| enter_in(Field::Outputs, "outputs-folder", text, cx);
     let chosen = dir.0.join("My Outputs");
     assert!(enter(&format!("\"{}\"", chosen.display()), cx).starts_with("Saved."));
     assert_eq!(engine.outputs_folder(), chosen);
     assert!(std::fs::read_to_string(&file).unwrap().contains("My Outputs"));
     let field = view.read_with(cx, |p, cx| p.text(Field::Outputs, cx));
     assert_eq!(field, chosen.display().to_string(), "the field shows the folder in use");
+
+    let flows = dir.0.join("My Workflows");
+    assert!(enter_in(Field::Workflows, "workflows-folder", &flows.display().to_string(), cx).starts_with("Saved."));
+    assert_eq!(engine.workflows_folder(), flows);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("My Workflows"));
 
     assert!(!enter("not/absolute", cx).starts_with("Saved."));
     assert_eq!(engine.outputs_folder(), chosen);

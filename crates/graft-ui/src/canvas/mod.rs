@@ -11,13 +11,13 @@
 //! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
+//! | `file_moves` | workflow files renamed, moved or thrown away: the tabs and the input files follow |
 //! | `palette`, `find`, `context`, `panes`, `decor` | add-node palette and its find mode (nodes of the graph), context menus, tabs/history/notice, editing paint |
 //! | `sockets` | the "+" rows: adding and removing list parts, and a subgraph's sockets (add, rename, move, remove) |
 //! | `socket_control` | how a subgraph's String input is shown on its cards: text or a dropdown with named options |
 //! | `borders` | the one border of a card, painted after every fill |
 //! | `align` | Graph > Align to Grid: the selection (or everything) onto the grid in one step |
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, bypass, mute, convert, remove, delete with contents, colour) and the rename field |
-//! | `frames_panel` | the Frames panel: the scope's frames with their modes, jump-to and multi-select toggles |
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
@@ -53,6 +53,7 @@ mod decor;
 mod drop;
 mod element;
 mod events;
+mod file_moves;
 mod find;
 mod finish;
 mod header;
@@ -60,7 +61,6 @@ mod header;
 mod harness;
 mod frame_commands;
 mod notes;
-pub(crate) mod frames_panel;
 #[cfg(feature = "dev")]
 mod fixture;
 #[cfg(feature = "dev")]
@@ -104,6 +104,7 @@ mod sockets_tests;
 #[cfg(test)]
 mod stage;
 mod tab_book;
+pub(crate) use file_moves::Move;
 pub(crate) use tab_book::tell_apart;
 mod tab_commands;
 mod paste;
@@ -147,6 +148,7 @@ pub use jobs::RunTicket;
 pub use run_dock::RunDock;
 pub use wires::WireStyle;
 pub use tab_commands::CloseTabs;
+pub(crate) use tab_commands::{copy_title, name_problem, renamed};
 pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]

@@ -638,8 +638,8 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowWorkflows, w, cx| {
                 this.show_panel(PanelKind::Workflows, w, cx)
             }))
-            .on_action(cx.listener(|this, _: &actions::ShowFrames, w, cx| {
-                this.show_panel(PanelKind::Frames, w, cx)
+            .on_action(cx.listener(|this, _: &actions::ShowTemplates, w, cx| {
+                this.show_panel(PanelKind::Templates, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
                 this.show_panel(PanelKind::Outputs, w, cx)
@@ -683,6 +683,11 @@ impl Render for Shell {
                 this.graph_do(cx, |c, cx| c.new_workflow(cx))
             }))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
+            .on_action(cx.listener(|this, _: &actions::OpenFolder, w, cx| {
+                this.show_panel(PanelKind::Workflows, w, cx);
+                let panel = this.panels.workflows().clone();
+                panel.update(cx, |panel, cx| panel.choose_folder(cx));
+            }))
             .on_action(cx.listener(|this, a: &actions::OpenRecent, w, cx| {
                 this.open_file(a.path.clone(), w, cx)
             }))

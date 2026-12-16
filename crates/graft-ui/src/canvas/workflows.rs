@@ -78,6 +78,8 @@ pub(super) struct Workflows {
     pub(super) active: usize,
     /// The folder a workflow was last opened from or saved to (file dialogs start there).
     pub(super) last_dir: Option<PathBuf>,
+    /// The copy Duplicate made last and the folder of its original, where its Save dialog starts.
+    pub(super) beside: Option<(u64, PathBuf)>,
     /// The order of use, the visits, the pins, the preview and the closed tabs.
     pub(super) book: TabBook,
     /// Workflows whose file is being written now.
@@ -494,14 +496,33 @@ impl CanvasView {
     }
 
     /// The folder file dialogs start in: the active workflow's, else the one a workflow was last opened
-    /// from or saved to, else the home folder.
+    /// from or saved to, else the workflows folder, else the home folder.
     pub fn workflow_dir(&self) -> PathBuf {
         self.editor
             .path()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .or_else(|| self.flows.last_dir.clone())
+            .or_else(|| self.engine.as_ref().map(|e| e.workflows_folder()).filter(|d| d.is_dir()))
             .or_else(std::env::home_dir)
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+    }
+
+    /// Where Save asks first for workflow `uid`: its own folder, the original's for a copy, else the workflows
+    /// folder, which is made now.
+    pub(crate) fn save_dir(&self, uid: u64) -> PathBuf {
+        let own = self.editor_of(uid).and_then(|e| e.path()?.parent().map(Path::to_path_buf));
+        let beside = || self.flows.beside.clone().filter(|(copy, _)| *copy == uid).map(|(_, dir)| dir);
+        let kept = || {
+            let dir = self.engine.as_ref()?.workflows_folder();
+            match std::fs::create_dir_all(&dir) {
+                Ok(()) => Some(dir),
+                Err(e) => {
+                    tracing::warn!("the workflows folder {}: {e}", dir.display());
+                    None
+                }
+            }
+        };
+        own.or_else(beside).or_else(kept).unwrap_or_else(|| self.workflow_dir())
     }
 
     /// The folder of the last workflow used before this start (the shell reads it from the recent list).
@@ -530,7 +551,7 @@ impl CanvasView {
     fn save_uid_as(&mut self, uid: u64, cx: &mut Context<Self>) -> Task<bool> {
         let Some(editor) = self.editor_of(uid) else { return Task::ready(false) };
         let name = format!("{}{}", title_of(editor), graft_types::docfile::SUFFIX);
-        let chosen = crate::file_dialog::save_file(crate::file_dialog::Purpose::SaveWorkflow, &self.workflow_dir(), &name, cx);
+        let chosen = crate::file_dialog::save_file(crate::file_dialog::Purpose::SaveWorkflow, &self.save_dir(uid), &name, cx);
         cx.spawn(async move |this, cx| {
             let Some(path) = chosen.await else { return false };
             match this.update(cx, |view, cx| view.write_uid(uid, path, cx)) {
@@ -560,6 +581,10 @@ impl CanvasView {
         let (title, text, target) = (doc.meta.title.clone(), doc.to_json_pretty(), path.clone());
         self.flows.writing.insert(uid);
         let write = cx.background_executor().spawn(async move {
+            // The folder may have gone to the trash while the workflow was open.
+            if let Some(dir) = target.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
             graft_types::fs_util::write_atomic(&target, text.as_bytes())
         });
         cx.spawn(async move |this, cx| {

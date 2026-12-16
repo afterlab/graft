@@ -33,6 +33,10 @@ pub struct Config {
     /// Defaults to `<data>/recipes`.
     #[serde(default)]
     pub recipes_dir: Option<PathBuf>,
+    /// Where workflows are kept (default `Graft Workflows` in the user's documents, see
+    /// [`Config::workflows_folder`]).
+    #[serde(default)]
+    pub workflows_dir: Option<PathBuf>,
     #[serde(default)]
     pub uv: Option<PathBuf>,
     #[serde(default)]
@@ -356,6 +360,7 @@ impl Config {
             plugin_dirs: Vec::new(),
             wildcard_dirs: Vec::new(),
             recipes_dir: None,
+            workflows_dir: None,
             uv: None,
             workers: WorkersSection::default(),
             preview: PreviewSection::default(),
@@ -491,6 +496,21 @@ impl Config {
             .unwrap_or_else(|| self.data_dir.join("recipes"))
     }
 
+    /// The folder workflows are saved in unless another one is chosen: `workflows_dir`, else `Graft Workflows` in
+    /// the user's documents (in portable mode beside the data). Made at the first save, not here.
+    pub fn workflows_folder(&self) -> PathBuf {
+        let documents = || {
+            let user = directories::UserDirs::new()?;
+            let dir = user.document_dir().map(Path::to_path_buf);
+            Some(dir.unwrap_or_else(|| user.home_dir().join("Documents")))
+        };
+        self.workflows_dir
+            .clone()
+            .or_else(|| portable_root().map(|r| r.join("workflows")))
+            .or_else(|| documents().map(|d| d.join("Graft Workflows")))
+            .unwrap_or_else(|| self.data_dir.join("workflows"))
+    }
+
     /// What the interface keeps between sessions (`<data>/ui`).
     pub fn ui_folder(&self) -> PathBuf {
         self.data_dir.join("ui")
@@ -565,6 +585,14 @@ mod tests {
         assert_eq!(limits.ram, 8 * GIB);
         assert_eq!(config.cache.disk_gb, 20);
         assert_eq!(config.workers.ram_budget_mb, None);
+    }
+
+    #[test]
+    fn the_workflows_folder_can_be_set() {
+        let config = load("workflows", "workflows_dir = \"/shots\"\n");
+        assert_eq!(config.workflows_folder(), PathBuf::from("/shots"));
+        let own = load("no-workflows", "").workflows_folder();
+        assert!(own.ends_with("Graft Workflows"), "{}", own.display());
     }
 
     #[test]

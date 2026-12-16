@@ -54,6 +54,8 @@ pub enum CanvasEvent {
     WorkflowsChanged,
     /// A graph file was opened or saved (the recent list remembers it).
     PathUsed { path: PathBuf, title: String },
+    /// A workflow file or a folder of them was renamed or moved (the recent list follows).
+    FilesMoved { from: PathBuf, to: PathBuf },
     /// Closing these workflows was asked for and some have unsaved changes: the shell asks Save / Discard /
     /// Cancel, once for all of them.
     ConfirmClose { uids: Vec<u64> },
