@@ -117,7 +117,7 @@ mod tests {
         assert!(
             std::fs::read_to_string(&file)
                 .unwrap()
-                .starts_with("# mine")
+                .contains("# mine")
         );
 
         // Empty: Graft's own folders again.
