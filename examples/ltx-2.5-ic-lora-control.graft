@@ -4,7 +4,7 @@
   "id": "0193f1a2-2181-7fa0-9e96-e90f47e57ea1",
   "meta": {
     "title": "LTX-2.5 control video to video",
-    "description": "Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video path is a placeholder: pick a file on Load video.",
+    "description": "Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video.",
     "tags": [
       "ltx",
       "video",
@@ -153,7 +153,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/control.mp4"
+            "path": "input/depth.mp4"
           }
         },
         "start_frame": {
