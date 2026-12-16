@@ -183,7 +183,10 @@ pub fn open_rect(cx: &App) -> Option<Bounds<Pixels>> {
 pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
     let run = overlay(cx).and_then(|p| {
         let p = p.read(cx);
-        p.items.iter().find(|i| i.label == label && i.enabled).and_then(|i| i.run.clone())
+        p.items
+            .iter()
+            .find(|i| i.label == label && i.enabled)
+            .and_then(|i| i.run.clone())
     });
     run.map(|run| run(window, cx)).is_some()
 }

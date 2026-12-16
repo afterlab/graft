@@ -411,7 +411,10 @@ pub(super) fn add_variadic(
     if !w.trusted && index >= parts.count() && parts.next().is_none_or(|n| index > n) {
         return Err(w.bad(match parts.next() {
             None => parts.full(&title),
-            Some(n) => format!("{id} has no {} yet, so {name} cannot be added", parts.port(n)),
+            Some(n) => format!(
+                "{id} has no {} yet, so {name} cannot be added",
+                parts.port(n)
+            ),
         }));
     }
     w.node_mut(scope, id)?

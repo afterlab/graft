@@ -90,15 +90,27 @@ fn a_part_that_is_needed_is_named() {
         "Part 0 is empty: String concat needs at least 1 part"
     );
     assert_eq!(
-        err("And", "result", json!({"values.0": v(true), "values.1": v(Value::Null)})),
+        err(
+            "And",
+            "result",
+            json!({"values.0": v(true), "values.1": v(Value::Null)})
+        ),
         "Value 1 is empty: And needs at least 2 values"
     );
     assert_eq!(
-        err("Switch", "value", json!({"index": v(2), "values.0": v("a"), "values.2": v(Value::Null)})),
+        err(
+            "Switch",
+            "value",
+            json!({"index": v(2), "values.0": v("a"), "values.2": v(Value::Null)})
+        ),
         "Switch: set to index 2, but Index 2 is empty"
     );
     assert_eq!(
-        err("StringTemplate", "text", json!({"template": v("{0} {1}"), "values.0": v("a"), "values.1": v(Value::Null)})),
+        err(
+            "StringTemplate",
+            "text",
+            json!({"template": v("{0} {1}"), "values.0": v("a"), "values.1": v(Value::Null)})
+        ),
         "String template: the template uses {1}, but that value is empty"
     );
     let named = json!({"template": v("{subject}"), "names": v("style,subject"), "values.1": v(Value::Null)});
@@ -138,7 +150,8 @@ fn an_unconnected_subgraph_output_is_named_when_it_is_read() {
     assert_eq!(value_of(compile_doc(doc("full"))).unwrap(), json!("x"));
     let d = compile_doc(doc("hollow")).unwrap_err();
     assert!(
-        d.0.iter().any(|d| d.message == "nothing is connected to the output hollow inside One"),
+        d.0.iter()
+            .any(|d| d.message == "nothing is connected to the output hollow inside One"),
         "{d:?}"
     );
 }

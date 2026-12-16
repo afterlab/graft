@@ -19,7 +19,9 @@ const BIG_STEP: f64 = 10.0;
 /// The number a text stands for: a point or a comma as the decimal sign, both minus signs, no words.
 pub(crate) fn parse(text: &str) -> Option<f64> {
     let t = text.trim().replace(',', ".").replace('\u{2212}', "-");
-    let plain = t.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
+    let plain = t
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
     t.parse::<f64>().ok().filter(|v| plain && v.is_finite())
 }
 
@@ -44,7 +46,8 @@ pub(crate) fn decimals(step: f64) -> usize {
 
 /// Whether a printed number is the value (but for the noise of adding steps up).
 fn says(text: &str, v: f64, step: f64) -> bool {
-    text.parse::<f64>().is_ok_and(|s| (s - v).abs() <= step.abs() * 1e-6)
+    text.parse::<f64>()
+        .is_ok_and(|s| (s - v).abs() <= step.abs() * 1e-6)
 }
 
 /// Print a number with as many decimals as its step needs.
@@ -56,14 +59,21 @@ pub(crate) fn fixed(v: f64, step: f64) -> String {
 pub(crate) fn shown(v: f64, step: f64) -> String {
     let least = decimals(step);
     let print = |d: usize| format!("{v:.d$}");
-    (least..SHOWN_DECIMALS).map(print).find(|t| says(t, v, step)).unwrap_or_else(|| print(SHOWN_DECIMALS.max(least)))
+    (least..SHOWN_DECIMALS)
+        .map(print)
+        .find(|t| says(t, v, step))
+        .unwrap_or_else(|| print(SHOWN_DECIMALS.max(least)))
 }
 
 /// A number as its field shows it: the decimals of its step, or every digit when that would hide some, because
 /// typing starts from what the field shows.
 pub(crate) fn exact(v: f64, step: f64) -> String {
     let text = fixed(v, step);
-    if says(&text, v, step) { text } else { v.to_string() }
+    if says(&text, v, step) {
+        text
+    } else {
+        v.to_string()
+    }
 }
 
 /// `v` plus `by` without the noise of binary fractions (0.537 + 0.01 is 0.547).
@@ -82,7 +92,11 @@ pub(crate) fn snap(v: f64, step: f64) -> f64 {
     }
     let on = (v / step).round() * step;
     let clean = fixed(on, step).parse().unwrap_or(on);
-    if (clean - on).abs() <= step * 1e-6 { clean } else { on }
+    if (clean - on).abs() <= step * 1e-6 {
+        clean
+    } else {
+        on
+    }
 }
 
 /// What a number may be, and how far an arrow key takes it.
@@ -159,11 +173,33 @@ pub(crate) struct NumberEdit {
 }
 
 /// Keys that work inside a field together with Ctrl (or Cmd).
-const FIELD_KEYS: &[&str] = &["a", "c", "v", "x", "y", "z", "left", "right", "up", "down", "home", "end", "backspace", "delete"];
+const FIELD_KEYS: &[&str] = &[
+    "a",
+    "c",
+    "v",
+    "x",
+    "y",
+    "z",
+    "left",
+    "right",
+    "up",
+    "down",
+    "home",
+    "end",
+    "backspace",
+    "delete",
+];
 
 impl NumberEdit {
     /// Opens the field over `value` with the whole text selected.
-    pub fn open(value: f64, range: Range, align: TextAlign, asked: Asked, window: &mut Window, cx: &mut App) -> Self {
+    pub fn open(
+        value: f64,
+        range: Range,
+        align: TextAlign,
+        asked: Asked,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
         let text = exact(value, range.step);
         let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
         let edited = Rc::new(Cell::new(false));
@@ -200,7 +236,16 @@ impl NumberEdit {
             cx.stop_propagation();
         });
         focus_all(&input, window, cx);
-        Self { input, range, start: value, align, edited, asked, _events: events, _keys: keys }
+        Self {
+            input,
+            range,
+            start: value,
+            align,
+            edited,
+            asked,
+            _events: events,
+            _keys: keys,
+        }
     }
 
     /// The keyboard is still in the field; its owner closes it (`Ask::Leave`) once it is not. Another window in
@@ -272,9 +317,14 @@ impl NumberEdit {
         // A hairline and a padding at each end, and room for the cursor.
         let around = 2.0 * (pad + line) + 2.0 * line;
         let out = overhang(self.align);
-        let width = (text_width(self.chars(cx)) + around).clamp((least + 2.0 * out).min(most), most);
+        let width =
+            (text_width(self.chars(cx)) + around).clamp((least + 2.0 * out).min(most), most);
         let asked = self.asked.clone();
-        let past = self.edited.get().then(|| parse(&self.input.read(cx).value()).and_then(|v| self.range.past(v))).flatten();
+        let past = self
+            .edited
+            .get()
+            .then(|| parse(&self.input.read(cx).value()).and_then(|v| self.range.past(v)))
+            .flatten();
         div()
             .absolute()
             .top_0()
@@ -317,13 +367,25 @@ impl NumberEdit {
 /// How far a field reaches past the place of its number, in design px: bare text (on the right) gets its border and
 /// padding around it, a number centred in a cell of its own keeps to the cell.
 fn overhang(align: TextAlign) -> f32 {
-    if align == TextAlign::Center { 0.0 } else { tk::space(Space::Xxs) + tk::size(Size::Hairline) }
+    if align == TextAlign::Center {
+        0.0
+    } else {
+        tk::space(Space::Xxs) + tk::size(Size::Hairline)
+    }
 }
 
 /// A field's outline around a resting number, where the open field has its border.
 pub(crate) fn outline(align: TextAlign) -> Div {
     let out = theme::rem_of(-overhang(align));
-    div().absolute().top_0().bottom_0().left(out).right(out).rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS)).border_1().border_color(theme::color(ColorRole::BorderHover))
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(out)
+        .right(out)
+        .rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS))
+        .border_1()
+        .border_color(theme::color(ColorRole::BorderHover))
 }
 
 /// The limit a typed number is past, under its field.
@@ -339,7 +401,11 @@ fn limit_note(text: SharedString) -> impl IntoElement {
         .text_color(theme::color(ColorRole::Foreground))
         .whitespace_nowrap()
         .child(text);
-    div().absolute().right_0().top(relative(1.)).child(deferred(anchored().anchor(Anchor::TopRight).child(note)).with_priority(8))
+    div()
+        .absolute()
+        .right_0()
+        .top(relative(1.))
+        .child(deferred(anchored().anchor(Anchor::TopRight).child(note)).with_priority(8))
 }
 
 /// The design width of `chars` characters of a number.
@@ -364,28 +430,69 @@ mod tests {
 
     #[test]
     fn numbers_are_read_as_people_write_them() {
-        for (text, v) in [("0.537", 0.537), ("0,537", 0.537), (" -2,5 ", -2.5), ("\u{2212}3", -3.0), (".5", 0.5), ("7.", 7.0), ("1e-3", 0.001)] {
+        for (text, v) in [
+            ("0.537", 0.537),
+            ("0,537", 0.537),
+            (" -2,5 ", -2.5),
+            ("\u{2212}3", -3.0),
+            (".5", 0.5),
+            ("7.", 7.0),
+            ("1e-3", 0.001),
+        ] {
             assert_eq!(parse(text), Some(v), "{text}");
         }
-        for text in ["", "abc", "1.2.3", "1,234.5", "inf", "NaN", "--1", "5 px", "1e999"] {
+        for text in [
+            "", "abc", "1.2.3", "1,234.5", "inf", "NaN", "--1", "5 px", "1e999",
+        ] {
             assert_eq!(parse(text), None, "{text}");
         }
-        assert_eq!(["7", "7.0", "7,0", "\u{2212}7", "7.5", "x"].map(parse_whole), [Some(7), Some(7), Some(7), Some(-7), None, None]);
-        assert_eq!(parse_whole("9007199254740993"), Some(9_007_199_254_740_993), "no detour through a float");
+        assert_eq!(
+            ["7", "7.0", "7,0", "\u{2212}7", "7.5", "x"].map(parse_whole),
+            [Some(7), Some(7), Some(7), Some(-7), None, None]
+        );
+        assert_eq!(
+            parse_whole("9007199254740993"),
+            Some(9_007_199_254_740_993),
+            "no detour through a float"
+        );
     }
 
     #[test]
     fn a_resting_number_shows_enough_to_tell() {
-        assert_eq!([1.0, 0.5, 0.25, 0.05, 0.01, 0.0005, 2.5, 8.0].map(decimals), [0, 1, 2, 2, 2, 4, 1, 0]);
-        for (v, step, text) in [(0.5, 0.01, "0.50"), (0.537, 0.01, "0.537"), (0.35000000000000003, 0.05, "0.35"), (0.123456789, 0.01, "0.1235"), (-1024.125, 1.0, "-1024.125"), (3.0, 1.0, "3")] {
+        assert_eq!(
+            [1.0, 0.5, 0.25, 0.05, 0.01, 0.0005, 2.5, 8.0].map(decimals),
+            [0, 1, 2, 2, 2, 4, 1, 0]
+        );
+        for (v, step, text) in [
+            (0.5, 0.01, "0.50"),
+            (0.537, 0.01, "0.537"),
+            (0.35000000000000003, 0.05, "0.35"),
+            (0.123456789, 0.01, "0.1235"),
+            (-1024.125, 1.0, "-1024.125"),
+            (3.0, 1.0, "3"),
+        ] {
             assert_eq!(shown(v, step), text);
         }
-        assert_eq!((exact(0.123456789, 0.01), exact(0.5, 0.01)), ("0.123456789".to_owned(), "0.50".to_owned()));
+        assert_eq!(
+            (exact(0.123456789, 0.01), exact(0.5, 0.01)),
+            ("0.123456789".to_owned(), "0.50".to_owned())
+        );
     }
 
     #[test]
     fn steps_leave_no_noise() {
-        assert_eq!((add(0.1, 0.2), add(0.537, 0.01), add(0.537, -0.1)), (0.3, 0.547, 0.437));
-        assert_eq!((snap(0.349, 0.05), snap(0.26, 0.25), snap(7.4, 1.0), snap(0.3, 0.0)), (0.35, 0.25, 7.0, 0.3));
+        assert_eq!(
+            (add(0.1, 0.2), add(0.537, 0.01), add(0.537, -0.1)),
+            (0.3, 0.547, 0.437)
+        );
+        assert_eq!(
+            (
+                snap(0.349, 0.05),
+                snap(0.26, 0.25),
+                snap(7.4, 1.0),
+                snap(0.3, 0.0)
+            ),
+            (0.35, 0.25, 7.0, 0.3)
+        );
     }
 }

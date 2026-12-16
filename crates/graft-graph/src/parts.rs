@@ -317,7 +317,12 @@ mod tests {
         let t = |inputs| parts("graft.std@1.0/StringTemplate", values.clone(), inputs);
         let named = t(json!({"names": {"value": "subject, , style"}}));
         assert_eq!(
-            [named.label(0), named.label(1), named.label(2), named.label(3)],
+            [
+                named.label(0),
+                named.label(1),
+                named.label(2),
+                named.label(3)
+            ],
             ["{subject}", "{1}", "{style}", "{3}"]
         );
         assert_eq!(t(json!({})).floor(), 1);
@@ -326,12 +331,23 @@ mod tests {
         let items = |ty: &str| json!({"name": "items", "ty": ty, "variadic": {"min": 1}});
         let label = |ty| parts("graft.core@1.0/Any", items(ty), json!({})).label(0);
         assert_eq!(
-            [label("Image"), label("Conditioning<A>"), label("Latent<A>"), label("T")],
+            [
+                label("Image"),
+                label("Conditioning<A>"),
+                label("Latent<A>"),
+                label("T")
+            ],
             ["Image 0", "Conditioning 0", "Latent 0", "Item 0"]
         );
         let boxes = json!({"name": "boxes", "ty": "String", "variadic": {"min": 2}});
         let boxes = parts("x.y@1.0/Z", boxes, json!({}));
-        assert!(boxes.missing("Z").unwrap().1.ends_with("needs at least 2 boxes"));
+        assert!(
+            boxes
+                .missing("Z")
+                .unwrap()
+                .1
+                .ends_with("needs at least 2 boxes")
+        );
     }
 
     #[test]

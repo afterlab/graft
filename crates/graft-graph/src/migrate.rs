@@ -219,7 +219,10 @@ fn rename_output(doc: &mut GraphDoc, scope: &Scope, id: &NodeId, from: &PortName
             .for_each(|o| fix(&mut o.from)),
         Scope::Subgraph(sg) => {
             if let Some(sg) = doc.subgraphs.get_mut(sg) {
-                sg.outputs.iter_mut().filter_map(|o| o.from.as_mut()).for_each(fix);
+                sg.outputs
+                    .iter_mut()
+                    .filter_map(|o| o.from.as_mut())
+                    .for_each(fix);
             }
         }
     }

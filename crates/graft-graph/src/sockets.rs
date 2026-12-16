@@ -3,7 +3,8 @@
 
 use crate::typer::Typer;
 use crate::{
-    EditOp, FlowKind, GraphDoc, Input, InterfacePort, Parts, Scope, Session, Subgraph, SubgraphOutput,
+    EditOp, FlowKind, GraphDoc, Input, InterfacePort, Parts, Scope, Session, Subgraph,
+    SubgraphOutput,
     flow::{out_port, port},
     flow_ports,
 };
@@ -26,7 +27,11 @@ impl SubgraphUser {
     /// body sockets to itself.
     pub fn shows(&self, input: bool, name: &str) -> bool {
         !self.flow.is_some_and(|k| {
-            let own = if input { k.own_inputs() } else { k.own_outputs() };
+            let own = if input {
+                k.own_inputs()
+            } else {
+                k.own_outputs()
+            };
             own.contains(&name)
         })
     }
@@ -101,7 +106,9 @@ pub fn socket_loss(doc: &GraphDoc, id: &SubgraphId, input: bool, name: &PortName
                 .filter(|(_, p)| p == name)
                 .count()
         };
-        let held = doc.node(&user.scope, &user.node).and_then(|n| n.inputs.get(name));
+        let held = doc
+            .node(&user.scope, &user.node)
+            .and_then(|n| n.inputs.get(name));
         if input && matches!(held, Some(Input::Const { value }) if !value.is_null()) {
             loss.values.push((user.scope.clone(), user.node.clone()));
         }
@@ -157,7 +164,11 @@ fn may_stay_unset(
     within: &mut Vec<SubgraphId>,
 ) -> bool {
     let is_it = |from: &OutPortRef| from.node.is_subgraph_inputs() && &from.port == name;
-    if sg.outputs.iter().any(|o| o.from.as_ref().is_some_and(is_it)) {
+    if sg
+        .outputs
+        .iter()
+        .any(|o| o.from.as_ref().is_some_and(is_it))
+    {
         return false;
     }
     sg.nodes.values().all(|n| {
@@ -301,9 +312,18 @@ pub(crate) fn twins(doc: &GraphDoc, id: &SubgraphId) -> Vec<SubgraphId> {
 }
 
 /// `label` with the number the name got when the plain one was taken, if another socket reads the same.
-fn numbered(label: Option<String>, base: &str, name: &PortName, others: &[String]) -> Option<String> {
+fn numbered(
+    label: Option<String>,
+    base: &str,
+    name: &PortName,
+    others: &[String],
+) -> Option<String> {
     let label = label?;
-    match name.as_str().strip_prefix(base).and_then(|r| r.strip_prefix('_')) {
+    match name
+        .as_str()
+        .strip_prefix(base)
+        .and_then(|r| r.strip_prefix('_'))
+    {
         Some(n) if others.contains(&label.to_lowercase()) => Some(format!("{label} {n}")),
         _ => Some(label),
     }
@@ -311,17 +331,36 @@ fn numbered(label: Option<String>, base: &str, name: &PortName, others: &[String
 
 /// What the sockets on one side read, in lower case, but for `but`.
 fn labels(sg: &Subgraph, input: bool, but: Option<&PortName>) -> Vec<String> {
-    let read = |name: &PortName, label: &Option<String>| label.clone().unwrap_or_else(|| name.as_str().replace('_', " ")).to_lowercase();
+    let read = |name: &PortName, label: &Option<String>| {
+        label
+            .clone()
+            .unwrap_or_else(|| name.as_str().replace('_', " "))
+            .to_lowercase()
+    };
     match input {
-        true => sg.inputs.iter().filter(|p| Some(&p.name) != but).map(|p| read(&p.name, &p.label)).collect(),
-        false => sg.outputs.iter().filter(|p| Some(&p.name) != but).map(|p| read(&p.name, &p.label)).collect(),
+        true => sg
+            .inputs
+            .iter()
+            .filter(|p| Some(&p.name) != but)
+            .map(|p| read(&p.name, &p.label))
+            .collect(),
+        false => sg
+            .outputs
+            .iter()
+            .filter(|p| Some(&p.name) != but)
+            .map(|p| read(&p.name, &p.label))
+            .collect(),
     }
 }
 
 /// The edit ops that change one socket of subgraph `id` and keep everything that runs the subgraph
 /// working: names stay unique, the outputs of a Loop body keep the prefix that says what becomes of them,
 /// and both bodies of an If change alike. `Err` is one sentence for the user.
-pub fn socket_edit(doc: &GraphDoc, id: &SubgraphId, edit: SocketEdit) -> Result<SocketPlan, String> {
+pub fn socket_edit(
+    doc: &GraphDoc,
+    id: &SubgraphId,
+    edit: SocketEdit,
+) -> Result<SocketPlan, String> {
     let all = twins(doc, id);
     let users: Vec<SubgraphUser> = all.iter().flat_map(|s| subgraph_users(doc, s)).collect();
     let in_loop = users.iter().any(|u| u.flow == Some(FlowKind::Loop));
@@ -359,7 +398,12 @@ pub fn socket_edit(doc: &GraphDoc, id: &SubgraphId, edit: SocketEdit) -> Result<
         SocketEdit::AddInput { mut port, feeds } => {
             let base = port.name.to_string();
             port.name = unique_port(|n| taken(true, n, None), &base);
-            port.label = numbered(port.label, &base, &port.name, &labels(&sgs[0].1, true, None));
+            port.label = numbered(
+                port.label,
+                &base,
+                &port.name,
+                &labels(&sgs[0].1, true, None),
+            );
             for (_, sg) in &mut sgs {
                 sg.inputs.push(port.clone());
             }
@@ -380,7 +424,12 @@ pub fn socket_edit(doc: &GraphDoc, id: &SubgraphId, edit: SocketEdit) -> Result<
                 output.label = None;
             }
             output.name = unique_port(|n| taken(false, n, None), &base);
-            output.label = numbered(output.label, &base, &output.name, &labels(&sgs[0].1, false, None));
+            output.label = numbered(
+                output.label,
+                &base,
+                &output.name,
+                &labels(&sgs[0].1, false, None),
+            );
             for (sg_id, sg) in &mut sgs {
                 let from = output.from.clone().filter(|_| sg_id == id);
                 sg.outputs.push(SubgraphOutput {
@@ -417,11 +466,15 @@ pub fn socket_edit(doc: &GraphDoc, id: &SubgraphId, edit: SocketEdit) -> Result<
             }
             // A Loop's `state_x` output feeds its `state_x` input, so the two keep one name.
             let pair = kept == "state_";
-            let clash = |n: &str| {
-                taken(input, n, Some(&name)) || (pair && taken(!input, n, Some(&name)))
-            };
+            let clash =
+                |n: &str| taken(input, n, Some(&name)) || (pair && taken(!input, n, Some(&name)));
             let new = unique_port(clash, &ident);
-            let label = numbered(Some(label), &ident, &new, &labels(&sgs[0].1, input, Some(&name)));
+            let label = numbered(
+                Some(label),
+                &ident,
+                &new,
+                &labels(&sgs[0].1, input, Some(&name)),
+            );
             for (_, sg) in &mut sgs {
                 if input || pair {
                     for p in sg.inputs.iter_mut().filter(|p| p.name == name) {
@@ -436,7 +489,9 @@ pub fn socket_edit(doc: &GraphDoc, id: &SubgraphId, edit: SocketEdit) -> Result<
             }
             if new != name {
                 renamed = [input || pair, !input || pair].map(|on| {
-                    on.then(|| (name.clone(), new.clone())).into_iter().collect()
+                    on.then(|| (name.clone(), new.clone()))
+                        .into_iter()
+                        .collect()
                 });
             }
             new

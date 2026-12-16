@@ -285,3 +285,35 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     found.into_iter().take(SCAN_LIMIT).map(|(_, p)| p).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PathBuf, load_item};
+    use std::{fs, path::Path};
+
+    /// A one-second test clip, or none where ffmpeg is not installed.
+    fn clip(dir: &Path) -> Option<PathBuf> {
+        let paths = crate::media::ffmpeg().ok()?;
+        let path = dir.join("clip.mp4");
+        let made = crate::media::ffmpeg::ffmpeg_command(&paths)
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10:duration=1", "-pix_fmt", "yuv420p", "-y"])
+            .arg(&path)
+            .status()
+            .ok()?;
+        made.success().then_some(path)
+    }
+
+    #[test]
+    fn a_clip_gets_its_first_frame_and_its_length() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-clip-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        if let Some(path) = clip(&dir) {
+            let item = load_item(1, path, None);
+            assert!(item.thumb.is_some(), "the grid shows a picture, not a grey tile");
+            assert_eq!((item.width, item.height), (Some(160), Some(90)));
+            assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
+            assert!(item.modified.is_some());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

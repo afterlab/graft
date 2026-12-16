@@ -111,7 +111,9 @@ impl Render for InterfaceDialog {
                 .text_color(theme::color(tk::ColorRole::Faint))
                 .child(match &v.inside {
                     None => "Select a node to expose its ports.".to_owned(),
-                    Some(title) => format!("Leave {title} and select a node of the workflow to expose its ports."),
+                    Some(title) => format!(
+                        "Leave {title} and select a node of the workflow to expose its ports."
+                    ),
                 }),
             Some(node) => {
                 // One line per side: "Expose input" then a button per port label.

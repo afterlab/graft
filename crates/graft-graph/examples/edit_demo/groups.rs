@@ -138,7 +138,10 @@ pub fn run(s: &mut Session) {
         sg.outputs
             .iter()
             .map(|o| {
-                let from = o.from.as_ref().map_or("nothing".to_owned(), ToString::to_string);
+                let from = o
+                    .from
+                    .as_ref()
+                    .map_or("nothing".to_owned(), ToString::to_string);
                 format!("{}: {} <- {from}", o.name, o.ty)
             })
             .collect::<Vec<_>>()

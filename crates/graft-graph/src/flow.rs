@@ -144,11 +144,8 @@ pub fn flow_ports(
                 };
                 out.inputs.push(port(i, ty));
             }
-            out.outputs.extend(
-                body.outputs
-                    .iter()
-                    .map(|o| out_port(o, list_of(&o.ty))),
-            );
+            out.outputs
+                .extend(body.outputs.iter().map(|o| out_port(o, list_of(&o.ty))));
         }
         FlowKind::Loop => {
             out.inputs.extend(

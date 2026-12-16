@@ -104,7 +104,9 @@ fn load_from(ui_dir: Option<&Path>, examples: Option<&Path>) -> (Vec<Flow>, Vec<
     for r in recent.into_iter().flatten() {
         // One file once, however the list wrote its path (a link, a relative or an old form).
         let path = graft_types::docfile::canonical(&r.path);
-        if examples.is_some_and(|dir| path.parent() == Some(dir)) || out.iter().any(|f| f.path == path) {
+        if examples.is_some_and(|dir| path.parent() == Some(dir))
+            || out.iter().any(|f| f.path == path)
+        {
             continue;
         }
         let home = path
@@ -132,7 +134,10 @@ fn load_from(ui_dir: Option<&Path>, examples: Option<&Path>) -> (Vec<Flow>, Vec<
             out.extend(read(&path, Source::Example));
         }
     }
-    let names: Vec<(String, Option<PathBuf>)> = out.iter().map(|f| (f.title.clone(), Some(f.path.clone()))).collect();
+    let names: Vec<(String, Option<PathBuf>)> = out
+        .iter()
+        .map(|f| (f.title.clone(), Some(f.path.clone())))
+        .collect();
     for (flow, folder) in out.iter_mut().zip(crate::canvas::tell_apart(&names)) {
         flow.folder = folder;
     }
@@ -195,10 +200,17 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         let graph = |path: PathBuf, title: &str| {
-            std::fs::write(&path, format!(r#"{{"format":"graft.graph","meta":{{"title":"{title}"}}}}"#)).unwrap();
+            std::fs::write(
+                &path,
+                format!(r#"{{"format":"graft.graph","meta":{{"title":"{title}"}}}}"#),
+            )
+            .unwrap();
             path
         };
-        let (a, b) = (graph(one.join("poster.graft"), "Lighthouse"), graph(two.join("poster.graft"), "Lighthouse"));
+        let (a, b) = (
+            graph(one.join("poster.graft"), "Lighthouse"),
+            graph(two.join("poster.graft"), "Lighthouse"),
+        );
         let example = graph(examples.join("krea-raw.graft"), "Krea Raw");
         let store = crate::start::RecentStore::in_dir(&ui);
         store.push(&a, "");
@@ -207,13 +219,24 @@ mod tests {
         // The same file once more, written as a path with a detour in it.
         let detour = one.join("..").join("client a").join("poster.graft");
         let mut list = store.load();
-        list.push(crate::start::Recent { path: detour, title: String::new(), opened: 0 });
+        list.push(crate::start::Recent {
+            path: detour,
+            title: String::new(),
+            opened: 0,
+        });
         std::fs::write(ui.join("recent.json"), serde_json::to_vec(&list).unwrap()).unwrap();
         let (flows, _) = load_from(Some(&ui), Some(&examples));
-        let shown: Vec<_> = flows.iter().map(|f| (f.title.as_str(), f.folder.as_deref())).collect();
+        let shown: Vec<_> = flows
+            .iter()
+            .map(|f| (f.title.as_str(), f.folder.as_deref()))
+            .collect();
         assert_eq!(
             shown,
-            [("poster", Some("client b")), ("poster", Some("client a")), ("Krea Raw", None)],
+            [
+                ("poster", Some("client b")),
+                ("poster", Some("client a")),
+                ("Krea Raw", None)
+            ],
             "your files by file name, a file once, equal names with their folder, an example by its title"
         );
         std::fs::remove_dir_all(&dir).unwrap();

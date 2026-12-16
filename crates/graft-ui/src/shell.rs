@@ -198,12 +198,12 @@ impl Shell {
         let mut subscriptions = subscriptions;
         // What had the keyboard is gone (a field of a card of another graph, a closed screen): it goes back to
         // the canvas, so shortcuts work without a click first. Under an open dialog it stays with the window.
-        subscriptions.push(cx.on_focus_lost(window, |this, window, cx| {
-            match this.covered(cx) {
+        subscriptions.push(
+            cx.on_focus_lost(window, |this, window, cx| match this.covered(cx) {
                 true => window.focus(&this.focus, cx),
                 false => this.focus_canvas(window, cx),
-            }
-        }));
+            }),
+        );
         let shell_handle = cx.weak_entity();
         let menu_bar = cx.new(|cx| {
             crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx)
@@ -710,11 +710,9 @@ impl Render for Shell {
                 this.graph_do(cx, |c, cx| c.new_workflow(cx))
             }))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
-            .on_action(
-                cx.listener(|this, a: &actions::OpenRecent, w, cx| {
-                    this.open_file(a.path.clone(), w, cx)
-                }),
-            )
+            .on_action(cx.listener(|this, a: &actions::OpenRecent, w, cx| {
+                this.open_file(a.path.clone(), w, cx)
+            }))
             .on_action(cx.listener(|this, a: &actions::OpenGraph, w, cx| {
                 this.focus_canvas(w, cx);
                 this.open_graph(a.graph.clone(), None, cx)

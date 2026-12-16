@@ -285,7 +285,9 @@ impl OutputsPanel {
             .py(theme::px_space(tk::Space::Xs));
         if self.mode == ViewMode::Single && self.b.is_none() && item.viewable() {
             let fitted = self.xform == Xform::default();
+            // The percentage is the first thing to go when the sidebar is narrow, so the menu button stays in reach.
             let percent = self.zoom_percent().map_or(String::new(), |p| format!("{p} %"));
+            let percent = (self.frame.get().size.width >= px(ZOOM_PERCENT_MIN)).then_some(percent);
             row = row
                 .child(text_button("fit", "Fit", fitted, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
                 .child(text_button("actual", "100 %", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))))
@@ -295,14 +297,14 @@ impl OutputsPanel {
                         .tooltip(|window, cx| popup::tooltip("Zoom out", window, cx))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(1.0 / ZOOM_STEP, cx))),
                 )
-                .child(
+                .children(percent.map(|percent| {
                     div()
                         .min_w(theme::px_size(tk::Size::Control) * 1.5)
                         .text_center()
                         .text_color(theme::color(tk::ColorRole::Muted))
                         .type_role(tk::TypeRole::Value)
-                        .child(percent),
-                )
+                        .child(percent)
+                }))
                 .child(
                     icon_button("zoom-in", Icon::Plus, false, true)
                         .aria_label("Zoom in")
@@ -428,6 +430,9 @@ impl OutputsPanel {
     }
 }
 
+/// A panel narrower than this shows the zoom buttons without the percentage between them.
+const ZOOM_PERCENT_MIN: f32 = 260.0;
+
 /// What a zoom button multiplies the zoom by.
 const ZOOM_STEP: f32 = 1.25;
 
@@ -508,7 +513,10 @@ impl Render for OutputsPanel {
             return panel.child(self.body(cx));
         }
         let viewer = self.viewer(cx);
-        let Some(grid) = self.grid(window, cx) else {
+        // Until the panel has been measured (it was closed) the divider has nothing to share out.
+        let measured = self.frame.get().size.height >= theme::px_size(tk::Size::OutputViewMin);
+        let grid = self.grid(window, cx).filter(|_| measured);
+        let Some(grid) = grid else {
             return panel.child(div().flex_1().min_h_0().w_full().child(viewer));
         };
         panel.child(self.split_view(viewer, grid, cx))
@@ -539,6 +547,7 @@ impl OutputsPanel {
     /// The viewer above the thumbnails with a divider between them: drag to move it, double click to reset.
     fn split_view(&self, viewer: Div, grid: AnyElement, cx: &mut Context<Self>) -> Stateful<Div> {
         let (me, area) = (cx.entity(), self.split_area.clone());
+        let reset = (me.clone(), self.split.clone());
         let height = f32::from(self.frame.get().size.height).max(1.0);
         let first = px(height * self.split_at.unwrap_or(split::DEFAULT));
         let min_view = theme::px_size(tk::Size::OutputViewMin);
@@ -561,15 +570,46 @@ impl OutputsPanel {
             .min_h_0()
             .w_full()
             .child(group)
-            .child(canvas(move |b, _, _| area.set(b), |_, _, _, _| {}).absolute().inset_0())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                    let divider = this.split_area.get().origin.y + this.split.read(cx).sizes().first().copied().unwrap_or_default();
-                    if e.click_count == 2 && (e.position.y - divider).abs() < px(DIVIDER_GRAB) {
-                        this.split_reset(cx);
-                    }
-                }),
+            .child(
+                canvas(
+                    move |b, _, _| {
+                        area.set(b);
+                        b
+                    },
+                    move |area, _, window, _| {
+                        // The divider's own handle takes the press, so a double click on it is heard here.
+                        let (view, state) = (reset.0.clone(), reset.1.clone());
+                        window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
+                            let first = state.read(cx).sizes().first().copied().unwrap_or_default();
+                            let near = (e.position.y - (area.origin.y + first)).abs() < px(DIVIDER_GRAB) && area.contains(&e.position);
+                            if phase.bubble() && e.button == MouseButton::Left && e.click_count == 2 && near {
+                                view.update(cx, |p, cx| p.split_reset(cx));
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
             )
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::facts_of;
+    use crate::viewer::item;
+
+    #[test]
+    fn the_box_lists_size_date_and_length_of_the_output() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("voice.wav");
+        std::fs::write(&path, vec![0u8; 2500]).unwrap();
+        let mut output = item::load_item(1, path, None);
+        output.duration_ms = Some(2500);
+        let facts = facts_of(&output);
+        assert_eq!(facts[0], "2.5 kB");
+        assert_eq!(facts[1].len(), 10, "a date: {facts:?}");
+        assert_eq!(facts[2], "2.5 s");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
