@@ -74,7 +74,7 @@ affected. To restore the values:
   open a subgraph), since a node on screen changes its values again at once. Then undo the "Edit ..." steps you did not
   make (Ctrl+H lists them) and save before you go back to the node.
 - You have a PNG saved before the damage: it carries the workflow as it ran. Drop it on the app, or run
-  `graft graph from-png old.png -o earlier.graft`, and copy the text from there. Recall on a finished run in the Queue
+  `graft graph from-png old.png -o earlier.graft`, and copy the text from there. Open Workflow on a finished run in the Queue
   does the same from the pictures that run saved. The `.graft-manifest.json` beside any output holds it too, under
   `graph`.
 - Otherwise use a copy from a backup, an exported bundle or version control, or type the line breaks in again. Files in

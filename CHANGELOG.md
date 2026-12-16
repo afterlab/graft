@@ -103,8 +103,18 @@ a first set of project and batch features.
   Refresh are in its ⋮ menu, and the rest of an output's actions are in the ⋮ button under its picture and the right
   click menu. Restore Graph and Reuse Seed are gone: drop the picture on the canvas or use File > Import Workflow
   from PNG to get its workflow back.
+<<<<<<< Updated upstream
 - The floating Models window and the Get models card over the canvas are gone. A workflow with missing models says so on its
   nodes and with a number beside the Models button of the status bar, which also shows how far a download is.
+=======
+- **Queue, in three stages.** Running, Up next and History look different and a job is in one of them only: the running job
+  is tall with its node, step, time left and Cancel, the waiting ones are numbered, the finished ones are listed by day with
+  a picture, their length and the time of day, and can be filtered to the failed ones. The selected job's details show beside
+  the list (over it in a narrow panel): the error first with the node, Show on Canvas and Copy, then the result pictures and
+  a timeline with a time ruler, one bar per node and the slowest marked. Jobs of earlier sessions open too, with the same
+  details. Up, Down and Enter work in the list. Recall is called Open Workflow
+  ([Workflows](docs/workflows.md#the-queue)).
+>>>>>>> Stashed changes
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
 - In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft
@@ -131,6 +141,8 @@ a first set of project and batch features.
 
 ### Fixed
 
+- Waiting jobs can be moved and are listed as waiting until their turn. Run next, Up and Down worked only for the short
+  time before Graft had read a job's workflow.
 - The model download folder could not be changed in Preferences on Windows: a quoted path ("Copy as path") was refused, the
   old folder came back when Preferences was opened again, and the reason stood out of sight. Paths with quotes, forward
   slashes or other letter case work, the reason stands under the field, and a folder dialog that fails says so.
