@@ -2,7 +2,6 @@
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Enter, Escape, Input};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::path::{Path, PathBuf};
@@ -46,23 +45,17 @@ impl Render for FileGhost {
 impl WorkflowsPanel {
     /// The region header's buttons while this panel shows.
     pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
-        let (adder, panel) = (panel.clone(), panel.clone());
+        let adder = panel.clone();
         vec![
             icon_button("workflows-new", Icon::Plus, false, true)
-                .aria_label("New workflow or folder")
-                .tooltip(|window, cx| popup::tooltip("New workflow or folder", window, cx))
-                .on_click(move |e, window, cx| {
-                    let items = adder.read(cx).here(cx).map(|dir| new_items(&adder, &dir));
-                    popup::open(items.unwrap_or_default(), e.position(), window, cx);
+                .aria_label("New workflow or folder, open a folder")
+                .tooltip(|window, cx| {
+                    popup::tooltip("New workflow or folder, open a folder", window, cx)
                 })
-                .into_any_element(),
-            icon_button("workflows-open-folder", Icon::FolderOpen, false, true)
-                .tooltip(|window, cx| Tooltip::new("Open a folder\u{2026}").build(window, cx))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(actions::OpenFolder), cx))
-                .into_any_element(),
-            icon_button("workflows-refresh", Icon::Repeat, false, true)
-                .tooltip(|window, cx| Tooltip::new("Refresh the list").build(window, cx))
-                .on_click(move |_, _, cx| panel.update(cx, |panel, cx| panel.reload(cx)))
+                .on_click(move |e, window, cx| {
+                    let dir = adder.read(cx).here(cx);
+                    popup::open(top_items(&adder, dir.as_deref()), e.position(), window, cx);
+                })
                 .into_any_element(),
         ]
     }
@@ -412,17 +405,26 @@ impl Render for WorkflowsPanel {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                    if let Some(own) = this.own(cx) {
-                        let mut items = new_items(&cx.entity(), &own);
-                        items.push(Item::separator());
-                        items.push(Item::new("Open Folder\u{2026}", |window, cx| {
-                            window.dispatch_action(Box::new(actions::OpenFolder), cx)
-                        }));
-                        popup::open(items, e.position, window, cx);
-                    }
+                    let items = top_items(&cx.entity(), this.own(cx).as_deref());
+                    popup::open(items, e.position, window, cx);
                 }),
             )
             .child(rows::search(&search))
             .child(list)
     }
+}
+/// The menu of the header and of the room under the rows: what is made goes into `dir`.
+fn top_items(panel: &Entity<WorkflowsPanel>, dir: Option<&Path>) -> Vec<Item> {
+    let mut items = dir.map(|dir| new_items(panel, dir)).unwrap_or_default();
+    if !items.is_empty() {
+        items.push(Item::separator());
+    }
+    items.push(Item::new("Open Folder\u{2026}", |window, cx| {
+        window.dispatch_action(Box::new(actions::OpenFolder), cx)
+    }));
+    let panel = panel.clone();
+    items.push(Item::new("Refresh", move |_, cx| {
+        panel.update(cx, |panel, cx| panel.reload(cx))
+    }));
+    items
 }

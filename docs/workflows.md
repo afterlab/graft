@@ -104,7 +104,7 @@ The **Workflows** tab of the left sidebar (Ctrl+6) is a tree of real folders. At
 workflows folder, then every folder you opened. The workflows folder is `Graft Workflows` in your documents until you choose
 another one in Preferences > General; it is made when you first save a workflow. The portable app keeps it beside its data.
 
-- **Open Folder…** (File menu, and the button in the header) adds a folder; **Remove from Sidebar** in its menu takes it out
+- **Open Folder…** (File menu, and the + button of the tab) adds a folder; **Remove from Sidebar** in its menu takes it out
   again and leaves the files alone.
 - **Right-click** a folder or a workflow for New Workflow, New Folder, Rename (F2), Duplicate, Move to Trash (Del), Show in
   Folder and Copy Path. Drag a workflow or a folder into another folder to move it.
