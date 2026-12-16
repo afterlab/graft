@@ -70,6 +70,20 @@ def make_room(ctx: Any, entry: Any, mode: str | None, device: Any = None, *, joi
         ctx.models.trim(need)
 
 
+def call_workspace(ctx: Any, entries: Any, activation: int) -> int:
+    """What a network call plans for beside its models (`use(workspace=)`): nothing while the models and the call's
+    `activation` estimate (bytes) fit the free memory together, so they are placed whole; else the estimate, so auto mode
+    streams the model with that much kept free instead of running out of memory. The manager's reserve counts towards
+    the estimate here: a model that just fits is not streamed."""
+    backend = getattr(ctx.models, "backend", None)
+    capacity = backend.capacity() if backend is not None else None
+    if activation <= 0 or capacity is None or not hasattr(ctx.models, "fits"):
+        return 0
+    margin = 512 << 20
+    beside = activation + margin - max(margin, capacity // 10)
+    return 0 if ctx.models.fits(beside, *entries) else int(activation)
+
+
 def encoder_device(ctx: Any, descriptor: dict[str, Any]) -> torch.device | None:
     """`cpu` when the encoder descriptor asks for it, else None: the manager places the encoder like any model. In
     `auto` it runs whole on the accelerator when it fits the memory free now (other programs' share counted), else it

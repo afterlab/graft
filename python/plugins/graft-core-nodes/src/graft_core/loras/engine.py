@@ -19,7 +19,7 @@ from typing import Any
 import graft as g
 from torch import nn
 
-from graft_core.loading.memory import make_room, memory_override, resolve_mode
+from graft_core.loading.memory import call_workspace, make_room, memory_override, resolve_mode
 from graft_core.loras.apply import Patch, sync
 from graft_core.loras.files import LoraFileError, read_lora
 from graft_core.loras.mapping import MappingReport, Planned
@@ -85,14 +85,15 @@ def _patches(handle: g.ModelHandle, clip: bool) -> list[Patch]:
 
 
 @contextmanager
-def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, joined: Sequence[Any] = ()) -> Iterator[Any]:
+def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, joined: Sequence[Any] = (), activation: int = 0) -> Iterator[Any]:
     """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry. `joined`: more manager
-    entries (sampler extension weights) placed in the same use, so the memory mode plans them with the network."""
+    entries (sampler extension weights) placed in the same use, so the memory mode plans them with the network.
+    `activation`: the bytes a call of the network needs beside them (`call_workspace`)."""
     entry = ctx.models.materialize(handle)
     mode = resolve_mode(ctx, handle.descriptor)
     with memory_override(ctx, mode):
         make_room(ctx, entry, mode, device, joined=joined)
-        with ctx.models.use(entry, *joined, device=device):
+        with ctx.models.use(entry, *joined, device=device, workspace=call_workspace(ctx, (entry, *joined), activation)):
             clip = is_clip(handle.descriptor)
             root = entry.module
             sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key),

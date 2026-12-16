@@ -1,0 +1,31 @@
+"""How the sampler plans its memory: a network that fits beside its own activations is placed whole, one that does not is
+streamed from the start (not after running out of memory)."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+GB = 10**9
+
+
+def run(family, ctx) -> list[str]:
+    if family.NAME != "wan_mh":
+        return []
+    import torch
+    from graft_worker.models import ModelManager, SimulatedBackend
+
+    from graft_core.family.registry import find_family
+    from graft_core.loading.memory import call_workspace
+
+    problems = []
+    activation = find_family("wan21").activation
+    for name, model, shape, level in (("HuMo 17B, 97 frames", 17.06, (1, 16, 26, 60, 104), "sequential_offload"),
+                                      ("a 14B fp8 model, 81 frames", 16.4, (1, 16, 21, 60, 104), "gpu"),
+                                      ("HuMo 1.7B, 97 frames", 3.48, (1, 16, 26, 60, 104), "gpu")):
+        manager = ModelManager(torch, backend=SimulatedBackend(24 * GB))
+        entry = manager.get("net", load=lambda: torch.nn.Identity(), bytes_hint=int(model * GB))
+        need = int(activation(shape, 1, {"dim": 5120, "ffn_dim": 13824}))
+        got = manager._level((entry,), None, call_workspace(SimpleNamespace(models=manager), (entry,), need))
+        if got != level:
+            problems.append(f"{name}: {model} GB with {need / GB:.1f} GB of activations on a 24 GB card runs in {got}, not {level}")
+    return problems

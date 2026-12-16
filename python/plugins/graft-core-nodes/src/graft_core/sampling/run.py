@@ -341,7 +341,9 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        entry = held.enter_context(use_model(ctx, handle, joined=joined))
+        estimate = getattr(family, "activation", None)
+        entry = held.enter_context(use_model(ctx, handle, joined=joined,
+                                             activation=0 if estimate is None else int(estimate(shape, 1, handle.descriptor))))
         idle_models_leave(ctx, family, shape, handle.descriptor, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:
