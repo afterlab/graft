@@ -53,7 +53,7 @@ from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from graft_core.sampling.models import adapter_for, compute_dtype
-from graft_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
+from graft_core.sampling.samplers import SAMPLERS, NoiseSource, drops_penultimate
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
 
@@ -99,7 +99,7 @@ def sliced_sigmas(ms: ModelSampling, req: Request) -> torch.Tensor:
     if req.sigmas is not None:
         sigmas = wired_sigmas(req.sigmas)
     else:
-        sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise, discard_penultimate=req.sampler in DISCARD_PENULTIMATE)
+        sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise, discard_penultimate=drops_penultimate(req.sampler, ms.space))
     last = len(sigmas) - 1
     end = last if req.end_step is None else max(0, min(int(req.end_step), last))
     sigmas = sigmas[max(0, int(req.start_step)) : end + 1].clone()

@@ -211,10 +211,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
-  the first and last steps, the corrector reusing the next step's model output; bh2, B(h) = expm1(−h), stays
-  in the library as `variant="bh2"` and is not a choice). `uni_pc` is the same algorithm on the same σ as
+  the first and last steps, the corrector reusing the next step's model output). On flow models `uni_pc` is the
+  releases' solver (Wan's `FlowUniPCMultistepScheduler`): order 2, bh2, B(h) = expm1(−h), on the scheduler's own σ.
+  On the SD family `uni_pc` is the same algorithm on the same σ as
   ComfyUI's `uni_pc`, so an imported KSampler keeps its meaning: the schedule is built for `steps + 1` and
-  its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
+  its second-to-last σ dropped (`drops_penultimate`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
   next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order
