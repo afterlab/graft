@@ -120,6 +120,9 @@ a first set of project and batch features.
 - A new workflow from a template finds the pictures, clips and speech the template starts with. Some templates named files
   that were never shipped, or a drawn fox where a person has to speak; where a template needs your own clip, the input is
   empty until you pick one.
+- Templates show and use the same prompts and settings. VACE, Fun Control and regional prompts opened with empty prompts.
+- HunyuanVideo 1.5 plans the memory a call and a decode really take (121 frames at 1280x720 ran the card full), and a long clip is
+  encoded in time chunks when it does not fit whole. Wan Animate and video models with LoRAs keep more memory free as well.
 - The live preview of HunyuanVideo 1.5 uses its tiny decoder (`taehv1_5`) when it is installed. It always showed the plain
   colour map.
 - SCAIL-2 takes the driving clip itself with the person on each of its frames (Remove background), which keeps the character's

@@ -313,7 +313,11 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
     pixels = frames[:keep, :h, :w].permute(3, 0, 1, 2).unsqueeze(0).contiguous()
     codec = vae_for(vae.descriptor)
     entry = ctx.models.materialize(vae)
-    with ctx.models.use(entry):
+    workspace = 0
+    if codec.workspace is not None and layout is not None:  # idle models leave for an encode as they do for a decode
+        workspace = codec.workspace((1, layout.channels, (keep - 1) // (layout.temporal or 1) + 1, h // layout.spatial, w // layout.spatial),
+                                    entry.module)
+    with ctx.models.use(entry, workspace=workspace):
         samples = codec.encode(entry.module, pixels, tile=tile_size if tiled else None, overlap=tile_size // 4, check=ctx.check_cancelled,
                                **_codec_kwargs(codec.encode, ctx, temporal_chunk))
     if samples.ndim != 5:

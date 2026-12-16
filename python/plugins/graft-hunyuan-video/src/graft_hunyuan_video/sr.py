@@ -19,7 +19,8 @@ one place, `Conventions`, each with the reading used here:
   `conv_out`), and neither adds its input back (`global_residual` / `is_residual` false in the configs);
 - the activation between the 720p upsampler's convolutions is SiLU (the VAE's), none after `in_conv`.
 
-If the pooled real-weight run shows a washed-out or noisy upscale, these are the readings to flip.
+The 720p stage is checked with the released weights: the upsampler, the channel order and the noise mix give the numbers of an
+independent implementation, less added noise burns the colours. The 1080p stage is checked on its layout only.
 """
 
 from __future__ import annotations
