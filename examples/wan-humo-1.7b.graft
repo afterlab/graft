@@ -4,7 +4,7 @@
   "id": "5a9e1c3f-7b2d-4e6a-9d8c-0f4b2a6e1c93",
   "meta": {
     "title": "Wan 2.1 HuMo 1.7B picture and speech to video",
-    "description": "HuMo 1.7B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
+    "description": "HuMo 1.7B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 50 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
     "tags": [
       "wan",
       "humo",
@@ -77,7 +77,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a woman with short dark hair sits at a wooden desk in a softly lit study and speaks to the camera, calm and warm, small natural head movements and hand gestures, shallow depth of field"
+          "value": "A woman with a short dark bob, wearing a plain olive green top with rolled-up sleeves, sits at a wooden desk in front of a bookshelf and speaks to the camera. Her voice is calm and warm, with small natural head movements, and her hands rest folded on the desk. The study is softly lit, with shallow depth of field."
         }
       }
     },
@@ -193,7 +193,7 @@
           }
         },
         "steps": {
-          "value": 30
+          "value": 50
         },
         "cfg": {
           "value": 7

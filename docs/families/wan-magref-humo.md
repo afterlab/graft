@@ -37,6 +37,10 @@ without audio, text and pictures.
 | Image scale | (through the text scale; above model time 980 the negative pass keeps the pictures) | 4 |
 | Frames | 97 at 25 fps (480p and 720p) | 97 at 25 fps |
 
+Describe the person of the pictures in the prompt too: hair, clothes, place. HuMo 1.7B needs it most: with a short prompt it
+keeps the face but invents patterns on the clothes, and with fewer than 50 steps at its own scales a clip can lose the person.
+The last one or two frames of a clip sit next to the reference pictures' frames and may show an open or skewed mouth.
+
 Each step runs three passes (17B, pictures and audio; four in the first steps) or four (1.7B), as the release does.
 
 | Role | Where | Notes |
