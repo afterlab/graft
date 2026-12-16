@@ -20,6 +20,9 @@ from graft_core.components.quant.formats.int8 import hadamard, rotate
 from graft_core.components.quant.spec import QuantBuffers
 
 
+PART = 64 << 20  # numbers of the widest side an int8 matmul works on at once (256 MB each in float32)
+
+
 @torch.compiler.disable
 def dequant_weight(w: QuantBuffers, dtype: torch.dtype, device: Any, rotated: bool) -> torch.Tensor:
     """The weight cast/dequant helper (kept out of torch.compile: it is a pure data transform)."""
@@ -87,9 +90,16 @@ class QuantLinear(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         w, dt = self.qweight, self.compute_dtype
         rotate_input = bool(w.convrot and w.rotated_forward)
+        native_route = self.route(x.device) == policy.NATIVE
+        if native_route and not torch.compiler.is_compiling() and self._rows_at_once(x):
+            try:
+                return self._native_in_parts(x, w, dt, rotate_input)
+            except RuntimeError as e:  # dequantise this call
+                policy.fallback(w.spec.fmt, e)
+                native_route = False
         if rotate_input:
             x = rotate(x.to(torch.float32), w.convrot)
-        if self.route(x.device) == policy.NATIVE:
+        if native_route:
             try:
                 y = self._native(x, w, dt)
             except RuntimeError as e:  # a shape or driver the kernel refuses: dequantise this call
@@ -103,6 +113,28 @@ class QuantLinear(nn.Module):
         weight = dequant_weight(w, dt, x.device, rotate_input)
         bias = None if self.bias is None else self.bias.to(device=x.device, dtype=dt)
         return F.linear(x, weight, bias)
+
+    def _rows_at_once(self, x: torch.Tensor) -> int:
+        """Tokens per int8 matmul when `x` has too many for one (a video's feed-forward), else 0. The matmul holds its result
+        three times over in 4-byte numbers: 5 GB for 81 frames at 832x480 of a 14B model."""
+        w = self.qweight
+        if getattr(w, "weight", None) is None or w.weight.dtype != torch.int8 or hasattr(w, "decode_int8"):
+            return 0
+        rows = PART // max(self.in_features, self.out_features) // 8 * 8
+        return rows if rows >= 32 and x.numel() // self.in_features > rows else 0
+
+    def _native_in_parts(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype, rotate_input: bool) -> torch.Tensor:
+        """The native int8 matmul a part of the tokens at a time: the same numbers (activations are quantised per token)."""
+        flat, rows = x.reshape(-1, self.in_features), self._rows_at_once(x)
+        out = torch.empty(flat.shape[0], self.out_features, device=x.device, dtype=dt)
+        for i in range(0, flat.shape[0], rows):
+            part = flat[i : i + rows]
+            y = self._native(rotate(part.to(torch.float32), w.convrot) if rotate_input else part, w, dt)
+            if y is None:
+                raise RuntimeError("the int8 kernel does not take this layer")
+            out[i : i + rows] = y
+        policy.note(w.spec.fmt, "native")
+        return out.reshape(*x.shape[:-1], self.out_features)
 
     def _native(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype) -> torch.Tensor | None:
         if hasattr(w, "decode_int8"):  # packed w*a8: the int8 grid for this call only
