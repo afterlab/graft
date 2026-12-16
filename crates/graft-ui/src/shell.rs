@@ -160,10 +160,12 @@ impl Shell {
             cx.subscribe_in(
                 panels.models(),
                 window,
-                |this, _, event: &ModelsEvent, window, cx| {
-                    if matches!(event, ModelsEvent::Closed) {
-                        this.focus_canvas(window, cx);
+                |this, _, event: &ModelsEvent, window, cx| match event {
+                    ModelsEvent::Closed => this.focus_canvas(window, cx),
+                    ModelsEvent::Unload(env, key, label) => {
+                        this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
                     }
+                    _ => {}
                 },
             ),
             cx.subscribe_in(
@@ -429,32 +431,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// Where the downloads card sits, from the window's right and bottom edges: in the canvas' corner, so it
-    /// covers no panel.
-    fn card_corner(&self, window: &Window, cx: &App) -> Point<Pixels> {
-        let (gap, edge) = (theme::px_space(tk::Space::S), theme::px_space(tk::Space::L));
-        let base = chrome::status_bar_height() + gap;
-        let card = theme::px_size(tk::Size::ModelsDetailWidth);
-        let area = self.area.read(cx);
-        let size = |region| match area.is_dock_open(region) {
-            true => area.dock_size(region).unwrap_or_default(),
-            false => Pixels::ZERO,
-        };
-        let (left, right) = (size(DockPlacement::Left), size(DockPlacement::Right));
-        let room = window.viewport_size().width - left - right;
-        // A canvas too narrow for the card: the window's corner.
-        if room < card + edge * 2.0 {
-            return point(edge, base);
-        }
-        point(right + edge, base + size(DockPlacement::Bottom))
-    }
-
     /// What covers the canvas: the start screen, with its notices over it.
-    pub(crate) fn over_canvas(&self, canvas: Bounds<Pixels>) -> Vec<AnyElement> {
+    pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
             .then(|| self.start.clone().into_any_element())
             .into_iter()
-            .chain(self.start_notice_toast(canvas))
+            .chain(self.start_notice_toast())
             .collect()
     }
 
@@ -540,7 +522,6 @@ impl Render for Shell {
                 this.set_breakpoint(bp, window, cx)
             });
         }
-        crate::models::settle_needs(cx);
         let content = div()
             .flex_1()
             .min_h_0()
@@ -789,13 +770,6 @@ impl Render for Shell {
                     .ok();
                 })
             }))
-            .children(crate::models::downloads_card(
-                &self.bridge,
-                self.picker.is_some()
-                    || self.shown_panel(DockPlacement::Right, cx) == Some(PanelKind::Models),
-                self.card_corner(window, cx),
-                cx,
-            ))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))

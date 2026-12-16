@@ -267,6 +267,24 @@ fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     assert!(!regions(&shell, cx)[1], "nor in the next session");
 }
 
+/// Models is a tab beside Outputs: nothing opens it by itself, and an output does not take its place.
+#[gpui_kit::test]
+fn models_is_a_tab_of_the_right_sidebar(cx: &mut TestAppContext) {
+    let dir = Dir::new("models");
+    let (shell, events, cx) = open(&dir.0, cx);
+    cx.dispatch_action(crate::actions::ShowModels);
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    press(&shell, PanelKind::Models, cx);
+    assert!(!regions(&shell, cx)[1], "its button closes the sidebar");
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+}
+
 /// The Workflows panel starts with every model group folded; the group of the workflow on screen is open, and folds
 /// again when a workflow of another group comes on screen.
 #[gpui_kit::test]

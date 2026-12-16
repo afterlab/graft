@@ -67,7 +67,7 @@ impl Shell {
                         this.close_picker(window, cx);
                         this.show_model_info(&ModelName::Path(path.clone()), window, cx);
                     }
-                    ModelsEvent::AddLoader(_) => {}
+                    ModelsEvent::AddLoader(_) | ModelsEvent::Unload(..) => {}
                 }
             },
         ));

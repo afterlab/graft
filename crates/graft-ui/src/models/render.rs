@@ -1,4 +1,5 @@
-//! Drawing the Models panel: search and kind filters, hashing strip, the virtual list, the details.
+//! Drawing the Models panel: the search, the hashing strip, the list with its groups, the details and the
+//! Storage page in the same place; and the rows of the picker.
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::Input;
@@ -9,16 +10,17 @@ use graft_tokens as tk;
 use std::sync::Arc;
 
 use super::loader::{DragGhost, LoaderRequest, ModelDrag};
-use super::panel::{ModelsPanel, Page};
+use super::panel::{Fold, Group, Line, ModelsPanel, Page};
 use super::view::Row;
 use crate::actions::ctx;
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::popup;
+use crate::rows;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label, text_button};
+use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label};
 
-/// The picker's "Model Info" on a row: the Models window opens on that file.
+/// The picker's "Model Info" on a row: the Models panel shows that file.
 pub(super) fn info_button(
     ix: usize,
     path: &std::path::Path,
@@ -53,95 +55,187 @@ impl ModelsPanel {
 
     fn list_menu(&self, cx: &mut Context<Self>) -> Vec<popup::Item> {
         let (rescan, storage) = (cx.entity(), cx.entity());
-        let on_storage = self.page == Page::Storage;
-        let next = if on_storage {
-            Page::Models
-        } else {
-            Page::Storage
-        };
         vec![
             popup::Item::new("Rescan", move |_, cx| {
                 rescan.update(cx, |p, cx| p.rescan(cx))
             })
             .enabled(!self.scanning && self.registry.is_some()),
             popup::Item::new("Storage", move |_, cx| {
-                storage.update(cx, |p, cx| p.show_page(next, cx))
-            })
-            .checked(on_storage),
+                storage.update(cx, |p, cx| p.show_page(Page::Storage, cx))
+            }),
             popup::Item::new("Model folders…", |window, cx| {
                 window.dispatch_action(Box::new(super::empty::folders_page()), cx)
             }),
         ]
     }
 
-    fn render_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let search = self.search_state(window, cx);
-        if self.is_picker() {
-            return div().flex_none().p(theme::px_space(tk::Space::S)).child(
-                Input::new(&search).small().prefix(icon(
-                    Icon::Search,
-                    tk::Size::IconSmall,
-                    tk::ColorRole::Faint,
-                )),
-            );
-        }
-        let mut kinds = div()
-            .flex()
-            .flex_wrap()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(
-                text_button(
-                    "kind-all",
-                    format!("All {}", self.rows.len()),
-                    self.kind.is_none(),
-                    true,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.set_kind(None, cx))),
-            );
-        for (i, (kind, count)) in self.kinds.iter().enumerate() {
-            let name = kind.clone();
-            kinds = kinds.child(
-                text_button(
-                    ("kind", i),
-                    format!("{} {count}", crate::display::words(kind)),
-                    self.kind.as_ref() == Some(kind),
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.set_kind(Some(name.clone()), cx))),
-            );
-        }
+    /// The row above the details and the Storage page that leads back to the list.
+    fn back_row(title: &'static str, cx: &mut Context<Self>) -> Div {
         div()
             .flex_none()
             .flex()
-            .flex_col()
+            .items_center()
             .gap(theme::px_space(tk::Space::S))
-            .p(theme::px_space(tk::Space::S))
+            .px(theme::px_space(tk::Space::S))
+            .py(theme::px_space(tk::Space::Xs))
+            .child(
+                icon_text_button("models-back", Icon::Back, "Back", true)
+                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::List, cx))),
+            )
             .child(
                 div()
+                    .type_role(tk::TypeRole::UiSmallStrong)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(title),
+            )
+    }
+
+    /// The search field of the picker.
+    fn picker_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let search = self.search_state(window, cx);
+        div().flex_none().p(theme::px_space(tk::Space::S)).child(
+            Input::new(&search).small().prefix(icon(
+                Icon::Search,
+                tk::Size::IconSmall,
+                tk::ColorRole::Faint,
+            )),
+        )
+    }
+
+    fn line(&mut self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(line) = self.lines.get(ix).cloned() else {
+            return div().into_any_element();
+        };
+        match line {
+            Line::Heading { fold, count, open } => {
+                let title: SharedString = match &fold {
+                    Fold::Group(group) => group.title().into(),
+                    Fold::Kind(kind) => crate::display::words(kind).into(),
+                };
+                let nested = matches!(fold, Fold::Kind(_));
+                rows::fold_heading(("models-heading", ix), title, open, count)
+                    .when(!nested, |d| {
+                        d.text_color(theme::color(tk::ColorRole::Foreground))
+                    })
+                    .when(nested, |d| {
+                        d.pl(rows::inset() + theme::px_space(tk::Space::M))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle(fold.clone(), cx)))
+                    .into_any_element()
+            }
+            Line::Model(row) => self.model_row(ix, row, cx).into_any_element(),
+            Line::Empty => self.render_empty(cx).into_any_element(),
+            Line::NoMatch => message(
+                Icon::Search,
+                "No model matches the search.",
+                tk::ColorRole::Faint,
+            )
+            .into_any_element(),
+            Line::Body(Group::Needed) => div()
+                .children(super::downloads::needs_view())
+                .into_any_element(),
+            Line::Body(Group::Downloads) => div()
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::M))
+                .px(rows::inset())
+                .pb(theme::px_space(tk::Space::M))
+                .children(super::downloads::rows(&self.bridge, cx))
+                .into_any_element(),
+            Line::Body(Group::Loaded) => self.render_loaded(cx).into_any_element(),
+            Line::Body(Group::Installed) => div().into_any_element(),
+            Line::Body(Group::Available) => div()
+                .children(self.render_declared(cx))
+                .children(super::downloads::get_view())
+                .into_any_element(),
+        }
+    }
+
+    /// An installed model: its name and size over what it is and where it lies.
+    fn model_row(&self, ix: usize, row: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(row) = self.rows.get(row) else {
+            return div().id(("model", ix));
+        };
+        let selected = self.selected.as_ref() == Some(&row.entry.path);
+        let ink = match row.unsupported() {
+            true => tk::ColorRole::Faint,
+            false => tk::ColorRole::Foreground,
+        };
+        let about: Vec<&str> = row
+            .badges
+            .iter()
+            .map(|b| b.text.as_str())
+            .chain(Some(row.folder.as_str()).filter(|f| !f.is_empty()))
+            .collect();
+        let tip: SharedString = format!("{}\n{}", row.entry.name, row.why()).into();
+        let (path, right) = (row.entry.path.clone(), row.entry.path.clone());
+        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let label = row.leaf.clone();
+        rows::row(("model", ix), selected)
+            .h(theme::px_size(tk::Size::ModelsRow))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::Xxs))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&search).small().prefix(icon(
-                                Icon::Search,
-                                tk::Size::IconSmall,
-                                tk::ColorRole::Faint,
-                            ))),
+                            .flex()
+                            .items_center()
+                            .gap(theme::px_space(tk::Space::S))
+                            .child(rows::name(row.leaf.clone()).text_color(theme::color(ink)))
+                            .child(rows::note(size_label(row.entry.size))),
                     )
                     .child(
-                        icon_text_button(
-                            "models-rescan",
-                            Icon::Undo,
-                            if self.scanning { "Scanning" } else { "Rescan" },
-                            !self.scanning && self.registry.is_some(),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.rescan(cx))),
+                        div()
+                            .truncate()
+                            .type_role(tk::TypeRole::UiSmall)
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                            .child(about.join(" · ")),
                     ),
             )
-            .child(kinds)
+            .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+            .on_click(cx.listener(move |this, _, _, cx| this.open(path.clone(), cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.select(right.clone(), cx);
+                    popup::open(this.row_menu(&right, cx), e.position, window, cx);
+                }),
+            )
+            .when_some(request, |d, request| {
+                d.on_drag(ModelDrag(request), move |_, _, _, cx| {
+                    cx.new(|_| DragGhost {
+                        label: label.clone(),
+                    })
+                })
+            })
+    }
+
+    fn row_menu(&self, path: &std::path::Path, cx: &mut Context<Self>) -> Vec<popup::Item> {
+        let Some(row) = self.rows.iter().find(|r| r.entry.path == path) else {
+            return Vec::new();
+        };
+        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let (add, trash) = (cx.entity(), cx.entity());
+        let (can_add, whole) = (request.is_some(), self.whole_model(&row.entry));
+        let (reveal, gone) = (path.to_path_buf(), path.to_path_buf());
+        vec![
+            popup::Item::new("Add Loader", move |_, cx| {
+                if let Some(request) = request.clone() {
+                    add.update(cx, |p, cx| p.add_loader(request, cx));
+                }
+            })
+            .enabled(can_add),
+            popup::Item::new("Show in Folder", move |_, cx| cx.reveal_path(&reveal)),
+            popup::Item::separator(),
+            popup::Item::new("Move to Trash…", move |_, cx| {
+                trash.update(cx, |p, cx| p.ask_trash(gone.clone(), cx))
+            })
+            .enabled(whole),
+        ]
     }
 
     fn render_hashing(&self) -> Option<Div> {
@@ -174,13 +268,14 @@ impl ModelsPanel {
         )
     }
 
+    /// A row of the picker.
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let row: &Row = &self.rows[self.visible[ix]];
         let selected = match &self.mode {
             super::panel::Mode::Picker { current, .. } => {
                 current.as_deref() == Some(row.entry.name.as_str())
             }
-            super::panel::Mode::Browser => self.selected.as_ref() == Some(&row.entry.path),
+            super::panel::Mode::Browser => false,
         };
         let dim = row.unsupported();
         let ink = if dim {
@@ -237,10 +332,7 @@ impl ModelsPanel {
                     .justify_end()
                     .child(hash),
             )
-            .children(
-                self.is_picker()
-                    .then(|| info_button(ix, &row.entry.path, cx)),
-            );
+            .child(info_button(ix, &row.entry.path, cx));
         let bottom = div()
             .w_full()
             .flex()
@@ -259,7 +351,7 @@ impl ModelsPanel {
                     .text_color(theme::color(tk::ColorRole::Faint))
                     .child(row.folder.clone()),
             );
-        let mut base = div()
+        div()
             .id(("model-row", ix))
             .w_full()
             .h(theme::px_size(tk::Size::ModelsRow))
@@ -279,51 +371,21 @@ impl ModelsPanel {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this.is_picker() {
-                    this.pick(&path, cx);
-                } else {
-                    this.select(path.clone(), cx);
-                }
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.pick(&path, cx)))
             .child(top)
-            .child(bottom);
-        if let Some(request) = LoaderRequest::for_entry(&row.entry)
-            .map(Arc::new)
-            .filter(|_| !self.is_picker())
-        {
-            let label = row.leaf.clone();
-            base = base.on_drag(ModelDrag(request), move |_, _, _, cx| {
-                cx.new(|_| DragGhost {
-                    label: label.clone(),
-                })
-            });
-        }
-        base
+            .child(bottom)
     }
-}
 
-impl Render for ModelsPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let header = self.render_header(window, cx);
-        let hashing = self.render_hashing();
-        let declared = self.render_declared(cx);
+    /// The picker: the search over the files that fit its input, then what can be downloaded for it.
+    fn picker_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let header = self.picker_search(window, cx);
         let searching = !self.query.trim().is_empty();
-        let body: AnyElement = if self.registry.is_none() {
-            message(
-                Icon::Stack,
-                "No engine is attached, so there are no model folders to read.",
-                tk::ColorRole::Faint,
-            )
-            .into_any_element()
-        } else if self.rows.is_empty()
-            || (self.is_picker() && self.visible.is_empty() && !searching)
-        {
+        let body: AnyElement = if self.visible.is_empty() && !searching {
             self.render_empty(cx).into_any_element()
         } else if self.visible.is_empty() {
             message(
                 Icon::Search,
-                "No model matches the search and the kind filter.",
+                "No model matches the search.",
                 tk::ColorRole::Faint,
             )
             .into_any_element()
@@ -343,71 +405,105 @@ impl Render for ModelsPanel {
             .min_h_0()
             .into_any_element()
         };
-        let details = self
-            .info
-            .clone()
-            .filter(|_| self.has_details())
-            .map(|info| {
-                div()
-                    .flex_none()
-                    .h_full()
-                    .w(theme::px_size(tk::Size::ModelsInfoWidth))
-                    .border_l_1()
-                    .border_color(theme::color(tk::ColorRole::Divider))
-                    .child(info)
-            });
-        let page = self.storage.clone().filter(|_| self.page == Page::Storage);
+        let declared = self.render_declared(cx).map(|d| {
+            div()
+                .flex_none()
+                .pt(theme::px_space(tk::Space::S))
+                .border_t_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .child(rows::heading("Available to download"))
+                .child(d)
+        });
+        let mut out = vec![header.into_any_element()];
+        out.extend(self.render_hashing().map(IntoElement::into_any_element));
+        out.push(filling(body));
+        out.extend(declared.map(IntoElement::into_any_element));
+        out
+    }
+
+    /// The panel in the sidebar: the list, or in its place a model's details or the Storage page.
+    fn panel_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        // A model that is gone (deleted, its folder removed) has no details.
+        if self.page == Page::Details && self.selected_row().is_none() {
+            self.page = Page::List;
+        }
+        let page = match self.page {
+            Page::List => None,
+            Page::Details => self.info.clone().map(|v| ("", v.into_any_element())),
+            Page::Storage => self
+                .storage
+                .clone()
+                .map(|v| ("Storage", v.into_any_element())),
+        };
+        if let Some((title, page)) = page {
+            return vec![Self::back_row(title, cx).into_any_element(), filling(page)];
+        }
+        let search = self.search_state(window, cx);
+        self.sync_lines(cx);
+        let lines = list(
+            self.list.clone(),
+            cx.processor(|this, ix: usize, _, cx| this.line(ix, cx)),
+        )
+        .size_full();
+        let mut out = vec![rows::search(&search).into_any_element()];
+        out.extend(self.render_hashing().map(IntoElement::into_any_element));
+        out.push(filling(lines.into_any_element()));
+        out
+    }
+}
+
+/// The part that takes the height that is left.
+fn filling(body: AnyElement) -> AnyElement {
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(body)
+        .into_any_element()
+}
+
+impl Render for ModelsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = if self.registry.is_none() {
+            vec![
+                message(
+                    Icon::Cube,
+                    "No engine is attached, so there are no model folders to read.",
+                    tk::ColorRole::Faint,
+                )
+                .into_any_element(),
+            ]
+        } else if self.is_picker() {
+            self.picker_body(window, cx)
+        } else {
+            self.panel_body(window, cx)
+        };
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
-                .px(theme::px_space(tk::Space::S))
-                .py(theme::px_space(tk::Space::Xxs))
+                .px(rows::inset())
+                .py(theme::px_space(tk::Space::Xs))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
-        // The downloads card lies over this column's end: the list stops above it.
-        let under_card = super::downloads::card_bounds()
-            .filter(|_| self.has_details())
-            .map_or(Pixels::ZERO, |card| {
-                card.size.height + theme::px_space(tk::Space::L)
-            });
-        let list = div()
-            .pb(under_card)
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .child(header)
-            .children(hashing)
-            .child(div().flex_1().min_h_0().flex().flex_col().child(body))
-            .children(declared)
-            .children(notice);
-        div()
+        rows::body(&self.focus)
             .id("models-panel")
             .key_context(ctx::MODELS)
-            .track_focus(&self.focus)
             .capture_action(
-                cx.listener(|_, _: &gpui_kit::component::input::Escape, _, cx| {
-                    cx.emit(super::panel::ModelsEvent::Closed);
+                cx.listener(|this, _: &gpui_kit::component::input::Escape, _, cx| {
+                    this.escape(cx);
                     cx.stop_propagation();
                 }),
             )
-            .capture_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
-                    cx.emit(super::panel::ModelsEvent::Closed);
+                    this.escape(cx);
                     cx.stop_propagation();
                 }
             }))
-            .size_full()
-            .flex()
-            .bg(theme::color(tk::ColorRole::Surface))
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .type_role(tk::TypeRole::Ui)
-            .map(|d| match page {
-                Some(storage) => d.child(storage),
-                None => d.child(list).children(details),
-            })
+            .children(body)
+            .children(notice)
     }
 }

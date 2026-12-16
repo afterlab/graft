@@ -1,4 +1,4 @@
-//! Drawing the details pane of the Models window: the selected model's preview, info, actions and editors,
+//! Drawing the details of a model in the Models panel: the selected model's preview, info, actions and editors,
 //! then what the file itself says.
 
 use gpui_kit::component::Sizable;
@@ -49,7 +49,7 @@ impl InfoPane {
     /// What you do with the model: add its loader, copy its hash, find the file.
     fn actions(&self, row: &Row, cx: &mut Context<Self>) -> Div {
         let request = LoaderRequest::for_entry(&row.entry).map(std::sync::Arc::new);
-        let add = text_button("model-add", "Add loader", true, request.is_some()).on_click(
+        let add = text_button("model-add", "Add Loader", true, request.is_some()).on_click(
             cx.listener(move |this, _, _, cx| {
                 if let Some(request) = request.clone() {
                     this.list.update(cx, |l, cx| l.add_loader(request, cx)).ok();
@@ -66,15 +66,28 @@ impl InfoPane {
                 }
             }),
         );
-        let reveal = text_button("model-reveal", "Show in folder", false, true)
+        let reveal = text_button("model-reveal", "Show in Folder", false, true)
             .on_click(move |_, _, cx| cx.reveal_path(&path));
+        // A file of a model folder goes with its folder, not alone.
+        let whole = self
+            .list
+            .upgrade()
+            .is_some_and(|l| l.read(cx).whole_model(&row.entry));
+        let trash = text_button(
+            "model-trash",
+            "Move to Trash…",
+            false,
+            whole && self.busy.is_none(),
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.ask_trash(cx)));
         div()
             .flex()
             .flex_wrap()
             .gap(theme::px_space(tk::Space::Xs))
             .child(add)
-            .child(copy)
             .child(reveal)
+            .child(copy)
+            .child(trash)
     }
 
     fn words_row(id: &'static str, words: &[String], cx: &mut Context<Self>) -> Div {
@@ -150,6 +163,16 @@ impl InfoPane {
             ),
         );
         body = body.child(self.actions(&row, cx));
+        if let Some(trash) = &self.trash {
+            body = body.child(trash.ask(
+                self.busy.is_none(),
+                cx.listener(|this, _, _, cx| this.do_trash(cx)),
+                cx.listener(|this, _, _, cx| {
+                    this.trash = None;
+                    cx.notify();
+                }),
+            ));
+        }
         let base = info
             .base_model
             .clone()

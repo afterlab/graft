@@ -318,7 +318,6 @@ impl CanvasView {
 
     /// A workflow that records plugins: the shell checks them (and offers to install what is missing).
     pub(super) fn check_plugins(doc: &GraphDoc, path: Option<&Path>, cx: &mut Context<Self>) {
-        crate::models::downloads::workflow_opened(doc, cx);
         if doc.requires.plugins.is_empty() {
             return;
         }

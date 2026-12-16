@@ -1,6 +1,7 @@
 use super::*;
 use crate::chrome::status_note;
 use crate::frame;
+use crate::models::Status;
 use gpui_kit::component::tooltip::Tooltip;
 
 /// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
@@ -84,7 +85,10 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(RIGHT_PANELS.map(|k| self.panel_button(k, cx))))
+            .child(group().children(RIGHT_PANELS.map(|k| match k {
+                PanelKind::Models => self.models_button(cx),
+                _ => self.panel_button(k, cx),
+            })))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
@@ -96,6 +100,35 @@ impl Shell {
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
+    }
+
+    /// The Models button, with how many models the workflow on screen misses, or how far a download is.
+    fn models_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let status = crate::models::status(self.bridge.read(cx), cx);
+        let button = self.panel_button(PanelKind::Models, cx);
+        let (said, label) = match status {
+            Status {
+                percent: Some(done),
+                ..
+            } => (format!("{done}%"), format!("Models: downloading, {done}%")),
+            Status { missing: 0, .. } => return button,
+            Status { missing: 1, .. } => (
+                "1".to_owned(),
+                "Models: this workflow needs 1 that is not installed".to_owned(),
+            ),
+            Status { missing, .. } => (
+                missing.to_string(),
+                format!("Models: this workflow needs {missing} that are not installed"),
+            ),
+        };
+        let hint = frame::hint(&label, &actions::ShowModels);
+        button
+            .w_auto()
+            .px(theme::px_space(tk::Space::Xs))
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(chrome::status_text(said).text_color(theme::color(tk::ColorRole::Foreground)))
+            .aria_label(label)
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
     }
 
     /// The node running now (name, step, bar, ETA); a click pans the canvas to it. With nothing

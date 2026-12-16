@@ -1,4 +1,4 @@
-//! What a workflow needs, when it opens: the models it names that are not installed, each with the
+//! What the workflow on screen needs: the models it names that are not installed, each with the
 //! download sources the workflow recorded (or the origin store knows by hash) and an offer to get it.
 //! A model a plugin declares downloads through the plugin's declaration (the consent dialog shows its
 //! size, source and licence); a Hugging Face or Civitai source or a link is looked up first (size,
@@ -6,8 +6,8 @@
 //! Civitai by its hash (only the hash is sent). Renamed or moved copies are found locally: files of the
 //! same size that are not hashed yet are hashed (nothing leaves the machine).
 //!
-//! The list sits at the top of the downloads card; the rows re-check the registry every few seconds,
-//! so a finished download or a copied-in file marks its row installed.
+//! The list sits at the top of the Models panel. It is read again when the workflow or the model folders
+//! change, so an installed model leaves it.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -16,14 +16,11 @@ use graft_core::sources::{NetworkSettings, Resolution, ResolvedModel, SourceInpu
 use graft_graph::GraphDoc;
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
-use std::{
-    cell::RefCell,
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, sync::Arc};
 
 use super::get;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, text_button};
+use crate::widgets::text_button;
 
 thread_local! {
     static VIEW: RefCell<Option<Entity<Needs>>> = const { RefCell::new(None) };
@@ -34,33 +31,32 @@ pub(super) fn install(cx: &mut App) {
     VIEW.with(|v| *v.borrow_mut() = Some(view));
 }
 
-pub(super) fn view() -> Option<Entity<Needs>> {
+pub(in crate::models) fn view() -> Option<Entity<Needs>> {
     VIEW.with(|v| v.borrow().clone())
 }
 
-/// A workflow was opened: its needs are listed once the engine is there.
-pub(super) fn opened(doc: &GraphDoc, cx: &mut App) {
+/// The workflow on screen, after every change of it.
+pub(super) fn shown(doc: Arc<GraphDoc>, cx: &mut App) {
     if let Some(view) = view() {
         view.update(cx, |n, cx| {
-            n.pending = Some(doc.clone());
-            n.take_pending(cx); // waits for the first render when the engine is not attached yet
-            cx.notify();
+            if n.doc.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &doc)) {
+                n.doc = Some(doc);
+                n.read(cx);
+            }
         });
     }
 }
 
-/// The engine is there now: read the needs of a workflow that opened before it (the card is not drawn while it
-/// has nothing to list, so nothing else would).
-pub(crate) fn settle(cx: &mut App) {
-    if let Some(view) = view()
-        && view.read(cx).pending.is_some()
-        && get::engine(cx).is_some()
-    {
-        view.update(cx, |n, cx| {
-            n.take_pending(cx);
-            cx.notify();
-        });
+/// The model folders changed.
+pub(super) fn refresh(cx: &mut App) {
+    if let Some(view) = view() {
+        view.update(cx, |n, cx| n.read(cx));
     }
+}
+
+/// How many models the workflow on screen needs that are not installed.
+pub(in crate::models) fn count(cx: &App) -> usize {
+    view().map_or(0, |v| v.read(cx).rows.len())
 }
 
 enum Lookup {
@@ -74,24 +70,21 @@ enum Local {
     /// Not looked for (no hash or size recorded), or looked for and not found.
     Idle,
     Searching,
-    Found(String),
 }
 
 struct Row {
     need: Need,
-    installed: bool,
     local: Local,
     lookup: Lookup,
     started: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct Needs {
-    title: String,
+pub(in crate::models) struct Needs {
+    doc: Option<Arc<GraphDoc>>,
     rows: Vec<Row>,
-    pending: Option<GraphDoc>,
-    dismissed: bool,
-    checked: Option<Instant>,
+    /// Bumped by every read; an older one that ends later is dropped.
+    generation: u64,
 }
 
 /// The model folder a reference's kind installs into (the source's guess otherwise).
@@ -110,71 +103,79 @@ fn folder_of(kind: &str) -> Option<&'static str> {
 }
 
 impl Needs {
-    /// Only a list with rows is drawn: a workflow waiting for the engine has nothing to show yet, and a card
-    /// around nothing says nothing.
-    pub(super) fn visible(&self) -> bool {
-        !self.dismissed && !self.rows.is_empty()
+    /// Reads what the workflow needs, off the UI thread. A row that stays keeps its lookup.
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let (Some(engine), Some(doc)) = (get::engine(cx), self.doc.clone()) else {
+            return;
+        };
+        self.generation += 1;
+        let generation = self.generation;
+        let models = engine.models();
+        cx.spawn(async move |this, cx| {
+            let needs = cx
+                .background_executor()
+                .spawn(async move { origins::needs(&doc, &models) })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.generation == generation {
+                    this.set(needs, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
-    fn take_pending(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = get::engine(cx) else {
+    fn set(&mut self, needs: Vec<Need>, cx: &mut Context<Self>) {
+        if needs.is_empty() && self.rows.is_empty() {
             return;
-        };
-        let Some(doc) = self.pending.take() else {
-            return;
-        };
-        let models = engine.models();
-        let needs = origins::needs(&doc, &models);
-        if needs.is_empty() {
-            return; // a workflow with every model installed leaves the list of the last one as it is
         }
-        tracing::info!(
-            "workflow {:?} needs {} model(s) that are not installed",
-            doc.meta.title,
-            needs.len()
-        );
-        self.title = if doc.meta.title.is_empty() {
-            "This workflow".into()
-        } else {
-            doc.meta.title.clone()
-        };
-        self.dismissed = false;
-        self.checked = None;
-        self.rows = needs
-            .into_iter()
-            .map(|need| Row {
-                local: if need.model.sha256.is_some() && need.model.size.is_some() {
+        let mut old = std::mem::take(&mut self.rows);
+        let mut wanted = Vec::new();
+        for need in needs {
+            if let Some(at) = old.iter().position(|r| r.need.model == need.model) {
+                self.rows.push(Row {
+                    need,
+                    ..old.swap_remove(at)
+                });
+                continue;
+            }
+            // A renamed or moved copy: the same-size files not hashed yet are hashed (local only).
+            let search = need.model.sha256.is_some() && need.model.size.is_some();
+            if search {
+                wanted.push(need.model.clone());
+            }
+            self.rows.push(Row {
+                local: if search {
                     Local::Searching
                 } else {
                     Local::Idle
                 },
                 need,
-                installed: false,
                 lookup: Lookup::Idle,
                 started: false,
-            })
-            .collect();
-        // Renamed or moved copies: hash the same-size files not hashed yet (local only).
-        let wanted: Vec<(usize, graft_types::ModelRef)> = self
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| matches!(r.local, Local::Searching))
-            .map(|(i, r)| (i, r.need.model.clone()))
-            .collect();
-        if wanted.is_empty() {
-            return;
+            });
         }
-        let title = self.title.clone();
+        cx.notify();
+        if !wanted.is_empty() {
+            self.find_renamed(wanted, cx);
+        }
+    }
+
+    fn find_renamed(&mut self, wanted: Vec<graft_types::ModelRef>, cx: &mut Context<Self>) {
+        let Some(engine) = get::engine(cx) else {
+            return;
+        };
         crate::rt::call(
             cx,
             async move {
-                let m = models.clone();
+                let models = engine.models();
                 let found = tokio::task::spawn_blocking(move || {
-                    wanted
-                        .into_iter()
-                        .map(|(i, want)| (i, origins::find_renamed(&m, &want).map(|e| e.name)))
-                        .collect::<Vec<_>>()
+                    let find = |want: graft_types::ModelRef| {
+                        let name = origins::find_renamed(&models, &want).map(|e| e.name);
+                        (want, name)
+                    };
+                    wanted.into_iter().map(find).collect::<Vec<_>>()
                 })
                 .await
                 .unwrap_or_default();
@@ -185,43 +186,21 @@ impl Needs {
                 }
                 found
             },
-            move |this, found, cx| {
-                if this.title != title {
-                    return; // another workflow's list replaced this one
-                }
-                for (i, name) in found {
-                    if let Some(row) = this.rows.get_mut(i) {
-                        row.local = match name {
-                            Some(n) => {
-                                tracing::info!("found {} as {n} by its hash", row.need.model.name);
-                                Local::Found(n)
-                            }
-                            None => Local::Idle,
-                        };
+            |this, found, cx| {
+                for (want, name) in found {
+                    let Some(row) = this.rows.iter_mut().find(|r| r.need.model == want) else {
+                        continue;
+                    };
+                    row.local = Local::Idle;
+                    if let Some(name) = name {
+                        tracing::info!("found {} as {name} by its hash", want.name);
                     }
                 }
-                this.checked = None;
+                // A copy that was found is installed: its row goes.
+                this.read(cx);
                 cx.notify();
             },
         );
-    }
-
-    /// Marks the rows whose model is installed now (every few seconds).
-    fn recheck(&mut self, cx: &App) {
-        if self
-            .checked
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
-        {
-            return;
-        }
-        self.checked = Some(Instant::now());
-        let Some(engine) = get::engine(cx) else {
-            return;
-        };
-        let models = engine.models();
-        for row in &mut self.rows {
-            row.installed = origins::state(&models, &row.need.model).is_none();
-        }
     }
 
     fn lookup(&mut self, ix: usize, input: SourceInput, cx: &mut Context<Self>) {
@@ -256,16 +235,14 @@ impl Needs {
                 {
                     Ok(Ok(Resolution::Ready { model })) => Ok(model),
                     Ok(Ok(Resolution::Choose { repo, .. })) => Err(format!(
-                        "{repo} has several files; install the one you want under Get models"
+                        "{repo} has several files; install the one you want under Install by link"
                     )),
                     Ok(Err(e)) => Err(e.message),
                     Err(e) => Err(format!("the lookup failed: {e}")),
                 }
             },
             move |this, answer, cx| {
-                if let Some(row) = this.rows.get_mut(ix)
-                    && row.need.model.name == name
-                {
+                if let Some(row) = this.rows.iter_mut().find(|r| r.need.model.name == name) {
                     row.lookup = match answer {
                         Ok(mut model) => {
                             if let Some(folder) = folder_of(row.need.model.kind.as_str()) {
@@ -323,23 +300,10 @@ impl Needs {
         };
         let m = &row.need.model;
         let size = m.size.map(size_label).unwrap_or_default();
-        let state = if row.installed {
-            match &row.local {
-                Local::Found(n) => (format!("Found as {n}"), tk::ColorRole::Ok),
-                _ => ("Installed".to_owned(), tk::ColorRole::Ok),
-            }
-        } else {
-            match (&row.local, row.need.state) {
-                (Local::Searching, _) => (
-                    "Looking for a renamed copy…".to_owned(),
-                    tk::ColorRole::Muted,
-                ),
-                (_, NeedState::Different) => (
-                    "A different file has this name".to_owned(),
-                    tk::ColorRole::Warn,
-                ),
-                _ => ("Not installed".to_owned(), tk::ColorRole::Warn),
-            }
+        let state = match (&row.local, row.need.state) {
+            (Local::Searching, _) => "Looking for a renamed copy…",
+            (_, NeedState::Different) => "A different file has this name",
+            _ => "Not installed",
         };
         let models = get::engine(cx).map(|e| e.models());
         let plugin = models.as_ref().and_then(|m| row.need.plugin(m));
@@ -359,13 +323,13 @@ impl Needs {
             .justify_end()
             .gap(theme::px_space(tk::Space::S));
         let mut details = None;
-        if !row.installed && row.need.state == NeedState::Different {
+        if row.need.state == NeedState::Different {
             // Downloading would replace the installed file of the same name: never offered.
             details = Some(small(
                 "The workflow runs with the installed file (a warning says so); Locate in the node's hover card picks another.".into(),
                 tk::ColorRole::Faint,
             ));
-        } else if !row.installed {
+        } else {
             if let Some((p, model)) = plugin {
                 actions = actions.child(
                     text_button(("need-declared", ix), "Download", true, !row.started).on_click(
@@ -480,7 +444,6 @@ impl Needs {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(chip(m.kind.as_str().to_owned(), tk::ColorRole::Accent))
                     .child(
                         div()
                             .flex_1()
@@ -488,8 +451,8 @@ impl Needs {
                             .overflow_hidden()
                             .text_ellipsis()
                             .whitespace_nowrap()
-                            .type_role(tk::TypeRole::UiSmallStrong)
-                            .child(m.name.clone()),
+                            .type_role(tk::TypeRole::Ui)
+                            .child(m.name.rsplit('/').next().unwrap_or(&m.name).to_owned()),
                     )
                     .child(
                         div()
@@ -499,7 +462,10 @@ impl Needs {
                             .child(size),
                     ),
             )
-            .child(small(state.0, state.1))
+            .child(small(
+                format!("{} · {state}", crate::display::words(m.kind.as_str())),
+                tk::ColorRole::Muted,
+            ))
             .child(small(sources, tk::ColorRole::Faint))
             .children(details)
             .child(actions)
@@ -508,67 +474,16 @@ impl Needs {
 
 impl Render for Needs {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.take_pending(cx);
-        if !self.visible() || self.rows.is_empty() {
-            return div();
-        }
-        self.recheck(cx);
         let offline = NetworkSettings::load().offline;
-        let missing = self.rows.iter().filter(|r| !r.installed).count();
-        let line = if missing == 0 {
-            "Every model it needs is installed now.".to_owned()
-        } else {
-            format!(
-                "{missing} model{} not installed. Get {} here, or use Locate in the node's hover card.",
-                if missing == 1 { " is" } else { "s are" },
-                if missing == 1 { "it" } else { "them" }
-            )
-        };
-        let mut list = div()
-            .id("workflow-needs-list")
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .max_h(theme::px_size(tk::Size::ModelsDetailHeight))
-            .overflow_y_scroll();
-        for ix in 0..self.rows.len() {
-            list = list.child(self.render_row(ix, &self.rows[ix], offline, cx));
-        }
+        let rows: Vec<Div> = (0..self.rows.len())
+            .map(|ix| self.render_row(ix, &self.rows[ix], offline, cx))
+            .collect();
         div()
             .flex()
             .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .type_role(tk::TypeRole::Title)
-                                    .child(format!("{} needs models", self.title)),
-                            )
-                            .child(
-                                div()
-                                    .type_role(tk::TypeRole::UiSmall)
-                                    .text_color(theme::color(tk::ColorRole::Muted))
-                                    .child(line),
-                            ),
-                    )
-                    .child(
-                        text_button("workflow-needs-close", if missing == 0 { "Done" } else { "Not now" }, false, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.dismissed = true;
-                                cx.notify();
-                            })),
-                    ),
-            )
+            .gap(theme::px_space(tk::Space::M))
+            .px(crate::rows::inset())
+            .pb(theme::px_space(tk::Space::M))
             .when(offline, |d| {
                 d.child(
                     div()
@@ -578,6 +493,45 @@ impl Render for Needs {
                 )
             })
             .children(get::target(cx))
-            .child(list)
+            .children(rows)
+    }
+}
+
+/// The workflow on screen needs checkpoints of these names, for the tests.
+#[cfg(test)]
+pub(in crate::models) fn preset(names: &[&str], cx: &mut App) {
+    let needs = names.iter().map(|name| Need {
+        model: serde_json::from_value(serde_json::json!({"name": name, "kind": "checkpoint"}))
+            .expect("a model reference"),
+        state: NeedState::Missing,
+        sources: Vec::new(),
+    });
+    let needs = needs.collect();
+    if let Some(view) = view() {
+        view.update(cx, |n, cx| n.set(needs, cx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[gpui_kit::test]
+    fn a_model_that_is_still_missing_keeps_its_lookup(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            install(cx);
+            preset(&["a", "b"], cx);
+            let view = view().expect("installed");
+            view.update(cx, |n, _| {
+                n.rows[1].lookup = Lookup::Failed("no such file".into())
+            });
+            preset(&["b", "c"], cx);
+            let rows = &view.read(cx).rows;
+            let names: Vec<&str> = rows.iter().map(|r| r.need.model.name.as_str()).collect();
+            assert_eq!(names, ["b", "c"]);
+            assert!(matches!(rows[0].lookup, Lookup::Failed(_)));
+            assert!(matches!(rows[1].lookup, Lookup::Idle));
+        });
     }
 }

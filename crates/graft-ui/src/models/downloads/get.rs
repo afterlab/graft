@@ -1,9 +1,10 @@
-//! Get models, in the downloads card: the starter models per family (`graft_core::sources::starters`),
-//! offered on first run while there is no model yet and in the Models window, and install by Hugging
-//! Face repo or link, Civitai version or link, or any HTTPS link. A lookup asks the source first (name,
-//! size, source, licence, gated); clicking Download is the consent. Files go through Graft's downloader
-//! (`graft_core::download`) into Graft's model folder, then the registry is rescanned.
+//! Get models, the end of the Models panel's list: the starter models per family that are not installed
+//! (`graft_core::sources::starters`), and install by Hugging Face repo or link, Civitai version or link,
+//! or any HTTPS link. A lookup asks the source first (name, size, source, licence, gated); clicking
+//! Download is the consent. Files go through Graft's downloader (`graft_core::download`) into Graft's
+//! model folder, then the registry is rescanned.
 
+use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -11,26 +12,25 @@ use graft_core::download as installer;
 use graft_core::sources::{
     self, Auth, CIVITAI_KEY_ACCOUNT, Host, NetworkSettings, Resolution, ResolvedModel, SourceInput,
 };
-use graft_core::{CredentialStore, HF_TOKEN_ACCOUNT, LocalEngine, ModelQuery};
+use graft_core::{CredentialStore, EngineEvent, HF_TOKEN_ACCOUNT, LocalEngine};
 use graft_registry::download::{DownloadProgress, DownloadState};
 use graft_tokens as tk;
 use graft_types::Sha256;
 use graft_types::fs_util::size_label;
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     collections::HashMap,
     rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
 };
 
 use super::{Actions, DownloadItem, item_row};
-use crate::bridge::EngineBridge;
+use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, text_button};
+use crate::widgets::text_button;
 
 thread_local! {
     static VIEW: RefCell<Option<Entity<GetModels>>> = const { RefCell::new(None) };
@@ -40,19 +40,32 @@ thread_local! {
 pub(super) fn install(cx: &mut App) {
     let view = cx.new(|_| GetModels::default());
     VIEW.with(|v| *v.borrow_mut() = Some(view));
+    BRIDGE.with(|b| *b.borrow_mut() = None);
 }
 
-pub(super) fn view() -> Option<Entity<GetModels>> {
+pub(in crate::models) fn view() -> Option<Entity<GetModels>> {
     VIEW.with(|v| v.borrow().clone())
 }
 
-pub(super) fn set_bridge(bridge: &Entity<EngineBridge>) {
-    BRIDGE.with(|b| {
-        let mut b = b.borrow_mut();
-        if b.is_none() {
-            *b = Some(bridge.clone());
+/// The bridge the downloads go through (the first one stays). What is offered and what the workflow needs
+/// follow the model folders from then on.
+pub(super) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
+    if self::bridge().is_some() {
+        return;
+    }
+    BRIDGE.with(|b| *b.borrow_mut() = Some(bridge.clone()));
+    cx.subscribe(bridge, |_, event: &BridgeEvent, cx| {
+        if matches!(*event.0, EngineEvent::ModelsChanged) {
+            if let Some(view) = view() {
+                view.update(cx, |v, cx| {
+                    v.installed.borrow_mut().clear();
+                    cx.notify();
+                });
+            }
+            super::needs::refresh(cx);
         }
-    });
+    })
+    .detach();
 }
 
 pub(super) fn bridge() -> Option<Entity<EngineBridge>> {
@@ -86,7 +99,9 @@ const ROW_BASE: usize = 10_000;
 pub(super) const NO_ENGINE: &str =
     "Installing models needs Graft's own engine; this window is attached to another one.";
 
+#[derive(Default)]
 enum Lookup {
+    #[default]
     Idle,
     Busy,
     Found(Resolution),
@@ -104,8 +119,10 @@ struct Install {
     cancel: Arc<AtomicBool>,
 }
 
+#[derive(Default)]
 pub(crate) struct GetModels {
-    expanded: bool,
+    /// What the panel's search field holds, in lower case.
+    query: String,
     input: Option<Entity<InputState>>,
     subscriptions: Vec<Subscription>,
     folder: usize,
@@ -115,26 +132,6 @@ pub(crate) struct GetModels {
     installed: RefCell<HashMap<String, bool>>,
     /// What changing the download folder said.
     target_said: Option<(String, tk::ColorRole)>,
-    /// First run (nothing installed, the offer not answered), re-read every few seconds.
-    first_run: Cell<Option<(bool, Instant)>>,
-    dismissed: bool,
-}
-
-impl Default for GetModels {
-    fn default() -> Self {
-        Self {
-            expanded: false,
-            input: None,
-            subscriptions: Vec::new(),
-            folder: 0,
-            lookup: Lookup::Idle,
-            installs: Vec::new(),
-            installed: RefCell::new(HashMap::new()),
-            target_said: None,
-            first_run: Cell::new(None),
-            dismissed: false,
-        }
-    }
 }
 
 /// The secrets a step may use, from the OS keychain (a keychain error reads as "none").
@@ -240,32 +237,38 @@ impl GetModels {
         .detach();
     }
 
-    fn running(&self) -> bool {
-        self.installs
+    /// The downloads started here that are on their way.
+    pub(super) fn items(&self) -> impl Iterator<Item = &DownloadItem> {
+        self.installs.iter().map(|i| &i.item)
+    }
+
+    /// Their rows in the panel.
+    pub(super) fn rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        (0..self.installs.len())
+            .map(|ix| {
+                let actions = self.actions(ix, cx);
+                item_row(ROW_BASE + ix, &self.installs[ix].item, actions)
+            })
+            .collect()
+    }
+
+    pub(in crate::models) fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        if self.query != query {
+            self.query = query.to_owned();
+            cx.notify();
+        }
+    }
+
+    /// The starters on offer: not installed, and matching the search.
+    pub(in crate::models) fn offers(&self, cx: &App) -> Vec<&'static sources::starters::Starter> {
+        sources::starters()
             .iter()
-            .any(|i| !i.item.finished && !i.item.failed)
-    }
-
-    /// The first-run offer is open: no model in the registry and the offer not answered yet.
-    fn first_run_open(&self, cx: &App) -> bool {
-        if self.dismissed {
-            return false;
-        }
-        if let Some((open, at)) = self.first_run.get()
-            && at.elapsed() < Duration::from_secs(3)
-        {
-            return open;
-        }
-        let open = !sources::starters::seen()
-            && engine(cx).is_some_and(|e| e.models().list(&ModelQuery::default()).is_empty());
-        self.first_run.set(Some((open, Instant::now())));
-        open
-    }
-
-    /// Shown in the downloads card: with the Models window, on first run, or while one of its
-    /// downloads runs.
-    pub(super) fn visible(&self, models_open: bool, cx: &App) -> bool {
-        models_open || self.running() || self.first_run_open(cx)
+            .filter(|s| {
+                let text = format!("{} {} {}", s.title, s.family, s.description).to_lowercase();
+                self.query.split_whitespace().all(|w| text.contains(w))
+            })
+            .filter(|s| !self.starter_installed(&s.id, cx))
+            .collect()
     }
 
     fn starter_installed(&self, id: &str, cx: &App) -> bool {
@@ -449,7 +452,6 @@ impl GetModels {
                     p.done_bytes = p.total_bytes;
                 }
                 self.installed.borrow_mut().clear();
-                self.first_run.set(None);
             }
             Msg::Done(Err(e)) => {
                 item.failed = true;
@@ -492,8 +494,7 @@ impl GetModels {
             return i.clone();
         }
         let state = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("owner/name, a Civitai link or version, or an https link")
+            InputState::new(window, cx).placeholder("Hugging Face repo, Civitai link or https link")
         });
         self.subscriptions.push(cx.subscribe_in(
             &state,
@@ -510,8 +511,7 @@ impl GetModels {
 
     fn render_starters(&self, cx: &mut Context<Self>) -> Div {
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::S));
-        for (ix, s) in sources::starters().iter().enumerate() {
-            let installed = self.starter_installed(&s.id, cx);
+        for (ix, s) in self.offers(cx).into_iter().enumerate() {
             let key = format!("starter:{}", s.id);
             let busy = self
                 .installs
@@ -522,21 +522,11 @@ impl GetModels {
                 .as_ref()
                 .map(|l| l.name.clone())
                 .unwrap_or_default();
-            let (label, primary, enabled) = match (installed, busy) {
-                (true, _) => ("Installed", false, false),
-                (_, true) => ("Downloading", false, false),
-                _ => ("Download", true, true),
-            };
-            let id = s.id.clone();
-            let button = text_button(("starter-get", ix), label, primary, enabled).on_click(
-                cx.listener(move |this, _, _, cx| {
-                    if let Some(s) = sources::starters().iter().find(|s| s.id == id) {
-                        sources::starters::mark_seen();
-                        let model = s.resolved(&NetworkSettings::load());
-                        this.start(model, cx);
-                    }
-                }),
-            );
+            let label = if busy { "Downloading" } else { "Download" };
+            let button =
+                text_button(("starter-get", ix), label, false, !busy).on_click(cx.listener(
+                    move |this, _, _, cx| this.start(s.resolved(&NetworkSettings::load()), cx),
+                ));
             list = list.child(
                 div()
                     .flex()
@@ -551,20 +541,10 @@ impl GetModels {
                             .gap(theme::px_space(tk::Space::Xxs))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(theme::px_space(tk::Space::S))
-                                    .child(chip(s.family.clone(), tk::ColorRole::Accent))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .text_ellipsis()
-                                            .whitespace_nowrap()
-                                            .type_role(tk::TypeRole::UiSmallStrong)
-                                            .child(s.title.clone()),
-                                    ),
+                                    .min_w_0()
+                                    .truncate()
+                                    .type_role(tk::TypeRole::Ui)
+                                    .child(s.title.clone()),
                             )
                             .child(
                                 div()
@@ -727,117 +707,66 @@ impl GetModels {
 
 impl Render for GetModels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let first = self.first_run_open(cx);
-        let expanded = self.expanded || first;
-        let listed = super::needs::view().is_some_and(|v| v.read(cx).visible());
-        let target = if expanded && !listed {
-            target_row(cx.entity(), self.target_said.clone(), cx)
-        } else {
-            None
-        };
-        let small = |s: &'static str, ink: tk::ColorRole| {
-            div()
-                .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(ink))
-                .child(s)
-        };
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().type_role(tk::TypeRole::Title).child("Get models"))
-                    .child(small(
-                        if first {
-                            "No models yet. Start with one of these, or install one by link."
-                        } else {
-                            "Starter models per family, or install by Hugging Face repo, Civitai or link."
-                        },
-                        tk::ColorRole::Muted,
-                    )),
-            )
-            .when(first, |d| {
-                d.child(text_button("get-models-later", "Not now", false, true).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        sources::starters::mark_seen();
-                        this.dismissed = true;
-                        this.expanded = false;
-                        cx.notify();
-                    },
-                )))
-            })
-            .when(!first, |d| {
-                d.child(
-                    text_button("get-models-toggle", if expanded { "Hide" } else { "Show" }, false, true)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.expanded = !this.expanded;
-                            cx.notify();
-                        })),
-                )
-            });
-        let mut body = div()
-            .id("get-models-body")
+        let listed = super::needs::count(cx) > 0;
+        let target = (!listed)
+            .then(|| target_row(cx.entity(), self.target_said.clone(), cx))
+            .flatten();
+        let body = div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::M))
-            .max_h(theme::px_size(tk::Size::ModelsDetailHeight))
-            .overflow_y_scroll();
-        if expanded {
-            let input = self.ensure_input(window, cx);
-            let mut kinds = div()
+            .px(crate::rows::inset())
+            .pb(theme::px_space(tk::Space::M))
+            .children(target)
+            .child(self.render_starters(cx));
+        // A search looks for names; the link field is not one of them.
+        if !self.query.trim().is_empty() {
+            return body;
+        }
+        let input = self.ensure_input(window, cx);
+        // Where a looked-up file goes is asked once there is one.
+        let kinds = matches!(self.lookup, Lookup::Found(Resolution::Ready { .. })).then(|| {
+            let kinds = FOLDERS.iter().enumerate().map(|(ix, (_, label))| {
+                text_button(("source-folder", ix), *label, ix == self.folder, true).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.folder = ix;
+                        cx.notify();
+                    }),
+                )
+            });
+            div()
                 .flex()
                 .flex_wrap()
-                .gap(theme::px_space(tk::Space::Xxs));
-            for (ix, (_, label)) in FOLDERS.iter().enumerate() {
-                kinds = kinds.child(
-                    text_button(("source-folder", ix), *label, ix == self.folder, true).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.folder = ix;
-                            cx.notify();
-                        }),
-                    ),
-                );
-            }
-            body = body
-                .child(crate::widgets::section_title("Starter models"))
-                .child(self.render_starters(cx))
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xxs))
+                .child(
+                    div()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child("Install as"),
+                )
+                .children(kinds)
+        });
+        let look = !matches!(self.lookup, Lookup::Busy);
+        body.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::S))
                 .child(crate::widgets::section_title("Install by link"))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(theme::px_space(tk::Space::S))
-                        .child(div().flex_1().min_w_0().child(Input::new(&input)))
+                        .child(div().flex_1().min_w_0().child(Input::new(&input).small()))
                         .child(
-                            text_button("source-lookup", "Look up", true, !matches!(self.lookup, Lookup::Busy))
+                            text_button("source-lookup", "Look up", false, look)
                                 .on_click(cx.listener(|this, _, _, cx| this.lookup_text(cx))),
                         ),
                 )
-                .child(small(
-                    "A Hugging Face repo (owner/name, or a link to one file), a Civitai model link or version number, or any https link to one file.",
-                    tk::ColorRole::Faint,
-                ))
-                .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).child(small("Install as", tk::ColorRole::Muted)).child(kinds))
-                .children(self.render_found(cx));
-        }
-        let mut rows = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
-        let has_rows = !self.installs.is_empty();
-        for ix in 0..self.installs.len() {
-            let actions = self.actions(ix, cx);
-            rows = rows.child(item_row(ROW_BASE + ix, &self.installs[ix].item, actions));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(header)
-            .children(target)
-            .when(expanded, |d| d.child(body))
-            .when(has_rows, |d| d.child(rows))
+                .children(kinds)
+                .children(self.render_found(cx)),
+        )
     }
 }

@@ -152,7 +152,10 @@ impl PanelSet {
             ModelsEvent::Download { plugin, model } => {
                 note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
             }
-            ModelsEvent::Picked(_) | ModelsEvent::Info(_) | ModelsEvent::Closed => {}
+            ModelsEvent::Picked(_)
+            | ModelsEvent::Info(_)
+            | ModelsEvent::Unload(..)
+            | ModelsEvent::Closed => {}
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
@@ -168,11 +171,13 @@ impl PanelSet {
         .detach();
         let workspace = cx.new(|cx| Workspace::new(graph.clone(), cx));
         let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), cx));
-        // The list shows where the workflow on screen is.
+        // The list shows where the workflow on screen is, and the Models panel what it needs.
         let list = workflows.clone();
         let follow = move |graph: &Entity<CanvasView>, cx: &mut App| {
             let (path, title) = graph.read(cx).current_file();
             list.update(cx, |panel, cx| panel.set_current(path, title, cx));
+            let (doc, _) = graph.read(cx).current_workflow();
+            crate::models::downloads::workflow_shown(doc, cx);
         };
         follow(&graph, cx);
         cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {
