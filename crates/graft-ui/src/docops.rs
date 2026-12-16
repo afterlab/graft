@@ -57,12 +57,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The notice over the start screen, which covers the canvas at `canvas` (window coordinates).
-    pub(crate) fn start_notice_toast(&self, canvas: Bounds<Pixels>) -> Option<AnyElement> {
+    /// The notice over the start screen, which covers the canvas.
+    pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
         let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
         Some(crate::canvas::notice_toast(
             text,
-            crate::models::toast_lift(canvas, crate::theme::px_space(graft_tokens::Space::L)),
+            crate::theme::px_space(graft_tokens::Space::L),
         ))
     }
 

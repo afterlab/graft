@@ -59,8 +59,11 @@ a first set of project and batch features.
   Folder field: empty saves where the project or Preferences say, which the field shows; type a folder or pick one to save
   somewhere else. A relative folder is inside the outputs folder, a missing one is made, and Outputs lists what Graft wrote
   there. It works over MCP and with `--set` too ([Workflows](docs/workflows.md#where-outputs-go)).
-- **Where models are downloaded.** Get models and the list of models a workflow needs show "Downloads to" with the folder,
-  and Change… sets another one.
+- **Where models are downloaded.** The Models panel shows "Downloads to" with the folder, and Change… sets another one.
+- **Models in the right sidebar.** Models is a tab beside Outputs (Ctrl+5) with one list and one search: what the workflow on
+  screen needs, downloads, the models loaded now with Unload and Free VRAM, everything installed by kind, and what can be
+  downloaded, by name or by link. A click shows a model's details in the same place, with Move to Trash for any model.
+  Storage, Rescan and the model folders are in its ⋮ menu ([Models](docs/models.md#the-models-panel)).
 - **Workflow tabs.** A single click in the Workflows panel shows a workflow in one preview tab that the next click reuses,
   until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
   from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
@@ -100,6 +103,8 @@ a first set of project and batch features.
   Refresh are in its ⋮ menu, and the rest of an output's actions are in the ⋮ button under its picture and the right
   click menu. Restore Graph and Reuse Seed are gone: drop the picture on the canvas or use File > Import Workflow
   from PNG to get its workflow back.
+- The floating Models window and the Get models card over the canvas are gone. A workflow with missing models says so on its
+  nodes and with a number beside the Models button of the status bar, which also shows how far a download is.
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
 - In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft

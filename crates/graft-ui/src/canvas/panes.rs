@@ -33,8 +33,8 @@ pub(super) fn panel() -> Div {
 }
 
 /// The notice toast, centred at the bottom of its container and `bottom` above its edge (the shell shows it
-/// over the start screen too). Painted deferred, above the side cards (the model downloads card in a small window),
-/// below menus.
+/// over the start screen too). Painted deferred, below
+/// menus.
 pub(crate) fn notice_toast(text: SharedString, bottom: Pixels) -> AnyElement {
     deferred(toast_body(text, bottom)).with_priority(7).into_any_element()
 }

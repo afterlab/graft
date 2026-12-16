@@ -61,7 +61,7 @@ The header decides the architecture in both layouts; the folder only decides the
 never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
-downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
+downloaded models go. In the app, an empty Models panel or model picker has Open folder for it (the
 subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
@@ -81,6 +81,25 @@ A model is named by its path inside its folder, as `graft models list` prints it
 capabilities and the rule that matched. Files are hashed (SHA-256) when a run first needs them; workflows
 record the hash, so a renamed or moved file is still found.
 
+## The Models panel
+
+Models is a tab of the right sidebar, beside Outputs (Ctrl+5, or its button at the right end of the status bar). One list, with one
+search over it, has these groups; one with nothing in it does not show:
+
+- **Needed by this workflow**: the models the workflow on screen names that are not installed, with the download sources it
+  recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
+  in the status bar counts them.
+- **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
+- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results.
+- **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
+  after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
+  a right click has the same actions.
+- **Available to download**: starter models for each family, models plugins declare, and a field for a Hugging Face, Civitai or
+  https link. "Downloads to" names the folder, and Change… sets another one.
+
+The ⋮ menu of the panel has Rescan, Storage (disk use, files that are there twice, and the model folders of a ComfyUI or
+Automatic1111 install to add) and Model folders…, which opens Preferences.
+
 ## Pickle files
 
 Some model formats (`.pt`, `.pth`, `.ckpt`) are Python pickles, which can run code when loaded. Graft loads
@@ -91,8 +110,8 @@ needed. Only load pickle files you trust.
 ## Models that plugins declare
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
-shows them as "Available to download" in the model picker and in Window > Models, each with its size, source and
-licence; Download there (and Retry on the downloads card) starts it without a second question. A download a
+shows them as "Available to download" in the model picker and in the Models panel, each with its size, source and
+licence; Download there (and Retry under Downloads) starts it without a second question. A download a
 plugin or an agent asks for shows the approval dialog, with Download as the default button. From the command line:
 
 ```sh
@@ -101,7 +120,7 @@ graft models declared
 
 `graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
-folder, Change… beside "Downloads to" in the app's model cards, or `download_dir` under `[models]`; a folder set in the app is used
+folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
 built-in packs declares a model, so this matters only with plugins that do.

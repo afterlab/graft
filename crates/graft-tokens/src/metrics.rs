@@ -180,9 +180,7 @@ pub enum Size {
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
     ViewerMetaMax,
-    /// The Models window: the list and the details pane beside it.
-    ModelsDialogWidth,
-    /// The details pane of the Models window.
+    /// Widest text of a tooltip.
     ModelsInfoWidth,
     /// Width of the model details sheet.
     ModelsDetailWidth,
@@ -294,7 +292,6 @@ pub fn size(s: Size) -> f32 {
         StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
-        ModelsDialogWidth => 940.0,
         ModelsInfoWidth => 420.0,
         ModelsDetailWidth => 450.0,
         ModelsDetailHeight => 480.0,

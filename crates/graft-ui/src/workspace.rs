@@ -76,7 +76,7 @@ impl Render for Workspace {
             .shell
             .as_ref()
             .and_then(|(shell, _)| shell.upgrade())
-            .map(|shell| shell.read(cx).over_canvas(self.canvas_bounds.get()))
+            .map(|shell| shell.read(cx).over_canvas())
             .unwrap_or_default();
         let bounds = self.canvas_bounds.clone();
         div()

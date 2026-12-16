@@ -75,7 +75,7 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/models.jpg" alt="The Models window over the canvas, listing an SDXL checkpoint, FLUX diffusion models, text encoders and a VAE with their architecture, format, size and hash">
+      <img src="docs/images/models.jpg" alt="Models, listing an SDXL checkpoint, FLUX diffusion models, text encoders and a VAE with their architecture, format, size and hash">
       <br><sub><b>Models.</b> What Graft found in your folders, read from the file headers: family, format, size and
       hash.</sub>
     </td>

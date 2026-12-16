@@ -183,13 +183,13 @@ impl EngineBridge {
     }
 
     /// Downloads a model a plugin declares: the engine asks for consent (the approval dialog shows the
-    /// size, source and licence), then progress arrives as events and fills the downloads card.
+    /// size, source and licence), then progress arrives as events, for the Models panel.
     pub fn download_model(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         self.download(plugin, model, false, cx);
     }
 
-    /// The Models window's Download button (its row showed the size, source and licence) and the
-    /// downloads card's Retry: the click is the consent, so no second dialog asks again.
+    /// The Models panel's Download button (its row showed the size, source and licence) and the
+    /// Retry of a download: the click is the consent, so no second dialog asks again.
     pub fn download_model_clicked(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         self.download(plugin, model, true, cx);
     }

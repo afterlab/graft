@@ -1,4 +1,4 @@
-//! Changing the outputs folder and the download folder from the window (Preferences, the downloads card):
+//! Changing the outputs folder and the download folder from the window (Preferences, the Models panel):
 //! checked first, used at once, kept in the user's config file.
 
 use gpui_kit::{App, PathPromptOptions, Task};

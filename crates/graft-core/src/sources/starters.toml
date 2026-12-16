@@ -1,5 +1,5 @@
-# Starter models per family: the first files a fresh install needs to make an image. Shown on first run
-# and in the Models window (Get models). Every file is pinned to a commit with its size and sha256 from
+# Starter models per family: the first files a fresh install needs to make an image. Shown in
+# the Models panel under Available to download. Every file is pinned to a commit with its size and sha256 from
 # the Hugging Face API, so the downloader verifies it. Only ungated repos: no token needed.
 #
 # folder: the ComfyUI-style subfolder of Graft's model folder the file goes in (it decides the kind).
