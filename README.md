@@ -63,13 +63,13 @@ revenue; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Kor
 ## A look inside
 
 <p align="center">
-  <img src="docs/images/outputs.jpg" alt="The Outputs panel with a selected picture of a fox in the snow and thumbnails of earlier results" width="100%">
+  <img src="docs/images/outputs.jpg" alt="The Outputs panel: a selected clip of a fox in the snow with its controls and details, and thumbnails of earlier pictures" width="60%">
   <br><sub><b>Outputs</b> keeps every picture, clip and sound you made.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/models.jpg" alt="The list of installed models beside the canvas, each with its family, format and size" width="80%">
-  <br><sub><b>Models</b> shows what is installed and what each file is.</sub>
+  <img src="docs/images/models.jpg" alt="The Models panel: the installed models by kind with their size, and starter models to download with their size and licence" width="60%">
+  <br><sub><b>Models</b> shows what is loaded and installed, and downloads starter models.</sub>
 </p>
 
 ## Download

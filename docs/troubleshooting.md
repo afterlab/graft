@@ -2,8 +2,8 @@
 
 ## Where things are
 
-Edit > Preferences… > General shows the folders this copy of Graft uses (data, wildcards, outputs), each with
-Open Folder.
+Edit > Preferences… > General shows the folders this copy of Graft uses (workflows, outputs, data, wildcards), each with
+Open Folder. The model folders are on the Models page, and Open Logs is under Python and Media.
 
 | What | Linux | Windows |
 |---|---|---|
@@ -81,8 +81,8 @@ affected. To restore the values:
   the `recovery` folder do not help: they hold the workflow as it was last open, with the damage.
 
 **Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
-fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF
-or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
+fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config
+(Open config.toml at the top of Preferences), use GGUF or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
 
 **Graft uses a lot of system memory.** Click the RAM reading in the status bar: the card shows the RAM in use over the last ten
 minutes and the models held. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config

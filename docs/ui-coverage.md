@@ -11,7 +11,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
 | `graft run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `--count` is the widget's count (the number field; Run > Run Count…). The widget's Stop, Run > Cancel Run (Ctrl+.) or Esc on the canvas stops it. `--attach` is the app itself. |
 | `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
-| `graft mcp` | Preferences > Agents and Approvals: the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
+| `graft mcp` | Preferences > Agents and Approvals: the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is connected, and the switch Allow agents. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
 | `graft nodes describe` | The hover card of a node type in the palette, and of a placed node (ports, types, defaults). |
 | `graft models list` | The Models panel (Ctrl+5) and the model picker of a loader node. |
