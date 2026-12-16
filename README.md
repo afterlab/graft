@@ -39,12 +39,12 @@ a workflow, press Run, and the result appears on the canvas.
 
 These work out of the box: each one was run with a workflow that ships with Graft.
 
-| | |
+| Makes | Models |
 |---|---|
-| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev <sup>NC</sup> · FLUX.1 Krea dev <sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B <sup>NC</sup> · FLUX.2 dev <sup>NC</sup> · FLUX 3 Image Klein and Klein Base <sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo <sup>NC</sup> · Krea 2 Turbo and Raw <sup>R</sup> · Anima <sup>NC</sup> · MOSS-Image SFT · MiniMax H3-Image <sup>R</sup> |
-| **Image editing** | FLUX.1 Kontext dev <sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and by reference picture: FLUX.2 klein 4B, FLUX 3 Image Klein <sup>NC</sup>, Qwen-Image 2.1 Turbo <sup>NC</sup>, MiniMax H3-Image <sup>R</sup>; with an edit LoRA: Krea 2 Turbo <sup>R</sup>, MOSS-Image SFT |
-| **Video** | Wan 2.1 T2V 1.3B, I2V 14B and FLF2V 14B · Wan 2.2 TI2V 5B and I2V A14B · HunyuanVideo 1.5 <sup>R</sup> |
-| **Video with sound** | LTX-2.5 <sup>R</sup> · MiniMax H3 <sup>R</sup> |
+| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev<sup>NC</sup> · FLUX.1 Krea dev<sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B<sup>NC</sup> · FLUX.2 dev<sup>NC</sup> · FLUX 3 Image Klein and Klein Base<sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo<sup>NC</sup> · Krea 2 Turbo and Raw<sup>R</sup> · Anima<sup>NC</sup> · MOSS-Image SFT · MiniMax H3-Image<sup>R</sup> |
+| **Image editing** | FLUX.1 Kontext dev<sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and from the row above FLUX.2 klein 4B, FLUX 3 Image Klein, Qwen-Image 2.1 Turbo, Krea 2 Turbo, MOSS-Image SFT, MiniMax H3-Image |
+| **Video** | Wan 2.1 T2V 1.3B, I2V 14B and FLF2V 14B · Wan 2.2 TI2V 5B and I2V A14B · HunyuanVideo 1.5<sup>R</sup> |
+| **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> |
 | **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B |
 | **Talking people** | Wan 2.2 S2V 14B · HuMo 1.7B and 17B · InfiniteTalk |
 
@@ -52,7 +52,7 @@ And around them:
 
 - **LoRA** in the common file formats, one or several at once.
 - **ControlNet** for SD 1.5, SDXL, Z-Image Turbo, Qwen-Image, Qwen-Image 2.1, FLUX.2 dev, Anima and MiniMax H3.
-- **Keep a face:** InstantID (SDXL) and PuLID (SDXL and FLUX.1 dev) <sup>NC</sup>.
+- **Keep a face:** InstantID (SDXL) and PuLID (SDXL and FLUX.1 dev)<sup>NC</sup>.
 - **Select and cut out:** SAM 3, face and person detectors, BiRefNet background removal.
 - **Finish:** upscaling, face repair, and smoother video with RIFE or FILM.
 
@@ -74,7 +74,7 @@ revenue; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Kor
 
 ## Download
 
-| | |
+| System | File |
 |---|---|
 | **Windows 10 or 11** | [graft-app-win-Setup.exe](https://github.com/afterlab/graft/releases/latest/download/graft-app-win-Setup.exe) |
 | **Linux** | [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage) |
