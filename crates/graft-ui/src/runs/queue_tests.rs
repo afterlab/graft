@@ -221,6 +221,18 @@ fn the_runs_of_a_batch_are_one_row(cx: &mut TestAppContext) {
         assert_eq!(p.waiting, [vec![job("c"), job("d")]]);
         assert_eq!(p.lines.last(), Some(&Line::Past(vec![0, 1])));
     });
+    for name in ["c", "d"] {
+        s.send(RunEvent::JobFinished {
+            job: job(name),
+            status: JobStatus::Cancelled,
+            outputs: Vec::new(),
+            error: None,
+        });
+    }
+    s.panel.read_with(s.cx, |p, _| {
+        assert!(p.waiting.is_empty());
+        assert_eq!(p.history.items().len(), 2, "only runs that started");
+    });
 }
 
 #[gpui_kit::test]

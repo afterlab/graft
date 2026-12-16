@@ -112,6 +112,10 @@ impl QueuePanel {
         };
         let board = bridge.read(cx).board();
         let Some(run) = board.job(job) else { return };
+        // A job taken out of the queue never ran: it only leaves the list.
+        if run.status == JobStatus::Cancelled && run.started.is_none() {
+            return;
+        }
         let past = Past::of(run, outputs, self.session, |path| {
             self.title_of(job, path, cx).to_string()
         });

@@ -141,15 +141,32 @@ and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter q
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
 count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
-stops at Stop or when a run fails. The Queue groups a batch under one row ("portrait: 3 of 10") with a row
-per run (a `--count` from the command line or an agent's `count` is grouped the same way), the status bar reads "Run 3 of 10", and every run saves its own outputs, each with its manifest and
-seed, in Outputs.
+stops at Stop or when a run fails. The Queue shows a batch as one row ("portrait: 3 of 10"; a `--count` from the
+command line or an agent's `count` too), the status bar reads "Run 3 of 10", and every run saves its own outputs, each
+with its manifest and seed, in Outputs.
 
 While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the
 Queue, and Esc on the canvas (when nothing else there takes Esc) all do the same: they stop the running job
 mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second), drop the rest of the batch and end
 Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
 Another Run (and Queue N More Runs) is in the widget's menu.
+
+## The Queue
+
+The Queue, under the canvas (Window > Queue), has three stages, and a job is in one of them:
+
+- **Running** says which node runs, its step and the time left, with Cancel.
+- **Up next** has the waiting jobs, numbered: Run next, the up and down arrows and the x change the order or take a job out.
+- **History** has the finished jobs by day, also those of earlier sessions (the last 200), with a picture, how long each
+  took and the time of day. Failed shows only the failed ones, Clear empties the list (the saved files stay).
+
+The selected job's details are beside the list (in a panel under 700 px wide they cover it, and the arrow at the top goes
+back). A failed job begins with its error: the node's name, the message, Show on Canvas, and Copy for the full text. Then
+come the result pictures (a click shows one in Outputs) and the timeline, with one bar per node and the slowest marked; a
+click on a node shows it on the canvas. For a batch, the numbers at the top switch between its runs. Open Workflow opens
+the workflow as it ran in a new tab.
+
+With the Queue clicked, Up and Down go through the jobs and Enter opens the details, or the workflow when they show.
 
 ## Where outputs go
 

@@ -119,11 +119,12 @@ pub(super) fn ticks(total: u64) -> Vec<u64> {
     (0..=total / step).map(|n| n * step).collect()
 }
 
-/// A mark of the ruler: "0", "200 ms", "15 s", "2:30".
+/// A mark of the ruler: "0", "200 ms", "1.5 s", "15 s", "2:30".
 pub(super) fn tick_text(ms: u64) -> String {
     match ms {
         0 => "0".to_owned(),
         1..=999 => format!("{ms} ms"),
+        1_000..=59_999 if ms % 1_000 > 0 => format!("{:.1} s", ms as f64 / 1_000.0),
         1_000..=59_999 => format!("{} s", ms / 1_000),
         _ => format!("{}:{:02}", ms / 60_000, ms % 60_000 / 1_000),
     }
@@ -217,6 +218,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["0", "30 s", "1:00", "1:30", "2:00", "2:30"]
         );
+        assert_eq!(tick_text(ticks(2_300)[3]), "1.5 s");
         assert!(ticks(40 * 3_600_000).len() <= 6);
     }
 }
