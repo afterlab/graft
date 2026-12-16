@@ -950,6 +950,41 @@ fn a_moved_workflow_finds_its_input_files(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn looking_through_the_tree_leaves_the_keyboard_there(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-tree");
+    let mut t = Tabs::new(&dir, cx);
+    let a = graft_types::docfile::canonical(&file(&dir, "a"));
+    t.act(|s, w, cx| s.show_panel(crate::panels::PanelKind::Workflows, w, cx));
+    let panel = t.shell.read_with(t.cx, |s, _| s.panels.workflows().clone());
+    let (ui, own) = (
+        dir.0.join("ui"),
+        a.parent().expect("a folder").to_path_buf(),
+    );
+    panel.update(t.cx, |p, cx| p.stand_in(ui, own, cx));
+    let tree = t
+        .shell
+        .read_with(t.cx, |s, cx| s.panels.workflows().read(cx).focus_handle(cx));
+    let focus = tree.clone();
+    t.act(move |_, w, cx| w.focus(&focus, cx));
+    t.preview(&a);
+    assert_eq!(t.row(), "[~a]");
+    assert!(t.act(move |_, w, _| tree.is_focused(w)));
+    // Naming it there, and the keys after it.
+    t.keys("f2");
+    assert!(
+        panel.read_with(t.cx, |p, _| p.renaming()),
+        "F2 opens the name field"
+    );
+    t.cx.simulate_input("poster");
+    t.keys("enter");
+    assert_eq!(t.row(), "[~poster]");
+    assert!(panel.update_in(t.cx, |p, w, cx| p.focus_handle(cx).is_focused(w)));
+    let a = a.with_file_name("poster.graft");
+    t.act(|s, w, cx| s.open_file(a, w, cx));
+    assert!(t.canvas_has_the_keyboard(), "opening it goes to the canvas");
+}
+
+#[gpui_kit::test]
 fn find_lists_the_frames_too(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-find");
     let mut t = Tabs::new(&dir, cx);

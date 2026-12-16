@@ -22,11 +22,12 @@ use crate::widgets::message;
 #[derive(Clone)]
 struct FileDrag(PathBuf);
 
-struct FileGhost(String);
+/// The name at the pointer; it is drawn from the row's corner, so it has to know where the row was taken.
+struct FileGhost(String, Point<Pixels>);
 
 impl Render for FileGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let label = div()
             .px(theme::px_space(tk::Space::S))
             .h(rows::height())
             .flex()
@@ -37,7 +38,8 @@ impl Render for FileGhost {
             .bg(theme::color(tk::ColorRole::SurfaceRaised))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(self.0.clone())
+            .child(self.0.clone());
+        div().pl(self.1.x + rows::inset()).pt(self.1.y).child(label)
     }
 }
 
@@ -229,8 +231,8 @@ impl WorkflowsPanel {
                     popup::open(entry_menu(&cx.entity(), &menu_path), e.position, window, cx);
                 }),
             )
-            .on_drag(FileDrag(path.to_path_buf()), move |_, _, _, cx| {
-                cx.new(|_| FileGhost(ghost.clone()))
+            .on_drag(FileDrag(path.to_path_buf()), move |_, at, _, cx| {
+                cx.new(|_| FileGhost(ghost.clone(), at))
             })
     }
 

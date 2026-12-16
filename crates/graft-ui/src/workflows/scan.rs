@@ -33,15 +33,17 @@ impl Entry {
 }
 
 /// The folders and workflows directly in `dir`: folders first, by name. Other files and hidden ones are left out,
-/// and a link to a folder, which may lead back here.
+/// a link to a folder, which
+/// may lead back here, and the outputs of a project.
 pub fn read_dir(dir: &Path) -> Vec<Entry> {
+    let project = dir.join(graft_core::project::FILE).is_file();
     let mut list: Vec<Entry> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(|e| {
             let e = e.ok()?;
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') {
+            if name.starts_with('.') || (project && name == graft_core::project::OUTPUTS) {
                 return None;
             }
             match e.file_type().ok()?.is_dir() {

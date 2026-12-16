@@ -287,15 +287,7 @@ fn a_search_looks_into_closed_folders(cx: &mut TestAppContext) {
     }
     let mut t = Tree::new(&dir, cx);
     t.act(|p, _, cx| p.set_query("Poster", cx));
-    let wide = Path::new("flows")
-        .join("shots")
-        .join("day 1")
-        .display()
-        .to_string();
-    assert_eq!(
-        t.drawn(),
-        ["poster (flows)".to_owned(), format!("poster wide ({wide})")]
-    );
+    assert_eq!(t.drawn(), ["poster (flows)", "poster wide (day 1)"]);
     t.act(|p, _, cx| p.set_query("shots clip", cx));
     assert_eq!(t.drawn().len(), 1, "a folder's name counts too");
     t.act(|p, _, cx| p.set_query("", cx));

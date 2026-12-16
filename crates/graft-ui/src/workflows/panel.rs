@@ -319,12 +319,13 @@ impl WorkflowsPanel {
                 .iter()
                 .find_map(|r| Some((r, path.strip_prefix(&r.path).ok()?.parent()?)));
             let folder = match top {
-                Some((root, below)) if below.as_os_str().is_empty() => root.name.clone().into(),
                 Some((root, below)) => Path::new(&root.name).join(below),
                 None => path.parent()?.file_name()?.into(),
             };
-            let (name, note) = (docfile::stem(path)?, folder.display().to_string());
-            let text = format!("{note} {name}").to_lowercase();
+            let name = docfile::stem(path)?;
+            let text = format!("{} {name}", folder.display()).to_lowercase();
+            // The last folder says most, and fits.
+            let note = folder.file_name()?.to_string_lossy().into_owned();
             let pick = if top.is_some() {
                 Pick::Tree(path.clone())
             } else {
@@ -603,8 +604,8 @@ impl WorkflowsPanel {
             cx.new(|cx| InputState::new(window, cx).default_value(name.unwrap_or_default()));
         crate::numeric::focus_all(&input, window, cx);
         let follow = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-            // Leaving the field takes the name, like Enter.
-            if matches!(event, InputEvent::Blur) {
+            // Leaving the field takes the name, like Enter; going to another window does not leave it.
+            if matches!(event, InputEvent::Blur) && window.is_window_active() {
                 this.finish_rename(true, false, window, cx);
             }
         });
@@ -780,7 +781,12 @@ impl WorkflowsPanel {
     }
 
     #[cfg(test)]
-    pub(super) fn stand_in(&mut self, ui: PathBuf, own: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn renaming(&self) -> bool {
+        self.rename.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stand_in(&mut self, ui: PathBuf, own: PathBuf, cx: &mut Context<Self>) {
         self.folds = Folds::load(Some(ui.clone()));
         self.places = Some((ui, own));
         self.reload(cx);
