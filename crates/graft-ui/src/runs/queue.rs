@@ -619,9 +619,14 @@ impl QueuePanel {
             .child(muted(time).text_color(theme::color(ColorRole::Faint)))
     }
 
-    /// The running jobs over the list of the others.
-    fn list(&mut self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().size_full().flex().flex_col();
+    /// The running jobs over the list of the others. In a low panel the whole column scrolls.
+    fn list(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut list = div()
+            .id("queue-list")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col();
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
             for id in &self.running {
@@ -640,7 +645,12 @@ impl QueuePanel {
         )
         .track_scroll(&self.scroll)
         .size_full();
-        list.child(div().flex_1().min_h_0().child(lines))
+        list.child(
+            div()
+                .flex_1()
+                .min_h(px_size(Size::QueueLinesMin))
+                .child(lines),
+        )
     }
 }
 

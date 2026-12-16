@@ -209,6 +209,8 @@ pub enum Size {
     /// The Queue's list beside the details, until the divider is moved, and its least width.
     QueueListWidth,
     QueueListMin,
+    /// What the Queue keeps of the list under the running job in a low panel (the column scrolls then).
+    QueueLinesMin,
     /// Node column of the queue timeline (its most).
     QueueNodeColumn,
     /// Duration column of the queue timeline.
@@ -310,6 +312,7 @@ pub fn size(s: Size) -> f32 {
         QueueWide => 700.0,
         QueueListWidth => 380.0,
         QueueListMin => 260.0,
+        QueueLinesMin => 96.0,
         QueueNodeColumn => 200.0,
         QueueTimeColumn => 100.0,
     }
