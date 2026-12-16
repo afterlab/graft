@@ -527,7 +527,7 @@ version, commit and capabilities, then "Approve and install" (a plugin with no u
 the result says so when models were unloaded to load the new plugin); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
-`install_plugin` request shows the same review in the approval the user answers (Preferences > Approvals,
+`install_plugin` request shows the same review in the approval the user answers (Preferences > Agents and Approvals,
 "Agent actions").
 
 <p align="center">

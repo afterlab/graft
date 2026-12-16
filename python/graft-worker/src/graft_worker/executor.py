@@ -75,7 +75,6 @@ class Executor:
         self._store = store
         self._models = models
         self._settings = settings
-        preview.configure(settings.preview_method)
         self._dirs = dirs
         self._torch = torch
 
@@ -97,6 +96,7 @@ class Executor:
                 return
             self._send(p.WorkerStarted(task=msg.task))
             kwargs = self._inputs(node, msg)
+            preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)
             outputs = self._call(node, ctx, kwargs)
             first = self._store.next_id()
@@ -131,11 +131,14 @@ class Executor:
                 raise g.UserError(f"input {name} of {msg.node_path} is not connected and has no default")
         return kwargs
 
+    def _preview_method(self, msg: p.Execute) -> str:
+        return msg.preview.method or self._settings.preview_method
+
     def _context(self, msg: p.Execute, cancel: threading.Event) -> TaskContext:
         mode = msg.hints.memory_mode or self._settings.memory_mode
         return TaskContext(task=msg, send=self._send, cancel=cancel, torch=self._torch,
                            device=self.device(msg.hints.device_index), memory_mode=mode, models=self._models, dirs=self._dirs,
-                           preview_enabled=self._settings.preview_method != "none")
+                           preview_enabled=self._preview_method(msg) != "none")
 
     def _call(self, node: NodeEntry, ctx: TaskContext, kwargs: dict[str, Any]) -> Any:
         t = self._torch

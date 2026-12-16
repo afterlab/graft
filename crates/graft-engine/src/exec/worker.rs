@@ -328,11 +328,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             inputs,
             want: n.output_types.keys().cloned().collect(),
             cache_key: call.key.map(|k| k.to_string()),
-            preview: PreviewSpec {
-                enabled: true,
-                max_side: inst.job.rt.pool.config.preview_side,
-                min_interval_ms: inst.job.rt.pool.config.preview_interval_ms,
-            },
+            preview: crate::lock(&rt.pool.config.preview).clone(),
             hints: ExecHints {
                 oom_retry: retried,
                 ..Default::default()

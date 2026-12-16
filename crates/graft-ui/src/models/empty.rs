@@ -30,7 +30,7 @@ fn subfolder(kind: &str) -> &str {
 /// Preferences, where the model folders are listed.
 pub(super) fn folders_page() -> crate::actions::ShowPreferences {
     crate::actions::ShowPreferences {
-        page: crate::prefs::Page::General,
+        page: crate::prefs::Page::Models,
     }
 }
 

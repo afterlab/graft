@@ -24,6 +24,8 @@ mod empty;
 
 pub use dialog::picker_popover;
 pub use downloads::DownloadBoard;
+#[cfg(test)]
+pub(crate) use downloads::need;
 pub(crate) use downloads::{Status, status};
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

@@ -313,3 +313,20 @@ fn the_workflows_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppCont
     show("Something of my own", cx);
     assert!(groups(cx).is_empty(), "{:?}", groups(cx));
 }
+
+#[gpui_kit::test]
+fn the_models_button_counts_what_the_workflow_misses(cx: &mut TestAppContext) {
+    let dir = Dir::new("models-count");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    cx.update(|_, cx| crate::models::need(&["base.safetensors", "vae.safetensors"], cx));
+    shell.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    let missing = shell.read_with(cx, |s, cx| {
+        crate::models::status(s.bridge.read(cx), cx).missing
+    });
+    assert_eq!(missing, 2, "and the status bar drew it");
+    assert!(
+        !regions(&shell, cx)[1],
+        "the right sidebar does not open by itself"
+    );
+}

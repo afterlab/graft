@@ -54,7 +54,7 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
 - **Plugins from git.** Install nodes from any git repository at an exact commit, after a review of what the plugin
   can do. Plugins are Python, written against a small SDK; the built-in packs use the same SDK.
 - **Agents over MCP.** 27 tools for the node catalog, documents, runs, models and plugins. Downloads, installs and
-  other risky actions an agent asks for wait for your approval in the app (or follow Preferences > Approvals).
+  other risky actions an agent asks for wait for your approval in the app (or follow Preferences > Agents and Approvals).
 - **More nodes.** Image adjustments, effects and transforms, text and prompt tools, control flow (Map, Loop, If,
   Retry), and video and audio nodes (through ffmpeg) that load, trim, preview, compare and save media. There are no
   video or audio generation models yet.
@@ -80,9 +80,9 @@ Outputs panel below holds earlier runs of the FLUX and SDXL examples.</sub></p>
       hash.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/preferences.jpg" alt="Preferences open on Approvals: Ask or Allow for plugin installs from git, model downloads, Python setup and agent actions">
-      <br><sub><b>Preferences.</b> Folders, Python, models, plugins, approvals, agents, media programs, the canvas and
-      keyboard shortcuts in one window (Ctrl+,).</sub>
+      <img src="docs/images/preferences.jpg" alt="Preferences open on Canvas: a search over the list of pages, and one setting per row with its control at the right">
+      <br><sub><b>Preferences.</b> Every setting in a window of its own, with a search over all pages (Ctrl+,). Changes apply
+      at once.</sub>
     </td>
   </tr>
 </table>
@@ -131,7 +131,7 @@ To build Graft yourself, see [Building](docs/building.md).
 
 The first start offers to set up Python: it lists what it will download (uv, Python 3.13, PyTorch for your
 driver and the node packages) with sizes and a disk check, then runs in the background. Then tell Graft where
-your models are: Edit > Preferences… > General > Model folders (Add Folder), or in `~/.config/graft/config.toml`
+your models are: Edit > Preferences… > Models > Model folders (Add Folder), or in `~/.config/graft/config.toml`
 (`%APPDATA%\graft\config\config.toml` on Windows):
 
 ```toml

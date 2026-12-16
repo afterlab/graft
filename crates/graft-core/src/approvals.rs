@@ -12,7 +12,7 @@
 //!    request's origin is `Origin::Cli`, for that invocation only (never persisted).
 //! 4. **Everything else on a headless engine is denied** with an explanation, headless MCP included:
 //!    MCP requests cannot carry grants (MCP has no approval input; grants with an MCP origin are
-//!    ignored). Preferences > Approvals (`approval_policy.rs`) can allow a kind without a question.
+//!    ignored). Preferences > Agents and Approvals (`approval_policy.rs`) can allow a kind without a question.
 //!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).

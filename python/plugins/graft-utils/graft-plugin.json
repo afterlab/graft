@@ -553,7 +553,7 @@
         {
           "name": "folder",
           "ty": "String",
-          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
           "widget": {
             "folder": {}
           },
@@ -3095,7 +3095,7 @@
       "version": "1.0",
       "title": "Save character",
       "category": "text/character",
-      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces the card and images this node wrote (never other files). Pick the resulting character.json in a Character node.",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces its card and images (in a folder set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
       "inputs": [
         {
           "name": "folder",
@@ -3246,7 +3246,7 @@
         {
           "name": "folder",
           "ty": "String",
-          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
           "widget": {
             "folder": {}
           },
@@ -4341,6 +4341,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "ac7b94896171889e868a07bbfa4d7278fc804a928844bb8b83502caf2855112c",
-  "code_hash": "44e9c3ea4709716487e327accf5b70924ce966a6192f8b9a75afcaa05e9f3c43"
+  "manifest_hash": "7c51a99fc00380e233acbfcc74bb9cfa2a93266f48c99a968b94608d881fe82e",
+  "code_hash": "f0a67f20bca03b60c2245ed8a30558b57d012ca6ae371e69a682cac150b95a46"
 }

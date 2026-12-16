@@ -711,6 +711,8 @@ class Preview:
 class PreviewSpec:
     enabled: bool
     max_side: int
+    # `latent_rgb` | `taesd` | `none`; empty: the method the worker started with.
+    method: str = ""
     min_interval_ms: int
 
     @classmethod
@@ -719,6 +721,7 @@ class PreviewSpec:
         return cls(
             enabled=_field(d, "enabled", _bool, "PreviewSpec"),
             max_side=_field(d, "max_side", _int, "PreviewSpec"),
+            method=_field_or(d, "method", _str, "PreviewSpec", ""),
             min_interval_ms=_field(d, "min_interval_ms", _int, "PreviewSpec"),
         )
 
@@ -726,6 +729,7 @@ class PreviewSpec:
         return {
             "enabled": self.enabled,
             "max_side": self.max_side,
+            "method": self.method,
             "min_interval_ms": self.min_interval_ms,
         }
 

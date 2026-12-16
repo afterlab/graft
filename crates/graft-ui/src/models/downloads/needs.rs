@@ -508,7 +508,7 @@ impl Render for Needs {
                     div()
                         .type_role(tk::TypeRole::UiSmall)
                         .text_color(theme::color(tk::ColorRole::Warn))
-                        .child("Graft is set to work offline (Preferences > Network and privacy): lookups are off."),
+                        .child("Graft is set to work offline (Preferences > Network): lookups are off."),
                 )
             })
             .children(offers.then(|| get::target(cx)).flatten())
@@ -526,7 +526,7 @@ impl Render for Needs {
 
 /// The workflow on screen needs checkpoints of these names, for the tests.
 #[cfg(test)]
-pub(in crate::models) fn preset(names: &[&str], cx: &mut App) {
+pub(crate) fn preset(names: &[&str], cx: &mut App) {
     let needs = names.iter().map(|name| Need {
         model: serde_json::from_value(serde_json::json!({"name": name, "kind": "checkpoint"}))
             .expect("a model reference"),

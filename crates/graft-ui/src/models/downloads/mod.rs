@@ -168,7 +168,7 @@ pub(super) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
 
 pub(in crate::models) use get::view as get_view;
 #[cfg(test)]
-pub(in crate::models) use needs::preset as need;
+pub(crate) use needs::preset as need;
 pub(in crate::models) use needs::{count as needed, view as needs_view};
 
 /// What the buttons of a download row do (each gets the window and the app).
