@@ -71,7 +71,7 @@ graft env status
 ## Tell Graft where your models are
 
 Graft reads model files where they already are; it never copies or moves them. In the app, add each folder in
-Edit > Preferences… > General > Model folders (type the path or Browse…, then Add Folder). Or create
+Edit > Preferences… > Models > Model folders (Add Folder…, or type the path and press Enter). Or create
 `~/.config/graft/config.toml` (`%APPDATA%\graft\config\config.toml` on Windows) with one `[[models.roots]]`
 table per folder:
 

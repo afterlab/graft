@@ -1,20 +1,19 @@
-//! Preferences > Approvals: Ask or Allow per kind of request (plugin installs from git, model downloads,
-//! Python setup, agent actions over MCP), and the remembered approvals, each with Forget.
+//! The approvals: Ask or Allow per kind of request (plugin installs from git, model downloads, Python setup,
+//! agent actions over MCP), and the remembered approvals, each with Forget.
 
 use gpui_kit::*;
 use graft_core::{ApprovalKindTag, ApprovalMode, ApprovalRow};
 use graft_tokens as tk;
 
-use super::ui::{group, heading, note, segment, text_button};
-use super::PrefsWindow;
-use crate::theme::{self, StyledExt};
+use super::rows::{Row, choice};
+use super::{PrefsWindow, store};
 
 fn row_text(row: ApprovalRow) -> (&'static str, &'static str) {
     match row {
-        ApprovalRow::InstallPlugin => ("Plugin installs from git", "Install, update or pin."),
-        ApprovalRow::Download => ("Model downloads", "Models a plugin declares."),
-        ApprovalRow::SyncEnvironment => ("Python setup", "Python, PyTorch and packages."),
-        ApprovalRow::AgentActions => ("Agent actions (MCP)", "Anything an agent asks for."),
+        ApprovalRow::InstallPlugin => ("Plugin installs from git", "Before a plugin is installed, updated or pinned."),
+        ApprovalRow::Download => ("Model downloads", "Before a model that a plugin declares is downloaded."),
+        ApprovalRow::SyncEnvironment => ("Python setup", "Before Python, PyTorch and packages are downloaded."),
+        ApprovalRow::AgentActions => ("Agent actions", "Before anything an agent asks for over MCP."),
     }
 }
 
@@ -29,58 +28,28 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
 }
 
 impl PrefsWindow {
-    pub(super) fn approvals_page(&mut self, cx: &mut Context<Self>) -> Div {
-        let engine = self.engine(cx);
-        let policy = engine.as_ref().map(|e| e.approval_policy()).unwrap_or_default();
-        let mut rows = group("When Graft asks");
-        for (i, r) in ApprovalRow::ALL.into_iter().enumerate() {
-            let (title, detail) = row_text(r);
-            let mode = policy.get(r);
-            let choice = |j: usize, label: &'static str, m: ApprovalMode| {
-                segment(("prefs-approval", i * 2 + j), label, mode == m).on_click(cx.listener(move |this, _, _, cx| this.set_mode(r, m, cx)))
-            };
-            rows = rows.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::M))
-                    .child(div().flex_1().min_w_0().flex().flex_col().child(div().type_role(tk::TypeRole::Ui).child(title)).child(note(detail, tk::ColorRole::Faint)))
-                    .child(div().flex().gap(theme::px_space(tk::Space::Xxs)).child(choice(0, "Ask", ApprovalMode::Ask)).child(choice(1, "Allow", ApprovalMode::Allow))),
-            );
-        }
-        let remembered = self.remembered.clone().unwrap_or_default();
-        let mut list = group("Remembered approvals");
-        if self.remembered.is_none() {
-            list = list.child(note("Reading the remembered approvals…", tk::ColorRole::Muted));
-        } else if remembered.is_empty() {
-            list = list.child(note("None yet.", tk::ColorRole::Muted));
-        }
-        for (ix, item) in remembered.iter().enumerate() {
+    pub(super) fn approval_rows(&self, cx: &Context<Self>) -> Vec<Row> {
+        let policy = self.engine(cx).map(|e| e.approval_policy()).unwrap_or_default();
+        let row = |r: ApprovalRow| {
+            let ((title, about), mode) = (row_text(r), policy.get(r));
+            self.row(r.key(), title, about, cx).words("approval permission ask allow security").dropdown(vec![choice("Ask", mode == ApprovalMode::Ask), choice("Allow", mode == ApprovalMode::Allow)], move |this, i, cx| {
+                this.set_mode(r, if i == 0 { ApprovalMode::Ask } else { ApprovalMode::Allow }, cx)
+            })
+        };
+        ApprovalRow::ALL.into_iter().map(row).collect()
+    }
+
+    pub(super) fn remembered_rows(&self, cx: &Context<Self>) -> Vec<Row> {
+        let Some(list) = self.remembered.as_ref().filter(|l| !l.is_empty()) else {
+            return vec![self.row("remembered", "None yet", "What you allow with \"remember\" is listed here, and can be forgotten.", cx).words("approval permission forget")];
+        };
+        let row = |item: &graft_core::RememberedApproval| {
             let (kind, hash) = (item.kind, item.subject_hash.clone());
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(div().overflow_hidden().text_ellipsis().whitespace_nowrap().child(item.summary.clone()))
-                            .child(note(format!("{}, {}", kind_text(item.kind), item.decided_at), tk::ColorRole::Faint)),
-                    )
-                    .child(text_button(("prefs-forget", ix), "Forget", false, true).on_click(cx.listener(move |this, _, _, cx| this.forget(kind, &hash, cx)))),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(heading("Approvals", "Ask or allow before Graft installs, downloads or builds."))
-            .child(rows)
-            .child(list)
+            self.row(format!("remembered-{hash}"), item.summary.clone(), format!("{}, {}", kind_text(kind), item.decided_at), cx)
+                .words("remembered approval permission forget")
+                .button("Forget", true, move |this, _, cx| this.forget(kind, &hash, cx))
+        };
+        list.iter().map(row).collect()
     }
 
     fn set_mode(&mut self, row: ApprovalRow, mode: ApprovalMode, cx: &mut Context<Self>) {
@@ -92,14 +61,11 @@ impl PrefsWindow {
             ApprovalMode::Ask => "ask",
             ApprovalMode::Allow => "allow",
         };
-        let label = row_text(row).0;
-        self.save_config(cx, &format!("{label}: {}", if mode == ApprovalMode::Ask { "Ask" } else { "Allow" }), |doc| {
-            super::store::set(doc, "approvals", row.key(), toml_edit::value(text));
-        });
+        self.save_config(row.key(), cx, |doc| store::set(doc, "approvals", row.key(), toml_edit::value(text)));
     }
 
-    /// The remembered approvals live in a file: it is read off the UI thread when the page opens and after
-    /// a Forget, never while drawing.
+    /// The remembered approvals live in a file: it is read off the UI thread when the window comes to the front
+    /// and after a Forget, never while drawing.
     pub(super) fn load_remembered(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
         crate::rt::call(cx, async move { engine.remembered_approvals() }, |this, list, cx| {
@@ -110,11 +76,10 @@ impl PrefsWindow {
 
     fn forget(&mut self, kind: ApprovalKindTag, hash: &str, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
-        let hash = hash.to_owned();
-        crate::rt::call(cx, async move { engine.forget_approval(kind, &hash) }, |this, done, cx| {
-            match done {
-                Ok(_) => this.say("Forgotten: the next request of that kind asks again.", tk::ColorRole::Ok, cx),
-                Err(e) => this.say(e.to_string(), tk::ColorRole::Error, cx),
+        let (row, hash) = (format!("remembered-{hash}"), hash.to_owned());
+        crate::rt::call(cx, async move { engine.forget_approval(kind, &hash) }, move |this, done, cx| {
+            if let Err(e) = done {
+                this.say(row, e.to_string(), tk::ColorRole::Error, cx);
             }
             this.load_remembered(cx);
         });

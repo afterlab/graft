@@ -574,7 +574,7 @@ impl Render for Needs {
                     div()
                         .type_role(tk::TypeRole::UiSmall)
                         .text_color(theme::color(tk::ColorRole::Warn))
-                        .child("Graft is set to work offline (Preferences > Network and privacy): lookups are off."),
+                        .child("Graft is set to work offline (Preferences > Network): lookups are off."),
                 )
             })
             .children(get::target(cx))

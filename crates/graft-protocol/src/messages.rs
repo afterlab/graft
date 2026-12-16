@@ -236,6 +236,9 @@ pub struct PreviewSpec {
     pub enabled: bool,
     pub max_side: u32,
     pub min_interval_ms: u32,
+    /// `latent_rgb` | `taesd` | `none`; empty: the method the worker started with.
+    #[serde(default)]
+    pub method: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]

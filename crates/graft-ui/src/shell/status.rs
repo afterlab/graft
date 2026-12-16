@@ -278,7 +278,7 @@ impl Shell {
     }
 
     /// Approvals: a muted icon, or the icon and "2 approvals waiting" while requests wait; a click opens
-    /// Preferences > Approvals (Ask or Allow per kind, the remembered approvals).
+    /// Preferences > Agents and Approvals (Ask or Allow per kind, the remembered approvals).
     pub(super) fn approvals_badge(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let waiting = self.approvals.read(cx).waiting();
         let label = match waiting {

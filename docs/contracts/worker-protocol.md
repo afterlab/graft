@@ -178,7 +178,8 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   upscale | detect | hash | other`.
 - `preview` at most every `min_interval_ms` (default 250), computed in the worker with a per-arch linear
   latent → RGB map (4×3 for SDXL, 16×3 for FLUX, plus bias; matrices fitted from real decodes and
-  shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline.
+  shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline. `method` (`latent_rgb | taesd | none`; empty: the
+  one in `configure`) comes with each `execute`, so a changed setting applies to the next task.
 - `audio_chunk {task, port, sample_rate, channels, pcm}`: a node streams audio while it runs with `ctx.audio_chunk(port, pcm, rate)`;
   `pcm` is interleaved little-endian f32 in -1..1, in order per port. The host may play or store it; the final value still arrives in `result`.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the

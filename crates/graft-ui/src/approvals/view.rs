@@ -1,4 +1,4 @@
-//! The approval modal. Remembered approvals are listed (and forgotten) in Preferences > Approvals.
+//! The approval modal. Remembered approvals are listed (and forgotten) in Preferences > Agents and Approvals.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

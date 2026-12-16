@@ -1,6 +1,6 @@
 //! Hugging Face: a repo's files with their sizes and sha256 from the Hub API (`/api/models/<repo>/revision/
 //! <rev>?blobs=true`), pinned to the commit the API answers with, so the hashes stay true. The endpoint
-//! is huggingface.co unless Preferences > Network and privacy names a mirror.
+//! is huggingface.co unless Preferences > Network names a mirror.
 
 use super::http::{self, Bearer};
 use super::{

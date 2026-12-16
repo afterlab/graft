@@ -29,7 +29,7 @@ pub async fn run(attach_only: bool, headless: bool) -> CliResult {
             "attached to a running headless engine"
         }
     );
-    // The MCP client's name and version, for the app (its status bar and Preferences > Agents).
+    // The MCP client's name and version, for the app (its status bar and Preferences > Agents and Approvals).
     let identity: Identity = Arc::default();
     let hook = {
         let (identity, ipc) = (identity.clone(), session.ipc.clone());

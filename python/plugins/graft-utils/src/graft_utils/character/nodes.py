@@ -61,8 +61,8 @@ def character(ctx: g.Context, *, card, prompt="") -> dict:
     category="text/character",
     keywords=["character card", "write card", "persona"],
     description="Write a character card: a folder named after the character inside `folder`, holding character.json and the "
-                "reference images as PNG files. Saving again under the same name replaces the card and images this node wrote "
-                "(never other files). Pick the resulting character.json in a Character node.",
+                "reference images as PNG files. Saving again under the same name replaces its card and images (in a folder "
+                "set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
     inputs=[
         In("folder", "String", default="", widget=g.w.folder(),
            description="The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a "
@@ -84,7 +84,7 @@ def save_character(ctx: g.Context, *, folder, name, description, trigger_words, 
     folder_path = Path(sink["output_dir"]) / folder_name(name)
     folder_path.mkdir(parents=True, exist_ok=True)
     target, old = folder_path / CARD_FILE, list(folder_path.glob("ref_*.png"))
-    ours = Written(ctx)
+    ours = Written(ctx, folder)
     ours.check([target, *old])
     for path in old:
         path.unlink()

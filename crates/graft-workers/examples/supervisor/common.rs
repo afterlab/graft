@@ -175,6 +175,7 @@ pub fn exec(task: TaskId, node: &str, inputs: &[(&str, &str, Value)]) -> Execute
             enabled: false,
             max_side: 320,
             min_interval_ms: 250,
+            method: String::new(),
         },
         hints: ExecHints::default(),
         outputs_dir: None,

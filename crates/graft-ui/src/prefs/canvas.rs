@@ -1,52 +1,76 @@
-//! Preferences > Canvas: the wire style, minimap, snapping and grid (the same settings as the View menu),
-//! with Reset to Defaults.
+//! Preferences > Canvas: wires and the grid, the widgets over the canvas and their places, and what typing and the
+//! Workflows panel do (the same settings as the View menu).
 
+use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
-use graft_tokens as tk;
 
-use super::ui::{group, heading, row, segment, switch, text_button};
 use super::PrefsWindow;
-use crate::canvas::settings::CanvasSettings;
+use super::rows::{Choice, Row, choice, section};
 use crate::canvas::WireStyle;
-use crate::theme;
+use crate::canvas::run_dock::RunDock;
+use crate::canvas::settings::CanvasSettings;
 
 impl PrefsWindow {
     fn change_canvas(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut CanvasSettings)) {
         let mut s = self.canvas.read(cx).canvas_settings();
         f(&mut s);
         self.canvas.update(cx, |c, cx| c.set_canvas_settings(s, cx));
-        self.say("Saved.", tk::ColorRole::Ok, cx);
+        cx.notify();
     }
 
-    pub(super) fn canvas_page(&mut self, cx: &mut Context<Self>) -> Div {
-        let s = self.canvas.read(cx).canvas_settings();
-        let mut wires = div().flex().gap(theme::px_space(tk::Space::Xxs));
-        for (i, style) in WireStyle::ALL.into_iter().enumerate() {
-            wires = wires.child(segment(("prefs-wire", i), style.label(), s.wire_style == style).on_click(cx.listener(move |this, _, _, cx| this.change_canvas(cx, |s| s.wire_style = style))));
-        }
-        let toggle = |id: &'static str, on: bool, label: &'static str, cx: &mut Context<Self>, f: fn(&mut CanvasSettings)| {
-            switch(id, on, label).on_click(cx.listener(move |this, _, _, cx| this.change_canvas(cx, f)))
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(heading("Canvas", ""))
-            .child(
-                group("Drawing")
-                    .child(row("Wire style", wires))
-                    .child(toggle("prefs-minimap", s.minimap, "Show the minimap", cx, |s| s.minimap = !s.minimap))
-                    .child(toggle("prefs-grid", s.show_grid, "Show the grid", cx, |s| s.show_grid = !s.show_grid))
-                    .child(toggle("prefs-snap", s.snap_to_grid, "Snap nodes to the grid", cx, |s| s.snap_to_grid = !s.snap_to_grid)),
-            )
-            .child(group("Prompts").child(toggle("prefs-prompt-complete", s.prompt_complete, "Suggest embeddings, wildcards and LoRAs while typing", cx, |s| s.prompt_complete = !s.prompt_complete)))
-            .child(group("Workflow tabs").child(toggle("prefs-preview-tabs", s.preview_tabs, "Preview a workflow with a single click in the Workflows panel", cx, |s| s.preview_tabs = !s.preview_tabs)))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(text_button("prefs-canvas-reset", "Reset to Defaults", false, s != CanvasSettings::default()).on_click(cx.listener(|this, _, _, cx| this.change_canvas(cx, |s| *s = CanvasSettings::default())))),
-            )
+    /// A row with a switch for one canvas setting.
+    fn canvas_switch(&self, id: &'static str, title: &'static str, about: &'static str, get: fn(&CanvasSettings) -> bool, set: fn(&mut CanvasSettings, bool), cx: &Context<Self>) -> Row {
+        let (on, default) = (get(&self.canvas_seen), get(&CanvasSettings::default()));
+        self.row(id, title, about, cx)
+            .switch(on, move |this, on, cx| this.change_canvas(cx, |s| set(s, on)))
+            .reset(on != default, move |this, cx| this.change_canvas(cx, |s| set(s, default)))
+    }
+
+    pub(super) fn canvas_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+        let (s, default) = (self.canvas_seen, CanvasSettings::default());
+        let place = |p: RunDock, now: RunDock, offered: bool| Choice { label: p.label().into(), on: p == now, offered };
+        let drawing = [
+            self.row("wire-style", "Wire style", "How the connections between nodes are drawn.", cx)
+                .words("link noodle spline straight angled connection")
+                .dropdown(WireStyle::ALL.into_iter().map(|w| choice(w.label(), w == s.wire_style)).collect(), |this, i, cx| this.change_canvas(cx, |s| s.wire_style = WireStyle::ALL[i]))
+                .reset(s.wire_style != default.wire_style, move |this, cx| this.change_canvas(cx, |s| s.wire_style = default.wire_style)),
+            self.canvas_switch("grid", "Show the grid", "Dots behind the nodes.", |s| s.show_grid, |s, on| s.show_grid = on, cx).words("dots background"),
+            self.canvas_switch("snap", "Snap to the grid", "Nodes and frames land on the grid when you move them. Alt ignores it while dragging.", |s| s.snap_to_grid, |s, on| s.snap_to_grid = on, cx).words("align magnet"),
+        ];
+        let widgets = [
+            self.canvas_switch("run-widget", "Run widget", "Run, the number of runs and the Run menu, on the canvas.", |s| s.run_widget_shown, CanvasSettings::set_run_shown, cx).words("show hide play button queue"),
+            self.row("run-widget-place", "Run widget place", "An edge or a corner of the canvas. Dragging the widget does the same.", cx)
+                .words("position corner move")
+                .dropdown(RunDock::ALL.into_iter().map(|p| place(p, s.run_widget, s.run_place_offered(p))).collect(), |this, i, cx| {
+                    this.change_canvas(cx, |s| {
+                        s.set_run_place(RunDock::ALL[i]);
+                    })
+                })
+                .reset(s.run_widget != default.run_widget, move |this, cx| {
+                    this.change_canvas(cx, |s| {
+                        s.set_run_place(default.run_widget);
+                    })
+                }),
+            self.canvas_switch("minimap", "Minimap", "A small picture of the whole workflow. It hides in an empty workflow.", |s| s.minimap, CanvasSettings::set_minimap_shown, cx).words("show hide overview map"),
+            self.canvas_switch("canvas-controls", "Canvas controls", "Snap to grid, fit to screen and the zoom level, beside the minimap.", |s| s.controls_shown, CanvasSettings::set_controls_shown, cx).words("show hide zoom fit bar"),
+            self.row("minimap-place", "Minimap place", "The corner of the minimap and the canvas controls. The place of the Run widget is not offered.", cx)
+                .words("position corner move controls zoom")
+                .dropdown(RunDock::CORNERS.into_iter().map(|p| place(p, s.minimap_place, s.group_place_offered(p))).collect(), |this, i, cx| {
+                    this.change_canvas(cx, |s| {
+                        s.set_group_place(RunDock::CORNERS[i]);
+                    })
+                })
+                .reset(s.minimap_place != default.minimap_place, move |this, cx| {
+                    this.change_canvas(cx, |s| {
+                        s.set_group_place(default.minimap_place);
+                    })
+                }),
+        ];
+        let editing = [
+            self.canvas_switch("prompt-complete", "Suggest while typing a prompt", "Embeddings, wildcards and LoRAs by name.", |s| s.prompt_complete, |s, on| s.prompt_complete = on, cx).words("autocomplete completion suggestions"),
+            self.canvas_switch("preview-tabs", "Preview workflows", "A single click in the Workflows panel shows a workflow in one tab that the next click reuses.", |s| s.preview_tabs, |s, on| s.preview_tabs = on, cx)
+                .words("tab single click open"),
+        ];
+        vec![section("Drawing", drawing), section("Widgets", widgets), section("Prompts and tabs", editing)]
     }
 }

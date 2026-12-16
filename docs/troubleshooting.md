@@ -89,7 +89,7 @@ minutes and the models held. Run > Unload All Models and Run > Clear Results giv
 file ([Models](models.md#memory)). Releases before 0.1.0-alpha.5 did not limit the cached results by size; there, lower
 `memory_entries` under `[cache]`.
 
-**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Media programs (or
+**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Python and Media (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).
 
 **The window does not open on Linux.** GPUI needs a working Vulkan driver and a Wayland or X11 session. Run

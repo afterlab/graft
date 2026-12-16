@@ -39,7 +39,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > General > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -62,7 +62,7 @@ never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
 downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
-subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > General
+subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
@@ -101,7 +101,7 @@ graft models declared
 
 `graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
-location, Change… beside "Downloads to" in the app's model cards, or `download_dir` under `[models]`; a folder set in the app is used
+folder, Change… beside "Downloads to" in the app's model cards, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
 built-in packs declares a model, so this matters only with plugins that do.
