@@ -208,12 +208,15 @@ pub enum Size {
     StatusProgressWidth,
     /// Height of the status-bar progress bar.
     StatusProgressHeight,
-    /// Status column of the queue.
-    QueueStatusColumn,
-    /// Node column of the queue timeline.
+    /// The Queue shows its list and the details side by side from this width on.
+    QueueWide,
+    /// The Queue's list beside the details, until the divider is moved, and its least width.
+    QueueListWidth,
+    QueueListMin,
+    /// Node column of the queue timeline (its most).
     QueueNodeColumn,
-    /// State column of the queue timeline.
-    QueueStateColumn,
+    /// Duration column of the queue timeline.
+    QueueTimeColumn,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -310,9 +313,11 @@ pub fn size(s: Size) -> f32 {
         PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
         StatusProgressHeight => 3.0,
-        QueueStatusColumn => 60.0,
-        QueueNodeColumn => 180.0,
-        QueueStateColumn => 240.0,
+        QueueWide => 700.0,
+        QueueListWidth => 380.0,
+        QueueListMin => 260.0,
+        QueueNodeColumn => 200.0,
+        QueueTimeColumn => 84.0,
     }
 }
 

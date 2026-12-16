@@ -262,6 +262,11 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item
 }
 
+/// The thumbnail of the file at `path`, or none (a sound, a file that is gone). Call it off the UI thread.
+pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
+    load_item(0, path, None).thumb
+}
+
 /// The output files in `dir` (not below it), newest first: every image, clip and sound, and any other file
 /// that has a sidecar manifest. Sidecars themselves and mask folders are skipped.
 pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {

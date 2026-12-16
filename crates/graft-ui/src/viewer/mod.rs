@@ -29,6 +29,7 @@ mod views;
 
 #[cfg(feature = "dev")]
 pub use item::sidecar_of;
+pub(crate) use item::thumb_of;
 pub use keys::install_keys;
 #[cfg(feature = "dev")]
 pub use options::{ViewerOptions, configure};

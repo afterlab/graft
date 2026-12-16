@@ -83,7 +83,7 @@ impl CanvasView {
     }
 
     /// A short message at the bottom of the canvas (refused edits, hints), also logged.
-    pub(super) fn notice(&mut self, msg: impl Into<SharedString>) {
+    pub(crate) fn notice(&mut self, msg: impl Into<SharedString>) {
         let msg = msg.into();
         self.log(format_args!("notice {msg}"));
         if let Some(held) = self.held_notices.as_mut() {
