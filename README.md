@@ -16,7 +16,7 @@ Graft is a free desktop app for making images and video with AI models on your o
 a workflow, press Run, and the result appears on the canvas.
 
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="The Graft window: a finished workflow of connected nodes on the canvas with its pictures inside the Save Image nodes, and the Outputs panel with earlier results" width="100%">
+  <img src="docs/images/hero.jpg" alt="The Graft window: workflows on the left, a text to image workflow on the canvas, and the Outputs panel with pictures and a clip on the right" width="100%">
 </p>
 
 ## Why try it
