@@ -10,11 +10,13 @@ use graft_engine::ResidentModel;
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
 use super::gpu::Gpu;
-use super::history::CAPACITY;
 use super::{Over, gib, size_text};
 use crate::chrome;
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
+
+/// A young history spreads over at least this many points, so a few seconds of data stay a short curve.
+const MIN_AXIS: usize = 60;
 
 /// A point of a chart: how long ago it was read, and its value.
 #[derive(Clone)]
@@ -64,7 +66,7 @@ fn chart(id: impl Into<ElementId>, series: &[f64], max: f64, fmt: fn(f64) -> Str
                 .x(|p: &Pt| ago_text(p.ago))
                 .y(|p: &Pt| p.v)
                 .y_domain(0.0, max)
-                .point_count(CAPACITY)
+                .point_count(series.len().max(MIN_AXIS))
                 .linear()
                 .stroke(line)
                 .fill(line.opacity(0.14))
