@@ -64,9 +64,13 @@ impl QueuePanel {
             return Some(past.clone());
         }
         let run = self.bridge.read(cx).board().job(&id)?;
-        Some(Past::of(run, &[], self.session, |path| {
+        let mut now = Past::of(run, &[], self.session, |path| {
             self.title_of(&id, path, cx).to_string()
-        }))
+        });
+        if self.running.contains(&id) {
+            now.status = "running".to_owned();
+        }
+        Some(now)
     }
 
     pub(super) fn details(&mut self, cx: &mut Context<Self>) -> Div {
@@ -284,6 +288,7 @@ fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
     if past.nodes.is_empty() {
         let text = match past.status.as_str() {
             "queued" => "It starts when the jobs before it are done.",
+            "running" => "Starting.",
             "succeeded" => "This run kept no timings.",
             _ => return None,
         };
@@ -317,7 +322,8 @@ fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
         .text_color(theme::color(ColorRole::Muted))
         .child("Timeline");
     let mut list = list.child(lane(heading, lines(true), div()));
-    let slowest = past.slowest();
+    let ended = !matches!(past.status.as_str(), "running" | "queued");
+    let slowest = past.slowest().filter(|_| ended);
     for (i, node) in past.nodes.iter().enumerate() {
         let slow = slowest == Some(i);
         let bar = node.start.map(|start| {

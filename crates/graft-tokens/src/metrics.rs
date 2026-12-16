@@ -317,7 +317,7 @@ pub fn size(s: Size) -> f32 {
         QueueListWidth => 380.0,
         QueueListMin => 260.0,
         QueueNodeColumn => 200.0,
-        QueueTimeColumn => 84.0,
+        QueueTimeColumn => 100.0,
     }
 }
 

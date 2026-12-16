@@ -398,7 +398,8 @@ Runtime details (`crates/graft-engine`):
   the job ends); one that comes later
   sends `Cancel` once the worker connection has registered the task, so it is never dropped.
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
-  memory hit. Jobs waiting for the slot keep their queue order and never hold up the jobs behind them: a
+  memory hit. Jobs waiting for the slot keep their queue order, which `Runtime::run_first`
+  can still change, and never hold up the jobs behind them: a
   job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries, bounded by `RuntimeConfig.results` (`ResultLimits {entries, ram, vram,
   keep_free}`; defaults 2048 entries, an eighth of the RAM (1 to 16 GiB), a tenth of the card (at most 2 GiB)). The
