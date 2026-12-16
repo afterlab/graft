@@ -395,7 +395,7 @@ def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None,
 def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            temporal_chunk: int = 0, **_: Any) -> torch.Tensor:
     """Pixels 0..1 `[B, 3, F, H, W]` (or `[B, 3, H, W]`, one frame) -> model-space latents `[B, 32, (F - 1) / 4 + 1, H / 16, W / 16]`."""
-    from graft_core.video.tiling import device_budget, temporal_run
+    from graft_core.video.tiling import device_budget, spans
 
     if module.encoder is None:
         raise g.UserError("this HunyuanVideo 1.5 VAE file has no encoder (decoder only)")
@@ -424,7 +424,14 @@ def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None 
         def span(a: int, b: int, xi=xi) -> torch.Tensor:
             return run(xi[:, :, TEMPORAL * a: TEMPORAL * (b - 1) + 1])
 
-        outs.append(temporal_run(span, latents, tile=chunk, overlap=min(TIME_OVERLAP, chunk // 2), span_frames=lambda a, b: (a, b), check=check))
+        parts, done = [], 0
+        for a, b in spans(latents, chunk, min(TIME_OVERLAP, chunk // 2)):
+            if check is not None:
+                check()
+            # a chunk starts over with one frame in its first latent, not four: what the chunk before has too is left out
+            parts.append(span(a, b)[:, :, done - a:])
+            done = b
+        outs.append(torch.cat(parts, dim=2))
     return torch.cat(outs) * SCALING
 
 
