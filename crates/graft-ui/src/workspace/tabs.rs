@@ -319,7 +319,9 @@ impl Workspace {
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_menu(uid, e.position, window, cx);
+                    // Under the header row, not on the tab it belongs to.
+                    let below = this.tabs.places.borrow().get(&uid).map(|b| point(e.position.x, b.bottom()));
+                    this.open_menu(uid, below.unwrap_or(e.position), window, cx);
                 }),
             )
             .on_drag(TabDrag { uid }, move |_, _, _, cx| {

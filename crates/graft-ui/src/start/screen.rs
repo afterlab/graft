@@ -170,7 +170,7 @@ impl Render for StartScreen {
                     .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_path(path.clone(), cx)))
                     .child(icon(Icon::Tree, tk::Size::IconSmall, tk::ColorRole::Muted))
-                    .child(div().flex_none().child(r.title.clone()))
+                    .child(div().flex_none().child(super::templates::display_name(Some(&r.path), &r.title, super::templates::is_shipped(&r.path))))
                     .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(r.path.display().to_string())),
             );
         }

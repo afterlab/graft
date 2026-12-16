@@ -49,6 +49,20 @@ pub(super) fn opened(doc: &GraphDoc, cx: &mut App) {
     }
 }
 
+/// The engine is there now: read the needs of a workflow that opened before it (the card is not drawn while it
+/// has nothing to list, so nothing else would).
+pub(crate) fn settle(cx: &mut App) {
+    if let Some(view) = view()
+        && view.read(cx).pending.is_some()
+        && get::engine(cx).is_some()
+    {
+        view.update(cx, |n, cx| {
+            n.take_pending(cx);
+            cx.notify();
+        });
+    }
+}
+
 enum Lookup {
     Idle,
     Busy,
@@ -96,8 +110,10 @@ fn folder_of(kind: &str) -> Option<&'static str> {
 }
 
 impl Needs {
+    /// Only a list with rows is drawn: a workflow waiting for the engine has nothing to show yet, and a card
+    /// around nothing says nothing.
     pub(super) fn visible(&self) -> bool {
-        self.pending.is_some() || (!self.dismissed && !self.rows.is_empty())
+        !self.dismissed && !self.rows.is_empty()
     }
 
     fn take_pending(&mut self, cx: &mut Context<Self>) {

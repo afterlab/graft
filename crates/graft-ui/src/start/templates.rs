@@ -89,6 +89,42 @@ pub fn examples_dir() -> Option<std::path::PathBuf> {
     near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| graft_types::fs_util::canonicalize(&d).ok())
 }
 
+/// Whether `path` is one of the shipped examples (a file directly in the examples folder).
+pub fn is_shipped(path: &std::path::Path) -> bool {
+    static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(examples_dir);
+    dir.as_deref().is_some_and(|dir| path.parent() == Some(dir))
+}
+
+/// The one name a workflow goes by in tabs, the tab list, the switcher, File > Open Recent and the Workflows
+/// panel: the title for a shipped example (its file is not the user's to name) and for a workflow with no file,
+/// the file name for the user's own files. `shipped` says whether `path` is an example.
+pub fn display_name(path: Option<&std::path::Path>, meta_title: &str, shipped: bool) -> String {
+    let title = (!meta_title.is_empty()).then(|| meta_title.to_owned());
+    match path {
+        Some(path) if !shipped => graft_types::docfile::stem(path).or(title),
+        Some(path) => title.or_else(|| graft_types::docfile::stem(path)),
+        None => title,
+    }
+    .unwrap_or_else(|| "Untitled".to_owned())
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::display_name;
+    use std::path::Path;
+
+    #[test]
+    fn one_name_everywhere() {
+        let file = Some(Path::new("/x/krea-2-raw-apg.graft"));
+        assert_eq!(display_name(file, "Krea 2 Raw", true), "Krea 2 Raw", "an example: its title");
+        assert_eq!(display_name(file, "", true), "krea-2-raw-apg", "an example without one: its file name");
+        assert_eq!(display_name(file, "Krea 2 Raw", false), "krea-2-raw-apg", "your file: its file name");
+        assert_eq!(display_name(None, "From a template", false), "From a template");
+        assert_eq!(display_name(None, "", false), "Untitled");
+    }
+}
+
 /// Where File > Open starts: `dir`, or the examples folder when `dir` is only the working directory (nothing
 /// opened or saved yet), so a first-time user finds the examples.
 pub fn open_dir(dir: std::path::PathBuf) -> std::path::PathBuf {

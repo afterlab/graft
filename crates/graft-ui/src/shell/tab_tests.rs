@@ -698,3 +698,118 @@ fn the_active_tab_is_always_in_view(cx: &mut TestAppContext) {
     t.keys("ctrl-pageup");
     assert!(in_view(&mut t, &names[23]), "around the end of the row");
 }
+
+
+/// A workflow file whose graph title is not its file name.
+fn titled_file(dir: &Dir, name: &str, title: &str) -> PathBuf {
+    let path = dir.0.join(format!("{name}.graft"));
+    std::fs::write(&path, doc(title).to_json_pretty()).expect("written");
+    graft_types::docfile::canonical(path)
+}
+
+#[gpui_kit::test]
+fn an_example_goes_by_its_title_and_your_file_by_its_file_name(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-names");
+    let mut t = Tabs::new(&dir, cx);
+    let examples = crate::start::templates::examples_dir().expect("the examples folder");
+    let example = examples.join("sdxl-basic.graft");
+    let shipped: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&example).expect("an example")).expect("json");
+    let title = shipped["meta"]["title"].as_str().expect("a title").to_owned();
+    assert!(!title.is_empty() && title != "sdxl-basic", "the example has a title of its own");
+    let before = std::fs::read(&example).expect("a file");
+    let mine = titled_file(&dir, "poster", "Something else");
+    t.act(|s, w, cx| s.open_file(example.clone(), w, cx));
+    t.act(|s, w, cx| s.open_file(mine.clone(), w, cx));
+    let names: Vec<(String, bool)> = t.all().into_iter().map(|w| (w.title, w.dirty)).collect();
+    assert_eq!(
+        names,
+        [(title.clone(), false), ("poster".to_owned(), false)],
+        "the example under its title, your file under its file name; opening marks nothing unsaved"
+    );
+    // The recent list, the start screen and the tab list read the same name.
+    let recent = |path: &std::path::Path, graph_title: &str| {
+        crate::start::templates::display_name(
+            Some(path),
+            graph_title,
+            crate::start::templates::is_shipped(path),
+        )
+    };
+    assert_eq!(recent(&example, &title), title);
+    assert_eq!(recent(&mine, "Something else"), "poster");
+    // A shipped file is not renamed from a tab.
+    let uid = t.uid(&title);
+    let said = t.canvas.update(t.cx, |c, cx| c.rename_workflow(uid, "mine", cx));
+    assert!(said.is_err(), "the example keeps its file");
+    assert!(example.is_file() && !examples.join("mine.graft").exists());
+    assert_eq!(std::fs::read(&example).expect("a file"), before, "nothing was written");
+}
+
+#[gpui_kit::test]
+fn the_tab_menu_opens_below_the_row_and_its_file_commands_work(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-menu");
+    let mut t = Tabs::new(&dir, cx);
+    let paths = t.files(&dir, &["a", "b", "c"]);
+    let uid = t.uid("b");
+    let workspace = t.shell.read_with(t.cx, |s, _| s.panels.workspace().clone());
+    let tab = workspace.read_with(t.cx, |w, _| w.tab_place(uid).expect("drawn"));
+    let at = tab.center();
+    t.cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    t.cx.run_until_parked();
+    let menu = t.cx.update(|_, cx| crate::popup::open_rect(cx)).expect("a menu is open");
+    assert!(
+        menu.top() >= tab.bottom(),
+        "the menu starts at {:?}, under the row that ends at {:?}",
+        menu.top(),
+        tab.bottom()
+    );
+    // Copy Path puts the file's path on the clipboard and says nothing.
+    assert!(t.cx.update(|w, cx| crate::popup::press("Copy Path", w, cx)));
+    t.cx.run_until_parked();
+    let copied = t.cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(copied, Some(paths[1].display().to_string()));
+    // Show in Folder is there for a saved workflow (the test platform has no file manager to hand it to).
+    assert_eq!(t.canvas.read_with(t.cx, |c, _| c.notice_text()), None);
+    assert!(t.all().iter().all(|w| !w.dirty), "nothing became unsaved");
+}
+
+#[gpui_kit::test]
+fn a_double_click_on_a_preview_tab_keeps_it_open_untouched(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-double");
+    let mut t = Tabs::new(&dir, cx);
+    let a = file(&dir, "a");
+    let before = std::fs::read(&a).expect("a file");
+    t.preview(&a);
+    assert_eq!(t.row(), "[~a]");
+    let uid = t.uid("a");
+    let workspace = t.shell.read_with(t.cx, |s, _| s.panels.workspace().clone());
+    let at = workspace.read_with(t.cx, |w, _| w.tab_place(uid).expect("drawn")).center();
+    t.cx.simulate_event(gpui_kit::MouseDownEvent {
+        position: at,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    t.cx.simulate_event(gpui_kit::MouseUpEvent {
+        position: at,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 2,
+    });
+    t.cx.run_until_parked();
+    assert_eq!(t.row(), "[a]", "it stays open and is no preview any more");
+    t.preview(&file(&dir, "b"));
+    assert_eq!(t.row(), "a [~b]", "the next preview opens beside it");
+    assert_eq!(std::fs::read(&a).expect("a file"), before, "nothing was written");
+}
+
+#[gpui_kit::test]
+fn a_workflow_opened_without_an_engine_draws_no_card(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-card");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a"]);
+    t.cx.update(|window, _| window.refresh());
+    t.cx.run_until_parked();
+    assert_eq!(crate::models::downloads_card_bounds(), None, "nothing to say, nothing drawn");
+}

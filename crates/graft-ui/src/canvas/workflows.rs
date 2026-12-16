@@ -170,13 +170,12 @@ impl CanvasView {
     }
 }
 
-/// A tab's title: the file name without extension, else the graph title, else "Untitled".
+/// A tab's title: the title of a shipped example, else the file name without extension, else the graph title,
+/// else "Untitled" (see `display_name`).
 pub(super) fn title_of(editor: &Editor) -> String {
-    if let Some(stem) = editor.path().and_then(graft_types::docfile::stem) {
-        return stem;
-    }
-    let doc = editor.doc();
-    if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() }
+    let path = editor.path();
+    let shipped = path.as_deref().is_some_and(crate::start::templates::is_shipped);
+    crate::start::templates::display_name(path.as_deref(), &editor.doc().meta.title, shipped)
 }
 
 impl CanvasView {
@@ -593,6 +592,12 @@ impl CanvasView {
     pub fn tell(&mut self, msg: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.notice(msg);
         cx.notify();
+    }
+
+    /// The message on the canvas now, for the tests.
+    #[cfg(test)]
+    pub(crate) fn notice_text(&self) -> Option<String> {
+        self.notice.as_ref().map(ToString::to_string)
     }
 
     /// The active document, for export and the engine.

@@ -547,6 +547,7 @@ impl Render for Shell {
                 this.set_breakpoint(bp, window, cx)
             });
         }
+        crate::models::settle_needs(cx);
         let content = div()
             .flex_1()
             .min_h_0()
