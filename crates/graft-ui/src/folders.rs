@@ -1,4 +1,4 @@
-//! Changing the outputs folder and the download folder from the window (Preferences, the downloads card):
+//! Changing the outputs folder and the download folder from the window (Preferences, the Models panel):
 //! checked first, used at once, kept in the user's config file.
 
 use gpui_kit::{App, PathPromptOptions, Task};
@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::prefs::store;
 
-const NOT_KEPT: &str = "This system names no config folder, so the change lasts until Graft quits.";
+pub const NOT_KEPT: &str =
+    "This system names no config folder, so the change lasts until Graft quits.";
 
 /// Saves go to the folder `text` names from now on (empty: Graft's own). The answer is the folder in use.
 pub fn set_outputs(

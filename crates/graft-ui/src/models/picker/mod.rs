@@ -1,6 +1,6 @@
 //! The loader picker additions (MI): a model picked for a loader input applies its per-model defaults
 //! (sampler, scheduler, steps, CFG, shift from its sidecar) to the samplers it feeds, in the same
-//! transaction as the pick, and becomes the model the Models window shows.
+//! transaction as the pick, and becomes the model selected in the Models panel.
 //!
 //! Repeat-rows inputs (Z2): a pick for one row edits that row; every edit of the rows also sets the
 //! input the hint names as `files` (the rows' model references, which the engine resolves), and a
@@ -23,7 +23,7 @@ use crate::mounts::Section;
 use graft_registry::{ModelQuery, ModelRegistry};
 use serde_json::Value as Json;
 
-/// The model last picked in a loader (the Models window follows it).
+/// The model last picked in a loader (the Models panel selects it).
 #[derive(Default)]
 pub(crate) struct PickedModel {
     pub path: Option<PathBuf>,

@@ -1,6 +1,6 @@
 //! Agents attached to the app over MCP (`graft mcp` processes connected to its socket): who they are
 //! (the client name and version from MCP `initialize`), and whether agents may attach at all
-//! (Preferences > Agents, config `[agents] allow_attach`). The IPC server registers connections here;
+//! (Preferences > Agents and Approvals, config `[agents] allow_attach`). The IPC server registers connections here;
 //! the app's status bar and Preferences read it.
 
 use crate::util::lock;

@@ -384,7 +384,7 @@ Face token from the OS keychain (`graft models token set`), sends it to huggingf
 it to a workflow or a log.
 
 Users get declared models from the picker ("Available to download"), from a node whose model is missing
-("Download" in its hover card), from Window > Models, or from the command line and MCP:
+("Download" in its hover card), from the Models panel, or from the command line and MCP:
 
 - `graft models declared`: what the installed plugins declare, with size, source, licence and whether it is installed.
 - `graft models download <plugin> <model>`: asks, then downloads with progress; Ctrl+C keeps what arrived and the
@@ -527,7 +527,7 @@ version, commit and capabilities, then "Approve and install" (a plugin with no u
 the result says so when models were unloaded to load the new plugin); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
-`install_plugin` request shows the same review in the approval the user answers (Preferences > Approvals,
+`install_plugin` request shows the same review in the approval the user answers (Preferences > Agents and Approvals,
 "Agent actions").
 
 <p align="center">

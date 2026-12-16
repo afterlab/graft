@@ -180,9 +180,7 @@ pub enum Size {
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
     ViewerMetaMax,
-    /// The Models window: the list and the details pane beside it.
-    ModelsDialogWidth,
-    /// The details pane of the Models window.
+    /// Widest text of a tooltip.
     ModelsInfoWidth,
     /// Width of the model details sheet.
     ModelsDetailWidth,
@@ -196,10 +194,8 @@ pub enum Size {
     MemoryBarWidth,
     /// The resident-model card above the status bar.
     MemoryCardWidth,
-    /// The model name column of the resident-model card.
-    MemoryNameColumn,
-    /// The size column of the resident-model card.
-    MemorySizeColumn,
+    /// One chart of the resource card.
+    MemoryChartHeight,
     /// The Plugins window.
     PluginsDialogWidth,
     /// Tallest plugin list in the Plugins window before it scrolls.
@@ -299,16 +295,14 @@ pub fn size(s: Size) -> f32 {
         StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
-        ModelsDialogWidth => 940.0,
         ModelsInfoWidth => 420.0,
         ModelsDetailWidth => 450.0,
         ModelsDetailHeight => 480.0,
         ModelsHashColumn => 57.6,
         ModelsRow => 51.2,
         MemoryBarWidth => 44.0,
-        MemoryCardWidth => 560.0,
-        MemoryNameColumn => 230.0,
-        MemorySizeColumn => 70.0,
+        MemoryCardWidth => 380.0,
+        MemoryChartHeight => 44.0,
         PluginsDialogWidth => 820.0,
         PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
@@ -481,9 +475,7 @@ pub mod breakpoints {
     }
 
     /// The status bar leaves readings out as the window narrows (logical px at interface scale 1): below
-    /// these widths the GPU's power, its temperature, the meter bars, then RAM.
-    pub const STATUS_POWER: f32 = 1500.0;
-    pub const STATUS_TEMPERATURE: f32 = 1350.0;
+    /// these widths the meter bars, then RAM.
     pub const STATUS_BARS: f32 = 1240.0;
     pub const STATUS_RAM: f32 = 1060.0;
 
@@ -545,6 +537,20 @@ pub mod window {
     pub const MIN_HEIGHT: f32 = 600.0;
 }
 
+/// The Preferences window.
+pub mod prefs {
+    pub const WIDTH: f32 = 1000.0;
+    pub const HEIGHT: f32 = 760.0;
+    pub const MIN_WIDTH: f32 = 560.0;
+    pub const MIN_HEIGHT: f32 = 360.0;
+    /// The list of pages, and how far it can be dragged.
+    pub const SIDEBAR: f32 = 230.0;
+    pub const SIDEBAR_MIN: f32 = 170.0;
+    pub const SIDEBAR_MAX: f32 = 340.0;
+    /// Room for the button right of a page's title.
+    pub const HEADER_BUTTON: f32 = 160.0;
+}
+
 /// Throttles that are timing tokens.
 pub mod timing {
     use std::time::Duration;
@@ -577,7 +583,7 @@ pub mod timing {
     pub const SETUP_AUTO_CLOSE: Duration = Duration::from_millis(1500);
     /// Delay before a stage that was still unmeasured when painted is drawn once more.
     pub const STAGE_MEASURE_RETRY: Duration = Duration::from_millis(30);
-    /// How often the window looks at which agents are attached (status bar, Preferences > Agents).
+    /// How often the window looks at which agents are attached (status bar, Preferences > Agents and Approvals).
     pub const AGENTS_POLL: Duration = Duration::from_millis(500);
     /// How long a Copy button in Preferences says "Copied".
     pub const COPIED_NOTE: Duration = Duration::from_millis(2000);

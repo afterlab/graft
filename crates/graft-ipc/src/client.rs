@@ -178,7 +178,7 @@ impl IpcEngine {
     }
 
     /// Names the MCP client this connection serves (`graft mcp`, after the client's `initialize`): the
-    /// app shows it in its status bar and Preferences > Agents. Sent again after a reconnect.
+    /// app shows it in its status bar and Preferences > Agents and Approvals. Sent again after a reconnect.
     pub fn identify(&self, name: &str, version: &str) {
         *self.inner.identity.lock().expect("identity") =
             Some((name.to_owned(), version.to_owned()));

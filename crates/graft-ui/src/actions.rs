@@ -85,7 +85,7 @@ actions!(
         // Help > Check for Updates… and the status bar's update notice.
         CheckForUpdates,
         RestartToUpdate,
-        // Floating overlays (Models dialog, loader picker).
+        // Floating overlays (the loader picker).
         CloseOverlay,
         PickLoaderModel,
         // Run.

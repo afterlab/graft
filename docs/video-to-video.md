@@ -15,7 +15,8 @@ Wan, HunyuanVideo 1.5 and LTX-2.5 use the same two steps.
   clip at 0.4 to 0.6, and the clip itself at 0.25; describe what is in the clip as well as the look you want.
 
 Templates: Wan 2.1 video to video, HunyuanVideo 1.5 video to video, LTX-2.5 video to video. Each takes a source clip,
-a prompt, size, number of frames to use, denoise and steps.
+a prompt, size, number of frames to use, denoise and steps. The HunyuanVideo 1.5 one starts with a shipped clip of a
+dancing man; pick your own clip in the others.
 
 Limits: the whole clip is encoded at once in time chunks; a clip longer than the model's usual length needs context
 windows (Context windows node) on the model. The source clip's own audio is not carried to the output.

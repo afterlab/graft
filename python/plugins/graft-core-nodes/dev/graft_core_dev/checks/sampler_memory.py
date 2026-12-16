@@ -14,6 +14,7 @@ def run(family, ctx) -> list[str]:
     import torch
     from graft_worker.models import ModelManager, SimulatedBackend
 
+    import graft_core.families.wan.animate.family  # noqa: F401  (registers its estimate)
     import graft_core.families.wan.s2v.family  # noqa: F401  (registers its estimate)
     from graft_core.family.registry import find_family
     from graft_core.loading.memory import call_workspace
@@ -31,4 +32,14 @@ def run(family, ctx) -> list[str]:
         got = manager._level((entry,), None, call_workspace(SimpleNamespace(models=manager), (entry,), need))
         if got != level:
             problems.append(f"{name}: {model} GB with {need / GB:.1f} GB of activations on a 24 GB card runs in {got}, not {level}")
+
+    # Animate with its relight LoRA, 77 frames at 832x480: planned with 5.8 GB, the allocator ran out 1485 times in 20 steps with
+    # 8.4 GB left to the call
+    from graft_core.sampling.run import call_bytes
+
+    spec, shape = find_family("wan21.animate"), (1, 16, 21, 60, 104)
+    net = {"dim": 5120, "ffn_dim": 13824}
+    plain, lora = call_bytes(spec, shape, net), call_bytes(spec, shape, {**net, "patches": [{"key": "relight", "strength": 1.0}]})
+    if not lora > plain or lora + 2.4 * GB < 11 * GB:
+        problems.append(f"Animate with a LoRA is planned with {lora / GB:.1f} GB, without one with {plain / GB:.1f}")
     return problems

@@ -140,7 +140,13 @@
     "n_image": {
       "type": "graft.core@1.0/LoadImage",
       "title": "Start picture",
-      "inputs": {}
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        }
+      }
     },
     "n_i2v": {
       "type": "graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo",

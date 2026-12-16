@@ -56,6 +56,7 @@ icons! {
     More => "dots-three",
     MoreVertical => "dots-three-vertical",
     Copy => "copy",
+    Cube => "cube",
     Pause => "pause",
     Play => "play",
     Stop => "stop",

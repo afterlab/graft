@@ -1,5 +1,5 @@
 //! Run notifications (lane UIQ): when the queue is done (the last running job ended) Graft plays a short
-//! chime and shows an OS notification, each switchable in Preferences > Notifications; a failed run says so.
+//! chime and shows an OS notification, each switchable in Preferences > General; a failed run says so.
 //! The same bridge subscription tells `awake` when a run is going. Options are kept by [`settings`].
 //!
 //! Mounts: `install` runs once at start-up (it follows every engine bridge made) and `menu_items` adds rows
@@ -8,19 +8,14 @@
 pub(crate) mod settings;
 mod sound;
 mod toast;
-pub(crate) mod ui;
 
 use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_engine::{JobStatus, RunEvent};
-use graft_tokens as tk;
 use std::{collections::HashSet, sync::Mutex};
 
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::mounts::Section;
-use crate::prefs::{ExtraPage, PrefsWindow};
-use crate::widgets::{section_title, text_button};
-use ui::{note, page, switch};
 
 /// The jobs queued or running, and what the finished ones since the queue last emptied came to.
 #[derive(Default)]
@@ -141,33 +136,11 @@ fn alert(q: &Queue, cx: &mut App) {
     }
 }
 
-/// The Preferences page (`crate::prefs` page registry).
-pub static PREFS_PAGE: ExtraPage = ExtraPage {
-    title: "Notifications",
-    enabled: true,
-    render,
-};
+/// Preferences > General > Test.
+pub(crate) fn test_sound() {
+    sound::play(true);
+}
 
-fn render(_: &mut PrefsWindow, _: &mut Window, cx: &mut Context<PrefsWindow>) -> AnyElement {
-    let o = settings::get();
-    let flip = |change: fn(&mut settings::RunOptions)| {
-        cx.listener(move |_, _, _, cx| {
-            settings::update(change);
-            cx.notify();
-        })
-    };
-    page()
-        .child(section_title("When a run finishes"))
-        .child(switch("notify-sound", o.sound, "Play a sound").on_click(flip(|o| o.sound = !o.sound)))
-        .child(switch("notify-os", o.notification, "Show a desktop notification").on_click(flip(|o| o.notification = !o.notification)))
-        .child(switch("notify-bg", o.only_in_background, "Only when Graft is not the window in front").on_click(flip(|o| o.only_in_background = !o.only_in_background)))
-        .child(note("It rings once when the whole queue is done, not for each job in it. A run you cancel is silent; a failed run says why."))
-        .child(
-            div()
-                .flex()
-                .gap(crate::theme::px_space(tk::Space::S))
-                .child(text_button("notify-test-sound", "Test sound", false, true).on_click(|_, _, _| sound::play(true)))
-                .child(text_button("notify-test-os", "Test notification", false, true).on_click(|_, _, _| toast::show("Graft: Run finished", "This is how a finished run looks."))),
-        )
-        .into_any_element()
+pub(crate) fn test_notification() {
+    toast::show("Graft: Run finished", "This is how a finished run looks.");
 }

@@ -69,8 +69,30 @@ impl Template {
         let mut graph = self.graph.clone();
         graph.id = uuid::Uuid::now_v7().to_string();
         graft_registry::fill_open_slots(&mut graph, models);
+        if let Some(examples) = examples_dir() {
+            anchor_inputs(&mut graph, &examples);
+        }
         graph
     }
+}
+
+/// A template names the pictures, clips and sounds shipped with the examples (`input/speaker.jpg`). A new document
+/// has no folder yet, so a relative path would point into the inputs folder, where nobody put them: they become the
+/// files themselves.
+fn anchor_inputs(graph: &mut GraphDoc, examples: &std::path::Path) {
+    graft_graph::for_each_node_mut(&mut graph.nodes, |_, node| {
+        for (_, input) in node.inputs.iter_mut() {
+            if let Input::Const { value } = input
+                && let Some(Value::String(path)) = value.get_mut("path")
+                && std::path::Path::new(&*path).is_relative()
+            {
+                let file = examples.join(&*path);
+                if file.is_file() {
+                    *path = file.to_string_lossy().into_owned();
+                }
+            }
+        }
+    });
 }
 
 /// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the
@@ -107,6 +129,53 @@ pub fn display_name(path: Option<&std::path::Path>, meta_title: &str, shipped: b
         None => title,
     }
     .unwrap_or_else(|| "Untitled".to_owned())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::{Input, Value, templates};
+
+    /// Every file a template starts with is shipped, and a new document from the template finds it.
+    #[test]
+    fn a_new_document_finds_the_files_its_template_names() {
+        let mut seen = 0;
+        for template in templates() {
+            let graph = template.instantiate(&[]);
+            for (id, node) in &graph.nodes {
+                for (port, input) in &node.inputs {
+                    if let Input::Const { value } = input
+                        && let Some(path) = value.get("path").and_then(Value::as_str)
+                    {
+                        let file = std::path::Path::new(path);
+                        assert!(file.is_absolute() && file.is_file(), "{}: {id}.{port} names {path}, which is not shipped", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 10, "only {seen} files found in the templates");
+    }
+
+    /// What a template's settings show as their default is what its nodes hold: a prompt in the one and nothing in the
+    /// other starts a run without a prompt.
+    #[test]
+    fn the_defaults_of_a_template_are_the_values_of_its_nodes() {
+        let mut seen = 0;
+        for template in templates() {
+            for input in &template.graph.interface.inputs {
+                let Some(default) = &input.port.default else { continue };
+                for bind in &input.bind {
+                    let node = template.graph.nodes.iter().find(|(id, _)| id.to_string() == bind.node.to_string());
+                    let value = node.and_then(|(_, n)| n.inputs.iter().find(|(p, _)| p.to_string() == bind.port.to_string()));
+                    if let Some((_, Input::Const { value })) = value {
+                        assert_eq!(value, default, "{}: {bind}", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "only {seen} defaults found in the templates");
+    }
 }
 
 #[cfg(test)]

@@ -12245,7 +12245,7 @@
         {
           "name": "folder",
           "ty": "String",
-          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
           "widget": {
             "folder": {}
           },
@@ -12441,7 +12441,7 @@
       "version": "1.0",
       "title": "Save text",
       "category": "text/io",
-      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces a file Graft wrote before (never another one); append adds the text as a new line.",
+      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file (in a folder set here, only one Graft wrote); append adds the text as a new line.",
       "inputs": [
         {
           "name": "texts",
@@ -12477,7 +12477,7 @@
         {
           "name": "folder",
           "ty": "String",
-          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files already there are never replaced.",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
           "widget": {
             "folder": {}
           },
@@ -23655,6 +23655,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "fe3cd260252d13aaaeb33dced47762374a113d3e89090407c1dca16526d7f6eb",
-  "code_hash": "a8354da4aefa437ff90b794ba891feee9082c8fcfa730ef45b26b32a55711034"
+  "manifest_hash": "9c50dace9ea0b087bba8f86cc7a58a7da9310a8d505a85e13929c7bcd064a198",
+  "code_hash": "cb33623e7e008d061b62f589a61ad8a920fca2f678457bc7b889ea2902abfe9d"
 }

@@ -28,6 +28,46 @@ fn start(config: Config) -> Arc<LocalEngine> {
     LocalEngine::start(config, true).unwrap()
 }
 
+#[test]
+fn previews_mirrors_and_worker_settings_apply_to_a_running_engine() {
+    let dir = temp("live");
+    let engine = start(config(&dir));
+    let live = || crate::util::lock(&engine.runtime.workers.config.live_env).clone();
+    let has = |name: &str, value: &str| live().iter().any(|(k, v)| k == name && v == value);
+
+    engine.set_preview(&crate::config::PreviewSection {
+        method: "none".into(),
+        interval_ms: 500,
+        size: 768,
+    });
+    let spec = crate::util::lock(&engine.runtime.workers.config.preview).clone();
+    assert_eq!(
+        (spec.method.as_str(), spec.min_interval_ms, spec.max_side),
+        ("none", 500, 768)
+    );
+
+    let mirror = NetworkSettings {
+        hf_endpoint: Some("https://mirror.example/".into()),
+        ..Default::default()
+    };
+    engine.set_network(&mirror);
+    engine.set_media(&crate::MediaSection {
+        ffmpeg: Some("/x/ffmpeg".into()),
+        ffprobe: None,
+    });
+    engine.set_worker_env(&crate::config::WorkersSection {
+        attention: "sage".into(),
+        ..Default::default()
+    });
+    assert!(has("HF_ENDPOINT", "https://mirror.example"));
+    assert!(has("GRAFT_FFMPEG", "/x/ffmpeg") && has("GRAFT_ATTENTION", "sage"));
+    engine.set_network(&NetworkSettings::default());
+    assert!(!live().iter().any(|(k, _)| k == "HF_ENDPOINT"));
+    assert!(has("GRAFT_ATTENTION", "sage"));
+    drop(engine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Downloads a four-byte LoRA from a server on this machine into the engine's download folder.
 fn download_into(engine: &LocalEngine, name: &str) -> PathBuf {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

@@ -4,7 +4,7 @@
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f61",
   "meta": {
     "title": "LTX-2.5 audio VAE round trip",
-    "description": "Encodes a stereo clip with the LTX-2.5 audio VAE (25 latent frames per second) and decodes it through the vocoder with bandwidth extension to 48 kHz stereo: a check of the audio VAE alone. The file path is a placeholder: pick a file on the Audio from file node.",
+    "description": "Encodes a stereo clip with the LTX-2.5 audio VAE (25 latent frames per second) and decodes it through the vocoder with bandwidth extension to 48 kHz stereo: a check of the audio VAE alone. The sound is input/drums.flac; pick your own on the Audio from file node.",
     "tags": [
       "ltx",
       "vae",
@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.flac"
+            "path": "input/drums.flac"
           }
         },
         "duration": {

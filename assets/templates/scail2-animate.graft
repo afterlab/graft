@@ -29,7 +29,7 @@
     "bind": [
      "n_pos:text"
     ],
-    "default": "a person dances in a bright room, full body, the camera stays still",
+    "default": "a young woman in a red jacket and jeans dances on a plain light studio floor, full body, the camera stays still, her arms swing and her feet step in rhythm, soft even light",
     "widget": {
      "prompt": {}
     }
@@ -356,7 +356,7 @@
    "inputs": {
     "file": {
      "value": {
-      "path": "input/character.png"
+      "path": "input/character.jpg"
      }
     }
    }

@@ -34,9 +34,7 @@ FAMILY_WEIGHTS = {
     "wan22": "taew2_2",
     "h3": "taeh3",
     "minimax_h3": "taeh3",
-    "hunyuan_video_15": "taehv1_5",
-    "hunyuanvideo15": "taehv1_5",
-    "hv15": "taehv1_5",
+    "hunyuan_video15": "taehv1_5",
     "ltx2": "taeltx2_3",
     "ltx23": "taeltx2_3",
 }

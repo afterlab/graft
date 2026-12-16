@@ -16,7 +16,7 @@ Graft. Everything here is project-licensed.
   (gaps 24 units wider) so the three curves stay apart at 16 px. The app uses this one glyph at every size;
   `graft-mark-white.svg` is for artwork outside the app.
 - Do not recolour, outline, rotate or stretch the mark, add effects to the flat marks, or set the wordmark in
-  another typeface. Keep clear space of at least a quarter of the mark's width around it.
+  another typeface; only the README banner sets the name in BBH Bartle. Keep clear space of at least a quarter of the mark's width around it.
 
 ## Files
 

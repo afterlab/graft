@@ -98,7 +98,6 @@ impl CanvasView {
             return;
         }
         let old = self.replaceable_preview(cx).and_then(|uid| self.tab_of(uid));
-        crate::models::downloads::workflow_opened(&doc, cx);
         let used = path.clone().map(|p| (p, doc.meta.title.clone()));
         let editor = self.make_editor(doc, path);
         let uid = editor.uid();

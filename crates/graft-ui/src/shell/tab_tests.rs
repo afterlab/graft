@@ -824,17 +824,3 @@ fn a_double_click_on_a_preview_tab_keeps_it_open_untouched(cx: &mut TestAppConte
         "nothing was written"
     );
 }
-
-#[gpui_kit::test]
-fn a_workflow_opened_without_an_engine_draws_no_card(cx: &mut TestAppContext) {
-    let dir = Dir::new("tabs-card");
-    let mut t = Tabs::new(&dir, cx);
-    t.files(&dir, &["a"]);
-    t.cx.update(|window, _| window.refresh());
-    t.cx.run_until_parked();
-    assert_eq!(
-        crate::models::downloads_card_bounds(),
-        None,
-        "nothing to say, nothing drawn"
-    );
-}

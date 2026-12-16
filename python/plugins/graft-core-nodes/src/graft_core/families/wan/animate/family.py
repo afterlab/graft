@@ -111,6 +111,11 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
+def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
+    """Peak transient bytes of one call: the Wan network's, the face blocks' residual and the int8 file's quantised inputs."""
+    return int(1.2 * _activation(shape, rows, descriptor))
+
+
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
@@ -125,7 +130,7 @@ SPEC = FamilySpec(
     lora=_lora,
     lora_component="transformer",
     patch_points=PATCH_POINTS,
-    activation=_activation,
+    activation=_call_bytes,
 )
 register(SPEC)
 

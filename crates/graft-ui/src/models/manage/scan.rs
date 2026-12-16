@@ -22,7 +22,7 @@ impl DupGroup {
 
 /// Entries that are the files of a model folder the registry shows as one model: deleting one of
 /// them would break that model, and their bytes are counted in the folder.
-fn inside_folder(e: &ModelEntry, entries: &[ModelEntry]) -> bool {
+pub fn inside_folder(e: &ModelEntry, entries: &[ModelEntry]) -> bool {
     !e.is_folder()
         && entries.iter().any(|f| {
             f.is_folder() && f.detected.unsupported.is_none() && e.path.starts_with(&f.path)

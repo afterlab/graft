@@ -103,7 +103,7 @@ def load_image_sequence(ctx: g.Context, *, file=None, pattern="", fps=24.0, firs
     description="Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), "
                 "numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so "
                 "a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as "
-                "start_number). Existing files are never replaced unless overwrite is on, and then only files Graft wrote. png and tiff can hold 16 bits per "
+                "start_number). Existing files are never replaced unless overwrite is on (in a folder set here, only files Graft wrote). png and tiff can hold 16 bits per "
                 "channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video "
                 "instead of images to write its frames.",
     inputs=[
@@ -118,7 +118,7 @@ def load_image_sequence(ctx: g.Context, *, file=None, pattern="", fps=24.0, firs
         In("separator", "String", default=".", choices=[".", "_", ""], advanced=True, description="Between the prefix and the number."),
         In("bit_depth", "String", default="8", choices=["8", "16"], advanced=True, description="16 for png and tiff."),
         In("quality", "Int", default=90, min=1, max=100, step=1, advanced=True, description="jpeg and webp."),
-        In("overwrite", "Bool", default=False, advanced=True, description="Replace files that already exist. A file Graft did not write is never replaced."),
+        In("overwrite", "Bool", default=False, advanced=True, description="Replace files that already exist. In a folder set here, only files Graft wrote."),
     ],
     outputs=[Out("first_file", "File<image/*>"), Out("pattern", "String"), Out("frame_count", "Int"), Out("first_number", "Int"), Out("last_number", "Int")],
     device="cpu",
@@ -167,7 +167,7 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
     if clash and not overwrite:
         more = f" and {len(clash) - 1} more" if len(clash) > 1 else ""
         raise g.UserError(f"{clash[0]}{more} already exist; change start_number or the prefix, or turn overwrite on")
-    ours = Written(ctx)
+    ours = Written(ctx, folder)
     ours.check(paths)
     written: list[Path] = []
     try:

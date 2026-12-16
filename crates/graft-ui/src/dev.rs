@@ -25,7 +25,7 @@ pub struct Presets {
 /// What opens once the window is up.
 #[derive(Default)]
 pub struct AtLaunch {
-    /// Open the Models dialog.
+    /// Show the Models panel.
     pub models_dialog: bool,
     /// Open the loader picker for this model kind (`dir:<kind>`: a model-folder input).
     pub model_picker: Option<String>,
@@ -52,7 +52,7 @@ impl AtLaunch {
             shell.show_prefs(page, window, cx);
         }
         if self.models_dialog {
-            shell.show_models(true, window, cx);
+            shell.show_panel(crate::panels::PanelKind::Models, window, cx);
         }
         if self.run_on_start {
             shell.run_graph(cx);

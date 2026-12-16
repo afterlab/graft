@@ -1,4 +1,4 @@
-//! The MCP configurations Preferences > Agents offers to copy: the Claude Code command, Codex's TOML and a
+//! The MCP configurations Preferences > Agents and Approvals offers to copy: the Claude Code command, Codex's TOML and a
 //! generic stdio entry, each running this executable with `mcp`.
 //! When this app runs with `GRAFT_DATA_DIR` set, the agent's `graft mcp` gets the same value (without it,
 //! it would look for another data folder and never find this window).

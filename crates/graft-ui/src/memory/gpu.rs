@@ -6,6 +6,7 @@ use gpui_kit::*;
 use nvml_wrapper::{Nvml, enum_wrappers::device::TemperatureSensor};
 use std::{sync::Arc, time::Duration};
 
+use super::{demo, history};
 use crate::shell::Shell;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,16 +46,44 @@ impl Shell {
         }
         cx.spawn(async move |this, cx| {
             let bg = cx.background_executor().clone();
-            let Some(nvml) = bg.spawn(async { Nvml::init().ok().map(Arc::new) }).await else {
-                return;
+            let demo = demo::mode();
+            let nvml = match demo {
+                Some(_) => None,
+                None => bg.spawn(async { Nvml::init().ok().map(Arc::new) }).await,
             };
+            if let Some(d) = demo {
+                // Fill the ring with a believable ten minutes, so the first look has curves.
+                this.update(cx, |this, _| {
+                    for t in 0..history::CAPACITY {
+                        let s = history::Sample::new(&demo::gpus(d, t), Some(demo::ram_used(t)));
+                        this.memory.history.push(s);
+                    }
+                    this.memory.demo_tick = history::CAPACITY;
+                })
+                .ok();
+            }
             loop {
                 let n = nvml.clone();
-                let gpus = bg.spawn(async move { read(&n) }).await;
+                let gpus = match (demo, n) {
+                    (Some(_), _) => Vec::new(),
+                    (None, Some(n)) => bg.spawn(async move { read(&n) }).await,
+                    (None, None) => Vec::new(),
+                };
                 let alive = this
                     .update(cx, |this, cx| {
-                        if this.memory.gpu != gpus {
-                            this.memory.gpu = gpus;
+                        // RAM comes from the engine, so it is recorded with or without an NVIDIA card.
+                        let gpus = match demo {
+                            Some(d) => {
+                                this.memory.demo_tick += 1;
+                                demo::gpus(d, this.memory.demo_tick)
+                            }
+                            None => gpus,
+                        };
+                        let ram = this.memory_state(cx).ram.map(|m| m.used);
+                        this.memory.history.push(history::Sample::new(&gpus, ram));
+                        let changed = this.memory.gpu != gpus;
+                        this.memory.gpu = gpus;
+                        if changed || this.memory.open() {
                             cx.notify();
                         }
                     })
