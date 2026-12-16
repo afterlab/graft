@@ -53,9 +53,14 @@ def run(family, ctx) -> list[str]:
 
 
 def speech_features() -> list[str]:
+    import graft as g
     from transformers import Wav2Vec2Config, Wav2Vec2Model
 
-    from graft_core.families.wan.s2v import audio
+    from graft_core.families.wan.s2v import audio, nodes
+
+    speech = nodes.delayed(g.AudioValue(waveform=torch.ones(1, 1, 2400), sample_rate=24000), nodes.FIRST_DROP / 16)
+    if int((speech.waveform == 0).sum()) != 24000 * nodes.FIRST_DROP // 16 or speech.waveform.shape[-1] != 2400 + 4500:
+        return ["Wan S2V: the speech is not delayed by the frames the first clip drops, so the lips are early"]
 
     cfg = {**audio.RELEASE, "conv_dim": (16,) * 7, "hidden_size": 64, "intermediate_size": 64, "num_attention_heads": 1, "num_hidden_layers": 3}
     model = Wav2Vec2Model(Wav2Vec2Config(**cfg)).eval()

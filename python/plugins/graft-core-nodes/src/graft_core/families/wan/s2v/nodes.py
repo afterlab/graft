@@ -88,6 +88,13 @@ def audio_encoder(ctx: g.Context, ref: g.ModelFileRef) -> g.ModelHandle:
                             nbytes=params * (2 if dtype == "fp16" else 4)))
 
 
+def delayed(audio: g.AudioValue, seconds: float) -> g.AudioValue:
+    """`audio` after that much silence. The decoded video starts FIRST_DROP frames into the first clip; the release plays the
+    speech from its start beside it, so its lips are 0.19 s early. Generated for the delayed speech, they are in time."""
+    rate = int(audio.sample_rate)
+    return g.AudioValue(waveform=torch.nn.functional.pad(audio.waveform, (round(seconds * rate), 0)), sample_rate=rate)
+
+
 def speech_features(ctx: g.Context, ref: g.ModelFileRef, audio: g.AudioValue, clip_frames: int, fps: float) -> tuple[torch.Tensor, int]:
     """wav2vec2 features of `audio` at the video's frame times, whole clips: (`[1, 25, 1024, clips * clip_frames]`, clips)."""
     entry = ctx.models.materialize(audio_encoder(ctx, ref))
@@ -182,7 +189,7 @@ def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
     if length % 4:
         raise g.UserError(f"length must be a multiple of 4 (the release uses 80), got {length}")
     fps = F.FPS
-    feats, clips = speech_features(ctx, audio_encoder, audio, length, fps)
+    feats, clips = speech_features(ctx, audio_encoder, delayed(audio, FIRST_DROP / fps), length, fps)
     if clip >= clips:
         raise g.UserError(f"the speech fills {clips} clip(s) of {length} frames; clip {clip} is past its end")
     window = feats[..., clip * length:(clip + 1) * length]
@@ -190,7 +197,9 @@ def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
 
     ref = encode(ctx, vae, fit(ref_image, width, height)[None])[:, :, :1]
     if pose_video is not None:
-        pose = resized(pick(_frames(pose_video), float(pose_video.fps or fps), fps, clip * length, length), width, height)
+        late = FIRST_DROP if clip == 0 else 0  # as the speech: the first frame stands in for the dropped ones
+        pose = resized(pick(_frames(pose_video), float(pose_video.fps or fps), fps, clip * length - FIRST_DROP + late, length - late), width, height)
+        pose = torch.cat([pose[:1].expand(late, -1, -1, -1), pose])
         if pose.shape[0] < length:  # past the pose video's end: black (-1), as the reference pads
             pose = torch.cat([pose, torch.zeros(length - pose.shape[0], height, width, 3)])
         cond = encode(ctx, vae, torch.cat([pose[:1], pose]))[:, :, 1:]
