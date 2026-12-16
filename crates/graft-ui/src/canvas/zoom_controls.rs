@@ -7,7 +7,9 @@
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
-use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole, canvas::run_pill as pill, zoom};
+use graft_tokens::{
+    self as tk, ColorRole, Radius, Size, Space, TypeRole, canvas::run_pill as pill, zoom,
+};
 
 use super::run_dock::RunDock;
 use super::view::CanvasView;
@@ -63,7 +65,10 @@ impl CanvasView {
                 RunDock::CORNERS
                     .into_iter()
                     .filter(|c| self.minimap_place_offered(*c))
-                    .filter_map(|c| widgets::group(canvas, c, self.minimap_shown(), true).map(|g| (c == near, g.bounds)))
+                    .filter_map(|c| {
+                        widgets::group(canvas, c, self.minimap_shown(), true)
+                            .map(|g| (c == near, g.bounds))
+                    })
                     .collect()
             }
             None => Vec::new(),
@@ -82,7 +87,11 @@ impl CanvasView {
                     .h(r.size.height)
                     .rounded(radius)
                     .border_2()
-                    .border_color(if lit { accent } else { theme::color(ColorRole::Border).opacity(pill::TARGET_ALPHA * 2.0) })
+                    .border_color(if lit {
+                        accent
+                    } else {
+                        theme::color(ColorRole::Border).opacity(pill::TARGET_ALPHA * 2.0)
+                    })
                     .bg(accent.opacity(if lit { pill::TARGET_ALPHA } else { 0.0 })),
             );
         }
@@ -113,31 +122,58 @@ impl CanvasView {
                 }),
             )
             .child(
-                quiet("zoom-snap")
-                    .child(icon(Icon::Grid, Size::Icon, if snap { ColorRole::Accent } else { ColorRole::Muted }))
-                    .tooltip(move |window, cx| Tooltip::new(if snap { "Snap to grid: on" } else { "Snap to grid: off" }).build(window, cx))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if !std::mem::take(&mut this.group_eaten) {
-                            this.toggle_snap(cx)
-                        }
-                    })),
-            )
-            .child(
-                quiet("zoom-fit")
-                    .child(icon(Icon::Fit, Size::Icon, ColorRole::Muted))
-                    .tooltip(|window, cx| Tooltip::new("Zoom to fit (F)").build(window, cx))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if !std::mem::take(&mut this.group_eaten) {
-                            this.fit(cx)
-                        }
-                    })),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(scaled(pill::GAP))
+                    .child(
+                        quiet("zoom-snap")
+                            .child(icon(
+                                Icon::Grid,
+                                Size::Icon,
+                                if snap {
+                                    ColorRole::Accent
+                                } else {
+                                    ColorRole::Muted
+                                },
+                            ))
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(if snap {
+                                    "Snap to grid: on"
+                                } else {
+                                    "Snap to grid: off"
+                                })
+                                .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !std::mem::take(&mut this.group_eaten) {
+                                    this.toggle_snap(cx)
+                                }
+                            })),
+                    )
+                    .child(
+                        quiet("zoom-fit")
+                            .child(icon(Icon::Fit, Size::Icon, ColorRole::Muted))
+                            .tooltip(|window, cx| Tooltip::new("Zoom to fit (F)").build(window, cx))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !std::mem::take(&mut this.group_eaten) {
+                                    this.fit(cx)
+                                }
+                            })),
+                    ),
             )
             .child(
                 quiet("zoom-menu")
                     .type_role(TypeRole::Value)
                     .text_color(theme::color(ColorRole::Foreground))
                     // A fixed width: the buttons beside the percentage stay put as its digits change.
-                    .child(div().w(px_size(Size::ZoomPercent)).flex().justify_end().child(percent))
+                    .child(
+                        div()
+                            .w(px_size(Size::ZoomPercent))
+                            .flex()
+                            .justify_end()
+                            .child(percent),
+                    )
                     .child(icon(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
                     .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
                         if !std::mem::take(&mut this.group_eaten) {
@@ -147,7 +183,13 @@ impl CanvasView {
             );
         Some(
             root.child(bar)
-                .children(self.group_press.is_some().then(|| widgets::tracker(cx.weak_entity(), CanvasView::group_move, CanvasView::group_release)))
+                .children(self.group_press.is_some().then(|| {
+                    widgets::tracker(
+                        cx.weak_entity(),
+                        CanvasView::group_move,
+                        CanvasView::group_release,
+                    )
+                }))
                 .into_any_element(),
         )
     }
@@ -160,7 +202,9 @@ impl CanvasView {
 
     /// Let go: a drag snaps the group to the nearest corner it may take; the click it would make is eaten.
     fn group_release(&mut self, _at: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(p) = self.group_press.take() else { return };
+        let Some(p) = self.group_press.take() else {
+            return;
+        };
         self.group_eaten = p.moved;
         if let (true, Some(canvas)) = (p.moved, self.canvas_bounds())
             && let Some(rect) = self.group_geometry(canvas).and_then(|g| g.controls)
@@ -174,10 +218,15 @@ impl CanvasView {
     /// The offered corner whose controls box is nearest to `center`.
     fn nearest_group_corner(&self, center: Point<Pixels>, canvas: Bounds<Pixels>) -> RunDock {
         let dist = |c: RunDock| {
-            widgets::group(canvas, c, false, true).and_then(|g| g.controls).map_or(f32::MAX, |r| {
-                let (dx, dy) = (f32::from(r.center().x - center.x), f32::from(r.center().y - center.y));
-                dx * dx + dy * dy
-            })
+            widgets::group(canvas, c, false, true)
+                .and_then(|g| g.controls)
+                .map_or(f32::MAX, |r| {
+                    let (dx, dy) = (
+                        f32::from(r.center().x - center.x),
+                        f32::from(r.center().y - center.y),
+                    );
+                    dx * dx + dy * dy
+                })
         };
         RunDock::CORNERS
             .into_iter()
