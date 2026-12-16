@@ -171,11 +171,17 @@ impl CanvasView {
         self.show_node(&NodeId::new(id.as_str()), cx);
     }
 
-    /// Show the node `path` of job `job`: switches to the workflow the job runs when it is another tab.
+    /// Show the node `path` of job `job`: switches to the workflow the job runs (or ran) when it is another tab.
+    /// Of a job of an earlier session only the nodes are known: the first open workflow that has the node shows it.
     pub fn reveal_job_node(&mut self, job: &graft_engine::JobId, path: &str, cx: &mut Context<Self>) {
-        if let Some(tab) = self.owners.owner(job).and_then(|uid| self.tab_of(uid)) {
-            self.activate_workflow(tab, cx);
-        }
+        let has = |uid: &u64| self.doc_of(*uid).is_some_and(|doc| runpaths::resolve(&doc, path).is_some());
+        let uid = self.owners.ran_in(job).filter(has).or_else(|| self.open_uids().find(has));
+        let Some(tab) = uid.and_then(|uid| self.tab_of(uid)) else {
+            self.notice("The workflow with that node is not open.");
+            cx.notify();
+            return;
+        };
+        self.activate_workflow(tab, cx);
         self.reveal_node(path, cx);
     }
 }

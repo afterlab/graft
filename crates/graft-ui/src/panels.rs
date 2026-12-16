@@ -159,7 +159,8 @@ impl PanelSet {
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
-        let queue = cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), cx));
+        let queue =
+            cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
         // Run events reach the canvas for its node hover cards.
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {

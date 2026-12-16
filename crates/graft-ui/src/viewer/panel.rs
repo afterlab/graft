@@ -112,6 +112,8 @@ enum After {
     Open,
     /// The mask painter's hand-off: select it and paint, without restoring a graph.
     Paint,
+    /// The Queue's result pictures: select it.
+    Select,
 }
 
 pub(super) struct Notice {
@@ -455,6 +457,8 @@ impl OutputsPanel {
             if self.item(id).is_some_and(|i| i.mime == "image/png") {
                 self.restore_graph(id, cx);
             }
+        } else if after == After::Select {
+            self.select_a(id, cx);
         } else if after == After::Paint {
             self.select_a(id, cx);
             self.set_mode(ViewMode::Mask, cx);
@@ -536,6 +540,21 @@ impl OutputsPanel {
         let seq = self.next_front;
         self.user_picked = true;
         self.request(path, None, seq, After::Paint, cx);
+    }
+
+    /// Select the output `path`, which joins the list when it is not in it (a result clicked in the Queue).
+    pub fn show_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.user_picked = true;
+        self.back_to_single(cx);
+        if let Some(id) = self.items.iter().find(|i| i.path == path).map(|i| i.id) {
+            self.select_a(id, cx);
+        } else if path.is_file() {
+            self.next_front -= 1;
+            let seq = self.next_front;
+            self.request(path, None, seq, After::Select, cx);
+        } else {
+            self.say(Severity::Info, format!("{} is gone", path.display()), cx);
+        }
     }
 
     /// The media viewer's own mode switcher moved the mode.
