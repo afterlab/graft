@@ -1,5 +1,6 @@
-"""Wan S2V from a scaled fp8 file hears the speech as from a bf16 one: every linear of the audio encoder is quantised in
-the release file, and its global vector drives the AdaLayerNorm before each audio injection."""
+"""Wan S2V hears the speech: from a scaled fp8 file as from a bf16 one (every linear of the audio encoder is quantised in the
+release file, and its global vector drives the AdaLayerNorm before each audio injection), and with the last speech
+feature, the one it weighs most, after the speech encoder's final norm."""
 
 from __future__ import annotations
 
@@ -48,4 +49,22 @@ def run(family, ctx) -> list[str]:
             off = float((want - got).norm() / want.norm())
             if not off < 0.1:
                 problems.append(f"Wan S2V: the speech's {what} from a scaled fp8 file differ from the plain file's by {off:.2f} of their size")
-    return problems
+    return problems + speech_features()
+
+
+def speech_features() -> list[str]:
+    from transformers import Wav2Vec2Config, Wav2Vec2Model
+
+    from graft_core.families.wan.s2v import audio
+
+    cfg = {**audio.RELEASE, "conv_dim": (16,) * 7, "hidden_size": 64, "intermediate_size": 64, "num_attention_heads": 1, "num_hidden_layers": 3}
+    model = Wav2Vec2Model(Wav2Vec2Config(**cfg)).eval()
+    with torch.no_grad():
+        model.encoder.layer_norm.weight.fill_(3.0)
+    wave = torch.randn(8000, generator=torch.Generator().manual_seed(2))
+    states = audio.hidden_states(model, wave)
+    with torch.inference_mode():
+        last = model(wave[None]).last_hidden_state[0]
+    if states.shape[0] != 4 or not torch.allclose(states[-1], last):
+        return ["Wan S2V: the last speech feature is not the speech encoder's output (its final norm is missing)"]
+    return []
