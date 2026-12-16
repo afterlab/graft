@@ -68,8 +68,8 @@ revenue; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Kor
 </p>
 
 <p align="center">
-  <img src="docs/images/models.jpg" alt="The list of installed models beside the canvas, each with its family, format and size" width="80%">
-  <br><sub><b>Models</b> shows what is installed and what each file is.</sub>
+  <img src="docs/images/models.jpg" alt="The Models panel: the installed models by kind with their size, and starter models to download with their size and licence" width="60%">
+  <br><sub><b>Models</b> shows what is loaded and installed, and downloads starter models.</sub>
 </p>
 
 ## Download
