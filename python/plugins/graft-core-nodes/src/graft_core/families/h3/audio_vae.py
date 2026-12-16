@@ -299,7 +299,7 @@ def encode(module: H3AudioVAE, waveform: torch.Tensor, *, sample_rate: int | Non
            **_: Any) -> torch.Tensor:
     """Waveform `[B, C, S]` in -1..1 (mono is upmixed, as upstream) -> normalised latents `[B, 64, ceil(S / 800)]`.
     A waveform at another rate is resampled to 32 kHz first."""
-    dev = module.mean_proj.weight.device
+    dev = g.module_device(module)
     wave = waveform.to(dev, torch.float32)
     if wave.ndim == 2:
         wave = wave.unsqueeze(0)
@@ -323,7 +323,7 @@ def encode(module: H3AudioVAE, waveform: torch.Tensor, *, sample_rate: int | Non
 
 def decode(module: H3AudioVAE, samples: torch.Tensor, *, check: Callable | None = None, **_: Any) -> torch.Tensor:
     """Normalised latents `[B, 64, L]` -> stereo waveform `[B, 2, L * 800]` at 32 kHz in -1..1."""
-    dev = module.dec_in_proj.weight.device
+    dev = g.module_device(module)
     mean, std = _stats(module)
     c = module.mean_proj.out_channels
     out = []

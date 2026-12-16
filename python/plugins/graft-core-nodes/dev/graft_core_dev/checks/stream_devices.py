@@ -352,10 +352,22 @@ def _vaes(problems: list[str], _root: Path) -> None:
                                                   wvae.decode_all(m, z)])
 
 
+def _h3_vaes(problems: list[str], _root: Path) -> None:
+    from graft_core.families.h3 import audio_vae, video_vae
+    from graft_core.families.h3_image import vae as image_vae
+    from graft_core_dev.families import h3
+
+    gen = torch.Generator().manual_seed(1)
+    picture, sound = torch.rand(1, 3, 64, 64, generator=gen), torch.randn(1, 2, 8000, generator=gen) * 0.1
+    for k, (name, code, x) in enumerate((("video", video_vae, picture[:, :, None]), ("image", image_vae, picture), ("audio", audio_vae, sound))):
+        same(problems, f"MiniMax H3 {name} VAE", lambda k=k: h3.modules(1)[k].eval().requires_grad_(False),
+             lambda m, code=code, x=x: [z := code.encode(m, x), code.decode(m, z)])
+
+
 def check() -> list[str]:
     problems: list[str] = []
     with tempfile.TemporaryDirectory(prefix="graft-stream-devices-") as d:
-        for part in (_decoders, _pictures, _text_encoders, _other_encoders, _vaes):
+        for part in (_decoders, _pictures, _text_encoders, _other_encoders, _vaes, _h3_vaes):
             part(problems, Path(d))
     return problems
 
