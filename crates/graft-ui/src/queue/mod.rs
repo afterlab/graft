@@ -12,7 +12,7 @@ use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 
 use gpui_kit::*;
 use graft_core::LocalEngine;
-use graft_engine::{JobId, JobStatus, NodeRunState, OutputKind, OutputRecord, QueueMove};
+use graft_engine::{JobId, JobStatus, NodeRunState, OutputKind, OutputRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::canvas::CanvasView;
@@ -322,10 +322,10 @@ pub(crate) fn waiting(engine: Option<&Arc<LocalEngine>>) -> Vec<JobId> {
     engine.map(|e| e.runtime().queued()).unwrap_or_default()
 }
 
-/// Makes a waiting job the first of the queue, unless it left the queue already.
-pub(crate) fn to_front(engine: Option<&Arc<LocalEngine>>, job: &JobId) {
+/// Puts waiting jobs at the front of the queue, in the order given.
+pub(crate) fn run_first(engine: Option<&Arc<LocalEngine>>, jobs: &[JobId]) {
     if let Some(e) = engine {
-        e.runtime().move_queued(job, QueueMove::Front);
+        e.runtime().run_first(jobs);
     }
 }
 

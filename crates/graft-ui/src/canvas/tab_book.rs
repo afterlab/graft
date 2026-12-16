@@ -185,6 +185,20 @@ impl TabBook {
         }
     }
 
+    /// Files went to another place: what is opened again by its file is found there.
+    pub fn moved(&mut self, moved: &super::file_moves::Move) {
+        let files = self.closed.iter_mut().filter_map(|c| match &mut c.what {
+            ClosedWork::File(path) => Some(path),
+            ClosedWork::Doc { .. } => None,
+        });
+        let used = self.preview.iter_mut().filter_map(|p| Some(&mut p.used.as_mut()?.0));
+        for path in files.chain(used).chain(self.replaced.values_mut()) {
+            if let Some(new) = moved.of(path) {
+                *path = new;
+            }
+        }
+    }
+
     /// Replaced previews no step leads to are forgotten.
     fn prune(&mut self) {
         let (back, ahead) = (&self.back, &self.ahead);

@@ -2,7 +2,7 @@
 //! Outputs panel lists them, and so does an output node's context menu once the node has shown an image;
 //! picking one opens it as a new workflow with that image wired into its image input. The recipes are ordinary
 //! templates in `assets/templates/` (a template joins the list by carrying the tag), so they show in the
-//! Workflows panel too.
+//! Templates panel too.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -43,7 +43,7 @@ pub fn recipes() -> &'static [Template] {
 const FILE_PREFIX: &str = "recipe-";
 
 /// The menu label of recipe `ix`: the action in its file name ("Face fix"), since a menu on a picture says what
-/// happens to it. The workflow's own title names its model first, for the Workflows panel.
+/// happens to it. The workflow's own title names its model first, for the Templates panel.
 pub fn title(ix: usize) -> String {
     recipes().get(ix).map(label).unwrap_or_default()
 }

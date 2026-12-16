@@ -48,7 +48,7 @@ pub struct QueuePanel {
     /// When this panel was made: tells the batches of two sessions apart in the history.
     pub(super) session: u64,
     /// What the list shows, from the last draw.
-    running: Vec<JobId>,
+    pub(super) running: Vec<JobId>,
     waiting: Vec<Vec<JobId>>,
     lines: Vec<Line>,
     scroll: UniformListScrollHandle,
@@ -112,6 +112,10 @@ impl QueuePanel {
         };
         let board = bridge.read(cx).board();
         let Some(run) = board.job(job) else { return };
+        // A job taken out of the queue never ran: it only leaves the list.
+        if run.status == JobStatus::Cancelled && run.started.is_none() {
+            return;
+        }
         let past = Past::of(run, outputs, self.session, |path| {
             self.title_of(job, path, cx).to_string()
         });
@@ -192,21 +196,23 @@ impl QueuePanel {
     fn arrange(&mut self, cx: &App) {
         let bridge = self.bridge.read(cx);
         let board = bridge.board();
-        let mut order = jobs_queue::waiting(bridge.engine());
+        let queued = jobs_queue::waiting(bridge.engine());
+        let runs = |j: &&JobRun| j.status == JobStatus::Running;
+        // The engine reads the workflow of a job before its turn and does not list it meanwhile: with nothing
+        // else running it starts now, else it is the next.
+        let idle = bridge.engine().is_some() && !board.jobs().any(|j| runs(&j));
         let mut live: Vec<&JobRun> = board.jobs().filter(|j| j.live()).collect();
         live.reverse();
-        // A job the engine took off its queue and has not started yet is starting now.
-        let starts = |j: &JobRun| bridge.engine().is_some() && !order.contains(&j.id);
         let (now, later): (Vec<&JobRun>, Vec<&JobRun>) = live
             .into_iter()
-            .partition(|j| j.status == JobStatus::Running || starts(j));
+            .partition(|j| runs(j) || (idle && !queued.contains(&j.id)));
         self.running = now.iter().map(|j| j.id.clone()).collect();
-        order.retain(|id| !self.running.contains(id));
-        for job in later {
-            if !order.contains(&job.id) {
-                order.push(job.id.clone());
-            }
-        }
+        let unlisted = later
+            .iter()
+            .map(|j| &j.id)
+            .filter(|id| !queued.contains(id));
+        let listed = queued.iter().filter(|id| !self.running.contains(id));
+        let order: Vec<JobId> = unlisted.chain(listed).cloned().collect();
         self.waiting = stages::waiting_groups(&order, |id| Some(board.job(id)?.batch?.id));
         let (now, zone) = (jobs_queue::now(), jiff::tz::TimeZone::system());
         self.lines = stages::lines(
@@ -495,18 +501,19 @@ impl QueuePanel {
             (_, 1) => title.to_owned(),
             (_, runs) => format!("{title}: {runs} runs"),
         };
-        let shift = |glyph: Icon, label: &'static str, to: usize| {
+        let shift = |button: Stateful<Div>, to: usize| {
+            button.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                let engine = this.bridge.read(cx).engine().cloned();
+                let order = stages::with_move(&this.waiting, at, to);
+                jobs_queue::run_first(engine.as_ref(), &order);
+                cx.notify();
+            }))
+        };
+        let arrow = |glyph: Icon, label: &'static str| {
             icon_button((label, at), glyph, false, true)
                 .aria_label(label)
                 .tooltip(move |window, cx| popup::tooltip(label, window, cx))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    let engine = this.bridge.read(cx).engine().cloned();
-                    for id in stages::moves(&this.waiting, at, to) {
-                        jobs_queue::to_front(engine.as_ref(), &id);
-                    }
-                    cx.notify();
-                }))
         };
         let gone = jobs.to_vec();
         row.child(
@@ -524,9 +531,14 @@ impl QueuePanel {
                 .child(format!("{}", at + 1)),
         )
         .child(rows::name(title))
-        .children((at > 1).then(|| shift(Icon::SortUp, "Run next", 0)))
-        .children((at > 0).then(|| shift(Icon::CaretUp, "Up", at - 1)))
-        .children((at + 1 < self.waiting.len()).then(|| shift(Icon::CaretDown, "Down", at + 1)))
+        .children((at > 1).then(|| {
+            let next = text_button(("Run next", at), "Run next", false, true);
+            shift(next, 0)
+        }))
+        .children((at > 0).then(|| shift(arrow(Icon::CaretUp, "Up"), at - 1)))
+        .children(
+            (at + 1 < self.waiting.len()).then(|| shift(arrow(Icon::CaretDown, "Down"), at + 1)),
+        )
         .child(
             icon_button(("Remove", at), Icon::Close, false, true)
                 .aria_label("Remove")
@@ -607,9 +619,14 @@ impl QueuePanel {
             .child(muted(time).text_color(theme::color(ColorRole::Faint)))
     }
 
-    /// The running jobs over the list of the others.
-    fn list(&mut self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().size_full().flex().flex_col();
+    /// The running jobs over the list of the others. In a low panel the whole column scrolls.
+    fn list(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut list = div()
+            .id("queue-list")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col();
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
             for id in &self.running {
@@ -628,7 +645,12 @@ impl QueuePanel {
         )
         .track_scroll(&self.scroll)
         .size_full();
-        list.child(div().flex_1().min_h_0().child(lines))
+        list.child(
+            div()
+                .flex_1()
+                .min_h(px_size(Size::QueueLinesMin))
+                .child(lines),
+        )
     }
 }
 

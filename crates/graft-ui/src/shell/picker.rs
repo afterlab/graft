@@ -116,6 +116,9 @@ impl Shell {
             CanvasEvent::PathUsed { path, title } => self
                 .start
                 .update(cx, |start, cx| start.remember(path, title, cx)),
+            CanvasEvent::FilesMoved { from, to } => self
+                .start
+                .update(cx, |start, cx| start.files_moved(from, to, cx)),
             CanvasEvent::WorkflowOpened { graph, title } => {
                 self.check_workflow_plugins(graph.clone(), title.clone(), cx)
             }

@@ -33,7 +33,7 @@ in the View menu. Ctrl+Enter runs and Ctrl+. stops, wherever the widget is.
 **Templates** has a ready workflow for each model, grouped by model, with a search. Small technical tests are folded at the end.
 
 **Workflows** has your own files: the recent ones, your workflows folder, and any other folder you opened. Right-click to make,
-rename, duplicate or delete files and folders, and drag to move them.
+rename, duplicate or delete files and folders, and drag to move them ([your workflow files](workflows.md#your-workflow-files)).
 
 A single click shows a workflow in a preview tab that the next click reuses. A double click, an edit or a run keeps it open
 ([workflow tabs](workflows.md#workflow-tabs)).

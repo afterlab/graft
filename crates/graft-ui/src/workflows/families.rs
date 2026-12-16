@@ -1,4 +1,4 @@
-//! The groups of the shipped workflows in the Workflows panel: one for each model family, one for what needs no
+//! The groups of the shipped workflows in the Templates panel: one for each model family, one for what needs no
 //! image or video model, and one for the technical tests. A workflow's group comes from the tags it carries:
 //! [`TECHNICAL`] first, then the first tag that names a group in [`FAMILIES`].
 

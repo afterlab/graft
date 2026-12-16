@@ -36,10 +36,10 @@ fn is_blank(editor: &Editor) -> bool {
     editor.path().is_none() && !editor.is_dirty() && editor.doc().nodes.is_empty()
 }
 
-/// Why `name` cannot name a file, on any of the systems a workflow may be opened on.
-fn name_problem(name: &str) -> Option<String> {
+/// Why `name` cannot name a file or a folder, on any of the systems a workflow may be opened on.
+pub(crate) fn name_problem(name: &str) -> Option<String> {
     if name.is_empty() {
-        return Some("A workflow needs a name.".into());
+        return Some("It needs a name.".into());
     }
     let bad = name
         .chars()
@@ -48,11 +48,19 @@ fn name_problem(name: &str) -> Option<String> {
         return Some(format!("A file name cannot hold “{}”.", c.escape_default()));
     }
     (name.starts_with('.') || name.ends_with('.'))
-        .then(|| "A workflow's name cannot start or end with a dot.".into())
+        .then(|| "A name cannot start or end with a dot.".into())
+}
+
+/// The path of workflow file `old` under another name, with the ending it has.
+pub(crate) fn renamed(old: &Path, name: &str) -> PathBuf {
+    let file = old.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = docfile::stem(old).unwrap_or_default();
+    let ending = file.get(stem.len()..).unwrap_or(docfile::SUFFIX);
+    old.with_file_name(format!("{name}{ending}"))
 }
 
 /// The first of "Poster copy", "Poster copy 2", "Poster copy 3"... that `taken` does not hold.
-fn copy_title(title: &str, taken: &HashSet<String>) -> String {
+pub(crate) fn copy_title(title: &str, taken: &HashSet<String>) -> String {
     let base = match title.rsplit_once(" copy") {
         Some((head, n)) if n.is_empty() || n.trim().parse::<u32>().is_ok() => head,
         _ => title,
@@ -443,32 +451,14 @@ impl CanvasView {
             let label = format!("Rename {} to {name}", title_of(editor));
             meta.title = name.to_owned();
             let tx = Transaction { ops: vec![EditOp::SetMeta { meta }], label: Some(label), coalesce: None };
-            if uid == self.editor.uid() {
-                self.transact(tx, cx);
-            } else if let Some(i) = self.tab_of(uid)
-                && let Some(parked) = self.flows.parked[i].as_mut()
-            {
-                parked.editor.apply(tx).map_err(|e| e.to_string())?;
-            }
+            self.apply_to(uid, tx, cx)?;
             self.keep_preview(uid, cx);
             self.changed(cx);
             return Ok(());
         };
-        if self.flows.writing.contains(&uid) {
-            return Err("The workflow is being saved: try again in a moment.".into());
-        }
-        let file = old.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let stem = docfile::stem(&old).unwrap_or_default();
-        let ending = file.get(stem.len()..).unwrap_or(docfile::SUFFIX);
-        let new = old.with_file_name(format!("{name}{ending}"));
-        // "poster" to "Poster" is the same file where names ignore case.
-        if new.exists() && docfile::canonical(&new) != docfile::canonical(&old) {
-            return Err(format!("{} is there already.", new.display()));
-        }
-        graft_types::fs_util::rename(&old, &new).map_err(|e| format!("Could not rename {}: {e}", old.display()))?;
-        let new = docfile::canonical(&new);
-        editor.with(|s| s.file_moved(new.clone()));
         let title = editor.doc().meta.title.clone();
+        let new = renamed(&old, name);
+        self.move_files(&old, &new, cx)?;
         self.keep_preview(uid, cx);
         cx.emit(CanvasEvent::PathUsed { path: new, title });
         self.changed(cx);
@@ -488,21 +478,11 @@ impl CanvasView {
         doc.meta.title = copy_title(&title_of(editor), &taken);
         doc.id = GraphDoc::new("").id;
         if let Some(dir) = path.as_deref().and_then(Path::parent) {
-            let specs: Arc<crate::editor::Catalog> = editor.catalog().clone();
-            let changes: Vec<_> = file_sites(&doc, &*specs, &DocModels)
-                .into_iter()
-                .filter(|site| !FileRef::is_absolute_anywhere(&site.file.path))
-                .filter_map(|site| {
-                    let full = site.file.resolve_in(dir);
-                    let file = FileRef { path: full.to_str()?.to_owned(), sha256: site.file.sha256.clone() };
-                    full.is_file().then_some((site, file))
-                })
-                .collect();
-            rewrite_in_place(&mut doc, &changes);
-            self.flows.last_dir = Some(dir.to_path_buf());
+            self.name_inputs_in_full(&mut doc, dir);
         }
         self.activate_workflow(self.tab_of(uid).unwrap_or(self.flows.active), cx);
         let copy = self.make_editor(doc, None);
+        self.flows.beside = path.as_deref().and_then(Path::parent).map(|dir| (copy.uid(), dir.to_path_buf()));
         copy.with(|s| s.mark_unsaved());
         self.show_editor(copy, cx);
         if let Some(at) = self.tab_of(uid) {
@@ -510,6 +490,31 @@ impl CanvasView {
             self.order_pins();
         }
         self.changed(cx);
+    }
+
+    /// Input files of `doc` named relative to `dir` get their full path.
+    fn name_inputs_in_full(&self, doc: &mut GraphDoc, dir: &Path) {
+        let specs: Arc<crate::editor::Catalog> = self.editor.catalog().clone();
+        let changes: Vec<_> = file_sites(doc, &*specs, &DocModels)
+            .into_iter()
+            .filter(|site| !FileRef::is_absolute_anywhere(&site.file.path))
+            .filter_map(|site| {
+                let full = site.file.resolve_in(dir);
+                let file = FileRef { path: full.to_str()?.to_owned(), sha256: site.file.sha256.clone() };
+                full.is_file().then_some((site, file))
+            })
+            .collect();
+        rewrite_in_place(doc, &changes);
+    }
+
+    /// A new document with what the workflow file `path` holds (a shipped example).
+    pub fn copy_of(&self, path: &Path) -> Result<GraphDoc, String> {
+        let mut doc = Self::read_graph(path)?;
+        doc.id = GraphDoc::new("").id;
+        if let Some(dir) = path.parent() {
+            self.name_inputs_in_full(&mut doc, dir);
+        }
+        Ok(doc)
     }
 
     // ----- the tabs of the last session -----

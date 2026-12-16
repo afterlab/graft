@@ -31,11 +31,15 @@ a first set of project and batch features.
   parallax camera moves from a depth map, and a GLSL shader node for images and video.
 - **Interface.** A frame guides overlay in the viewer; histogram, waveform, vectorscope and pixel readout scopes; run a
   recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
-  Character and Save Character nodes; project folders, where a workflow saved in a project writes to its own
-  outputs folder.
-- **Finding workflows.** The Workflows panel lists your own workflows and project folders first, open, then the templates
-  and examples grouped by model family, folded, with the technical tests at the end. Folding is remembered, the group of
-  the workflow on screen is open, and one search covers all of them, folded or not.
+  Character and Save Character nodes; folders that keep the outputs of their
+  workflows.
+- **Workflows is a file tree.** The Workflows panel shows the recent workflows, your workflows folder (Graft Workflows in your
+  documents, or the one set in Preferences) and every folder added with File > Open Folder…, and follows the disk. Make, rename,
+  duplicate, move by dragging and trash files and folders there; an open workflow keeps its tab, its unsaved changes and its
+  input files when it moves. An opened folder can keep the outputs of its workflows
+  ([Workflows](docs/workflows.md#your-workflow-files)).
+- **Templates is a tab of its own.** Beside Workflows, templates and examples are grouped by model family with their own search,
+  the technical tests folded at the end. Opening one makes a new workflow.
 - **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
 - **Parts on the card.** Nodes that take a list (String template, String concat, Switch, Make list, Path join, And, Or,
   Combine conditioning, Image batch, Batch latents, Wan HuMo and MAGREF, and any plugin's) end with an "Add" row: click
@@ -64,7 +68,7 @@ a first set of project and batch features.
   screen needs, downloads, the models loaded now with Unload and Free VRAM, everything installed by kind, and what can be
   downloaded, by name or by link. A click shows a model's details in the same place, with Move to Trash for any model.
   Storage, Rescan and the model folders are in its ⋮ menu ([Models](docs/models.md#the-models-panel)).
-- **Workflow tabs.** A single click in the Workflows panel shows a workflow in one preview tab that the next click reuses,
+- **Workflow tabs.** A single click in Workflows or Templates shows a workflow in one preview tab that the next click reuses,
   until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
   from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
   left go back and forward through the workflows visited, and Ctrl+Tab lists them by last use. A tab shows when its
@@ -76,6 +80,8 @@ a first set of project and batch features.
   once. A search over the list of pages finds settings on every page by name, description and similar words, and each row is
   one setting: name, what it does, the control at the right. Opening it again brings it to the front, Esc and Ctrl+W close
   it, and its size is remembered.
+- The Frames panel is gone; Find Node (Ctrl+F) lists the frames of the graph too. Ctrl+8 shows Templates.
+- The first save of a workflow starts in the workflows folder.
 - Every setting is in one place: model folders, the download folder, the Hugging Face token and the Civitai key on Models;
   notifications, keep awake and update checks on General; ffmpeg with Python; approvals with the agents. The canvas widgets
   have rows to show, hide and place them. Open config.toml opens the file behind it all.
@@ -105,6 +111,13 @@ a first set of project and batch features.
   from PNG to get its workflow back.
 - The floating Models window and the Get models card over the canvas are gone. A workflow with missing models says so on its
   nodes and with a number beside the Models button of the status bar, which also shows how far a download is.
+- **Queue, in three stages.** Running, Up next and History look different and a job is in one of them only: the running job
+  is tall with its node, step, time left and Cancel, the waiting ones are numbered, the finished ones are listed by day with
+  a picture, their length and the time of day, and can be filtered to the failed ones. The selected job's details show beside
+  the list (over it in a narrow panel): the error first with the node, Show on Canvas and Copy, then the result pictures and
+  a timeline with a time ruler, one bar per node and the slowest marked. Jobs of earlier sessions open too, with the same
+  details. Up, Down and Enter work in the list. Recall is called Open Workflow
+  ([Workflows](docs/workflows.md#the-queue)).
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
 - In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft
@@ -131,6 +144,8 @@ a first set of project and batch features.
 
 ### Fixed
 
+- Waiting jobs can be moved and are listed as waiting until their turn. Run next, Up and Down worked only for the short
+  time before Graft had read a job's workflow.
 - The model download folder could not be changed in Preferences on Windows: a quoted path ("Copy as path") was refused, the
   old folder came back when Preferences was opened again, and the reason stood out of sight. Paths with quotes, forward
   slashes or other letter case work, the reason stands under the field, and a folder dialog that fails says so.
@@ -211,7 +226,7 @@ a first set of project and batch features.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.
-- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in the Workflows panel the same
+- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in Templates the same
   workflows keep their full titles.
 - Templates and examples no longer open with one node lying on another.
 - A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked

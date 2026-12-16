@@ -334,7 +334,12 @@ impl Shell {
         )
         .on_action(cx.listener(|this, a: &actions::PreviewWorkflow, w, cx| {
             let path = a.path.clone();
-            this.preview(w, cx, |c, cx| c.preview_workflow_path(path, cx))
+            let list = w.focused(cx);
+            this.preview(w, cx, |c, cx| c.preview_workflow_path(path, cx));
+            // Looking through the tree leaves the keyboard there.
+            if let Some(list) = list {
+                w.focus(&list, cx);
+            }
         }))
         .on_action(
             cx.listener(|this, a: &actions::OpenTemplate, w, cx| this.open_template(a, w, cx)),

@@ -24,7 +24,6 @@ pub use manifest::*;
 pub use memory::{
     ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,
 };
-pub use queue::QueueMove;
 pub use runtime::*;
 pub use sched::RunOrder;
 

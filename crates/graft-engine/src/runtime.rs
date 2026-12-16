@@ -136,8 +136,8 @@ pub(crate) struct Inner {
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
     pub gpu: Arc<Semaphore>,
-    /// One job with worker nodes runs at a time.
-    pub gpu_jobs: Arc<Semaphore>,
+    /// One job with worker nodes runs at a time: whose turn it is.
+    pub turns: Arc<crate::queue::Turns>,
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     /// Jobs that ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
@@ -373,7 +373,7 @@ impl Runtime {
             events,
             mem_tx: memory,
             gpu: Arc::new(Semaphore::new(1)),
-            gpu_jobs: Arc::new(Semaphore::new(1)),
+            turns: Arc::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
             queue: Mutex::default(),

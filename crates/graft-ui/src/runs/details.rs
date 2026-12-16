@@ -64,9 +64,13 @@ impl QueuePanel {
             return Some(past.clone());
         }
         let run = self.bridge.read(cx).board().job(&id)?;
-        Some(Past::of(run, &[], self.session, |path| {
+        let mut now = Past::of(run, &[], self.session, |path| {
             self.title_of(&id, path, cx).to_string()
-        }))
+        });
+        if self.running.contains(&id) {
+            now.status = "running".to_owned();
+        }
+        Some(now)
     }
 
     pub(super) fn details(&mut self, cx: &mut Context<Self>) -> Div {
@@ -83,12 +87,11 @@ impl QueuePanel {
             .flex_col()
             .gap(px_space(Space::M))
             .pb(px_space(Space::M))
+            .children(self.batch_runs(&past, cx))
             .children(past.failed().then(|| self.failure(&past, cx)))
             .children(self.pictures(&past, cx))
             .children(timeline(&past, cx));
-        pane.child(self.details_header(&past, cx))
-            .children(self.batch_runs(&past, cx))
-            .child(body)
+        pane.child(self.details_header(&past, cx)).child(body)
     }
 
     /// The job's name and how it went, with Open Workflow (or Cancel while it runs).
@@ -164,15 +167,19 @@ impl QueuePanel {
             .children(act)
     }
 
-    /// The finished runs of the job's batch, by number: a click shows that run.
+    /// The runs of the job's batch that started, by number: a click shows that run.
     fn batch_runs(&self, past: &Past, cx: &Context<Self>) -> Option<Div> {
         let key = &past.batch.as_ref()?.key;
         let of_batch = |p: &&Past| p.batch.as_ref().is_some_and(|b| b.key == *key);
         let mut runs: Vec<&Past> = self.history.items().iter().filter(of_batch).collect();
-        runs.sort_by_key(|p| p.batch.as_ref().map(|b| b.index));
-        if runs.len() < 2 && runs.first().is_none_or(|p| p.id == past.id) {
+        // The run that goes now is not in the history yet.
+        if !runs.iter().any(|p| p.id == past.id) {
+            runs.push(past);
+        }
+        if runs.len() < 2 {
             return None;
         }
+        runs.sort_by_key(|p| p.batch.as_ref().map(|b| b.index));
         let buttons = runs.into_iter().map(|run| {
             let id = JobId(run.id.clone());
             let number = run.batch.as_ref().map_or(0, |b| b.index);
@@ -284,6 +291,7 @@ fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
     if past.nodes.is_empty() {
         let text = match past.status.as_str() {
             "queued" => "It starts when the jobs before it are done.",
+            "running" => "Starting.",
             "succeeded" => "This run kept no timings.",
             _ => return None,
         };
@@ -317,7 +325,8 @@ fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
         .text_color(theme::color(ColorRole::Muted))
         .child("Timeline");
     let mut list = list.child(lane(heading, lines(true), div()));
-    let slowest = past.slowest();
+    let ended = !matches!(past.status.as_str(), "running" | "queued");
+    let slowest = past.slowest().filter(|_| ended);
     for (i, node) in past.nodes.iter().enumerate() {
         let slow = slowest == Some(i);
         let bar = node.start.map(|start| {

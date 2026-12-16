@@ -35,8 +35,8 @@ pub(super) fn waiting_groups(
     groups.into_iter().map(|(_, jobs)| jobs).collect()
 }
 
-/// The jobs to move to the front, one after the other, so that entry `at` comes to the place `to`.
-pub(super) fn moves(groups: &[Vec<JobId>], at: usize, to: usize) -> Vec<JobId> {
+/// The front of the queue, as far as it changes, with entry `at` at the place `to`.
+pub(super) fn with_move(groups: &[Vec<JobId>], at: usize, to: usize) -> Vec<JobId> {
     let mut order: Vec<&Vec<JobId>> = groups.iter().collect();
     if at >= order.len() || to >= order.len() {
         return Vec::new();
@@ -44,9 +44,7 @@ pub(super) fn moves(groups: &[Vec<JobId>], at: usize, to: usize) -> Vec<JobId> {
     let moved = order.remove(at);
     order.insert(to, moved);
     let changed = order.into_iter().take(at.max(to) + 1).flatten();
-    let mut jobs: Vec<JobId> = changed.cloned().collect();
-    jobs.reverse();
-    jobs
+    changed.cloned().collect()
 }
 
 /// The history in rows, newest first: a batch is one row, where its newest run is.
@@ -121,11 +119,12 @@ pub(super) fn ticks(total: u64) -> Vec<u64> {
     (0..=total / step).map(|n| n * step).collect()
 }
 
-/// A mark of the ruler: "0", "200 ms", "15 s", "2:30".
+/// A mark of the ruler: "0", "200 ms", "1.5 s", "15 s", "2:30".
 pub(super) fn tick_text(ms: u64) -> String {
     match ms {
         0 => "0".to_owned(),
         1..=999 => format!("{ms} ms"),
+        1_000..=59_999 if ms % 1_000 > 0 => format!("{:.1} s", ms as f64 / 1_000.0),
         1_000..=59_999 => format!("{} s", ms / 1_000),
         _ => format!("{}:{:02}", ms / 60_000, ms % 60_000 / 1_000),
     }
@@ -163,13 +162,10 @@ mod tests {
             [vec![job("a")], vec![job("b1"), job("b2")], vec![job("c")]]
         );
         // "c" up: it goes before the whole batch, which keeps its own order.
-        let mut queue: Vec<JobId> = order.to_vec();
-        for id in moves(&groups, 2, 1) {
-            queue.retain(|j| *j != id);
-            queue.insert(0, id);
-        }
-        assert_eq!(queue, ["a", "c", "b1", "b2"].map(job));
-        assert!(moves(&groups, 2, 3).is_empty(), "there is no place below");
+        assert_eq!(with_move(&groups, 2, 1), ["a", "c", "b1", "b2"].map(job));
+        // "a" down: what is after the batch stays as it is.
+        assert_eq!(with_move(&groups, 0, 1), ["b1", "b2", "a"].map(job));
+        assert!(with_move(&groups, 2, 3).is_empty(), "no place below");
     }
 
     #[test]
@@ -222,6 +218,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["0", "30 s", "1:00", "1:30", "2:00", "2:30"]
         );
+        assert_eq!(tick_text(ticks(2_300)[3]), "1.5 s");
         assert!(ticks(40 * 3_600_000).len() <= 6);
     }
 }

@@ -97,6 +97,7 @@ impl Page {
 /// The text fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Field {
+    Workflows,
     Outputs,
     Downloads,
     /// A model folder to add.
@@ -169,6 +170,7 @@ impl PrefsWindow {
         let shown = |p: Option<PathBuf>| p.map(|p| p.display().to_string()).unwrap_or_default();
         let media = config.as_ref().map(|c| c.media.clone()).unwrap_or_default();
         let texts = [
+            (Field::Workflows, "Graft Workflows in your documents", shown(engine.as_ref().map(|e| e.workflows_folder()))),
             (Field::Outputs, "Graft's own folder", shown(engine.as_ref().map(|e| e.outputs_folder()))),
             (Field::Downloads, "Graft's own folder", shown(engine.as_ref().map(|e| e.download_folder()))),
             (Field::NewFolder, "Type a folder and press Enter", String::new()),
@@ -310,7 +312,7 @@ impl PrefsWindow {
         }
         self.tried.insert(field, text.clone());
         match field {
-            Field::Outputs | Field::Downloads => self.save_folder(field, text, cx),
+            Field::Workflows | Field::Outputs | Field::Downloads => self.save_folder(field, text, cx),
             Field::Ffmpeg | Field::Ffprobe => self.save_media(field, text, cx),
             Field::HfMirror | Field::PypiMirror => self.save_mirror(field, &text, cx),
             Field::NewFolder if enter => self.add_typed_folder(text, cx),
