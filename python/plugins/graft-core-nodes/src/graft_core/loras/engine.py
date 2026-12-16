@@ -85,15 +85,14 @@ def _patches(handle: g.ModelHandle, clip: bool) -> list[Patch]:
 
 
 @contextmanager
-def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, joined: Sequence[Any] = (), workspace: int = 0) -> Iterator[Any]:
+def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, joined: Sequence[Any] = ()) -> Iterator[Any]:
     """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry. `joined`: more manager
-    entries (sampler extension weights) placed in the same use, so the memory mode plans them with the network.
-    `workspace`: the bytes the call needs beside the models (0: the manager's own headroom)."""
+    entries (sampler extension weights) placed in the same use, so the memory mode plans them with the network."""
     entry = ctx.models.materialize(handle)
     mode = resolve_mode(ctx, handle.descriptor)
     with memory_override(ctx, mode):
         make_room(ctx, entry, mode, device, joined=joined)
-        with ctx.models.use(entry, *joined, device=device, **({"workspace": workspace} if workspace else {})):
+        with ctx.models.use(entry, *joined, device=device):
             clip = is_clip(handle.descriptor)
             root = entry.module
             sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key),

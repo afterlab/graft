@@ -54,19 +54,18 @@ def run(family, ctx) -> list[str]:
 
     from graft_core.families.wan.family import _activation
 
-    from graft_core.sampling.run import call_workspace
+    from graft_core.sampling.run import idle_models_leave
 
     shape = (1, 16, 9, 88, 88)  # 704x704, 33 frames: 9 latent frames, 1 of the reference, 2.25 of the driving video
     plain, scail = (_activation(shape, 2, {"dim": 5120, "ffn_dim": 13824, "model_type": t}) for t in ("i2v", "scail2"))
     if scail * 9 != plain * 12.25:
         problems.append(f"SCAIL-2 plans {scail / plain:.3f}x the memory of a plain Wan call, its tokens are {12.25 / 9:.3f}x")
 
-    # 81 frames at 896x512 need more than the quarter of a 24 GB card that is kept free anyway: idle models have to leave
-    card, network = 25_268_781_056, 11_023_000_000
-    handle = SimpleNamespace(descriptor={"dim": 5120, "ffn_dim": 13824, "model_type": "scail2"})
-    for size, long, room in (((1, 16, 21, 64, 112), True, card), ((1, 16, 9, 64, 112), False, card), ((1, 16, 21, 64, 112), False, network)):
-        models = SimpleNamespace(materialize=lambda h: None, fits=lambda want, *e, room=room: network + want <= room)
-        got = call_workspace(SimpleNamespace(models=models), SimpleNamespace(activation=_activation), size, handle, [], "cpu", total=card)
-        if bool(got) != long:
-            problems.append(f"a SCAIL-2 call of {size} with {room} bytes asks for {got} bytes beside the network")
+    # 81 frames at 896x512 beside the 11 GB network: the idle models of earlier nodes have to leave a 24 GB card
+    for size, free, leaves in (((1, 16, 21, 64, 112), 11_200_000_000, True), ((1, 16, 9, 64, 112), 11_200_000_000, False)):
+        asked: list[int] = []
+        idle_models_leave(SimpleNamespace(models=SimpleNamespace(trim=asked.append)), SimpleNamespace(activation=_activation), size,
+                          {"dim": 5120, "ffn_dim": 13824, "model_type": "scail2"}, "cpu", free=free)
+        if bool(asked) != leaves or any(a <= free for a in asked):
+            problems.append(f"a SCAIL-2 call of {size} with {free} bytes free asks idle models to leave {asked} bytes")
     return problems
