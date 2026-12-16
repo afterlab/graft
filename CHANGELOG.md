@@ -117,6 +117,8 @@ a first set of project and batch features.
   face in fast movement; Replace uses the right masks and asks for the person to replace. The examples and the template
   run this way and no longer need the DWPose files.
 - The Wan 2.2 Fun Control template no longer burns bright colours.
+- Before a long or large clip is sampled, models that earlier nodes used leave the card when the sampling needs their room.
+  81 frames with SCAIL-2 ran out of memory on a 24 GB card with a mask model and a vision model still there.
 - The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
   finds an installed one.
 - Files in a kind folder one level below a model folder (`restore/frame_interpolation/`, `comfy/upscale_models/`) get their

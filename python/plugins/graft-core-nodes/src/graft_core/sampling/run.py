@@ -228,6 +228,23 @@ def _free_vram(device: Any) -> int | None:
     return int(free + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev))
 
 
+def call_workspace(ctx: Any, family: Any, shape: tuple[int, ...], handle: Any, joined: list[Any], device: Any, total: int | None = None) -> int:
+    """Bytes to ask the model manager for beside the network: the family's estimate of a call with one entry, where that
+    is more than the quarter of the card the manager keeps free by itself and fits once idle models (a text encoder, a
+    mask or vision model of an earlier node) have left. 0 otherwise: the manager plans as without an estimate."""
+    estimate = getattr(family, "activation", None)
+    fits = getattr(ctx.models, "fits", None)
+    if estimate is None or fits is None:
+        return 0
+    if total is None:
+        dev = torch.device(device)
+        if dev.type != "cuda" or not torch.cuda.is_available():
+            return 0
+        total = torch.cuda.mem_get_info(dev)[1]
+    want = int(estimate(shape, 1, handle.descriptor))
+    return want if want > total // 4 and fits(want, ctx.models.materialize(handle), *joined) else 0
+
+
 def cfg_batch(family: Any, shape: tuple[int, ...], descriptor: dict, device: Any, free: int | None = None, top: int = 4) -> int:
     """Entries per network call: `top`, halved until 1.5x the family's activation estimate fits the free VRAM (no
     estimate, or no accelerator: `top`)."""
@@ -328,7 +345,8 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        entry = held.enter_context(use_model(ctx, handle, joined=joined))
+        workspace = call_workspace(ctx, family, shape, handle, joined, device)
+        entry = held.enter_context(use_model(ctx, handle, joined=joined, workspace=workspace))
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:
             info.network = entry.module
