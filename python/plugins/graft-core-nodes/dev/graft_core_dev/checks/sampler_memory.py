@@ -14,17 +14,20 @@ def run(family, ctx) -> list[str]:
     import torch
     from graft_worker.models import ModelManager, SimulatedBackend
 
+    import graft_core.families.wan.s2v.family  # noqa: F401  (registers its estimate)
     from graft_core.family.registry import find_family
     from graft_core.loading.memory import call_workspace
 
     problems = []
-    activation = find_family("wan21").activation
-    for name, model, shape, level in (("HuMo 17B, 97 frames", 17.06, (1, 16, 26, 60, 104), "sequential_offload"),
-                                      ("a 14B fp8 model, 81 frames", 16.4, (1, 16, 21, 60, 104), "gpu"),
-                                      ("HuMo 1.7B, 97 frames", 3.48, (1, 16, 26, 60, 104), "gpu")):
+    for name, arch, model, shape, level in (
+            ("HuMo 17B, 97 frames", "wan21", 17.06, (1, 16, 26, 60, 104), "sequential_offload"),
+            ("a 14B fp8 model, 81 frames", "wan21", 16.4, (1, 16, 21, 60, 104), "gpu"),
+            ("HuMo 1.7B, 97 frames", "wan21", 3.48, (1, 16, 26, 60, 104), "gpu"),
+            ("S2V, 80 frames", "wan21.s2v", 16.39, (1, 16, 20, 60, 104), "sequential_offload"),
+            ("S2V, 48 frames", "wan21.s2v", 16.39, (1, 16, 12, 60, 104), "gpu")):
         manager = ModelManager(torch, backend=SimulatedBackend(24 * GB))
         entry = manager.get("net", load=lambda: torch.nn.Identity(), bytes_hint=int(model * GB))
-        need = int(activation(shape, 1, {"dim": 5120, "ffn_dim": 13824}))
+        need = int(find_family(arch).activation(shape, 1, {"dim": 5120, "ffn_dim": 13824}))
         got = manager._level((entry,), None, call_workspace(SimpleNamespace(models=manager), (entry,), need))
         if got != level:
             problems.append(f"{name}: {model} GB with {need / GB:.1f} GB of activations on a 24 GB card runs in {got}, not {level}")

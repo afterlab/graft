@@ -82,6 +82,12 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
+def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
+    """Peak transient bytes of one call: the clip's latent frames, the reference picture's and the packed motion frames'
+    (about two more), and the two model times of the modulation (the step's and zero) on top of the Wan network's."""
+    return int(1.15 * _activation((*shape[:2], int(shape[2]) + 3, *shape[3:]), rows, descriptor))
+
+
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
@@ -96,6 +102,6 @@ SPEC = FamilySpec(
     lora=_lora,
     lora_component="transformer",
     patch_points=PATCH_POINTS,
-    activation=_activation,
+    activation=_call_bytes,
 )
 register(SPEC)
