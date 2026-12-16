@@ -638,8 +638,19 @@ mod retry_tests {
 
     fn fake_uv(dir: &Path, script: &str) -> PathBuf {
         let path = dir.join("uv");
-        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        let probe = r#"[ "$1" = --probe ] && exit 0"#;
+        std::fs::write(&path, format!("#!/bin/sh\n{probe}\n{script}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A process that another test starts meanwhile holds the file open for writing until its own exec, and running it
+        // fails with "text file busy" until then.
+        for _ in 0..200 {
+            match std::process::Command::new(&path).arg("--probe").status() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(10))
+                }
+                _ => break,
+            }
+        }
         path
     }
 
