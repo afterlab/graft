@@ -15,7 +15,7 @@ Graft node.
 
 ## Your model folders work as they are
 
-Add the `ComfyUI/models` folder in Edit > Preferences > Models > Model folders (see
+Add the `ComfyUI/models` folder in Edit > Preferences… > Models > Model folders (see
 [Getting started](getting-started.md#tell-graft-where-your-models-are)). Graft reads files where they are and
 never copies or moves them. The folder names (`checkpoints`, `loras`, `vae`, `diffusion_models`,
 `text_encoders`, `upscale_models`, `controlnet`, ...) tell Graft the kind of a file; the file header tells it
@@ -84,5 +84,5 @@ the architecture.
 | A starter graph | the Workflows panel (Ctrl+6), grouped by model family, or the start screen |
 | Your own and the example workflows | the Workflows panel (Ctrl+6): yours and your project folders first, then the examples |
 | Past results | the Outputs panel (Ctrl+3) |
-| Installed models | the Models panel (Ctrl+5) |
+| Installed models | Window > Models (Ctrl+5) |
 | Check a graph without running it | Graph > Validate |

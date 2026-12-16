@@ -1,23 +1,38 @@
 # Graft documentation
 
-| | |
+New here? [Getting started](getting-started.md) takes you from the download to a first picture.
+
+## Use Graft
+
+| Page | What it answers |
 |---|---|
-| [Getting started](getting-started.md) | Install, first run, point Graft at your models, run an example, updates |
-| [Models](models.md) | Supported families, model folders, pickle files, downloads, GPU memory |
-| [ComfyUI to Graft](comfyui-to-graft.md) | A cheat sheet for ComfyUI users: node names, what works differently, where things are |
-| [Workflows](workflows.md) | Nodes and types, running from the command line, PNG metadata, bundles, the examples |
+| [Getting started](getting-started.md) | How do I install it, get a model and make a picture? |
+| [The window](window.md) | What is where, and which keys help? |
+| [Models](models.md) | Which models work, under which licence, and where do their files go? |
+| [Coming from ComfyUI](comfyui-to-graft.md) | What is named differently, and can I open my workflows? |
+| [Workflows](workflows.md) | How do I build, batch, share and script a workflow? |
+| [Troubleshooting](troubleshooting.md) | Where are my files, and what do I do when something fails? |
+
+## Go further
+
+| Page | What is in it |
+|---|---|
+| [Video to video](video-to-video.md) | Give a clip a new look |
+| [Prompt schedules](prompt-schedules.md) | Prompts that change during a run, and variation seeds |
+| [Captions and prompt enhancers](captioning.md) | Describe and tag pictures, rewrite prompts |
+| [Embeddings](embeddings.md) | Textual inversion files in a prompt |
+| [Image sequences](image-sequences.md) | Numbered frames and timecode |
+| [Text encoder cache](text-encoder-cache.md) | Why a repeated prompt starts faster |
 | [Nodes](nodes.md) | Every built-in node, by category |
-| [Prompt schedules](prompt-schedules.md) | [a:b:step] and [a\|b] in prompts, variation seeds, LoRA strength per step |
-| [Captions and prompt enhancers](captioning.md) | LLM generate, Describe, Caption (Florence-2), Tag image, Save text, presets, fast decoding |
-| [Plugins](plugins.md) | Installing plugins from git, writing your own nodes, environments, versions |
-| [Porting a model](porting-a-model.md) | A step-by-step checklist for bringing a new model family to Graft |
-| [MCP and agents](mcp.md) | Connecting an AI agent, the tools, approvals, recipes |
-| [Building](building.md) | Building from source, development checks, Windows builds, packages and releases |
-| [Troubleshooting](troubleshooting.md) | Paths, environment variables, common problems, reporting bugs |
+| [Model families](families/) | Files, settings and limits of each model |
 
-## Reference
+## Connect and extend
 
-The [contracts](contracts/README.md) specify the formats and interfaces exactly: the type system, the graph
-format, the plugin manifest, the Python SDK, the worker protocol, the node catalog, the MCP tools and the
-command line. They are written for contributors and plugin authors; where they and the code disagree, the code
-is right and the contract is a bug.
+| Page | What is in it |
+|---|---|
+| [AI agents (MCP)](mcp.md) | Let an agent such as Claude Code or Codex build and run workflows |
+| [Plugins](plugins.md) | Install nodes from git, or write your own |
+| [Porting a model](porting-a-model.md) | Bring a new model family to Graft, step by step |
+| [Building](building.md) | Build Graft from source, checks, packages and releases |
+| [App, command line and MCP side by side](ui-coverage.md) | Where each command has its place in the window |
+| [Contracts](contracts/README.md) | The exact formats and interfaces, for contributors. Where they and the code disagree, the code is right and the contract is a bug. |
