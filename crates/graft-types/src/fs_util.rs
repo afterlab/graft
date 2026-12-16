@@ -198,6 +198,13 @@ pub fn rfc3339_now() -> String {
     )
 }
 
+/// The UTC date of `time` as `2026-12-12`.
+pub fn date_label(time: SystemTime) -> String {
+    let secs = time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// Days since 1970-01-01 to (year, month, day), proleptic Gregorian (Howard Hinnant's algorithm).
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
@@ -229,6 +236,14 @@ pub fn size_label(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_date_is_the_utc_day() {
+        let at = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);
+        assert_eq!(super::date_label(at(0)), "1970-01-01");
+        assert_eq!(super::date_label(at(1_781_568_000 - 1)), "2026-06-15");
+        assert_eq!(super::date_label(at(1_781_568_000)), "2026-06-16");
+    }
+
     use super::*;
 
     #[test]

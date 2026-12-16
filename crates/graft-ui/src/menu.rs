@@ -444,7 +444,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .gap(px_space(Space::S))
         .rounded(px_radius(Radius::Small))
         .when(spec.enabled, |d| d.cursor_pointer())
-        .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+        .when(lit, |d| d.bg(theme::hsla(tk::menu_highlight(false))))
         .child(lead)
         .child(
             div()

@@ -53,6 +53,8 @@ pub struct OutputItem {
     /// The graph that reproduces this output: `graft.graph` from the PNG, else the manifest's.
     pub graph: Option<Arc<str>>,
     pub thumb: Option<Arc<RenderImage>>,
+    /// When the file was last written.
+    pub modified: Option<std::time::SystemTime>,
     /// Why the pixels cannot be shown, when they cannot.
     pub problem: Option<String>,
 }
@@ -73,15 +75,6 @@ impl OutputItem {
             (Some(w), Some(h)) => format!("{w}\u{d7}{h}"),
             _ => String::new(),
         }
-    }
-
-    /// How the person knows the node that made this output: its title in the run's graph, else its type's
-    /// name (`Sampler` for `graft.core@1/Sampler`), else the id.
-    pub fn node_title(&self, node: &str) -> String {
-        let n = self.manifest().and_then(|m| m.graph.get("nodes")?.get(node).cloned());
-        let titled = n.as_ref().and_then(|n| n.get("title")?.as_str().map(str::to_owned));
-        let typed = || n.as_ref().and_then(|n| n.get("type")?.as_str()?.rsplit('/').next()?.split('@').next().map(str::to_owned));
-        titled.or_else(typed).filter(|t| !t.is_empty()).unwrap_or_else(|| node.to_owned())
     }
 
     pub fn manifest(&self) -> Option<&Arc<RunManifest>> {
@@ -188,6 +181,24 @@ fn thumbnail(rgba: &RgbaImage) -> Arc<RenderImage> {
     }
 }
 
+/// The first frame of a clip as its thumbnail, and its length and size when the record did not say.
+fn video_poster(item: &mut OutputItem) {
+    let Ok(info) = crate::media::probe(&item.path) else { return };
+    item.duration_ms.get_or_insert((info.duration_s * 1000.0) as u64);
+    item.width.get_or_insert(info.width);
+    item.height.get_or_insert(info.height);
+    let size = info.decode_size(THUMB_SIDE);
+    let buffer = crate::media::video::decoder::frame_buffer(size);
+    let Ok(frame) = crate::media::video::decoder::decode_one(&item.path, 0, info.fps, size, buffer) else { return };
+    let mut rgba = frame.bgra;
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    if let Some(rgba) = RgbaImage::from_raw(frame.width, frame.height, rgba) {
+        item.thumb = Some(thumbnail(&rgba));
+    }
+}
+
 /// Build the list entry for `path` (`record`: what the engine reported, when it did). Reads the file
 /// and decodes a thumbnail; call it off the UI thread.
 pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
@@ -212,6 +223,7 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         manifest: ManifestState::Missing,
         graph: None,
         thumb: None,
+        modified: fs::metadata(&path).and_then(|m| m.modified()).ok(),
         problem: None,
         path,
     };
@@ -238,6 +250,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         (item.width, item.height) = (Some(rgba.width()), Some(rgba.height()));
         item.has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
         item.thumb = Some(thumbnail(&rgba));
+    }
+    if item.media() == super::route::MediaKind::Video {
+        video_poster(&mut item);
     }
     if item.media().readable() {
         item.preview = super::route::text_preview(&item.path);

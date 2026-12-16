@@ -545,11 +545,9 @@ impl Render for MenuBar {
                             .flex()
                             .items_center()
                             .rounded(px_radius(Radius::Small))
-                            .when(open_top == Some(i), |d| {
-                                d.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
-                            })
-                            .group_hover(group, |s| {
-                                s.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
+                            .when(open_top == Some(i), |d| d.bg(theme::hsla(tk::menu_highlight(true))))
+                            .group_hover(group, move |s| {
+                                s.bg(theme::hsla(tk::menu_highlight(open_top == Some(i))))
                             })
                             .child(name.clone()),
                     )

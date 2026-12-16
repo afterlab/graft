@@ -128,9 +128,6 @@ impl PanelSet {
         cx.subscribe(&outputs, move |_, event: &ViewerEvent, cx| {
             tracing::info!(?event, "viewer event");
             match event {
-                ViewerEvent::ReuseSeed { node, seed } => {
-                    canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx))
-                }
                 ViewerEvent::RestoreGraph { graph } => canvas.update(cx, |view, cx| {
                     view.open_workflow((**graph).clone(), None, cx)
                 }),

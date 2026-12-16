@@ -161,6 +161,12 @@ pub fn surface(level: usize, state: State) -> Rgba {
     }
 }
 
+/// The fill under the pointer on a menu bar name or a menu row (`open`: the menu bar name whose menu is open,
+/// one step brighter still). The top of the surface ladder is too close to the menu's own fill to see.
+pub fn menu_highlight(open: bool) -> Rgba {
+    color(ColorRole::Field).mix(color(ColorRole::Foreground), if open { 0.14 } else { 0.09 })
+}
+
 /// Accent wash over a surface for selected rows and node headers.
 pub fn selection_wash() -> Rgba {
     color(ColorRole::Accent).with_alpha(SELECTION_WASH_OPACITY)
