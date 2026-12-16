@@ -9,11 +9,12 @@ use graft_tokens as tk;
 use std::sync::Arc;
 
 use super::loader::{DragGhost, LoaderRequest, ModelDrag};
-use super::panel::ModelsPanel;
+use super::panel::{ModelsPanel, Page};
 use super::view::Row;
 use crate::actions::ctx;
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
+use crate::popup;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label, text_button};
 
@@ -35,6 +36,44 @@ pub(super) fn info_button(
 }
 
 impl ModelsPanel {
+    /// The "..." button of the panel's header: what is about all models.
+    pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
+        let panel = panel.clone();
+        vec![
+            icon_button("models-more", Icon::MoreVertical, false, true)
+                .aria_label("More")
+                .tooltip(|window, cx| popup::tooltip("More", window, cx))
+                .on_click(move |e, window, cx| {
+                    let items = panel.update(cx, |p, cx| p.list_menu(cx));
+                    popup::open(items, e.position(), window, cx);
+                })
+                .into_any_element(),
+        ]
+    }
+
+    fn list_menu(&self, cx: &mut Context<Self>) -> Vec<popup::Item> {
+        let (rescan, storage) = (cx.entity(), cx.entity());
+        let on_storage = self.page == Page::Storage;
+        let next = if on_storage {
+            Page::Models
+        } else {
+            Page::Storage
+        };
+        vec![
+            popup::Item::new("Rescan", move |_, cx| {
+                rescan.update(cx, |p, cx| p.rescan(cx))
+            })
+            .enabled(!self.scanning && self.registry.is_some()),
+            popup::Item::new("Storage", move |_, cx| {
+                storage.update(cx, |p, cx| p.show_page(next, cx))
+            })
+            .checked(on_storage),
+            popup::Item::new("Model folders…", |window, cx| {
+                window.dispatch_action(Box::new(super::empty::folders_page()), cx)
+            }),
+        ]
+    }
+
     fn render_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let search = self.search_state(window, cx);
         if self.is_picker() {
@@ -266,10 +305,6 @@ impl ModelsPanel {
 
 impl Render for ModelsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if std::mem::take(&mut self.focus_pending) && !self.is_picker() {
-            let focus = self.focus.clone();
-            cx.defer_in(window, move |_, window, cx| window.focus(&focus, cx));
-        }
         let header = self.render_header(window, cx);
         let hashing = self.render_hashing();
         let declared = self.render_declared(cx);
@@ -321,10 +356,7 @@ impl Render for ModelsPanel {
                     .border_color(theme::color(tk::ColorRole::Divider))
                     .child(info)
             });
-        let page = self
-            .storage
-            .clone()
-            .filter(|_| self.page == super::panel::Page::Storage);
+        let page = self.storage.clone().filter(|_| self.page == Page::Storage);
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()

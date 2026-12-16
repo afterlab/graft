@@ -26,6 +26,13 @@ fn subfolder(kind: &str) -> &str {
     }
 }
 
+/// Preferences, where the model folders are listed.
+pub(super) fn folders_page() -> crate::actions::ShowPreferences {
+    crate::actions::ShowPreferences {
+        page: crate::prefs::Page::General,
+    }
+}
+
 impl ModelsPanel {
     /// Shown instead of the list while nothing is installed (the picker: nothing that fits its input).
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> Div {
@@ -92,13 +99,7 @@ impl ModelsPanel {
                     .child(
                         text_button("models-add-folder", "Add model folder…", true, true).on_click(
                             |_, window, cx| {
-                                // Model folders are listed on Preferences > General.
-                                window.dispatch_action(
-                                    Box::new(crate::actions::ShowPreferences {
-                                        page: crate::prefs::Page::General,
-                                    }),
-                                    cx,
-                                );
+                                window.dispatch_action(Box::new(folders_page()), cx);
                             },
                         ),
                     )

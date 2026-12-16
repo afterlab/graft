@@ -5,7 +5,12 @@ use gpui_kit::component::tooltip::Tooltip;
 
 /// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
 const LEFT_PANELS: [PanelKind; 2] = [PanelKind::Workflows, PanelKind::Frames];
-const RIGHT_PANELS: [PanelKind; 3] = [PanelKind::Queue, PanelKind::Log, PanelKind::Outputs];
+const RIGHT_PANELS: [PanelKind; 4] = [
+    PanelKind::Queue,
+    PanelKind::Log,
+    PanelKind::Outputs,
+    PanelKind::Models,
+];
 
 fn panel_icon(kind: PanelKind) -> Icon {
     match kind {
@@ -14,7 +19,8 @@ fn panel_icon(kind: PanelKind) -> Icon {
         PanelKind::Queue => Icon::Stack,
         PanelKind::Log => Icon::Terminal,
         PanelKind::Outputs => Icon::Image,
-        PanelKind::Graph | PanelKind::Models => Icon::Grid,
+        PanelKind::Models => Icon::Cube,
+        PanelKind::Graph => Icon::Grid,
     }
 }
 
@@ -76,14 +82,6 @@ impl Shell {
                     .children(self.setup_badge(cx))
                     .children(self.update_badge(cx))
                     .children(self.agent_badge(cx))
-                    .child(
-                        chrome::status_item("models-badge")
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                let open = !this.models_open;
-                                this.show_models(open, w, cx);
-                            }))
-                            .child(chrome::status_text("Models")),
-                    )
                     .child(self.approvals_badge(cx)),
             )
             .child(group().children(RIGHT_PANELS.map(|k| self.panel_button(k, cx))))

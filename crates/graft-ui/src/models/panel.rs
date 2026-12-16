@@ -46,7 +46,7 @@ pub enum Mode {
     },
 }
 
-/// The pages of the Models window.
+/// The pages of the Models panel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
     /// The model list and the details of the selected one.
@@ -56,22 +56,9 @@ pub enum Page {
     Storage,
 }
 
-impl Page {
-    pub const ALL: [Page; 2] = [Page::Models, Page::Storage];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Page::Models => "All Models",
-            Page::Storage => "Storage",
-        }
-    }
-}
-
 pub struct ModelsPanel {
     pub(super) focus: FocusHandle,
     pub(super) mode: Mode,
-    /// Take keyboard focus on the next render (the dialog opened; its element is not built yet).
-    pub(super) focus_pending: bool,
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) registry: Option<Arc<ModelRegistry>>,
     pub(super) rows: Vec<Row>,
@@ -125,7 +112,6 @@ impl ModelsPanel {
         let mut panel = Self {
             focus: cx.focus_handle(),
             mode: Mode::Browser,
-            focus_pending: false,
             bridge,
             registry,
             rows: Vec::new(),
@@ -177,18 +163,6 @@ impl ModelsPanel {
         };
         panel.refilter();
         panel
-    }
-
-    /// Ask for keyboard focus once the panel has been drawn (so Escape reaches it).
-    pub fn request_focus(&mut self, cx: &mut Context<Self>) {
-        self.focus_pending = true;
-        // The details pane starts with a model rather than empty.
-        if self.selected_row().is_none()
-            && let Some(first) = self.visible.first()
-        {
-            self.select(self.rows[*first].entry.path.clone(), cx);
-        }
-        cx.notify();
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -383,10 +357,6 @@ impl ModelsPanel {
             && !self.is_picker()
             && self.info.is_some()
             && !self.rows.is_empty()
-    }
-
-    pub fn page(&self) -> Page {
-        self.page
     }
 
     pub fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {

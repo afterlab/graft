@@ -1,6 +1,5 @@
 //! The panels of the window's regions. `PanelKind` names them: each has one home (the workspace in the
-//! middle, a sidebar or the bottom panel), a title and the action that shows it. Models is not in a
-//! region: it is the Models window and the loader pickers.
+//! middle, a sidebar or the bottom panel), a title and the action that shows it.
 
 use gpui_kit::component::dock::{BasePanelView, DockPlacement, panel_handle};
 use gpui_kit::*;
@@ -25,9 +24,9 @@ pub enum PanelKind {
     Workflows,
     Frames,
     Outputs,
+    Models,
     Queue,
     Log,
-    Models,
 }
 
 impl PanelKind {
@@ -37,9 +36,9 @@ impl PanelKind {
         PanelKind::Workflows,
         PanelKind::Frames,
         PanelKind::Outputs,
+        PanelKind::Models,
         PanelKind::Queue,
         PanelKind::Log,
-        PanelKind::Models,
     ];
 
     /// The persisted panel name. Never change one once shipped.
@@ -71,12 +70,12 @@ impl PanelKind {
         }
     }
 
-    /// The region that holds this panel. The graph is the workspace in the middle, Models a window.
+    /// The region that holds this panel. The graph is the workspace in the middle.
     pub fn home(self) -> Option<DockPlacement> {
         match self {
-            PanelKind::Graph | PanelKind::Models => None,
+            PanelKind::Graph => None,
             PanelKind::Workflows | PanelKind::Frames => Some(DockPlacement::Left),
-            PanelKind::Outputs => Some(DockPlacement::Right),
+            PanelKind::Outputs | PanelKind::Models => Some(DockPlacement::Right),
             PanelKind::Queue | PanelKind::Log => Some(DockPlacement::Bottom),
         }
     }
@@ -277,6 +276,7 @@ impl PanelSet {
             PanelKind::Workflows => WorkflowsPanel::header_actions(&self.workflows),
             PanelKind::Frames => FramesPanel::header_actions(&self.frames, cx),
             PanelKind::Outputs => OutputsPanel::header_actions(&self.outputs),
+            PanelKind::Models => ModelsPanel::header_actions(&self.models),
             PanelKind::Log => LogPanel::header_actions(&self.log, cx),
             _ => Vec::new(),
         }

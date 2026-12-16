@@ -224,6 +224,12 @@ fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
     assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
     assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
     assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
+    press(&shell, PanelKind::Models, cx);
+    assert_eq!(
+        shown(&shell, Right, cx),
+        Some(PanelKind::Models),
+        "the new tab"
+    );
     let restored = shell.update(cx, |s, cx| s.restore_tabs(cx));
     assert_eq!(restored, 0, "it knows no open workflows yet");
     cx.run_until_parked();
