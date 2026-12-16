@@ -38,7 +38,7 @@ without audio, text and pictures.
 | Frames | 97 at 25 fps (480p and 720p) | 97 at 25 fps |
 
 Describe the person of the pictures in the prompt too: hair, clothes, place. HuMo 1.7B needs it most: with a short prompt it
-keeps the face but invents patterns on the clothes, and with fewer than 50 steps at its own scales a clip can lose the person.
+keeps the face but can invent patterns on the clothes. It may also leave a few black lines at the top and bottom of an 832x480 clip.
 The last one or two frames of a clip sit next to the reference pictures' frames and may show an open or skewed mouth.
 
 Each step runs three passes (17B, pictures and audio; four in the first steps) or four (1.7B), as the release does.
