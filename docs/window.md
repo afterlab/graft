@@ -20,7 +20,7 @@ the sizes and what was open; Window > Reset Layout brings the first layout back.
 - **Space**, Shift+A or a double click opens Add Node. Ctrl+F finds a node or a frame that is already in the graph.
 - A wire dropped on an empty spot offers the nodes that fit it.
 - F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
-- Right-click a node to bypass, mute, frame or group it.
+- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 
 ## Run widget
 
@@ -42,7 +42,7 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 ## Outputs
 
 Outputs shows the selected picture, clip or sound in a box with its controls and its name, size, date and seed. Under it are
-all results as thumbnails.
+all results as thumbnails, with a search.
 
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
