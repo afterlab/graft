@@ -24,10 +24,16 @@ fn type_in_a_field(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let canvas = shell.read_with(cx, |s, _| s.panels.graph().clone());
     canvas.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
-    assert!(canvas.update_in(cx, |v, window, cx| v.focus_a_field(window, cx)), "a card with a field is on screen");
+    assert!(
+        canvas.update_in(cx, |v, window, cx| v.focus_a_field(window, cx)),
+        "a card with a field is on screen"
+    );
     cx.run_until_parked();
     let away = canvas.read_with(cx, |v, cx| v.focus_handle(cx));
-    assert!(!canvas.update_in(cx, |_, window, _| away.is_focused(window)), "the cursor is in the field");
+    assert!(
+        !canvas.update_in(cx, |_, window, _| away.is_focused(window)),
+        "the cursor is in the field"
+    );
 }
 
 /// The canvas has the keyboard, and a shortcut of the window arrives.
@@ -41,7 +47,10 @@ fn shortcuts_work(shell: &Entity<Shell>, after: &str, cx: &mut VisualTestContext
     cx.simulate_keystrokes("ctrl-b");
     cx.run_until_parked();
     let focus = shell.read_with(cx, |s, cx| s.panels.graph().read(cx).focus_handle(cx));
-    assert!(shell.update_in(cx, |_, window, _| focus.is_focused(window)), "the canvas has the keyboard after {after}");
+    assert!(
+        shell.update_in(cx, |_, window, _| focus.is_focused(window)),
+        "the canvas has the keyboard after {after}"
+    );
 }
 
 #[gpui_kit::test]
@@ -52,7 +61,9 @@ fn shortcuts_work_when_the_graph_on_screen_changes(cx: &mut TestAppContext) {
     let canvas = shell.read_with(cx, |s, _| s.panels.graph().clone());
     canvas.update(cx, |v, cx| v.open_workflow(doc("one"), None, cx));
     type_in_a_field(&shell, cx);
-    canvas.update(cx, |v, cx| v.show_for_test(Scope::Subgraph(SubgraphId::new("sg_one")), cx));
+    canvas.update(cx, |v, cx| {
+        v.show_for_test(Scope::Subgraph(SubgraphId::new("sg_one")), cx)
+    });
     shortcuts_work(&shell, "opening a subgraph", cx);
     type_in_a_field(&shell, cx);
     canvas.update(cx, |v, cx| v.show_for_test(Scope::Root, cx));
@@ -61,14 +72,35 @@ fn shortcuts_work_when_the_graph_on_screen_changes(cx: &mut TestAppContext) {
     canvas.update(cx, |v, cx| v.open_workflow(doc("two"), None, cx));
     shortcuts_work(&shell, "opening a workflow", cx);
     type_in_a_field(&shell, cx);
-    cx.simulate_keystrokes("ctrl-tab");
-    shortcuts_work(&shell, "switching workflows", cx);
+    cx.simulate_keystrokes("ctrl-pagedown");
+    shortcuts_work(&shell, "the next workflow", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("alt-1");
+    shortcuts_work(&shell, "a workflow by its number", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-alt--");
+    shortcuts_work(&shell, "going back", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-alt-_");
+    shortcuts_work(&shell, "going forward", cx);
+    type_in_a_field(&shell, cx);
+    cx.simulate_keystrokes("ctrl-tab enter");
+    shortcuts_work(&shell, "the switcher", cx);
     type_in_a_field(&shell, cx);
     cx.simulate_keystrokes("ctrl-w");
     shortcuts_work(&shell, "closing a workflow", cx);
+    cx.simulate_keystrokes("ctrl-shift-t");
+    shortcuts_work(&shell, "reopening it", cx);
     type_in_a_field(&shell, cx);
     cx.dispatch_action(actions::NewDocument);
     shortcuts_work(&shell, "a new workflow", cx);
+    let preview = |graph| actions::OpenTemplate {
+        graph: std::sync::Arc::new(graph),
+        name: "t".into(),
+        preview: true,
+    };
+    cx.dispatch_action(preview(doc("three")));
+    shortcuts_work(&shell, "a preview", cx);
 }
 
 #[gpui_kit::test]
@@ -77,6 +109,8 @@ fn shortcuts_work_after_the_start_screen(cx: &mut TestAppContext) {
     let (shell, _events, cx) = open(&dir.0, cx);
     shell.update_in(cx, |s, window, cx| s.show_start_first(window, cx));
     cx.run_until_parked();
-    shell.update(cx, |s, cx| s.open_graph(std::sync::Arc::new(doc("one")), None, cx));
+    shell.update(cx, |s, cx| {
+        s.open_graph(std::sync::Arc::new(doc("one")), None, cx)
+    });
     shortcuts_work(&shell, "the start screen", cx);
 }

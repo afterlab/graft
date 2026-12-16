@@ -138,17 +138,26 @@ impl CanvasView {
 
     /// Closes the editor, saving its text as one "Edit note" entry when `save` is set.
     pub(super) fn close_note_editor(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.notes.edit.is_none() {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        if save {
+            self.keep_note(cx);
+        }
+        self.notes.edit = None;
+        cx.notify();
+    }
+
+    /// Closes the open note with the text typed so far.
+    pub(super) fn keep_note(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = self.notes.edit.take() else {
             return;
         };
-        window.focus(&self.focus, cx);
-        if save {
-            let text = edit.input.read(cx).value().to_string();
-            if text != edit.opened {
-                self.update_note(&edit.id, |n| n.text = text, "Edit note", cx);
-            }
+        let text = edit.input.read(cx).value().to_string();
+        if text != edit.opened {
+            self.update_note(&edit.id, |n| n.text = text, "Edit note", cx);
         }
-        cx.notify();
     }
 
     fn cycle_note_colour(&mut self, id: &NoteId, cx: &mut Context<Self>) {

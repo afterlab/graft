@@ -116,7 +116,8 @@ the two ends of the status bar open a panel, and close it when it is the one tha
 regions to resize them; Graft remembers sizes and what was open, and Window > Reset Layout brings the default back.
 
 The Workflows panel lists your own workflows and projects first, then the templates and examples in one folded group for
-each model family, and the technical tests at the end. Click a heading to open or fold a group: Graft remembers it. The
+each model family, and the technical tests at the end. A single click shows an entry in a preview tab that the next click
+reuses, a double click opens it to stay ([workflow tabs](workflows.md#workflow-tabs)). Click a heading to open or fold a group: Graft remembers it. The
 group of the workflow on screen is open, and the search box covers all of them, folded or not. Its + button adds a **project folder**: a folder
 of workflows that keeps its outputs in its own `outputs` folder, which the Outputs panel also lists.
 

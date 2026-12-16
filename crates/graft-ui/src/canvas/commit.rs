@@ -292,6 +292,10 @@ impl CanvasView {
         self.sel = self.sel_view();
         self.hover = Default::default();
         self.reindex();
+        // An edit keeps the preview: the next one opens in a tab of its own.
+        if self.editor.is_dirty() {
+            self.keep_preview(self.editor.uid(), cx);
+        }
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }

@@ -18,6 +18,9 @@ use crate::panels::PanelKind;
 /// A layout as 0.1.0-alpha.2 and alpha.3 wrote it: both sidebars open, Outputs at the bottom.
 const ALPHA_2: &str = include_str!("layout_alpha2.json");
 
+/// A layout as 0.1.0-alpha.4 writes it, every region open at a size the user gave it.
+const ALPHA_4: &str = include_str!("layout_alpha4.json");
+
 /// A data folder of its own for one test, removed at the end.
 pub(super) struct Dir(pub(super) PathBuf);
 
@@ -210,6 +213,27 @@ fn a_layout_of_an_earlier_version_gets_the_new_default(cx: &mut TestAppContext) 
     shell.update(cx, |s, cx| s.write_layout(cx));
     let saved = LayoutStore::in_data_dir(&dir.0).load();
     assert_eq!(saved.version, LAYOUT_VERSION);
+}
+
+#[gpui_kit::test]
+fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
+    let dir = Dir::new("alpha4");
+    std::fs::write(dir.layout(), ALPHA_4).expect("written");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    assert_eq!(regions(&shell, cx), [true; 3]);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+    assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
+    let restored = shell.update(cx, |s, cx| s.restore_tabs(cx));
+    assert_eq!(restored, 0, "it knows no open workflows yet");
+    cx.run_until_parked();
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.layout()).expect("the saved layout"))
+            .expect("json");
+    let sizes =
+        ["left_dock", "right_dock", "bottom_dock"].map(|d| saved["wide"][d]["size"].clone());
+    assert_eq!(sizes, [342.0, 411.0, 233.0].map(serde_json::Value::from));
 }
 
 #[gpui_kit::test]

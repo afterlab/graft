@@ -122,8 +122,11 @@ impl Shell {
                 .bridge
                 .update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins => self.install_missing_plugins(window, cx),
-            CanvasEvent::WorkflowsChanged => cx.notify(),
-            CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
+            CanvasEvent::WorkflowsChanged => {
+                self.tabs_changed(cx);
+                cx.notify();
+            }
+            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), window, cx),
             CanvasEvent::PathUsed { path, title } => self
                 .start
                 .update(cx, |start, cx| start.remember(path, title, cx)),

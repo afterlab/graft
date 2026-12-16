@@ -139,6 +139,16 @@ impl Session {
         self.dirty = false;
     }
 
+    /// The document's file was renamed or moved: its new path. Unsaved changes stay unsaved.
+    pub fn file_moved(&mut self, path: PathBuf) {
+        self.path = Some(std::path::absolute(&path).unwrap_or(path));
+    }
+
+    /// The document holds work that is in no file although nothing was edited here (a copy of an open document).
+    pub fn mark_unsaved(&mut self) {
+        self.dirty = true;
+    }
+
     fn run(&self, tx: &Transaction, trusted: bool) -> Result<Outcome, EditError> {
         let mut work = Work::new((*self.doc).clone(), &*self.specs, &*self.models, trusted);
         let mut resolved = tx.clone();

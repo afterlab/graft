@@ -58,6 +58,17 @@ impl Shell {
                 engine && !self.panels.graph().read(cx).run_targets().is_empty(),
                 None,
             ),
+            _ if is(&actions::ReopenClosedWorkflow) => {
+                (self.panels.graph().read(cx).can_reopen(), None)
+            }
+            _ if is(&actions::WorkflowBack) => (self.panels.graph().read(cx).can_go(true), None),
+            _ if is(&actions::WorkflowForward) => {
+                (self.panels.graph().read(cx).can_go(false), None)
+            }
+            _ if is(&actions::CopyWorkflowPath) || is(&actions::ShowWorkflowInFolder) => (
+                self.panels.graph().read(cx).current_file().0.is_some(),
+                None,
+            ),
             _ if is(&actions::ToggleBottomPanel) => {
                 (true, Some(self.region_open(DockPlacement::Bottom, cx)))
             }

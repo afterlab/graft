@@ -103,6 +103,8 @@ mod socket_control_tests;
 mod sockets_tests;
 #[cfg(test)]
 mod stage;
+mod tab_book;
+mod tab_commands;
 mod paste;
 #[cfg(feature = "dev")]
 mod probe;
@@ -142,7 +144,8 @@ pub use events::{CanvasEvent, InputTarget, ModelName};
 pub use jobs::RunTicket;
 pub use run_dock::RunDock;
 pub use wires::WireStyle;
-pub use workflows::WorkflowInfo;
+pub use tab_commands::CloseTabs;
+pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]
 pub use harness::Harness;

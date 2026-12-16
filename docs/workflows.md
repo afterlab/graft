@@ -98,6 +98,39 @@ Graph > Interface and Recipe is something else: the inputs and outputs of the wh
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
 
+## Workflow tabs
+
+Every open workflow is a tab over the canvas. The active tab has the colour of the canvas. A dot means unsaved changes, a
+small broken ring a run that waits or works, and an exclamation mark a run that failed while you were elsewhere; it goes
+when you look at the tab. Two workflows with one name show their folders. Rest on a tab for its full name and file.
+
+- **Preview.** A single click on an entry of the Workflows panel shows it in a preview tab, its name in italics, and the
+  next single click takes its place. Editing or running it, double-clicking the tab or the entry, or dragging the tab keeps
+  it. Preferences > Canvas > Workflow tabs turns previews off; a double click opens an entry either way.
+- **Pin.** Right-click > Pin Tab puts a tab at the left end with a pin in place of its close button. Close Others, Close
+  Left, Close Right, Close Saved and Close All leave it open.
+- **Close and reopen.** Closing several workflows asks once about all that have unsaved changes. After a close the tab you
+  used before it comes on screen. Ctrl+Shift+T brings back the tab closed last, where it was. Closing a workflow
+  does not stop its runs: they finish and their files are saved. Only Run Until Cancelled starts no further run then.
+- **Arrange.** Drag a tab to another place; a line shows where it lands. Drop a `.graft` file on the row to open it there.
+  When the tabs do not fit, scroll the row with the wheel, or pick one from the list at its right end.
+- **Right-click** a tab also for Copy Path, Show in Folder, Rename (the file in its folder, or the title of a workflow that
+  has no file yet) and Duplicate (an unsaved copy in a new tab).
+
+The open tabs, their order, the pinned ones and the one on screen are there again at the next start. Only workflows that are
+in a file can come back; Graft asks about unsaved changes before it quits.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+Tab, Ctrl+Shift+Tab | the list of open workflows, last used first: hold Ctrl, press Tab until the right one is marked, let go |
+| Ctrl+PageDown, Ctrl+PageUp | the next or the previous tab |
+| Alt+1 to Alt+9 | a tab by its place |
+| Ctrl+Alt+-, Ctrl+Alt+Shift+- | back and forward through the workflows you visited, like the arrows at the left end of the row and a mouse's side buttons |
+| Ctrl+W, Ctrl+Alt+T | close this workflow, close the others |
+| Ctrl+Shift+T | reopen the workflow closed last |
+
+Preferences > Keyboard Shortcuts changes them and gives keys to the other tab commands.
+
 ## Batch runs in the app
 
 The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner, or pick a place in

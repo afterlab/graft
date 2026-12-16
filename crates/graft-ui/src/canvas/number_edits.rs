@@ -88,6 +88,15 @@ impl CanvasView {
         self.number_asked(Ask::Leave, window, cx);
     }
 
+    /// [`Self::leave_number`] where no window is at hand: the workflow leaves the screen.
+    pub(super) fn keep_number(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.actions.numbers.open.take() else { return };
+        let typed = open.edit.typed(cx);
+        if open.workflow == self.editor.uid() && open.scope == *self.editor.scope() {
+            self.write_number(&open, typed, cx);
+        }
+    }
+
     fn write_number(&mut self, open: &Open, typed: Typed, cx: &mut Context<Self>) {
         let Some(spot) = self.key_of(&open.target).map(|key| Spot { key, ..open.spot }) else { return };
         let Some(number) = self.number(spot) else { return };

@@ -31,6 +31,10 @@ macro_rules! icons {
 }
 
 icons! {
+    Back => "arrow-left",
+    Forward => "arrow-right",
+    Pin => "push-pin",
+    Busy => "circle-notch",
     Undo => "arrow-counter-clockwise",
     OpenExternal => "arrow-square-out",
     CaretDown => "caret-down",
@@ -75,7 +79,7 @@ icons! {
     Fit => "corners-out",
     Grid => "dots-nine",
     Star => "star",
-    Frame => "frame-title",
+    Frame => "browser",
     Shield => "shield",
 }
 

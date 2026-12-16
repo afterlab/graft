@@ -55,8 +55,11 @@ impl WorkflowsPanel {
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.select(left.clone(), cx);
-                if e.click_count() >= 2 {
-                    this.open(&left, window, cx);
+                // One click looks at the workflow in the preview tab (a setting), a second one keeps it.
+                match e.click_count() {
+                    1 => this.open(&left, true, window, cx),
+                    2 => this.open(&left, false, window, cx),
+                    _ => {}
                 }
             }))
             .on_mouse_down(
@@ -117,7 +120,7 @@ impl WorkflowsPanel {
                 Pick::Template(_) => "New Workflow from Template",
                 Pick::Workflow(_) => "Open",
             },
-            move |window, cx| open.update(cx, |panel, cx| panel.open(&opened, window, cx)),
+            move |window, cx| open.update(cx, |panel, cx| panel.open(&opened, false, window, cx)),
         )];
         if let Pick::Workflow(path) = pick {
             let (path, copied) = (path.clone(), path.display().to_string());
@@ -174,7 +177,7 @@ impl Render for WorkflowsPanel {
                     "down" => this.step(1, cx),
                     "enter" => {
                         if let Some(pick) = this.selected.clone() {
-                            this.open(&pick, window, cx);
+                            this.open(&pick, false, window, cx);
                         }
                     }
                     _ => return,

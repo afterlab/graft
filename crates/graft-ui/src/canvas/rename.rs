@@ -97,8 +97,15 @@ impl CanvasView {
 
     /// Enter: one `SetNodeTitle` ("Rename Old to New"); unchanged text makes no entry.
     fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rename.is_some() {
+            window.focus(&self.focus, cx);
+            self.keep_rename(cx);
+        }
+    }
+
+    /// Closes the open rename field with the title typed so far.
+    pub(super) fn keep_rename(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.rename.take() else { return };
-        window.focus(&self.focus, cx);
         let typed = r.input.read(cx).value();
         if typed == r.shown {
             cx.notify();

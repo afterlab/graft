@@ -248,8 +248,15 @@ impl WorkflowsPanel {
             .update(cx, |b, cx| b.note(severity, "workflows", text, cx));
     }
 
-    /// A new workflow from a template (model slots filled from the installed files) or the file as it is.
-    pub(super) fn open(&mut self, pick: &Pick, window: &mut Window, cx: &mut Context<Self>) {
+    /// A new workflow from a template (model slots filled from the installed files) or the file as it is: in the
+    /// preview tab, or in a tab that stays.
+    pub(super) fn open(
+        &mut self,
+        pick: &Pick,
+        preview: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match pick {
             Pick::Template(name) => {
                 let Some(template) = self.templates.iter().find(|t| &t.name == name) else {
@@ -262,7 +269,19 @@ impl WorkflowsPanel {
                     .map(|e| e.models().list(&graft_registry::ModelQuery::default()))
                     .unwrap_or_default();
                 let graph = Arc::new(template.instantiate(&models));
-                window.dispatch_action(Box::new(crate::actions::OpenGraph { graph }), cx);
+                let name = name.clone();
+                window.dispatch_action(
+                    Box::new(crate::actions::OpenTemplate {
+                        graph,
+                        name,
+                        preview,
+                    }),
+                    cx,
+                );
+            }
+            Pick::Workflow(path) if preview => {
+                let path = path.clone();
+                window.dispatch_action(Box::new(crate::actions::PreviewWorkflow { path }), cx);
             }
             Pick::Workflow(path) => {
                 window.dispatch_action(

@@ -370,6 +370,8 @@ impl CanvasView {
             media_slots: Default::default(),
             _number_keys: number_keys,
         };
+        let uid = view.editor.uid();
+        view.flows.book.land(uid);
         view.reindex();
         if let Some(p) = problem {
             view.notice(p);

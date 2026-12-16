@@ -40,6 +40,7 @@ impl PrefsWindow {
                     .child(toggle("prefs-snap", s.snap_to_grid, "Snap nodes to the grid", cx, |s| s.snap_to_grid = !s.snap_to_grid)),
             )
             .child(group("Prompts").child(toggle("prefs-prompt-complete", s.prompt_complete, "Suggest embeddings, wildcards and LoRAs while typing", cx, |s| s.prompt_complete = !s.prompt_complete)))
+            .child(group("Workflow tabs").child(toggle("prefs-preview-tabs", s.preview_tabs, "Preview a workflow with a single click in the Workflows panel", cx, |s| s.preview_tabs = !s.preview_tabs)))
             .child(
                 div()
                     .flex()

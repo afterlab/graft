@@ -31,6 +31,16 @@ pub(crate) struct Until {
 }
 
 impl Until {
+    #[cfg(test)]
+    pub(crate) fn of(uid: u64) -> Self {
+        Until {
+            uid,
+            batch: 0,
+            runs: 1,
+            job: None,
+        }
+    }
+
     pub(crate) fn runs(&self) -> u32 {
         self.runs
     }
@@ -146,6 +156,19 @@ impl Shell {
                 self.until = None;
                 self.tell("Run Until Cancelled stopped: its workflow was closed.", cx);
             }
+        }
+    }
+
+    /// Run Until Cancelled runs a workflow as it is in its tab: with the tab closed, the run that is going now is
+    /// the last one, and the user is told at once.
+    pub(crate) fn end_until_closed(&mut self, cx: &mut Context<Self>) {
+        let Some(until) = &self.until else { return };
+        if self.panels.graph().read(cx).tab_of(until.uid).is_none() {
+            self.until = None;
+            self.tell(
+                "Run Until Cancelled ends with the run that is going now: its workflow was closed.",
+                cx,
+            );
         }
     }
 

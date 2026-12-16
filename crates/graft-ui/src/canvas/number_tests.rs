@@ -408,7 +408,7 @@ fn every_row_number_takes_a_typed_number(cx: &mut TestAppContext) {
     }
 }
 
-/// The field goes with its card: another scope, a removed node or a new wire close it without writing.
+/// The field goes with its card: another workflow on screen keeps the number typed, a removed node closes it.
 #[gpui_kit::test]
 fn the_field_goes_with_its_card(cx: &mut TestAppContext) {
     let (mut stage, [name, _], _) = stage(cx);
@@ -418,7 +418,10 @@ fn the_field_goes_with_its_card(cx: &mut TestAppContext) {
     stage.act(|v, _, cx| v.open_workflow(GraphDoc::new("Other"), None, cx));
     assert_eq!(open_spot(&stage), None);
     assert_eq!(stage.doc().nodes.len(), 0);
+    // Its own workflow keeps what was typed, as one step to undo.
     stage.act(|v, _, cx| v.activate_workflow(0, cx));
+    assert!(stage.doc().to_json_pretty().contains("0.3"), "{}", stage.doc().to_json_pretty());
+    stage.undo();
     assert_eq!(stage.doc(), loaded);
     show(&mut stage, "n_node", &name, 1.0);
     click_number(&mut stage, &name);
