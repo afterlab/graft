@@ -17439,7 +17439,7 @@
       "version": "1.0",
       "title": "Wan animate preprocess",
       "category": "conditioning/video",
-      "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
+      "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at no more than fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
       "inputs": [
         {
           "name": "video",
@@ -17488,7 +17488,7 @@
         {
           "name": "fps",
           "ty": "Float",
-          "description": "Frame rate the clip is resampled to (0 keeps it); the model runs at 30.",
+          "description": "The clip is brought down to this frame rate (a slower clip, or 0, keeps its own); the model was trained at 30.",
           "constraints": {
             "min": 0.0,
             "max": 240.0
@@ -17597,7 +17597,7 @@
       "version": "1.0",
       "title": "Wan animate to video",
       "category": "conditioning/video",
-      "description": "Wan 2.2 Animate conditioning for one segment of length frames at 30 fps: the reference character (letterboxed to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip). Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
+      "description": "Wan 2.2 Animate conditioning for one segment of length frames: the reference character (fitted to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
       "inputs": [
         {
           "name": "positive",
@@ -23635,6 +23635,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "560cb66190678759531487c4f536c1f3ed49cc01a202f91d607f5d71683d93ad",
-  "code_hash": "d50ab4e5e07ad85a32748b81a3d74926b517211de955a25d61489a1a99c0e863"
+  "manifest_hash": "10e38a6bffc35735e98dd350c01d75a8d51a009f5c0ffd28e991d363cf985eec",
+  "code_hash": "3a954caaf2c805a47fe7aecda519df685a577fea72548305f9d8803d884f9ac7"
 }
