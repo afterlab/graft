@@ -73,7 +73,9 @@ pub(crate) fn run_label(live: usize, count: u32) -> String {
 
 /// File > Open Recent: the recent workflows by file name (with the folder when two share a name).
 fn open_recent(recent: &[Recent]) -> MenuItem {
-    let stem = |r: &Recent| graft_types::docfile::stem(&r.path).unwrap_or_else(|| r.title.clone());
+    let stem = |r: &Recent| {
+        crate::start::templates::display_name(Some(&r.path), &r.title, crate::start::templates::is_shipped(&r.path))
+    };
     let items = recent
         .iter()
         .map(|r| {

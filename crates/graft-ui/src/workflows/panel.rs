@@ -421,7 +421,10 @@ fn list(
     };
     let file = |f: &Flow| Line::Entry {
         pick: Pick::Workflow(f.path.clone()),
-        title: f.title.clone(),
+        title: match &f.folder {
+            Some(folder) => format!("{} ({folder})", f.title),
+            None => f.title.clone(),
+        },
         about: about(&f.description, &f.path.display().to_string()),
     };
     let files = |title: &str, source: Source| -> Vec<Line> {
@@ -505,6 +508,7 @@ mod tests {
             description: String::new(),
             tags: tags.iter().map(|t| (*t).to_owned()).collect(),
             source,
+            folder: None,
         }
     }
 

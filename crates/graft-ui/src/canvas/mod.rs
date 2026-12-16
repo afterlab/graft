@@ -104,6 +104,7 @@ mod sockets_tests;
 #[cfg(test)]
 mod stage;
 mod tab_book;
+pub(crate) use tab_book::tell_apart;
 mod tab_commands;
 mod paste;
 #[cfg(feature = "dev")]

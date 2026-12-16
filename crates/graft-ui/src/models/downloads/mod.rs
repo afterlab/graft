@@ -397,6 +397,11 @@ pub(crate) fn install(cx: &mut App) {
     needs::install(cx);
 }
 
+/// The engine may be attached now: a workflow that opened before it gets its needs read.
+pub(crate) fn settle_needs(cx: &mut App) {
+    needs::settle(cx);
+}
+
 /// A workflow was opened (a file, a bundle, a PNG, a document another client opened): the card lists
 /// the models it names that are not installed, with download offers.
 pub(crate) fn workflow_opened(doc: &graft_graph::GraphDoc, cx: &mut App) {

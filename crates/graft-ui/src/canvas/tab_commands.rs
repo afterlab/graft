@@ -436,6 +436,9 @@ impl CanvasView {
         if let Some(why) = name_problem(name) {
             return Err(why);
         }
+        if editor.path().as_deref().is_some_and(crate::start::templates::is_shipped) {
+            return Err("A shipped example keeps its file. Duplicate it, then save the copy under your own name.".into());
+        }
         let Some(old) = editor.path() else {
             let mut meta = editor.doc().meta.clone();
             let label = format!("Rename {} to {name}", title_of(editor));

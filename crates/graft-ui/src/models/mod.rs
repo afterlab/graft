@@ -22,5 +22,8 @@ mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
 pub use downloads::{DownloadBoard, downloads_card, toast_lift};
+pub(crate) use downloads::settle_needs;
+#[cfg(test)]
+pub(crate) use downloads::card_bounds as downloads_card_bounds;
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

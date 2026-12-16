@@ -171,6 +171,23 @@ pub fn tooltip(text: impl Into<SharedString>, window: &mut Window, cx: &mut App)
     .build(window, cx)
 }
 
+/// Where the open menu is, for the tests.
+#[cfg(test)]
+pub fn open_rect(cx: &App) -> Option<Bounds<Pixels>> {
+    let popup = overlay(cx)?;
+    popup.read(cx).stack.levels.first().map(menu::Level::rect)
+}
+
+/// Presses the row called `label` of the open menu, as a click does; false when there is none, or it is off.
+#[cfg(test)]
+pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
+    let run = overlay(cx).and_then(|p| {
+        let p = p.read(cx);
+        p.items.iter().find(|i| i.label == label && i.enabled).and_then(|i| i.run.clone())
+    });
+    run.map(|run| run(window, cx)).is_some()
+}
+
 /// The open menu, for the shell to draw.
 pub fn overlay(cx: &App) -> Option<Entity<Popup>> {
     cx.try_global::<Current>()?.0.clone()

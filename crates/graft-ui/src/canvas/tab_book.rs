@@ -237,7 +237,7 @@ impl TabBook {
 
 /// What tells workflows of the same name apart: the end of each one's folder, as short as it can be
 /// ("client a", or "client a/drafts"). None for a name that is there once and for a workflow without a file.
-pub(super) fn tell_apart(tabs: &[(String, Option<PathBuf>)]) -> Vec<Option<String>> {
+pub(crate) fn tell_apart(tabs: &[(String, Option<PathBuf>)]) -> Vec<Option<String>> {
     let folders = |path: &Option<PathBuf>| -> Vec<String> {
         let dir = path.as_deref().and_then(Path::parent);
         let mut parts: Vec<String> = dir
