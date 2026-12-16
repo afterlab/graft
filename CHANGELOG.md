@@ -82,8 +82,8 @@ a first set of project and batch features.
   around them.
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
-- Save text, Save image sequence with `overwrite` and Save character replace only files Graft wrote, and stop with the name
-  of any other file in the way. Files written by an earlier release count as other files.
+- In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft
+  wrote, and stop with the name of any other file in the way. In the outputs folder they overwrite as before.
 - Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
   one used before it comes on screen.
 - Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and

@@ -101,18 +101,20 @@ def next_numbered(folder: Path, pre: str, post: str, ext: str) -> Path:
 # The folder input every save node has (after its file name): the engine resolves it into the sink's output_dir.
 SAVE_FOLDER = In("folder", "String", default="", widget=g.w.folder(),
                  description="Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is "
-                             "inside it, and a missing one is made. Files already there are never replaced.")
+                             "inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.")
 
 
 class Written:
-    """The files earlier saves wrote, for the nodes that can overwrite: a file Graft did not write is never replaced."""
+    """The files earlier saves wrote, for the nodes that can overwrite: in a folder chosen on the node (`folder`), a file
+    Graft did not write is never replaced. In the outputs folder anything may be."""
 
-    def __init__(self, ctx: g.Context) -> None:
+    def __init__(self, ctx: g.Context, folder: str) -> None:
+        self._chosen = bool(str(folder or "").strip())
         self._list = ctx.cache_dir / "written-files.txt"
         self._known = set(self._list.read_text(encoding="utf-8").splitlines()) if self._list.is_file() else set()
 
     def check(self, paths: list[Path]) -> None:
-        for path in paths:
+        for path in paths if self._chosen else []:
             if path.exists() and str(path.resolve()) not in self._known:
                 raise g.UserError(f"Graft has no record of writing {path}, so it is not replaced; use another name or folder, or move that file away")
 

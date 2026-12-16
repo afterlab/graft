@@ -159,8 +159,9 @@ folder. Type a folder or pick one with the button in the field to save somewhere
 (`shots/day 1`) is inside the outputs folder, a missing one is made, and a folder that cannot be written to fails the
 node with its path. Outputs lists these folders too, showing only the files Graft wrote there.
 
-Saving never replaces a file Graft did not write. Nodes that can write over their own files (Save text, Save image
-sequence with `overwrite`, Save character) stop with the file's name when there is another file in the way.
+In a folder set on the node, saving never replaces a file Graft did not write: the nodes that can overwrite (Save text,
+Save image sequence with `overwrite`, Save character) stop with the name of the file in the way. In the outputs folder they
+replace any file of that name.
 
 A new outputs folder in Preferences applies to the next run, without a restart.
 
