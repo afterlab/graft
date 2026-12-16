@@ -196,6 +196,8 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
         ref_mask = fit(reference_mask, width, height)
     else:
         ref_mask = masks.from_mask(_fit_mask(character_mask, width, height), shows=not replace)
+    if replace:
+        ref = masks.cut_out(ref, ref_mask)
     drive = fit_frames(driving_mask, width, height, frames) if driving_mask is not None else masks.from_pose(pose)
     drive = F.interpolate(drive.permute(0, 3, 1, 2), scale_factor=0.5, mode="bilinear", align_corners=False).permute(0, 2, 3, 1)
     scail = {
@@ -214,9 +216,10 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
             raise g.UserError(f"{k} extra reference pictures need {k} masks, got {int(given.shape[0])}")
         exs, exms = [], []
         for i in range(k):  # each picture encoded alone, one latent frame each (as SCAIL-2)
-            exs.append(encode(fit(g.ImageValue(pics[i:i + 1]), width, height)[None])[:, :, :1])
             m = fit(g.ImageValue(given[i:i + 1]), width, height) if extra_reference_masks is not None else \
                 masks.from_mask(_fit_mask(g.MaskValue(given[i:i + 1]), width, height), shows=not replace)
+            pic = fit(g.ImageValue(pics[i:i + 1]), width, height)
+            exs.append(encode((masks.cut_out(pic, m) if replace else pic)[None])[:, :, :1])
             exms.append(masks.latent(m[None]).unsqueeze(0))
         scail["extra"], scail["extra_mask"] = torch.cat(exs, dim=2), torch.cat(exms, dim=2)
         said.append(f"{k} extra reference{'s' if k > 1 else ''}")

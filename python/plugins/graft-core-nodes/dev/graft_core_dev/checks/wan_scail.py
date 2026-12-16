@@ -29,6 +29,9 @@ def run(family, ctx) -> list[str]:
         if float(corner.sum()) != (0 if outside is None else 1) or (outside is not None and float(corner[outside]) != 1):
             problems.append(f"SCAIL-2 mask (background shows: {shows}): wrong background, channels {corner.tolist()}")
 
+    alone = masks.cut_out(torch.ones(32, 32, 3), masks.from_mask(person[0], shows=False))
+    if float(alone.sum()) != float(person[0].sum()) * 3 or float(alone[0, 0].sum()) != 0:
+        problems.append("SCAIL-2 replace leaves the reference picture's background in")
     picture = g.ImageValue(torch.zeros(5, 32, 32, 3))
     try:
         nodes.scail_animate(SimpleNamespace(device=None), positive=None, negative=None, vae=SimpleNamespace(arch="wan21"),

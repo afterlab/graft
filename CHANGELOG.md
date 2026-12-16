@@ -114,7 +114,8 @@ a first set of project and batch features.
 - The Wan examples start from pictures the models can move: a photo-like fox, a person and a speaker, with a short dance as
   the driving clip, and prompts that say what the subject does. The flat drawn fox lost an ear and grew a limb.
 - SCAIL-2 takes the driving clip itself with the person on each of its frames (Remove background), which keeps the character's
-  face in fast movement; Replace uses the right masks and asks for the person to replace. The examples and the template
+  face in fast movement. Replace uses the right masks, cuts the character out of its picture, so the clip keeps its own
+  background, and asks for the person to replace. The examples and the template
   run this way and no longer need the DWPose files.
 - The Wan 2.2 Fun Control template no longer burns bright colours.
 - Before a long or large clip is sampled, models that earlier nodes used leave the card when the sampling needs their room.

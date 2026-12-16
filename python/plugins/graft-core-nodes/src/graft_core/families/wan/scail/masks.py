@@ -39,6 +39,12 @@ def from_mask(mask: torch.Tensor, colour: tuple[float, float, float] = BLUE, *, 
     return torch.where(m, torch.tensor(colour), torch.full((3,), float(shows)))
 
 
+def cut_out(picture: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """The reference picture `[H, W, 3]` black where its colour-coded mask is black: SCAIL-2's replacement references show
+    the character alone, and a background left in the picture takes the place of the driving clip's."""
+    return picture * (mask.amax(dim=-1, keepdim=True) > 0.5).to(picture)
+
+
 def from_pose(frames: torch.Tensor, colour: tuple[float, float, float] = BLUE, threshold: float = 0.1) -> torch.Tensor:
     """A driving mask `[F, H, W, 3]` from pose frames: the drawn pose in `colour`, the rest black (as SCAIL-2's
     pose-driven examples)."""
