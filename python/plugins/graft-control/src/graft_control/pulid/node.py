@@ -97,8 +97,8 @@ def apply_pulid(ctx: g.Context, *, positive, negative, pulid: g.ModelFileRef, ev
     eva_d = pm.eva_descriptor(eva_path, sha256=eva_clip.sha256, name=eva_clip.name or eva_path.name, dtype="fp16" if cuda else "fp32")
 
     refs = c.frames_u8(image)
-    det, rec = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
-    with ctx.models.use(det, rec, device=None):
+    det, rec, run_on = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
+    with ctx.models.use(det, rec, device=run_on):
         faces = []
         for i, frame in enumerate(refs):
             face = analysis.analyse(det.module, rec.module, frame)

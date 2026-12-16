@@ -55,10 +55,9 @@ def open_pose(ctx: g.Context, *, image, detector, pose, body, hands, face, resol
     provider = session.provider_for(device)
     ctx.log.info("DWPose runs on %s", provider)
     frames = c.frames_u8(image)
-    det = c.manager_entry(ctx, detector, DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
-    pos = c.manager_entry(ctx, pose, POSE_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
+    det, pos = session.entry(ctx, detector, DETECTOR_TAG, provider, residency), session.entry(ctx, pose, POSE_TAG, provider, residency)
     maps, docs = [], []
-    with ctx.models.use(det, pos, device=None):
+    with ctx.models.use(det, pos, device=session.use_device(provider)):
         for i, frame in enumerate(frames):
             ctx.check_cancelled()
             ctx.progress(i, len(frames), "pose")

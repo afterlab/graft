@@ -21,6 +21,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.components import onnx
 from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.animate import family as AF
 from graft_core.families.wan.animate import loaders
@@ -271,10 +272,19 @@ def wan_animate_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentVa
     return {"video": _clip(frames, fps, audio)}
 
 
-def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, extra: str = "") -> Any:
+def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, extra: str = "", **kw: Any) -> Any:
     path = Path(ctx.resolve_model(ref))
     key = hashlib.sha256("\0".join(("graft_core.wan_animate", tag, file_identity(ref, path), extra)).encode()).hexdigest()
-    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch="annotator")
+    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch="annotator", **kw)
+
+
+def _graph(ctx: g.Context, ref: g.ModelFileRef, tag: str, provider: str) -> Any:
+    """The entry of an ONNX graph, with its size: the manager takes it off the card when the video model needs the room."""
+    try:
+        size = onnx.nbytes(Path(ctx.resolve_model(ref)))
+    except ValueError as err:
+        raise g.UserError(str(err)) from err
+    return _entry(ctx, ref, tag, lambda p: onnx.OnnxModel(p, provider), provider, bytes_hint=size, offload=onnx.WHOLE)
 
 
 def _resample(frames: torch.Tensor, fps: float, target: float) -> torch.Tensor:
@@ -333,17 +343,16 @@ def wan_animate_preprocess(ctx: g.Context, *, video: g.VideoValue, detector: g.M
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}")
     try:
-        provider = P.provider_for(device)
+        provider = onnx.provider_for(device)
     except ValueError as err:
         raise g.UserError(str(err)) from err
     frames = _resample(_frames(video), float(video.fps or fps or AF.FPS), float(fps))
     rate = float(fps) if fps > 0 else float(video.fps)
     rgb = _u8(frames)
     n, h, w = rgb.shape[:3]
-    det = _entry(ctx, detector, "yolo", lambda p: P.onnx_session(p, provider), provider)
-    pos = _entry(ctx, pose_model, "vitpose", lambda p: P.onnx_session(p, provider), provider)
+    det, pos = _graph(ctx, detector, "yolo", provider), _graph(ctx, pose_model, "vitpose", provider)
     kps = []
-    with ctx.models.use(det, pos, device=None):
+    with ctx.models.use(det, pos, device=onnx.use_device(provider)):
         for i, frame in enumerate(rgb):
             ctx.check_cancelled()
             ctx.progress(i, n, "pose")
