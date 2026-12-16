@@ -114,11 +114,7 @@ mod tests {
             (engine.outputs_folder(), engine.download_folder()),
             (outputs, models)
         );
-        assert!(
-            std::fs::read_to_string(&file)
-                .unwrap()
-                .contains("# mine")
-        );
+        assert!(std::fs::read_to_string(&file).unwrap().contains("# mine"));
 
         // Empty: Graft's own folders again.
         set_outputs(&engine, Some(&file), "").unwrap();
