@@ -104,7 +104,8 @@ increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: t
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
-playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
+playback), `folder {}` (on the `String` input `folder` of an output node: the folder it saves into, a path field with the
+folder dialog; empty = the job's outputs folder, which the field shows), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a

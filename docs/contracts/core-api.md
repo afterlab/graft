@@ -295,7 +295,7 @@ hit equals a miss.
 | `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
 | `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
-| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
+| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into the download folder (`download_folder()`: `[models] download_dir`, default `<data>/models`, always one of the registry's roots; `set_download_folder` changes it while the engine runs and sends `folders_changed`). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
@@ -452,9 +452,15 @@ job's folder in the session folder, `<data>/tmp/session-<pid>/<job>/` (worker `t
 `Runtime::shutdown` removes; a session folder whose engine ended without shutting down (its `.lock` is free)
 is removed by the next start. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
+A job keeps the outputs folder it started with (its project's, else `outputs_folder()`, which
+`set_outputs_folder` changes while the engine runs). An output node with a `folder` input of widget `folder` saves
+there instead: a relative folder is inside the job's, quotes are dropped, a missing folder is made, and one that
+cannot be written to fails the node (`invalid_input`) with its path. Those folders are kept in
+`<data>/ui/output-folders.json` for the Outputs panel.
+
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
 starts with `Preview` get the job's session folder as their sink. A keyless output node (a Save) whose
-inputs have the same identities as an earlier run, writing into the same outputs folder, reuses that run's
+inputs have the same identities as an earlier run, writing into the same folder, reuses that run's
 files while they exist: it reports `Cached` and writes no copy (`<cache>/saved-outputs.jsonl`; `cache:
 refresh` or `off` writes again). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
@@ -478,7 +484,8 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   defaults → user `config.toml` → development file (`GRAFT_DEV_CONFIG`, else `.graft-dev/config.toml`) →
   `GRAFT_DATA_DIR`, `GRAFT_OUTPUT_DIR`, `GRAFT_UV`, `GRAFT_PLUGIN_DIRS`, `GRAFT_MODEL_DIRS` (the list
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
-  error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
+  error. An outputs or download folder that cannot be opened is not: Graft's own folder is used and
+  `folder_problems()` says why. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
   `[cache] disk_gb / memory_entries / memory_mb / memory_vram_mb / memory_keep_free_mb` (not set: the defaults of §8),
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]

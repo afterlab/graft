@@ -55,6 +55,12 @@ a first set of project and batch features.
   makes the input a list of named options, or text again. Options can be typed, pasted one per line, renamed, put in order
   and removed, and one is the default. Every node that runs the subgraph follows; what happens to values that were picked is
   listed before it happens.
+- **A folder on every save node.** Save image, video, audio, text, image sequence, character and the other save nodes have a
+  Folder field: empty saves where the project or Preferences say, which the field shows; type a folder or pick one to save
+  somewhere else. A relative folder is inside the outputs folder, a missing one is made, and Outputs lists what Graft wrote
+  there. It works over MCP and with `--set` too ([Workflows](docs/workflows.md#where-outputs-go)).
+- **Where models are downloaded.** Get models and the list of models a workflow needs show "Downloads to" with the folder,
+  and Change… sets another one.
 - **Workflow tabs.** A single click in the Workflows panel shows a workflow in one preview tab that the next click reuses,
   until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
   from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
@@ -63,6 +69,10 @@ a first set of project and batch features.
 
 ### Changed
 
+- The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
+  folder before stays one of the model folders, so its models are still found.
+- Save text, Save image sequence with `overwrite` and Save character replace only files Graft wrote, and stop with the name
+  of any other file in the way. Files written by an earlier release count as other files.
 - Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
   one used before it comes on screen.
 - Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and
@@ -85,6 +95,11 @@ a first set of project and batch features.
 
 ### Fixed
 
+- The model download folder could not be changed in Preferences on Windows: a quoted path ("Copy as path") was refused, the
+  old folder came back when Preferences was opened again, and the reason stood out of sight. Paths with quotes, forward
+  slashes or other letter case work, the reason stands under the field, and a folder dialog that fails says so.
+- An outputs or download folder that cannot be opened, such as one on a drive that is not there, no longer stops Graft at the
+  start: it uses its own folder and says why.
 - A shipped example opens under its title in the tab, the tab list, the switcher and File > Open Recent, like in the Workflows
   panel; your own files go by their file name everywhere. A file is listed once in Your Workflows, and two files of one name
   show their folders. No empty card appears at the bottom right
