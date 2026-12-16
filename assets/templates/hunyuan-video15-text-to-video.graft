@@ -110,7 +110,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height."
         }
       }
     },
@@ -234,7 +234,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\".",
+        "default": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height.",
         "widget": {
           "prompt": {}
         }

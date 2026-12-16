@@ -121,11 +121,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Clip to continue",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/clip.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },
@@ -477,7 +472,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false

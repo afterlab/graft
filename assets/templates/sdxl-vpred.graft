@@ -245,7 +245,7 @@
         "bind": [
           "n_base:cfg"
         ],
-        "default": 6.0,
+        "default": 5.0,
         "widget": {
           "slider": {
             "log": false

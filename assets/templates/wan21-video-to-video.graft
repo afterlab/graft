@@ -179,11 +179,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Source clip",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/source.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },

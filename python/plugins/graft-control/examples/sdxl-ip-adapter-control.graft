@@ -58,7 +58,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/street.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -68,7 +68,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/style.png"
+            "path": "input/source.png"
           }
         }
       }

@@ -56,6 +56,7 @@ from graft_core.sampling.models import adapter_for, compute_dtype
 from graft_core.sampling.samplers import SAMPLERS, NoiseSource, drops_penultimate
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
+LORA_SHARE = 1.25  # of a call's estimate, with LoRAs that run beside the layers
 
 
 @dataclass
@@ -228,6 +229,14 @@ def _free_vram(device: Any) -> int | None:
     return int(free + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev))
 
 
+def call_bytes(family: Any, shape: tuple[int, ...], descriptor: dict) -> int:
+    """The family's estimate of a call with one entry (0 without one), plus what LoRAs take that run beside the layers: a
+    quantised layer keeps its output and the LoRA's together (Wan 14B at 832x480x81 took 1.23x its plain call)."""
+    estimate = getattr(family, "activation", None)
+    need = 0 if estimate is None else int(estimate(shape, 1, descriptor))
+    return int(need * LORA_SHARE) if descriptor.get("patches") else need
+
+
 def idle_models_leave(ctx: Any, family: Any, shape: tuple[int, ...], descriptor: dict, device: Any, free: int | None = None) -> None:
     """With the network placed (in use, so it stays): models of earlier nodes (a text encoder, a mask or vision model)
     leave the card until 1.5x the family's estimate of a call with one entry is free."""
@@ -341,9 +350,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        estimate = getattr(family, "activation", None)
-        entry = held.enter_context(use_model(ctx, handle, joined=joined,
-                                             activation=0 if estimate is None else int(estimate(shape, 1, handle.descriptor))))
+        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, handle.descriptor)))
         idle_models_leave(ctx, family, shape, handle.descriptor, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:

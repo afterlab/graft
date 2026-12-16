@@ -88,7 +88,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a woman in a sunlit kitchen talks warmly to the camera, natural head movement, expressive face, soft daylight"
+          "value": "a woman with short dark hair sits at a wooden desk in front of a bookshelf and talks warmly to the camera, natural head movement, expressive face, soft warm light"
         }
       }
     },
@@ -110,7 +110,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }

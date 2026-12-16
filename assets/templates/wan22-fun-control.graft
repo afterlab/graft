@@ -319,7 +319,7 @@
      "from": "n_te:clip"
     },
     "text": {
-     "value": ""
+     "value": "a dancer in a flowing white dress turns slowly in a sunlit studio"
     }
    }
   },
@@ -349,13 +349,7 @@
   "n_clip": {
    "type": "graft.media@1.0/LoadVideoClip",
    "title": "Control clip",
-   "inputs": {
-    "file": {
-     "value": {
-      "path": "input/clip.mp4"
-     }
-    },
-    "start_frame": {
+   "inputs": {    "start_frame": {
      "value": 0
     },
     "frame_count": {
