@@ -1,6 +1,7 @@
 //! `graft run`: submit a graph, follow it, print results, map the outcome to an exit code.
 
 use crate::{
+    batch,
     cli::RunArgs,
     engine::{self, Mode, Session},
     exit::{self, CliError, CliResult},
@@ -11,14 +12,28 @@ use graft_core::{
     NodeRunState, RunRequest, RunTargets, graph::Origin,
 };
 use graft_engine::RunEvent;
+use graft_types::folder;
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 pub async fn run(args: RunArgs) -> CliResult {
+    if args.skip_existing && args.each.is_none() && args.watch.is_none() {
+        return Err(CliError::usage("--skip-existing needs --each or --watch"));
+    }
     let mut graph = graph_io::load_graph(&args.graph)?;
     // The Queue names the run the way the app does: the graph's title, else the file's name.
     if graph.meta.title.is_empty() && Path::new(&args.graph).is_file() {
         graph.meta.title = graft_types::docfile::run_title("", Some(Path::new(&args.graph)));
     }
+    let batch = if args.each.is_some() || args.watch.is_some() {
+        Some(batch::file_input(&graph, args.each_input.as_deref())?)
+    } else {
+        None
+    };
+    // Resolved before the run starts: a bad pattern or CSV fails now, not after the engine is up.
+    let files = match (&batch, args.each.as_deref()) {
+        (Some(input), Some(spec)) => Some(batch::items(spec, input)?),
+        _ => None,
+    };
     let request = RunRequest {
         source: GraphSource::Graph { graph },
         inputs: graph_io::inputs(&args.inputs)?,
@@ -32,8 +47,13 @@ pub async fn run(args: RunArgs) -> CliResult {
     };
     let mut config = engine::load_config()?;
     if let Some(out) = &args.out {
-        std::fs::create_dir_all(out)?;
-        config.outputs_dir = std::path::absolute(out)?;
+        let out = std::path::absolute(out)?;
+        folder::ready(&out).map_err(CliError::failed)?;
+        config.outputs_dir = out;
+    } else if let Some(out) = project_outputs(&args.graph) {
+        // A workflow inside a project folder writes to `<project>/outputs`, as it does in the app.
+        folder::ready(&out).map_err(CliError::failed)?;
+        config.outputs_dir = out;
     }
     let mode = Mode::from_flags(args.attach, args.headless);
     let session = engine::open(mode, true, "graft run", config).await?;
@@ -75,9 +95,179 @@ pub async fn run(args: RunArgs) -> CliResult {
             }
         );
     }
-    let outcome = follow(&session, request, &args).await;
+    let outcome = match (&batch, files) {
+        (Some(input), Some(files)) => each(&session, &request, input, files, &args).await,
+        (Some(input), None) => watch(&session, &request, input, &args).await,
+        _ => follow(&session, request, &args).await,
+    };
     session.close().await;
     outcome
+}
+
+/// `<project>/outputs` when the graph file sits in a project folder (or up to four folders below one).
+fn project_outputs(graph: &Path) -> Option<std::path::PathBuf> {
+    let dir = std::path::absolute(graph).ok()?.parent()?.to_path_buf();
+    graft_core::project::outputs_dir(&dir)
+}
+
+/// The nodes of the graph that name their saved files (a `filename_prefix` input): a batch run sets it
+/// to the input file's stem.
+async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
+    let GraphSource::Graph { graph } = &request.source else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (id, node) in graph.nodes.iter() {
+        if let Ok(spec) = session.api.describe_node(node.ty.clone()).await
+            && spec
+                .inputs
+                .iter()
+                .any(|p| p.name.as_str() == "filename_prefix")
+        {
+            found.push(id.0.to_string());
+        }
+    }
+    found
+}
+
+/// Where the save nodes of a batch write: the folder each one names (`--set node:folder=…` first), else `out`.
+fn save_dirs(base: &RunRequest, nodes: &[String], out: &Path) -> Vec<std::path::PathBuf> {
+    let GraphSource::Graph { graph } = &base.source else {
+        return vec![out.to_path_buf()];
+    };
+    let own = |id: &str| {
+        let target = format!("{id}:folder");
+        let set = base.set.iter().find(|(t, _)| **t == target);
+        let set = set.map(|(_, v)| v.as_str().unwrap_or_default().to_owned());
+        set.or_else(|| {
+            let (_, node) = graph.nodes.iter().find(|(n, _)| n.0 == *id)?;
+            match node.inputs.iter().find(|(p, _)| p.as_str() == "folder")?.1 {
+                graft_core::graph::Input::Const { value } => value.as_str().map(str::to_owned),
+                _ => None,
+            }
+        })
+    };
+    let dirs = nodes.iter().map(|id| own(id).unwrap_or_default());
+    let mut dirs: Vec<_> = dirs
+        .filter_map(|text| folder::resolve(out, &text).ok())
+        .collect();
+    dirs.push(out.to_path_buf());
+    dirs
+}
+
+/// One batch file: skipped when its outputs exist (`--skip-existing`), else a run with the file as the
+/// input and its stem as the filename prefix. A failure is reported and returned, not raised.
+async fn one(
+    session: &Session,
+    base: &RunRequest,
+    input: &str,
+    prefixed: &[String],
+    file: &Path,
+    row: Option<&batch::Item>,
+    args: &RunArgs,
+) -> u8 {
+    let stem = batch::stem(file);
+    let out_dir = args
+        .out
+        .clone()
+        .unwrap_or_else(|| session.config.outputs_dir.clone());
+    if args.skip_existing
+        && save_dirs(base, prefixed, &out_dir)
+            .iter()
+            .any(|d| batch::has_outputs(d, &stem))
+    {
+        eprintln!("skipping {}: outputs exist", file.display());
+        return exit::OK;
+    }
+    let mut request = base.clone();
+    if let Some(row) = row {
+        request
+            .inputs
+            .extend(row.inputs.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
+    let abs = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+    request.inputs.insert(
+        input.into(),
+        serde_json::json!({ "path": abs.to_string_lossy() }),
+    );
+    request.set.extend(
+        prefixed
+            .iter()
+            .map(|n| (format!("{n}:filename_prefix"), serde_json::json!(stem))),
+    );
+    request.count = 1;
+    eprintln!("== {}", file.display());
+    match follow(session, request, args).await {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("graft: {}: {}", file.display(), e.message);
+            e.code
+        }
+    }
+}
+
+/// The worse of two exit codes: cancelled stops everything, then failed.
+fn worst(a: u8, b: u8) -> u8 {
+    if a == exit::CANCELLED || b == exit::CANCELLED {
+        exit::CANCELLED
+    } else {
+        a.max(b)
+    }
+}
+
+async fn each(
+    session: &Session,
+    base: &RunRequest,
+    input: &str,
+    files: Vec<batch::Item>,
+    args: &RunArgs,
+) -> CliResult {
+    let prefixed = prefix_nodes(session, base).await;
+    let (mut code, mut failed) = (exit::OK, 0);
+    for item in &files {
+        let c = one(
+            session,
+            base,
+            input,
+            &prefixed,
+            &item.file,
+            Some(item),
+            args,
+        )
+        .await;
+        if c == exit::FAILED || c == exit::INVALID {
+            failed += 1;
+        }
+        code = worst(code, c);
+        if code == exit::CANCELLED {
+            break;
+        }
+    }
+    if failed > 0 {
+        eprintln!("{failed} of {} files failed", files.len());
+    }
+    Ok(code)
+}
+
+async fn watch(session: &Session, base: &RunRequest, input: &str, args: &RunArgs) -> CliResult {
+    let dir = args.watch.as_deref().unwrap_or(Path::new("."));
+    let mut watcher = batch::Watcher::new(args, dir)?;
+    let prefixed = prefix_nodes(session, base).await;
+    eprintln!("watching {} (Ctrl-C stops)", dir.display());
+    let mut code = exit::OK;
+    loop {
+        for file in watcher.poll() {
+            let c = one(session, base, input, &prefixed, &file, None, args).await;
+            code = worst(code, c);
+            if c == exit::CANCELLED {
+                return Ok(exit::CANCELLED);
+            }
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+            _ = tokio::signal::ctrl_c() => return Ok(if code == exit::OK { exit::OK } else { code }),
+        }
+    }
 }
 
 fn targets(names: &[String]) -> RunTargets {
@@ -254,11 +444,21 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
+    let size = graft_types::fs_util::size_label;
+    let results = m.results;
+    let on_card = if results.vram_bytes > 0 {
+        format!(", {} of VRAM", size(results.vram_bytes))
+    } else {
+        String::new()
+    };
     format!(
-        "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
+        "memory: VRAM {}, RAM {}, pinned host {}; {} cached results: {} of RAM (at most {}){on_card}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        graft_types::fs_util::size_label(m.pinned_host_bytes),
+        size(m.pinned_host_bytes),
+        results.entries,
+        size(results.ram_bytes),
+        size(results.ram_limit),
         if models.is_empty() {
             "none".to_owned()
         } else {
@@ -385,5 +585,31 @@ impl Printer {
         if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
             println!("{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_memory_line_shows_the_results_next_to_the_models() {
+        let mut m = graft_core::MemoryState {
+            ram: Some(graft_core::MemUse {
+                used: 20_000_000_000,
+                total: 64_000_000_000,
+            }),
+            ..Default::default()
+        };
+        m.results.entries = 7;
+        m.results.ram_bytes = 444_000_000;
+        m.results.ram_limit = 8_100_000_000;
+        let line = memory_line(&m);
+        assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
+        assert!(line.contains("7 cached results: 444"), "{line}");
+        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(!line.contains("of VRAM"), "{line}");
+        m.results.vram_bytes = 1_000_000_000;
+        assert!(memory_line(&m).contains("of VRAM"));
     }
 }

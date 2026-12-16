@@ -45,7 +45,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "two people standing side by side in a sunlit city park, autumn trees, photograph, detailed"
         }
       }
     },
@@ -161,7 +161,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": ""
+          "value": "an old man with a grey beard in a brown tweed coat, photograph"
         }
       }
     },
@@ -173,7 +173,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": ""
+          "value": "a young woman with red hair in a green raincoat, photograph"
         }
       }
     },

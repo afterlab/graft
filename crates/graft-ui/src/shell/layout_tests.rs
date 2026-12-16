@@ -18,11 +18,14 @@ use crate::panels::PanelKind;
 /// A layout as 0.1.0-alpha.2 and alpha.3 wrote it: both sidebars open, Outputs at the bottom.
 const ALPHA_2: &str = include_str!("layout_alpha2.json");
 
+/// A layout as 0.1.0-alpha.4 writes it, every region open at a size the user gave it.
+const ALPHA_4: &str = include_str!("layout_alpha4.json");
+
 /// A data folder of its own for one test, removed at the end.
-struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-shell-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
@@ -40,10 +43,10 @@ impl Drop for Dir {
     }
 }
 
-type Events = async_channel::Sender<EngineEvent>;
+pub(super) type Events = async_channel::Sender<EngineEvent>;
 
 /// The shell in a test window, without an engine: its events are the test's.
-fn open<'a>(
+pub(super) fn open<'a>(
     data: &Path,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Shell>, Events, &'a mut VisualTestContext) {
@@ -67,7 +70,7 @@ fn open<'a>(
 }
 
 /// Which regions are open: left, right, bottom.
-fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
+pub(super) fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
     shell.read_with(cx, |s, cx| {
         [Left, Right, Bottom].map(|r| s.region_open(r, cx))
     })
@@ -138,8 +141,8 @@ fn the_toggles_and_the_panel_buttons(cx: &mut TestAppContext) {
         assert_eq!(regions(&shell, cx), [false; 3]);
     }
 
-    press(&shell, PanelKind::Frames, cx);
-    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    press(&shell, PanelKind::Templates, cx);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Templates));
     press(&shell, PanelKind::Workflows, cx);
     assert_eq!(
         shown(&shell, Left, cx),
@@ -162,14 +165,14 @@ fn the_toggles_and_the_panel_buttons(cx: &mut TestAppContext) {
 fn the_regions_come_back(cx: &mut TestAppContext) {
     let dir = Dir::new("restore");
     let (shell, _events, cx) = open(&dir.0, cx);
-    press(&shell, PanelKind::Frames, cx);
+    press(&shell, PanelKind::Templates, cx);
     press(&shell, PanelKind::Log, cx);
     shell.update(cx, |s, cx| s.write_layout(cx));
 
     let mut next = cx.cx.clone();
     let (shell, _events, cx) = open(&dir.0, &mut next);
     assert_eq!(regions(&shell, cx), [true, false, true]);
-    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Frames));
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Templates));
     assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
 }
 
@@ -213,6 +216,37 @@ fn a_layout_of_an_earlier_version_gets_the_new_default(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
+    let dir = Dir::new("alpha4");
+    std::fs::write(dir.layout(), ALPHA_4).expect("written");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    assert_eq!(regions(&shell, cx), [true; 3]);
+    assert_eq!(
+        shown(&shell, Left, cx),
+        Some(PanelKind::Workflows),
+        "Frames, which it showed, is gone"
+    );
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+    assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Log));
+    press(&shell, PanelKind::Models, cx);
+    assert_eq!(
+        shown(&shell, Right, cx),
+        Some(PanelKind::Models),
+        "the new tab"
+    );
+    let restored = shell.update(cx, |s, cx| s.restore_tabs(cx));
+    assert_eq!(restored, 0, "it knows no open workflows yet");
+    cx.run_until_parked();
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.layout()).expect("the saved layout"))
+            .expect("json");
+    let sizes =
+        ["left_dock", "right_dock", "bottom_dock"].map(|d| saved["wide"][d]["size"].clone());
+    assert_eq!(sizes, [342.0, 411.0, 233.0].map(serde_json::Value::from));
+}
+
+#[gpui_kit::test]
 fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     let dir = Dir::new("outputs");
     let (shell, events, cx) = open(&dir.0, cx);
@@ -235,4 +269,68 @@ fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     events.try_send(output()).expect("sent");
     cx.run_until_parked();
     assert!(!regions(&shell, cx)[1], "nor in the next session");
+}
+
+/// Models is a tab beside Outputs: nothing opens it by itself, and an output does not take its place.
+#[gpui_kit::test]
+fn models_is_a_tab_of_the_right_sidebar(cx: &mut TestAppContext) {
+    let dir = Dir::new("models");
+    let (shell, events, cx) = open(&dir.0, cx);
+    cx.dispatch_action(crate::actions::ShowModels);
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    press(&shell, PanelKind::Models, cx);
+    assert!(!regions(&shell, cx)[1], "its button closes the sidebar");
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+}
+
+/// The Templates panel starts with every model group folded; the group of the workflow on screen is open, and folds
+/// again when a workflow of another group comes on screen.
+#[gpui_kit::test]
+fn the_templates_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppContext) {
+    let dir = Dir::new("templates");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    let groups = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |s, cx| s.panels.templates().read(cx).open_groups())
+    };
+    let show = |title: &str, cx: &mut VisualTestContext| {
+        let doc = serde_json::json!({"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d78",
+            "meta": {"title": title}, "nodes": {}});
+        let doc = serde_json::from_value(doc).expect("a graph");
+        shell.update(cx, |s, cx| {
+            s.panels
+                .graph()
+                .update(cx, |g, cx| g.open_workflow(doc, None, cx))
+        });
+        cx.run_until_parked();
+    };
+    assert!(groups(cx).is_empty(), "{:?}", groups(cx));
+    show("FLUX.1 dev text to image", cx);
+    assert_eq!(groups(cx), ["FLUX.1"]);
+    show("Wan 2.1 text to video", cx);
+    assert_eq!(groups(cx), ["Wan"]);
+    show("Something of my own", cx);
+    assert!(groups(cx).is_empty(), "{:?}", groups(cx));
+}
+
+#[gpui_kit::test]
+fn the_models_button_counts_what_the_workflow_misses(cx: &mut TestAppContext) {
+    let dir = Dir::new("models-count");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    cx.update(|_, cx| crate::models::need(&["base.safetensors", "vae.safetensors"], cx));
+    shell.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    let missing = shell.read_with(cx, |s, cx| {
+        crate::models::status(s.bridge.read(cx), cx).missing
+    });
+    assert_eq!(missing, 2, "and the status bar drew it");
+    assert!(
+        !regions(&shell, cx)[1],
+        "the right sidebar does not open by itself"
+    );
 }

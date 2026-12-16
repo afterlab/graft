@@ -2,8 +2,9 @@
 //! snapping, `Connect` and validation all agree (one function, `graft_types::type_node`).
 
 use crate::flow::{flow_ports, port};
+use crate::sockets::call_spec;
 use crate::topology::{adjacency, path};
-use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource, Subgraph};
+use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource};
 use graft_types::*;
 use serde_json::json;
 use std::{
@@ -67,7 +68,7 @@ impl<'a> Typer<'a> {
                 .doc
                 .subgraphs
                 .get(id)
-                .map(|sg| Arc::new(call_spec(id, sg))),
+                .map(|sg| Arc::new(call_spec(self.doc, id, sg, &|ty| self.spec(ty)))),
             NodeTypeRef::Plugin {
                 plugin,
                 version,
@@ -151,7 +152,7 @@ impl<'a> Typer<'a> {
             })
             .collect();
         // An input without a default is optional when every inner port it binds may stay unset
-        // (`FaceDetailer.sam`, `negative`): the compiler then leaves those ports out.
+        // (`FaceDetailer.sam`, `negative`), or when it binds none: the compiler then leaves those ports out.
         let inputs: Vec<PortSpec> = pdoc
             .interface
             .inputs
@@ -168,7 +169,6 @@ impl<'a> Typer<'a> {
                         })
                 };
                 if i.port.default.is_none()
-                    && !i.bind.is_empty()
                     && i.bind.iter().all(|b| may_stay_unset(b) == Some(true))
                 {
                     p.optional = true;
@@ -343,6 +343,49 @@ impl<'a> Typer<'a> {
         bound
     }
 
+    /// [`Self::can_connect`] for a subgraph's own output (`$out:image`): the socket exists, the source
+    /// exists and its value fits the socket's type as it is (a list does not become one item here).
+    fn can_give_back(
+        &self,
+        scope: &Scope,
+        from: &OutPortRef,
+        to: &InPortRef,
+    ) -> Result<Connectable, EditError> {
+        let unknown = |node: &NodeId, port: &PortName| EditError::UnknownPort {
+            node: node.clone(),
+            port: port.clone(),
+        };
+        let sg = match scope {
+            Scope::Subgraph(id) => self.doc.subgraphs.get(id),
+            Scope::Root => None,
+        }
+        .ok_or_else(|| unknown(&to.node, &to.port))?;
+        let socket = sg
+            .outputs
+            .iter()
+            .find(|o| o.name == to.port)
+            .ok_or_else(|| unknown(&to.node, &to.port))?;
+        let exists = if from.node.is_subgraph_inputs() {
+            sg.inputs.iter().any(|p| p.name == from.port)
+        } else {
+            let (_, spec) = self.node_spec(scope, &from.node)?;
+            spec.outputs.iter().any(|o| o.name == from.port)
+        };
+        if !exists {
+            return Err(unknown(&from.node, &from.port));
+        }
+        let Some(src) = self.output_type(scope, from) else {
+            return Ok(Connectable::Exact);
+        };
+        Ok(match connectable(&src, &socket.ty, &Bindings::default()) {
+            Connectable::Maps => Connectable::No(Mismatch::Kind {
+                expected: socket.ty.to_string(),
+                found: src.to_string(),
+            }),
+            c => c,
+        })
+    }
+
     /// What `from` → `to` would do: the one answer behind wire snapping and `Connect`.
     /// Errors name a missing node or port, a const-only port or a cycle.
     pub fn can_connect(
@@ -351,6 +394,9 @@ impl<'a> Typer<'a> {
         from: &OutPortRef,
         to: &InPortRef,
     ) -> Result<Connectable, EditError> {
+        if to.node.is_subgraph_outputs() {
+            return self.can_give_back(scope, from, to);
+        }
         let (_, to_spec) = self.node_spec(scope, &to.node)?;
         let unknown_port = |node: &NodeId, port: &PortName| EditError::UnknownPort {
             node: node.clone(),
@@ -398,26 +444,4 @@ impl<'a> Typer<'a> {
             .unwrap_or_default();
         Ok(connectable(&src, &port.ty, &env))
     }
-}
-
-/// The spec of a local subgraph call: its interface becomes ordinary typed ports.
-fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
-    let inputs: Vec<_> = sg
-        .inputs
-        .iter()
-        .map(|p| {
-            json!({"name": p.name, "ty": p.ty, "label": p.label, "default": p.default, "optional": p.default.is_some(),
-                        "constraints": p.constraints, "widget": p.widget})
-        })
-        .collect();
-    let outputs: Vec<_> = sg
-        .outputs
-        .iter()
-        .map(|o| json!({"name": o.name, "ty": o.ty}))
-        .collect();
-    serde_json::from_value(
-        json!({"id": id, "version": "1.0", "title": sg.title, "category": "subgraph",
-                                  "inputs": inputs, "outputs": outputs, "implementations": []}),
-    )
-    .expect("a subgraph interface is always a valid node spec")
 }

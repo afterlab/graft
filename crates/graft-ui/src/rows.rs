@@ -88,6 +88,10 @@ pub fn note(text: impl Into<SharedString>) -> Div {
 
 /// A section's heading inside a panel, as tall as a row: the space and the weight separate sections.
 pub fn heading(text: impl Into<SharedString>) -> Div {
+    heading_row().child(text.into())
+}
+
+fn heading_row() -> Div {
     div()
         .w_full()
         .h(height())
@@ -97,7 +101,29 @@ pub fn heading(text: impl Into<SharedString>) -> Div {
         .px(inset())
         .type_role(tk::TypeRole::UiSmallStrong)
         .text_color(theme::color(tk::ColorRole::Muted))
-        .child(text.into())
+}
+
+/// The heading of a section that folds: a caret, the title, and how many rows it holds.
+pub fn fold_heading(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    open: bool,
+    count: usize,
+) -> Stateful<Div> {
+    let caret = if open {
+        Icon::CaretDown
+    } else {
+        Icon::CaretRight
+    };
+    heading_row()
+        .id(id)
+        .role(Role::Button)
+        .gap(theme::px_space(tk::Space::S))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+        .child(icon(caret, tk::Size::Icon, tk::ColorRole::Muted))
+        .child(name(title))
+        .child(note(count.to_string()))
 }
 
 /// A panel's search field, under its header.

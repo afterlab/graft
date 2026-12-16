@@ -80,7 +80,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | node | inputs | outputs | notes |
 |---|---|---|---|
 | core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from the painted file (its alpha when it has transparency, else its luminance; painted/white = selected, resized to the image), else from the image's alpha (transparent = selected), else empty; animations load as a batch (up to 256 frames of one size); EXIF orientation applied |
-| core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
+| core/SaveImage | `images: Image`, `filename_prefix: String`, `folder: String` (every save node has it; empty = the outputs folder), `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mask: Mask` (opt.), `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image`, `mask: Mask` | the mask is scaled and cropped like the image (all ones without one) |
 | core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
@@ -211,10 +211,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
-  the first and last steps, the corrector reusing the next step's model output; bh2, B(h) = expm1(−h), stays
-  in the library as `variant="bh2"` and is not a choice). `uni_pc` is the same algorithm on the same σ as
+  the first and last steps, the corrector reusing the next step's model output). On flow models `uni_pc` is the
+  releases' solver (Wan's `FlowUniPCMultistepScheduler`): order 2, bh2, B(h) = expm1(−h), on the scheduler's own σ.
+  On the SD family `uni_pc` is the same algorithm on the same σ as
   ComfyUI's `uni_pc`, so an imported KSampler keeps its meaning: the schedule is built for `steps + 1` and
-  its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
+  its second-to-last σ dropped (`drops_penultimate`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
   next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order

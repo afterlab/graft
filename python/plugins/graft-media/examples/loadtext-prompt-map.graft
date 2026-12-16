@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a24",
   "meta": {
-    "title": "Text lines become one image each",
+    "title": "SDXL one picture for each line of a text file",
     "description": "Every line of a text file or pasted text is encoded and sampled through implicit list mapping; the images are previewed.",
     "tags": [
       "media",

@@ -263,6 +263,7 @@ class MediaInfo:
     fps: float = 0.0
     frames: int = 0  # 0 = unknown
     frames_exact: bool = False
+    cfr: bool = False  # constant frame rate: r_frame_rate equals avg_frame_rate (a time seek lands on an exact frame)
     video_codec: str = ""
     audio_codec: str = ""
     sample_rate: int = 0
@@ -322,6 +323,8 @@ def probe(path: Path) -> MediaInfo:
             raise g.UserError(f"{path.name!r} is {w}x{h}; sides must be between 1 and {MAX_SIDE}")
         info.has_video, info.width, info.height = True, w, h
         info.fps = _ratio(video.get("avg_frame_rate")) or _ratio(video.get("r_frame_rate"))
+        r_fps = _ratio(video.get("r_frame_rate"))
+        info.cfr = bool(info.fps and r_fps and abs(info.fps - r_fps) <= 1e-3 * r_fps)
         info.video_codec = str(video.get("codec_name", ""))
         vdur = _num(video.get("duration"), info.duration) or info.duration
         nb = int(_num(video.get("nb_frames")))
@@ -340,6 +343,18 @@ def probe(path: Path) -> MediaInfo:
         if not info.duration:
             info.duration = info.audio_duration
     return info
+
+
+def count_frames(path: Path) -> int:
+    """The exact number of video frames, by counting packets (demux only, no decode); 0 when ffprobe cannot tell."""
+    argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets",
+            "-of", "csv=p=0", "-i", url(check_input(path))]
+    with Proc(argv, capture=True) as proc:
+        raw = proc.read_all(1 << 16)
+    try:
+        return max(int(raw.decode("ascii", "replace").strip().split(",")[0].split()[0]), 0)
+    except (ValueError, IndexError):
+        return 0
 
 
 def file_meta(info: MediaInfo, mime: str, **extra: Any) -> dict[str, Any]:

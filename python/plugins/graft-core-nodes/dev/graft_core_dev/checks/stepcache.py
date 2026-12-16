@@ -363,7 +363,8 @@ def run(family, ctx) -> list[str]:
             break
         found = [re.search(r"step cache \(.*\): skipped (\d+) of (\d+) network calls", line) for line in other.logs]
         records = [(int(m.group(1)), int(m.group(2))) for m in found if m]
-        if not records or sum(r[0] for r in records) < 1:
+        per_step = any("its own output head for every step" in line for line in other.logs)  # H3-Image: nothing to reuse
+        if not records or (sum(r[0] for r in records) < 1 and not per_step):
             problems.append(f"{name}: a step cache at threshold 10 skipped no network call (log: {records})")
         if not all(o.finite for o in other.outputs.values()):
             problems.append(f"{name}: a step cache at threshold 10 gave non-finite outputs")

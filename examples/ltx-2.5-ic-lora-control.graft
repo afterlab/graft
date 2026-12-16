@@ -1,0 +1,363 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-2181-7fa0-9e96-e90f47e57ea1",
+  "meta": {
+    "title": "LTX-2.5 control video to video",
+    "description": "Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video.",
+    "tags": [
+      "ltx",
+      "video",
+      "audio",
+      "ic-lora",
+      "control",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A dancer in a red dress turns and steps across a sunlit wooden studio floor; soft piano music and the tap of her shoes."
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, still frame, watermark, text, distorted audio"
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.1/LoadLoRA",
+      "title": "IC-LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*ic*lora*",
+            "kind": "lora",
+            "arch": "ltx2"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_control": {
+      "type": "graft.media@1.1/LoadVideo",
+      "title": "Control video",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/depth.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 49
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "force_fps": {
+          "value": 24
+        },
+        "load_frames": {
+          "value": true
+        }
+      }
+    },
+    "n_guide": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Control guide",
+      "inputs": {
+        "image": {
+          "from": "n_control:frames"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "control"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptyLTXLatent",
+      "inputs": {
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "frames": {
+          "value": 49
+        },
+        "fps": {
+          "value": 24
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_apply": {
+      "type": "graft.ltx@1.0/LTXApplyGuides",
+      "title": "Guides",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "guides": {
+          "from": "n_guide:guides"
+        },
+        "crf": {
+          "value": 18
+        },
+        "downscale": {
+          "value": 1
+        },
+        "model": {
+          "from": "n_lora:model"
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_apply:positive"
+        },
+        "negative": {
+          "from": "n_apply:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-2.5-ic-lora-control"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}

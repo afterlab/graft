@@ -85,12 +85,13 @@ impl Args<'_> {
         }
     }
 
-    /// The instances `name.N` of a variadic input, in index order.
+    /// The instances `name.N` of a variadic input that hold anything, in index order.
     pub fn variadic(&self, name: &str) -> Vec<(u32, &RValue)> {
         let mut items: Vec<(u32, &RValue)> = self
             .0
             .iter()
             .filter(|(p, _)| p.base() == name)
+            .filter(|(_, v)| !matches!(v, RValue::Const(ConstValue::Null)))
             .filter_map(|(p, v)| Some((p.variadic_index()?, v)))
             .collect();
         items.sort_by_key(|(i, _)| *i);
@@ -102,7 +103,7 @@ impl Args<'_> {
             .into_iter()
             .map(|(i, v)| match v {
                 RValue::Const(ConstValue::String(s)) => Ok(s.as_str()),
-                _ => Err(bad(format!("{name}.{i} must be a String"))),
+                _ => Err(bad(format!("{} {i} must be text", part(name)))),
             })
             .collect()
     }
@@ -117,6 +118,13 @@ impl Args<'_> {
             _ => Err(bad(format!("{name} must be a List"))),
         }
     }
+}
+
+/// "Part" for the input `parts`, as the card calls its rows.
+pub(crate) fn part(name: &str) -> String {
+    let one = name.strip_suffix('s').unwrap_or(name);
+    let (first, rest) = one.split_at(one.len().min(1));
+    first.to_uppercase() + rest
 }
 
 /// One output port.

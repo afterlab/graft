@@ -9,6 +9,7 @@ mod approve;
 mod bundle;
 mod docs;
 mod downloads;
+mod folders;
 mod gitgc;
 mod gitplug;
 mod iface;
@@ -25,15 +26,17 @@ mod resolver;
 mod run;
 mod setup;
 
+pub use folders::FolderProblems;
 pub use portable::{FileTarget, file_name};
 
 use crate::{
     ApprovalRequest, CoreError, DocId, EngineEvent, EventStream, JobId, RunConsent,
-    credentials::CredentialStore, hub::EventHub, remembered::RememberedStore, util::lock,
+    credentials::CredentialStore, hub::EventHub, remembered::RememberedStore, save_folders,
+    util::lock,
 };
 use docs::DocTable;
 use graft_compile::JsonSeedState;
-use graft_engine::{RunEvent, Runtime, RuntimeConfig};
+use graft_engine::{OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
@@ -41,7 +44,7 @@ use graft_workers::{EnvInfo, EnvManager, UvLocator, WorkerPool, WorkersConfig};
 use resolver::RegistryModels;
 use std::{
     any::Any,
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -76,7 +79,9 @@ pub struct LocalEngine {
     watchers: Mutex<Vec<Box<dyn Any + Send>>>,
     /// The model folders' watcher, replaced when the folders change.
     pub(crate) model_watch: Mutex<Option<Box<dyn Any + Send>>>,
-    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Approvals).
+    /// The download and model folders in use (the outputs folder in use is the runtime's).
+    pub(crate) folders: Mutex<folders::Folders>,
+    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Agents and Approvals).
     pub(crate) policy: Mutex<crate::ApprovalsSection>,
     /// Agents attached over MCP and the switch that lets them attach.
     pub(crate) agents: Arc<crate::AgentPresence>,
@@ -97,15 +102,11 @@ impl LocalEngine {
     /// Builds the registries, the worker supervisor and the runtime, and starts the background tasks
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
-    pub fn start(config: Config, headless: bool) -> crate::Result<Arc<Self>> {
-        for dir in [
-            &config.data_dir,
-            &config.outputs_dir,
-            &config.models_folder(),
-            &config.wildcards_folder(),
-        ] {
+    pub fn start(mut config: Config, headless: bool) -> crate::Result<Arc<Self>> {
+        for dir in [&config.data_dir, &config.wildcards_folder()] {
             std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
+        let folders = folders::Folders::open(&mut config);
         let owned = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
             .thread_name("graft-engine")
@@ -118,7 +119,7 @@ impl LocalEngine {
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
         let models = Arc::new(
             ModelRegistry::open(
-                config.model_roots(),
+                folders.roots(&config),
                 config.data_dir.join("model-index.json"),
             )
             .map_err(|e| crate::util::io_err("model index", e))?,
@@ -138,7 +139,7 @@ impl LocalEngine {
             )),
         ));
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
-        rc.memory_cache_entries = config.cache.memory_entries;
+        rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
         let seeds = Arc::new(
@@ -162,6 +163,7 @@ impl LocalEngine {
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
+            folders: Mutex::new(folders),
             policy: Mutex::new(config.approvals),
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(Some(owned)),
@@ -269,8 +271,10 @@ impl LocalEngine {
         }
     }
 
-    /// Run events become `EngineEvent::Run`; a finished job drops its consent.
+    /// Run events become `EngineEvent::Run`; a finished job drops its consent. Folders files were saved into
+    /// besides the outputs folder are remembered for the Outputs panel.
     fn spawn_event_forwarder(&self) {
+        let (me, ui_dir) = (self.me.clone(), self.config.ui_folder());
         let (mut rx, hub, consents) = (
             self.runtime.subscribe(),
             self.hub.clone(),
@@ -278,8 +282,16 @@ impl LocalEngine {
         );
         self.handle.spawn(async move {
             while let Some(event) = rx.recv().await {
-                if let RunEvent::JobFinished { job, .. } = &event {
+                if let RunEvent::JobFinished { job, outputs, .. } = &event {
                     lock(&consents).remove(job);
+                    let usual = me.upgrade().map(|e| e.outputs_folder());
+                    let saved = outputs.iter().filter(|o| o.kind == OutputKind::Saved);
+                    let dirs: BTreeSet<_> = saved.filter_map(|o| o.path.parent()).collect();
+                    for dir in dirs.into_iter().filter(|d| usual.as_deref() != Some(*d)) {
+                        if let Err(e) = save_folders::remember(&ui_dir, dir) {
+                            tracing::warn!("the folder list of the Outputs panel: {e}");
+                        }
+                    }
                 }
                 hub.publish(EngineEvent::Run { run: event });
             }
@@ -414,12 +426,17 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     wc.idle_timeout = config.workers.idle_timeout;
     wc.settings.memory_mode = config.workers.memory_mode.clone();
     wc.settings.device_index = config.workers.device_index;
-    wc.settings.ram_budget_bytes = config.workers.ram_budget_mb.map(|mb| mb << 20);
+    let ram = limits::machine_ram();
+    wc.settings.ram_budget_bytes = match config.workers.ram_budget_mb {
+        Some(0) => None,
+        Some(mb) => Some(mb << 20),
+        None => limits::models_ram(ram),
+    };
+    wc.settings.ram_keep_free_bytes = Some(config.cache.result_limits(ram).keep_free);
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
     wc.settings.attention = config.workers.attention.clone();
     wc.settings.preview_method = config.preview.method.clone();
-    wc.preview_side = config.preview.size.max(32);
-    wc.preview_interval_ms = config.preview.interval_ms;
+    *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media
         .with_managed(&config.data_dir.join("bin"))

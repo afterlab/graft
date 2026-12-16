@@ -164,11 +164,11 @@ def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int =
     """Images `[B, 3, H, W]` in 0..1 (sides multiples of 16) -> model-space latents `[B, 128, H/16, W/16]`, float32 on CPU."""
     if vae.encoder is None:
         raise g.UserError("vae.no_encoder: this VAE file has no usable encoder (a decoder-only VAE decodes only)")
-    param = next(vae.encoder.parameters())
+    device, param = g.module_device(vae), next(vae.encoder.parameters())
     out = []
     with tiling(vae, tile, overlap), checked(vae.encoder, check):
         for item in images.split(1):
-            x = item.to(device=param.device, dtype=param.dtype) * 2.0 - 1.0
+            x = item.to(device=device, dtype=param.dtype) * 2.0 - 1.0
             z = patchify(vae.encode(x).latent_dist.mean.float())
             mean, std = _stats(vae, z)
             out.append(((z - mean) / std).cpu())
@@ -178,11 +178,11 @@ def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int =
 @torch.inference_mode()
 def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check=None) -> torch.Tensor:
     """Model-space latents `[B, 128, h, w]` -> images `[B, 3, 16h, 16w]` in 0..1, float32 on CPU."""
-    param = next(vae.decoder.parameters())
+    device, param = g.module_device(vae), next(vae.decoder.parameters())
     out = []
     with tiling(vae, tile, overlap), checked(vae.decoder, check):
         for item in samples.split(1):
-            item = item.to(param.device, torch.float32)
+            item = item.to(device, torch.float32)
             mean, std = _stats(vae, item)
             z = unpatchify(item * std + mean).to(param.dtype)
             out.append(vae.decode(z).sample.float().cpu())

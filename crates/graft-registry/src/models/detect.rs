@@ -6,13 +6,13 @@ use super::detect_plugin::PluginModelRule;
 use super::{
     Detected, FileFormat, Header, TensorMeta, detect_adapter::detect_adapter,
     detect_control::detect_control, detect_text::detect_text_encoder, fingerprint::fingerprint,
-    hint::FolderHint,
+    hint::FolderHint, wan::wan_lineage,
 };
 use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 14;
+pub(crate) const DETECT_VERSION: u32 = 16;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -71,6 +71,7 @@ pub(crate) fn detect_with(
     };
     d.dtype = h.dominant_dtype();
     flux_lineage(&mut d, hint);
+    wan_lineage(&mut d, hint);
     vae_lineage(&mut d, hint);
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();
@@ -156,9 +157,12 @@ fn is_instantid(name: &str) -> bool {
 /// Whether the tensor names are an adapter's (LoRA, LoKr, LoHa or weight differences).
 fn is_adapter(h: &Header) -> bool {
     h.tensors.keys().any(|k| {
-        ["lora", "lokr", "hada", ".diff"]
+        // `.diff` ends a key or comes before its `_b`: the `model.diffusion_model.` prefix also holds those letters.
+        ["lora_", ".lora", "_lora", "lokr_", "hada_"]
             .iter()
             .any(|w| k.contains(w))
+            || k.ends_with(".diff")
+            || k.ends_with(".diff_b")
     })
 }
 

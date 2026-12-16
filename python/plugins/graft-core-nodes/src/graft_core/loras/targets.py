@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -76,6 +76,12 @@ class ComponentIndex:
     component: str
     sources: dict[str, Source] = field(default_factory=dict)  # dotted and underscored path forms
     styles: dict[str, dict[str, Source]] = field(default_factory=dict)  # file style -> names resolved differently
+    absent: dict[str, str] = field(default_factory=dict)  # names a family declares not taking LoRA here -> why (skipped, reported)
+
+    def mark_absent(self, names: Iterable[str], why: str) -> None:
+        for name in names:
+            self.absent.setdefault(name, why)
+            self.absent.setdefault(underscored(name), why)
 
     def add(self, names: tuple[str, ...], source: Source, *, style: str | None = None) -> None:
         table = self.sources if style is None else self.styles.setdefault(style, {})
@@ -114,6 +120,11 @@ class TargetIndex:
                     path = template.format(m.group(1))
                     break
         return index.get(path, style)
+
+    def absent(self, namespace: str, path: str) -> str | None:
+        """Why the family skips adapters for `path` (`ComponentIndex.absent`), or None."""
+        index = self.namespaces.get(namespace)
+        return None if index is None else (index.absent.get(path) or index.absent.get(underscored(path)))
 
 
 def weight_shapes(model: nn.Module) -> dict[str, tuple[int, ...]]:

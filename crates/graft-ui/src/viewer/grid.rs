@@ -3,7 +3,6 @@
 //! Ctrl+click picks the one to compare with, a drag takes the file to the canvas, a right click opens
 //! the output's menu.
 
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -13,9 +12,8 @@ use super::item::OutputItem;
 use super::panel::OutputsPanel;
 use super::route::Group;
 use super::ui::tag;
-use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
-use crate::popup::{self, Item};
+use crate::popup;
 use crate::rows;
 use crate::theme::{self, StyledExt};
 use crate::widgets::message;
@@ -50,43 +48,38 @@ impl Render for Ghost {
     }
 }
 
+/// The small mark on a clip's thumbnail: a play triangle and its length.
+fn play_mark(duration_ms: Option<u64>) -> Div {
+    let pad = theme::px_space(tk::Space::Xs);
+    let length = duration_ms.map(|ms| {
+        let s = ms.div_ceil(1000);
+        format!("{}:{:02}", s / 60, s % 60)
+    });
+    div()
+        .absolute()
+        .left(pad)
+        .bottom(pad)
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::Xxs))
+        .px(pad)
+        .rounded(theme::px_radius(tk::Radius::Small))
+        .bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(0.6)))
+        .text_color(theme::color(tk::ColorRole::CanvasWhite))
+        .type_role(tk::TypeRole::UiSmall)
+        .child(icon(Icon::Play, tk::Size::IconSmall, tk::ColorRole::CanvasWhite))
+        .children(length)
+}
+
 /// How many columns fit `width` with thumbnails no narrower than `min`.
 fn columns(width: f32, min: f32, gap: f32) -> u16 {
     (((width + gap) / (min + gap)).floor() as u16).max(1)
 }
 
 impl OutputsPanel {
-    /// The search field and the filter button, above the thumbnails.
+    /// The search field above the thumbnails (the kind filter is in the panel's menu).
     fn grid_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let search = self.search_state(window, cx);
-        let groups = self.groups();
-        let filter = (groups.len() > 1 || self.filter.is_some()).then(|| {
-            let (me, on) = (cx.entity(), self.filter);
-            icon_button("outputs-filter", Icon::Filter, on.is_some(), true)
-                .tooltip(|window, cx| Tooltip::new("Show one kind of output").build(window, cx))
-                .on_click(move |e, window, cx| {
-                    let row = |label: &'static str, pick: Option<Group>| {
-                        let me = me.clone();
-                        Item::new(label, move |_, cx| {
-                            me.update(cx, |panel, cx| {
-                                panel.filter = pick;
-                                cx.notify();
-                            })
-                        })
-                        .checked(on == pick)
-                    };
-                    let items = std::iter::once(row("All Outputs", None))
-                        .chain(groups.iter().map(|g| row(g.label(), Some(*g))))
-                        .collect();
-                    popup::open(items, e.position(), window, cx);
-                })
-        });
-        rows::search(&search).when_some(filter, |d, filter| {
-            d.flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::Xs))
-                .child(filter)
-        })
+        rows::search(&self.search_state(window, cx))
     }
 
     fn thumb(&self, item: &OutputItem, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -173,6 +166,7 @@ impl OutputsPanel {
                     .border(theme::px_size(tk::Size::SelectionEdge))
                     .border_color(edge),
             )
+            .when(Group::of(item.media()) == Group::Video, |d| d.child(play_mark(item.duration_ms)))
             .when(is_a && self.b.is_some(), |d| {
                 d.child(corner("A", tk::ColorRole::Accent))
             })
@@ -220,9 +214,7 @@ impl OutputsPanel {
         };
         Some(
             div()
-                .flex_1()
-                .min_h_0()
-                .w_full()
+                .size_full()
                 .flex()
                 .flex_col()
                 .child(tools)

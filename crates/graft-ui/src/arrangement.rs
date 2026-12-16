@@ -1,5 +1,5 @@
 //! The window's regions and how they start: the workspace (workflow tabs and canvas) in the middle, the
-//! left sidebar (Workflows, Frames), the right sidebar (Outputs) and the bottom panel (Queue, Log).
+//! left sidebar (Workflows, Templates), the right sidebar (Outputs, Models) and the bottom panel (Queue, Log).
 //! All three start closed; the right sidebar opens by itself once, at the first output, and the bottom
 //! panel at the first job or log error.
 //!
@@ -193,7 +193,8 @@ impl crate::shell::Shell {
         }
     }
 
-    /// The right sidebar opens by itself once: at the first output, when it has not been open yet.
+    /// Outputs opens by itself once: at the first output, when it has not been shown yet. A right sidebar
+    /// that shows Models stays as it is.
     pub(crate) fn open_outputs_on_first(
         &mut self,
         event: &graft_core::EngineEvent,
@@ -208,7 +209,10 @@ impl crate::shell::Shell {
         else {
             return;
         };
-        if self.outputs_waiting && outputs.iter().any(|o| o.kind == OutputKind::Saved) {
+        if self.outputs_waiting
+            && !self.region_open(DockPlacement::Right, cx)
+            && outputs.iter().any(|o| o.kind == OutputKind::Saved)
+        {
             self.outputs_waiting = false;
             self.show_panel(PanelKind::Outputs, window, cx);
         }

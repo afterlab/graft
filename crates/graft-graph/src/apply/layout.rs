@@ -288,10 +288,8 @@ pub(super) fn set_route(
     to: &InPortRef,
     via: &[RerouteId],
 ) -> Result<Inverse, EditError> {
-    let linked = matches!(
-        w.node(scope, &to.node)?.inputs.get(&to.port),
-        Some(Input::Link { .. })
-    );
+    w.scope_ok(scope)?;
+    let linked = w.doc.link_source(scope, to).is_some();
     if !linked && !w.trusted {
         return Err(w.bad(format!("{to} is not connected, so it has no route")));
     }

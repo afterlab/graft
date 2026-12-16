@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import torch
+from graft import module_device
 
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, _ids, _PAD, _weigh, tokenize_prompt
 from graft_core.loading.sdxl import text_tower
@@ -39,7 +40,7 @@ def encode_sd15(clip_l, text: str, *, last_layer: int = -1, weighting: str = "co
     chunks = tokenize_prompt(text, table)
     weighted = any(w != 1.0 for chunk in chunks for _, w in chunk)
     batch = chunks + ([[]] if weighted else [])  # the empty prompt rides along for comfy weighting
-    device = device or next(clip_l.parameters()).device
+    device = device or module_device(clip_l)
     rows = [_ids(chunk, _PAD["clip_l"]) for chunk in batch]
     ids = torch.tensor([r[0] for r in rows], device=device)
     weights = torch.tensor([r[1] for r in rows], device=device)

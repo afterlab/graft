@@ -49,10 +49,15 @@ impl GraphDoc {
                 continue;
             };
             let mut node = node.clone();
-            node.inputs.retain(|_, i| match i {
-                Input::Link { from } => set.contains(&from.node),
-                Input::Const { .. } => true,
-            });
+            node.inputs = std::mem::take(&mut node.inputs)
+                .into_iter()
+                .filter_map(|(port, i)| match i {
+                    Input::Link { from } if !set.contains(&from.node) => {
+                        crate::parts::left_behind(&port).map(|i| (port, i))
+                    }
+                    i => Some((port, i)),
+                })
+                .collect();
             nodes.insert(id.clone(), node);
         }
         let mut layout = ScopeLayout::default();

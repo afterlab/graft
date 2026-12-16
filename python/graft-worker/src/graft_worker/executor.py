@@ -75,7 +75,6 @@ class Executor:
         self._store = store
         self._models = models
         self._settings = settings
-        preview.configure(settings.preview_method)
         self._dirs = dirs
         self._torch = torch
 
@@ -97,16 +96,22 @@ class Executor:
                 return
             self._send(p.WorkerStarted(task=msg.task))
             kwargs = self._inputs(node, msg)
+            preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)
             outputs = self._call(node, ctx, kwargs)
-            described = self._encode(node, msg, outputs)
-            self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started)))
+            first = self._store.next_id()
+            try:
+                described = self._encode(node, msg, outputs)
+                self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
+            except BaseException:
+                self._store.release(range(first, self._store.next_id()))  # the host never hears of these
+                raise
         except g.Cancelled:
             self._send(p.WorkerCancelled(task=msg.task))
         except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
                 raise
-            self._send(p.WorkerFailed(task=msg.task, error=errors.error_info(e)))
+            self._send(p.WorkerFailed(task=msg.task, error=errors.error_info(e, device=self.device(msg.hints.device_index))))
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
@@ -126,11 +131,14 @@ class Executor:
                 raise g.UserError(f"input {name} of {msg.node_path} is not connected and has no default")
         return kwargs
 
+    def _preview_method(self, msg: p.Execute) -> str:
+        return msg.preview.method or self._settings.preview_method
+
     def _context(self, msg: p.Execute, cancel: threading.Event) -> TaskContext:
         mode = msg.hints.memory_mode or self._settings.memory_mode
         return TaskContext(task=msg, send=self._send, cancel=cancel, torch=self._torch,
                            device=self.device(msg.hints.device_index), memory_mode=mode, models=self._models, dirs=self._dirs,
-                           preview_enabled=self._settings.preview_method != "none")
+                           preview_enabled=self._preview_method(msg) != "none")
 
     def _call(self, node: NodeEntry, ctx: TaskContext, kwargs: dict[str, Any]) -> Any:
         t = self._torch
@@ -161,10 +169,11 @@ class Executor:
             described[name] = values.encode(value, resolve_type(declared[name], binds, value), self.worker_id, self._store)
         return described
 
-    def _stats(self, msg: p.Execute, started: float) -> p.TaskStats:
+    def _stats(self, msg: p.Execute, started: float, outputs: dict[str, p.ValueDesc]) -> p.TaskStats:
         peak = None
         t = self._torch
         if t is not None and t.cuda.is_available() and t.cuda.is_initialized():
             peak = int(t.cuda.max_memory_allocated(self.device(msg.hints.device_index)))
         return p.TaskStats(ms=int((time.monotonic() - started) * 1000), peak_vram_bytes=peak,
-                           memory_mode=msg.hints.memory_mode or self._settings.memory_mode)
+                           memory_mode=msg.hints.memory_mode or self._settings.memory_mode,
+                           sizes=self._store.sizes(i for d in [*outputs.values(), *msg.inputs.values()] for i in values.resident_ids(d, self.worker_id)))

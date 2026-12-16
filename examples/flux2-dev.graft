@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f31",
   "meta": {
-    "title": "FLUX.2 dev, guidance 4",
+    "title": "FLUX.2 dev text to image, 20 steps",
     "description": "FLUX.2 dev (guidance-distilled, Q3 or Q4 GGUF or fp8): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1) on the empirical shift, FLUX.2 VAE. Use about 50 steps for final quality; the 8-step turbo LoRA (Load LoRA on the model) takes 8.",
     "tags": [
       "flux2",

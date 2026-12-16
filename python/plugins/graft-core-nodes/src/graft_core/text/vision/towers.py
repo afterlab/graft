@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft import module_device
 from torch import nn
 
 from graft_core.configs import config_dir, load_config
@@ -119,7 +120,7 @@ def attach(encoder: Any, path: str | Path | None = None) -> Any:
     if missing or unexpected:
         raise LoadError(f"{path.name}: {encoder.info.family} vision tower does not match ({len(missing)} missing {missing[:6]}, "
                         f"{len(unexpected)} unexpected {unexpected[:6]})")
-    device = next(encoder.model.parameters()).device
+    device = module_device(encoder.model)
     load_quantized(vl.visual, state, device=device, compute_dtype=encoder.compute_dtype)
     vl.visual.eval().requires_grad_(False)
     encoder.visual = vl.visual
@@ -308,7 +309,7 @@ def encode_images(encoder: ImageEncoder, images: list[Any], *, hidden_layer: int
     proc = image_encoder_processor(encoder.info.kind)
     pics = [to_pil(i).convert("RGB") for i in images]
     inputs = proc(images=pics, return_tensors="pt", **processor_kwargs)
-    device = next(encoder.model.parameters()).device
+    device = module_device(encoder.model)
     kwargs = {k: (v.to(device, encoder.compute_dtype) if k == "pixel_values" else v.to(device)) for k, v in inputs.items()}
     out = encoder.model(**kwargs, output_hidden_states=hidden_layer is not None)
     result: dict[str, Any] = {"last_hidden_state": out.last_hidden_state}

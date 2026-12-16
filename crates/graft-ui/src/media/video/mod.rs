@@ -13,5 +13,5 @@ mod view;
 #[cfg(feature = "dev")]
 pub use frames::live_images;
 pub use model::{PlayerLayout, PlayerState, VideoSource};
-pub use player::VideoPlayer;
+pub use player::{PictureOverlay, VideoPlayer};
 pub use view::transport_height;

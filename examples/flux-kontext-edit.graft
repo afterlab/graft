@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a06-9c21-6b0f1a2d3c06",
   "meta": {
-    "title": "FLUX.1 Kontext dev edit",
+    "title": "FLUX.1 Kontext dev edit a picture, fixed seed",
     "description": "FLUX.1 Kontext dev edits the example picture from an instruction: reference at a Kontext size, 28 Euler steps, distilled guidance 2.5, fixed seed.",
     "tags": [
       "flux",
@@ -273,7 +273,7 @@
         "n_pos": {
           "pos": [
             350,
-            550
+            625
           ]
         },
         "n_ref": {
@@ -285,7 +285,7 @@
         "n_seed": {
           "pos": [
             350,
-            900
+            1000
           ]
         },
         "n_base": {

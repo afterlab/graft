@@ -32,6 +32,8 @@ without one nothing here runs. No family code: every family's adapter gets ordin
 - CFG is mixed after the composite, so every region gets CFG against the unchanged negative side (with weights summing to 1,
   CFG of the composite is the composite of per-region CFG); guiders, references, FLUX guidance, CFG modes, the expert
   hand-off and the step cache see ordinary calls.
+- On a joint audio-video latent the picture parts are composited per cell and the audio hears each entry by its mean share
+  of the frame (areas are weights only there).
 - In a sampler region (a tile, a detection crop), masks and areas are given in the frame and cut to the region.
 - Cost: each regional entry is one more row per step (rows of equal shape share a call as before); each crop is its own call.
 """
@@ -41,6 +43,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import graft as g
 import torch
 from graft.values import REGIONAL, REGIONAL_MASK
 
@@ -323,9 +326,30 @@ class Regional:
 
     # ---- sampler hooks -------------------------------------------------------------------------------------------
 
-    def entry_weights(self, entries: list[Any], like: torch.Tensor, sigma: Any) -> list[Any] | None:
+    def _joint_weights(self, entries: list[Any], like: Any, sigma: Any) -> list[Any]:
+        """The weights of a joint audio-video side: the picture parts weigh per cell, and a part without a picture (audio)
+        hears each entry by its mean share of the frame."""
+        from graft_core.sampling.state import PartState
+
+        per_part: dict[str, list[Any]] = {}
+        picture = None
+        for k, v in like.items():
+            if v.ndim >= 4:
+                per_part[k] = [torch.as_tensor(w, dtype=torch.float32, device=v.device) for w in self.entry_weights(entries, v, sigma)]
+                picture = picture or per_part[k]
+        for k, v in like.items():
+            if k not in per_part:
+                if picture is None:
+                    raise g.UserError("regional conditioning needs a latent with a picture")
+                den = sum(picture).clamp_min(EPS)
+                per_part[k] = [(w / den).mean().to(v.device) for w in picture]
+        return [PartState({k: per_part[k][i] for k in like.keys()}) for i in range(len(entries))]
+
+    def entry_weights(self, entries: list[Any], like: Any, sigma: Any) -> list[Any] | None:
         if not any(is_regional(e) for e in entries):
             return None
+        if not torch.is_tensor(like):
+            return self._joint_weights(entries, like, sigma)
         bases = [_weight(e, like) for e in entries]
         regional = [self.region_weight(e, like) if is_regional(e) else None for e in entries]
         cover: Any = 0.0
@@ -377,7 +401,7 @@ class Regional:
                 parts.append((crop, js, call(xs, ts, sigma, [rows[j] for j in js], extra)))
         except torch.OutOfMemoryError:
             raise
-        except RuntimeError as err:  # a spatial input the crop does not match: run uncropped (a real error raises again)
+        except (RuntimeError, g.UserError) as err:  # a spatial input the crop does not match: run uncropped (a real error raises again)
             self.no_crop = True
             self._weights.clear()
             self._crops.clear()

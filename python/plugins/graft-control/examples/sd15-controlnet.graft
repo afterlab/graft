@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-6c10-7a10-9c01-5d3a7e0b4c11",
   "meta": {
-    "title": "SD 1.5 ControlNet (canny)",
+    "title": "SD 1.5 canny ControlNet, example picture",
     "description": "An SD 1.5 ControlNet v1.1 follows the canny edges of the input picture. Swap the ControlNet file and the preprocessor for depth, lineart, openpose, scribble, softedge, normal, segmentation, MLSD or tile: every v1.1 file is one single-type model and loads the same way. Model names are placeholders: pick your own files.",
     "tags": [
       "sd15",
@@ -332,7 +332,7 @@
         "n_cn": {
           "pos": [
             1500,
-            325
+            950
           ]
         },
         "n_samp": {

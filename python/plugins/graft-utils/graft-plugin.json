@@ -197,6 +197,108 @@
       }
     },
     {
+      "id": "Character",
+      "version": "1.0",
+      "title": "Character",
+      "category": "text/character",
+      "description": "Read a character card: pick its character.json (a card is a folder with that file and its reference images). Gives the name, description, trigger words, the reference images (a list, and the first one on its own) and the card's LoRA file name with its strength. `prompt` is your own prompt (optional) with the trigger words and the description put in front, ready for a text encoder. Make cards with Save Character or by hand.",
+      "inputs": [
+        {
+          "name": "card",
+          "ty": "File<application/json>",
+          "description": "The card's character.json.",
+          "constraints": {
+            "extensions": [
+              "json"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "json"
+              ]
+            }
+          }
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "Your prompt; the character is added in front.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "String"
+        },
+        {
+          "name": "name",
+          "ty": "String"
+        },
+        {
+          "name": "description",
+          "ty": "String"
+        },
+        {
+          "name": "trigger_words",
+          "ty": "String"
+        },
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "label": "reference images"
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "label": "first reference"
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "label": "LoRA file"
+        },
+        {
+          "name": "lora_strength",
+          "ty": "Float",
+          "label": "LoRA strength"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.character.nodes:character",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character card",
+        "lora",
+        "persona",
+        "reference images",
+        "trigger words"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts"
+      }
+    },
+    {
       "id": "ChromaticAberration",
       "version": "1.0",
       "title": "Chromatic aberration",
@@ -447,6 +549,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -717,6 +829,402 @@
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "GLSLShader",
+      "version": "1.0",
+      "title": "GLSL shader",
+      "category": "image/effects",
+      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader writes comes out as the mask.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "time",
+          "ty": "Float",
+          "description": "time (seconds) of the first image.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Each next image of the batch is 1/fps seconds later.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "effect",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "GLSLShaderVideo",
+      "version": "1.0",
+      "title": "GLSL shader (video)",
+      "category": "video/effects",
+      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs",
+        "video effect"
+      ],
+      "category_labels": {
+        "video/effects": "Effects"
       }
     },
     {
@@ -1208,6 +1716,516 @@
       }
     },
     {
+      "id": "Parallax",
+      "version": "1.0",
+      "title": "Parallax",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives an image batch.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
+    },
+    {
+      "id": "ParallaxVideo",
+      "version": "1.0",
+      "title": "Parallax (video)",
+      "category": "video/parallax",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives a Video.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One image, rendered over several frames, or a batch with one frame each.",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "Depth map of the still, near = white (Depth map (Depth Anything 3) with its defaults). One map per image, or one for all; a map of another size is resized.",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "description": "The camera move.",
+          "constraints": {
+            "choices": [
+              "dolly in",
+              "dolly out",
+              "truck left",
+              "truck right",
+              "pedestal up",
+              "pedestal down",
+              "orbit left",
+              "orbit right",
+              "push and sweep",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dolly in"
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.25
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Frames to render from a single still. With several images, one frame per image.",
+          "constraints": {
+            "min": 1,
+            "max": 1000
+          },
+          "default": 72
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the result.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "easing",
+          "ty": "String",
+          "description": "Speed along the path.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "smooth",
+              "ease in",
+              "ease out"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "smooth"
+        },
+        {
+          "name": "loop",
+          "ty": "String",
+          "description": "ping-pong goes out and back; loop returns to the start with matching speed so the clip repeats.",
+          "constraints": {
+            "choices": [
+              "none",
+              "ping-pong",
+              "loop"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "depth_range",
+          "ty": "Float",
+          "description": "How much farther the farthest point is than the nearest. Larger = flatter background, stronger parallax on the foreground.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.1,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "focus",
+          "ty": "Float",
+          "description": "Distance the camera orbits around (nearest point = 1); things there stay put.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "default": 2.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "description": "Horizontal field of view in degrees.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "move_x",
+          "ty": "Float",
+          "description": "Custom move: sideways.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_y",
+          "ty": "Float",
+          "description": "Custom move: down (positive) or up.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "move_z",
+          "ty": "Float",
+          "description": "Custom move: forward (positive) or back.",
+          "advanced": true,
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Custom move: pan in radians.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "camera",
+          "ty": "String",
+          "label": "camera path (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.parallax.nodes:parallax_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.5D",
+        "3D photo",
+        "camera move",
+        "depth",
+        "depth animation",
+        "dolly",
+        "ken burns",
+        "orbit",
+        "parallax",
+        "photo motion",
+        "truck"
+      ],
+      "category_labels": {
+        "video/parallax": "Parallax"
+      }
+    },
+    {
       "id": "Pixelate",
       "version": "1.0",
       "title": "Pixelate",
@@ -1419,6 +2437,345 @@
       "category_labels": {
         "text": "Text and Prompts",
         "text/select": "Select and Random"
+      }
+    },
+    {
+      "id": "Reframe",
+      "version": "1.0",
+      "title": "Reframe",
+      "category": "video/reframe",
+      "description": "Crop a batch of frames to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate, for the smoothing time.",
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_images",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
+      }
+    },
+    {
+      "id": "ReframeVideo",
+      "version": "1.0",
+      "title": "Reframe (video)",
+      "category": "video/reframe",
+      "description": "Crop a Video to 9:16, 4:5, 1:1 (or 16:9, 3:4) with a window that follows a subject: pass the SAM 3 or person-detection masks, one per frame. The window path is smoothed over time (and can be speed-limited) and stays inside the frame. The frame rate and audio are kept. The crop windows come out as JSON.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "aspect",
+          "ty": "String",
+          "description": "Aspect ratio of the result.",
+          "constraints": {
+            "choices": [
+              "9:16",
+              "4:5",
+              "1:1",
+              "16:9",
+              "3:4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "subject",
+          "ty": "Mask",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 keeps the largest window that fits; higher crops tighter around the subject.",
+          "constraints": {
+            "min": 1.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "smoothing",
+          "ty": "Float",
+          "description": "Seconds of smoothing of the camera path; 0 follows every frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "max_speed",
+          "ty": "Float",
+          "description": "Fastest pan in windows per second; 0 = unlimited.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "follow",
+          "ty": "String",
+          "description": "Follow the centre of mass of the mask or the centre of its bounding box.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "centroid",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "centroid"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mask value counted as subject.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Height of the result in pixels (width follows the aspect, rounded to even); 0 keeps the window's own size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 2
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "windows",
+          "ty": "String",
+          "label": "crop windows (JSON)"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.reframe.nodes:reframe_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "auto reframe",
+        "crop",
+        "follow subject",
+        "reels",
+        "reframe",
+        "shorts",
+        "smart crop",
+        "square",
+        "vertical"
+      ],
+      "category_labels": {
+        "video/reframe": "Reframe"
       }
     },
     {
@@ -1734,6 +3091,111 @@
       }
     },
     {
+      "id": "SaveCharacter",
+      "version": "1.0",
+      "title": "Save character",
+      "category": "text/character",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces its card and images (in a folder set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a missing one is made.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "name",
+          "ty": "String",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "description",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "trigger_words",
+          "ty": "String",
+          "label": "trigger words",
+          "description": "Separated by commas or new lines.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "description": "File name of the character's LoRA (leave empty for none).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lora_strength",
+          "ty": "Float",
+          "label": "LoRA strength",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "label": "reference images",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "card",
+          "ty": "File<application/json>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.character.nodes:save_character",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character card",
+        "persona",
+        "write card"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts"
+      }
+    },
+    {
       "id": "SaveLayersPSD",
       "version": "1.0",
       "title": "Save layers as PSD",
@@ -1780,6 +3242,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "width",
@@ -2864,8 +4336,11 @@
     "text": "Text and Prompts",
     "text/combine": "Combine",
     "text/load": "Load",
-    "text/select": "Select and Random"
+    "text/select": "Select and Random",
+    "video/effects": "Effects",
+    "video/parallax": "Parallax",
+    "video/reframe": "Reframe"
   },
-  "manifest_hash": "122afeab6e4b9e8cbab65cd1256e3825cfe15ed143a894ddcf378641596edd12",
-  "code_hash": "e949989b14d25a78bd26f818c12db868eda0807d14926a7ee7b126a3459d6409"
+  "manifest_hash": "7c51a99fc00380e233acbfcc74bb9cfa2a93266f48c99a968b94608d881fe82e",
+  "code_hash": "f0a67f20bca03b60c2245ed8a30558b57d012ca6ae371e69a682cac150b95a46"
 }

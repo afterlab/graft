@@ -1,5 +1,6 @@
 """Control patches on conditioning entries: model-patch files that take a control image (Fun ControlNet Union for Z-Image,
-Qwen-Image and Qwen-Image 2.1; Anima ControlNet-LLLite) applied inside every sampling path.
+Qwen-Image, Qwen-Image 2.1 and FLUX.2 dev, and with a control video for MiniMax H3; Anima ControlNet-LLLite) applied inside
+every sampling path.
 
 `ApplyControlPatch` adds a record to every entry of the positive (and, when wired, the negative) conditioning, the way
 `ApplyControlNet` does; `CondEntry.extras` carries JSON plus flat tensors, so the list is
@@ -18,7 +19,8 @@ The sampler builds the `patch_control` extension for a run whose entries carry i
   target linears); `restore()` detaches everything, so the same model afterwards computes exactly what it did before;
 - `kwargs()` before every network call sets the per-row strength of each control for that call (0 for rows whose
   entry lacks the control and outside the start / end window) and returns {}: a call where every strength is 0 runs no
-  control branch at all.
+  control branch at all. On a joint audio-video latent (sampling/state.py) the call's input and sigma are per-part
+  values: the main part's (the latent the run's `latent_shape` describes) decides the rows and the window.
 
 A kind registers with `register_control(ControlKind(...))` (fun_union.py, lllite.py); its `controller(module, run, i)`
 returns an object with `install() -> list[detach]`.
@@ -54,6 +56,9 @@ class ControlKind:
     hint: str  # "latent": VAE-encoded at the sampling size; "pixels": -1..1 at the latent's pixel size
     controller: Callable[[Any, "Run", int], Any]
     check: Callable[[list[str], dict[str, Any]], None] | None = None  # node-time refusals (unsupported variants)
+    # The kind's own hint preparation `(info, record, image) -> tensor` (a video control's patchified latent rows);
+    # None: the `hint` rule above.
+    prepare: Callable[[Any, dict[str, Any], torch.Tensor], torch.Tensor] | None = None
 
 
 CONTROL_KINDS: dict[str, ControlKind] = {}
@@ -143,14 +148,15 @@ def spatial_of(arch: str) -> int:
 
 
 def encode_latent(ctx: Any, vae: dict[str, Any], pixels: torch.Tensor, channels: int) -> torch.Tensor:
-    """`[B, 3, H, W]` 0..1 -> the model-space latent `[B, C, h, w]` float32 on the CPU (what VAE encode gives)."""
+    """`[B, 3, H, W]` 0..1 -> the model-space latent `[B, C, h, w]` float32 on the CPU (what VAE encode gives); a video
+    `[B, 3, F, H, W]` keeps its latent frames (`[B, C, T, h, w]`)."""
     from graft_core.components.vae.registry import vae_for
 
     handle = g.ModelHandle(descriptor=vae, key=vae["key"], arch=vae["arch"])
     entry = ctx.models.materialize(handle)
     with ctx.models.use(entry):
         latent = vae_for(vae).encode(entry.module, pixels.contiguous())
-    if latent.dim() == 5:
+    if latent.dim() == 5 and pixels.dim() == 4:
         latent = latent[:, :, 0]
     if latent.shape[1] != channels:
         raise g.UserError(f"the control patch's VAE gives {latent.shape[1]}-channel latents; this model samples {channels} channels")
@@ -206,6 +212,7 @@ class Run:
         self.windows: dict[tuple, Window] = {}
         self.detach: list[Callable[[], None]] = []
         self.calls = 0
+        self.rows: list[Any] = []  # the entries of the current network call (a per-entry network finds its rows here)
         self.b = int(info.latent_shape[0])
         dtype = info.dtype
         for c in controls:
@@ -242,8 +249,21 @@ class Run:
             self.windows[key] = Window(self.info.ms, *key)
         return self.windows[key]
 
+    def _main(self, x_in: Any, sigma: Any) -> tuple[torch.Tensor, Any]:
+        """The main part of a per-part call (module docstring); a plain tensor call as it is."""
+        parts = x_in.dict() if not torch.is_tensor(x_in) and callable(getattr(x_in, "dict", None)) else None
+        if not parts:
+            return x_in, sigma
+        rank = len(self.info.latent_shape)
+        key = next((k for k, v in parts.items() if v.ndim == rank and tuple(v.shape[1:]) == tuple(self.info.latent_shape[1:])),
+                   next(iter(parts)))
+        sig = sigma.dict() if not torch.is_tensor(sigma) and callable(getattr(sigma, "dict", None)) else None
+        return parts[key], sigma if sig is None else sig[key]
+
     def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[Any]) -> dict[str, Any]:
         self.calls += 1
+        self.rows = list(rows)
+        x_in, sigma = self._main(x_in, sigma)
         nb = int(x_in.shape[0])
         b = nb // max(1, len(rows))
         s = torch.as_tensor(sigma).detach().float().reshape(-1).cpu()
@@ -257,8 +277,17 @@ class Run:
 
 def _loaded(kind: ControlKind, path: Path, dtype: torch.dtype) -> Any:
     module = kind.load(path).eval().requires_grad_(False)
-    if not _quantised(module) and _float_dtype(module) not in (None, dtype):
-        module.to(dtype)  # plain patch weights follow the network's compute dtype
+    if not _quantised(module) and any(p.is_floating_point() and p.dtype != dtype for p in module.parameters()):
+        # Plain patch weights follow the network's compute dtype, except the submodules the kind keeps in float32
+        # (`module.fp32_modules`: a release's float32 patch projection and 8-input AdaLN projections).
+        held = []
+        for name in getattr(module, "fp32_modules", ()):
+            parent, _, leaf = name.rpartition(".")
+            owner = module.get_submodule(parent) if parent else module
+            held.append((owner, leaf, owner._modules.pop(leaf)))
+        module.to(dtype)
+        for owner, leaf, sub in held:
+            owner._modules[leaf] = sub
     return module
 
 
@@ -289,6 +318,8 @@ def _float_dtype(module: Any) -> torch.dtype | None:
 
 
 def _hint(info: Any, kind: ControlKind, record: dict[str, Any], image: torch.Tensor) -> torch.Tensor:
+    if kind.prepare is not None:
+        return kind.prepare(info, record, torch.as_tensor(image))
     shape = info.latent_shape
     h, w = int(shape[-2]), int(shape[-1])
     s = spatial_of(info.arch)

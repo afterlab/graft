@@ -8,6 +8,7 @@ mod convert;
 pub(crate) mod job;
 mod memory;
 mod node;
+mod pick;
 mod regions;
 mod rust;
 pub(crate) mod saved;

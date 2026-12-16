@@ -34,14 +34,17 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_media.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's prefix and numbering helpers.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 
 [tool.graft.category_labels]
 "audio" = "Audio"
+"audio/edit" = "Edit"
+"audio/latent" = "Latent time"
 "preview" = "Preview and Compare"
 "preview/compare" = "Compare"
 "text" = "Text and Prompts"
 "text/load" = "Load"
+"video/text" = "Titles and subtitles"
 "video" = "Video"
 
 [build-system]

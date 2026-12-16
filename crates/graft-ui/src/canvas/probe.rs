@@ -12,10 +12,10 @@ use super::model::{CanvasGraph, CanvasNode, Side, WidgetKind};
 use super::wires::{self, Shape};
 use super::viewport::{Lod, Viewport};
 
-/// A row as `node.input` for the probe log.
+/// A row as `node.input` for the probe log (`gone` when a scope switch took it off the canvas).
 fn row_name(graph: &CanvasGraph, key: Key) -> String {
-    let node = &graph.nodes[key.0 as usize];
-    format!("{}.{}", node.id, node.inputs[key.1 as usize].port.name)
+    let row = graph.nodes.get(key.0 as usize).and_then(|n| Some((n, n.inputs.get(key.1 as usize)?)));
+    row.map_or_else(|| "gone".to_string(), |(n, r)| format!("{}.{}", n.id, r.port.name))
 }
 
 /// Prints a focus change between card fields: the newly focused row (or none) and, for the row
@@ -144,7 +144,6 @@ fn controls(n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
 /// One line per widget row of a probed node: its control span (and slider track) on screen.
 fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let (left, right) = geometry::widget_span(node);
-    let (t0, t1) = geometry::slider_track_span(node);
     for (i, row) in node.inputs.iter().enumerate() {
         let Some(kind) = row.widget.as_ref().filter(|_| geometry::input_visible(node, i)) else { continue };
         let y = geometry::control_rect(node, i).center().y;
@@ -152,6 +151,7 @@ fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
         let b = vp.to_screen(point(right, y), canvas);
         let track = match kind {
             WidgetKind::Slider { .. } => {
+                let (t0, t1) = geometry::slider_track_span(node, i);
                 let (ta, tb) = (vp.to_screen(point(t0, y), canvas), vp.to_screen(point(t1, y), canvas));
                 format!(" track_x0={} track_x1={}", r(ta.x), r(tb.x))
             }

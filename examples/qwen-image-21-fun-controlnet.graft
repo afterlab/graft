@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c53",
   "meta": {
-    "title": "Qwen-Image 2.1 Turbo with Fun ControlNet Union (depth)",
+    "title": "Qwen-Image 2.1 depth ControlNet",
     "description": "Qwen-Image 2.1 Turbo at 1024x1024 following a Depth Anything 3 depth map of the input picture through the Qwen-Image 2.1 Fun ControlNet Union patch (strength 0.8, the map encoded by the RGBA Qwen-Image 2.1 VAE): 8 saved sigmas without guidance, fixed seed. The depth map is saved next to the picture.",
     "tags": [
       "qwen-image-2.1",

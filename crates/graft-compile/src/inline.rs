@@ -129,9 +129,26 @@ pub(crate) fn body(cx: &Ctx<'_>, info: &FlowInfo, sg: &SubgraphId, path: &str) -
     inl.flat.outputs = sub
         .outputs
         .iter()
-        .filter_map(|o| Some((o.name.clone(), read(&entries, &params, &o.from)?)))
+        .filter_map(|o| Some((o.name.clone(), read(&entries, &params, o.from.as_ref()?)?)))
         .collect();
     inl.flat
+}
+
+/// Why nothing comes from `from`: it is an output of a subgraph that has nothing wired to it inside.
+fn unconnected(doc: &GraphDoc, nodes: &graft_graph::NodeMap, from: &OutPortRef) -> Option<String> {
+    let call = nodes.get(&from.node)?;
+    let NodeTypeRef::Subgraph(id) = &call.ty else {
+        return None;
+    };
+    let sg = doc.subgraphs.get(id)?;
+    let o = sg.outputs.iter().find(|o| o.name == from.port)?;
+    o.from.is_none().then(|| {
+        let title = call.title.as_deref().unwrap_or(&sg.title);
+        format!(
+            "nothing is connected to the output {} inside {title}",
+            o.name
+        )
+    })
 }
 
 /// What `from` reads inside an inlined scope.
@@ -282,10 +299,21 @@ impl Inliner<'_, '_> {
             let mut inputs = BTreeMap::new();
             for (port, input) in &node.inputs {
                 let value = match input {
+                    // An empty part of a list input holds nothing: the node runs without it.
+                    Input::Const { value }
+                        if value.is_null() && port.variadic_index().is_some() =>
+                    {
+                        None
+                    }
                     Input::Const { value } => Some(FIn::Const(value.clone())),
                     Input::Link { from } => {
                         if let Some(source) = failed.get(&from.node) {
                             self.flat.dangling.push((path.clone(), source.clone()));
+                        }
+                        if let Some(why) = unconnected(&owned, nodes, from) {
+                            let code = "interface.unconnected";
+                            let port = Some(port);
+                            self.defer(Severity::Error, code, why, &origin, &path, port, None);
                         }
                         read(&entries, params, from)
                     }
@@ -398,6 +426,21 @@ impl Inliner<'_, '_> {
                         Some(target),
                     );
                     return None;
+                }
+            }
+            let bodies = graft_graph::FlowKind::of(&spec).map_or(&[][..], |k| k.body_props());
+            for prop in bodies {
+                let Ok((_, body)) = graft_graph::flow_body(&node.props, prop, &owned.subgraphs)
+                else {
+                    continue;
+                };
+                for o in body.outputs.iter().filter(|o| o.from.is_none()) {
+                    let why = format!(
+                        "nothing is connected to the output {} inside {}",
+                        o.name, body.title
+                    );
+                    let code = "interface.unconnected";
+                    self.defer(Severity::Error, code, why, &origin, &path, None, None);
                 }
             }
             flow = Some(FlowInfo {
@@ -579,7 +622,7 @@ impl Inliner<'_, '_> {
         let outs: BTreeMap<_, _> = sub
             .outputs
             .iter()
-            .filter_map(|o| Some((o.name.clone(), read(&entries, &params, &o.from)?)))
+            .filter_map(|o| Some((o.name.clone(), read(&entries, &params, o.from.as_ref()?)?)))
             .collect();
         self.flat.calls.insert(path.0.clone(), outs.clone());
         Some(Entry::Call(outs))

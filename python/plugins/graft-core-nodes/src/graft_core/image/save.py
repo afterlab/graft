@@ -98,6 +98,34 @@ def next_numbered(folder: Path, pre: str, post: str, ext: str) -> Path:
             n += 1
 
 
+# The folder input every save node has (after its file name): the engine resolves it into the sink's output_dir.
+SAVE_FOLDER = In("folder", "String", default="", widget=g.w.folder(),
+                 description="Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is "
+                             "inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.")
+
+
+class Written:
+    """The files earlier saves wrote, for the nodes that can overwrite: in a folder chosen on the node (`folder`), a file
+    Graft did not write is never replaced. In the outputs folder anything may be."""
+
+    def __init__(self, ctx: g.Context, folder: str) -> None:
+        self._chosen = bool(str(folder or "").strip())
+        self._list = ctx.cache_dir / "written-files.txt"
+        self._known = set(self._list.read_text(encoding="utf-8").splitlines()) if self._list.is_file() else set()
+
+    def check(self, paths: list[Path]) -> None:
+        for path in paths if self._chosen else []:
+            if path.exists() and str(path.resolve()) not in self._known:
+                raise g.UserError(f"Graft has no record of writing {path}, so it is not replaced; use another name or folder, or move that file away")
+
+    def add(self, path: Path) -> None:
+        line = str(path.resolve())
+        if line not in self._known:
+            self._known.add(line)
+            with open(self._list, "a", encoding="utf-8", newline="\n") as f:
+                f.write(line + "\n")
+
+
 def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImagePlugin.PngInfo | None, level: int = 6, **extra) -> None:
     """`extra` is `exif`, `xmp`, `icc_profile` and `dpi` for the formats that take them (png carries its text in `info`)."""
     if fmt == "png":
@@ -134,6 +162,7 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
         In("filename_prefix", "String", default="graft",
            description="May name sub-folders (a/b/name); only plain names are used. Tokens: %date:yyyy-MM-dd%, %time%, %seed%, "
                        "%model%, %lora%, %width%, %height%, %counter%, %node:<title>.<input>%."),
+        SAVE_FOLDER,
         In("format", "String", default="png", choices=list(FORMATS)),
         In("quality", "Int", default=95, min=1, max=100, advanced=True, description="webp, jpeg and avif quality (100 = lossless webp)."),
         In("bit_depth", "String", default="8", choices=["8", "16"], advanced=True,
@@ -159,7 +188,7 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
     output_node=True,
     comfy=g.comfy("SaveImage", inputs={"images": "images"}, outputs=[], widgets=["filename_prefix"]),
 )
-def save_image(ctx: g.Context, *, images, filename_prefix, format, quality, bit_depth="8", dpi=0, icc_profile="none", alpha=None, metadata="graft+a1111", ai_label=False,
+def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, quality, bit_depth="8", dpi=0, icc_profile="none", alpha=None, metadata="graft+a1111", ai_label=False,
                content_credentials="off", credentials_cert="", credentials_key="") -> dict:
     if format not in FORMATS:
         raise g.UserError(f"format must be one of {list(FORMATS)}, got {format!r}")

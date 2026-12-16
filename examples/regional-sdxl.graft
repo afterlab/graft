@@ -3,7 +3,7 @@
   "version": 1,
   "id": "67483de4-2660-5802-b3b2-e4ca87de5055",
   "meta": {
-    "title": "SDXL regional prompts: two characters",
+    "title": "SDXL regional prompts, two characters",
     "description": "sdxl-basic with regional conditioning: a background prompt for the scene and one prompt per half of the picture, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the background fills what the masks leave. 1024x1024, 30 dpmpp_2m karras steps, CFG 6, fixed seed.",
     "tags": [
       "sdxl",

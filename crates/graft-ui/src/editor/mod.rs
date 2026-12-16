@@ -218,33 +218,10 @@ impl Editor {
                 }
                 Some(spec)
             }
-            NodeTypeRef::Subgraph(id) => {
-                doc.subgraphs.get(id).map(|sg| Arc::new(call_spec(id, sg)))
-            }
+            NodeTypeRef::Subgraph(id) => doc.subgraphs.get(id).map(|sg| {
+                let spec_of = |ty: &NodeTypeRef| self.catalog.resolve(ty);
+                Arc::new(graft_graph::sockets::call_spec(doc, id, sg, &spec_of))
+            }),
         }
     }
-}
-
-/// A subgraph call's ports as a node spec (interface inputs and outputs).
-fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
-    let spec = serde_json::json!({
-        "id": id.to_string(), "version": "1.0", "title": sg.title, "category": "subgraph", "implementations": [],
-    });
-    let mut spec: NodeSpec = serde_json::from_value(spec).expect("a minimal node spec");
-    spec.inputs = sg
-        .inputs
-        .iter()
-        .map(|i| graft_graph::flow::port(i, i.ty.clone()))
-        .collect();
-    spec.outputs = sg
-        .outputs
-        .iter()
-        .map(|o| OutPortSpec {
-            name: o.name.clone(),
-            ty: o.ty.clone(),
-            label: None,
-            caps_from: None,
-        })
-        .collect();
-    spec
 }

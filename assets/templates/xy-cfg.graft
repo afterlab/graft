@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-6c7000000002",
   "meta": {
-    "title": "XY grid: CFG and steps",
+    "title": "SDXL grid of CFG and steps",
     "description": "One image per CFG scale (x) and step count (y) in a labelled grid. Edit the comma-separated values to change the sweep; the grid is saved as one image.",
     "tags": [
       "xy grid",

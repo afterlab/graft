@@ -1,0 +1,88 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7e2b8c1d34",
+  "meta": {
+    "title": "Double the frame rate of a clip (RIFE)",
+    "description": "Loads a clip, adds one in-between frame for every pair with RIFE (swap the model file for FILM or a heavy/lite RIFE file) and saves the smoother clip at twice the rate, with the source audio. The clip is input/driving.mp4; pick your own on the Load video clip node.",
+    "tags": [
+      "media",
+      "video",
+      "interpolation",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "frame_count": {
+          "value": 33
+        }
+      }
+    },
+    "n_interp": {
+      "type": "graft.media@1.0/InterpolateFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        },
+        "model": {
+          "value": {
+            "name": "*rife*",
+            "kind": "frame_interp"
+          }
+        },
+        "multiplier": {
+          "value": 2
+        },
+        "scene_change_threshold": {
+          "value": 0.3
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_interp:video"
+        },
+        "filename_prefix": {
+          "value": "interpolated"
+        }
+      }
+    }
+  },
+  "ui": {
+    "nodes": {
+      "n_video": {
+        "pos": [
+          0,
+          0
+        ]
+      },
+      "n_interp": {
+        "pos": [
+          375,
+          0
+        ]
+      },
+      "n_save": {
+        "pos": [
+          750,
+          0
+        ]
+      }
+    }
+  }
+}

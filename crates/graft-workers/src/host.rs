@@ -317,9 +317,62 @@ pub fn ram() -> Option<(u64, u64)> {
             m.ullTotalPhys,
         ))
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
+    {
+        macos_ram()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         None
+    }
+}
+
+/// Free and inactive pages are what macOS can hand out without compressing or swapping.
+#[cfg(target_os = "macos")]
+fn macos_ram() -> Option<(u64, u64)> {
+    let mut total = 0u64;
+    let mut size = std::mem::size_of::<u64>();
+    // SAFETY: `hw.memsize` is a 64-bit integer, and the buffer and its size say so.
+    let ok = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut total).cast(),
+            &raw mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if ok != 0 || total == 0 {
+        return None;
+    }
+    // SAFETY: plain integers, for which zero is a value; the call fills at most `count` of them.
+    let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    #[allow(deprecated)] // libc points to the mach2 crate; this is the only call
+    let host = unsafe { libc::mach_host_self() };
+    let ok = unsafe {
+        libc::host_statistics64(
+            host,
+            libc::HOST_VM_INFO64,
+            (&raw mut stats).cast(),
+            &raw mut count,
+        )
+    };
+    if ok != libc::KERN_SUCCESS {
+        return None;
+    }
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    let available = (u64::from(stats.free_count) + u64::from(stats.inactive_count)) * page;
+    Some((total.saturating_sub(available), total))
+}
+
+/// Hands memory this process freed back to the system: glibc keeps freed blocks of up to 32 MB in its heap.
+/// Windows and macOS return large blocks when they are freed.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: no arguments to get wrong; it only releases pages the allocator holds free.
+    unsafe {
+        libc::malloc_trim(0);
     }
 }
 

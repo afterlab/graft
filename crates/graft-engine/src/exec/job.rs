@@ -3,13 +3,15 @@
 //! and statistics.
 
 use super::Fail;
-use crate::{jobs::*, manifest::*, runtime::Inner};
+use crate::{jobs::*, manifest::*, runtime::Inner, value::Value};
+use graft_compile::PlanNode;
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
 use graft_std::BankSource;
+use graft_types::{ConstValue, PortName, WidgetHint};
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -65,22 +67,7 @@ impl Cancel {
     }
 }
 
-/// A resident worker value: environment, worker id, value id.
-pub(crate) type Resident = (EnvId, String, u64);
-
-/// The resident values in these values that only their worker holds (no descriptor to rebuild them).
-pub(crate) fn residents<'a>(
-    values: impl IntoIterator<Item = &'a crate::value::Value>,
-) -> Vec<Resident> {
-    let mut res = Vec::new();
-    values.into_iter().for_each(|v| v.residents(&mut res));
-    res.into_iter()
-        .filter(|r| !r.3)
-        .map(|(env, worker, id, _)| (env, worker, id))
-        .collect()
-}
-
-/// What the runtime keeps about a job from enqueue to forever (snapshots stay queryable).
+/// What the runtime keeps about a job from enqueue until it is an old one (`Inner::retire`).
 pub(crate) struct JobState {
     pub id: JobId,
     pub priority: i32,
@@ -89,7 +76,7 @@ pub(crate) struct JobState {
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
     pub fix: Mutex<Option<Transaction>>,
-    started: Mutex<HashMap<String, Instant>>,
+    pub started: Mutex<HashMap<String, Instant>>,
     pub status: watch::Sender<JobStatus>,
     /// The final run manifest (set when the job finishes after compiling).
     pub manifest: Mutex<Option<RunManifest>>,
@@ -125,6 +112,16 @@ impl JobState {
     }
 }
 
+/// The input that names the folder an output node saves into (the one with the `folder` widget).
+pub(crate) fn folder_input(n: &PlanNode) -> Option<&PortName> {
+    let port = n
+        .spec
+        .inputs
+        .iter()
+        .find(|p| matches!(p.widget, Some(WidgetHint::Folder {})));
+    port.map(|p| &p.name)
+}
+
 /// One running job: the runtime, its state, and what the executor needs on the way.
 pub(crate) struct JobCtx {
     pub rt: Arc<Inner>,
@@ -132,16 +129,13 @@ pub(crate) struct JobCtx {
     pub cache: crate::CacheMode,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
+    /// Where this job's saved files go: the outputs folder of the project the workflow lives in, else the
+    /// outputs folder as it was when the job started. A save node's own folder input comes before it.
+    pub outputs_dir: PathBuf,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
     pub started: Instant,
-    /// Resident worker values no cache holds (keyless nodes, cache off) of the root instance, and those
-    /// region instances passed out: released when the job ends.
-    pub unkept: Mutex<Vec<Resident>>,
-    /// Resident values a cache holds (stored or hit in this job): never released by the job, also when
-    /// a keyless node passes one through.
-    pub kept: Mutex<HashSet<(String, u64)>>,
     /// Background work the job waits for before it finishes (disk-cache writes).
     pub background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
@@ -151,58 +145,23 @@ impl JobCtx {
         &self.state.id
     }
 
+    /// Where output node `n` saves: the folder its `folder` widget input names (a relative one is inside the
+    /// job's outputs folder), else the job's outputs folder.
+    pub fn save_folder(
+        &self,
+        n: &PlanNode,
+        inputs: &BTreeMap<PortName, Value>,
+    ) -> Result<PathBuf, String> {
+        let own = folder_input(n).and_then(|p| inputs.get(p)?.as_const());
+        match own {
+            Some(ConstValue::String(text)) => graft_types::folder::resolve(&self.outputs_dir, text),
+            _ => Ok(self.outputs_dir.clone()),
+        }
+    }
+
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
     pub fn temp_dir(&self) -> PathBuf {
         self.rt.config.temp_dir.join(&self.id().0)
-    }
-
-    /// A value imported into a worker for one task (a disk-cache hit, a value from another environment):
-    /// nothing else holds it, so it is released when the job ends.
-    pub fn imported(&self, env: &EnvId, h: &WorkerHandle, value: u64) {
-        crate::lock(&self.unkept).push((env.clone(), h.worker_id().to_owned(), value));
-    }
-
-    /// Remembers the resident values of outputs a cache keeps.
-    pub fn keep(&self, outs: &super::Outs) {
-        crate::lock(&self.kept).extend(
-            residents(outs.values())
-                .into_iter()
-                .map(|(_, worker, id)| (worker, id)),
-        );
-    }
-
-    /// Releases the values `unkept` collected (the root instance's, and what region instances passed out).
-    pub(crate) async fn release_unkept(&self) {
-        let all = std::mem::take(&mut *crate::lock(&self.unkept));
-        self.release(all, "the job ended").await;
-    }
-
-    /// Releases resident values in the workers still holding them, except values a cache keeps.
-    pub async fn release(&self, values: Vec<Resident>, why: &str) {
-        let mut by_env: BTreeMap<EnvId, BTreeSet<u64>> = BTreeMap::new();
-        {
-            let kept = crate::lock(&self.kept);
-            for (env, worker, id) in values {
-                if !kept.contains(&(worker.clone(), id))
-                    && self
-                        .rt
-                        .live_handle(&env)
-                        .is_some_and(|h| h.worker_id() == worker)
-                {
-                    by_env.entry(env).or_default().insert(id);
-                }
-            }
-        }
-        for (env, ids) in by_env {
-            if let Some(h) = self.rt.live_handle(&env) {
-                self.log(
-                    "debug",
-                    "release",
-                    format!("released {} value(s) in env {env}: {why}", ids.len()),
-                );
-                h.release(ids.into_iter().collect()).await;
-            }
-        }
     }
 
     pub fn track(&self, task: tokio::task::JoinHandle<()>) {

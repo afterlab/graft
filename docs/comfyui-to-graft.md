@@ -15,7 +15,7 @@ Graft node.
 
 ## Your model folders work as they are
 
-Add the `ComfyUI/models` folder in Edit > Preferences > General > Model folders (see
+Add the `ComfyUI/models` folder in Edit > Preferences… > Models > Model folders (see
 [Getting started](getting-started.md#tell-graft-where-your-models-are)). Graft reads files where they are and
 never copies or moves them. The folder names (`checkpoints`, `loras`, `vae`, `diffusion_models`,
 `text_encoders`, `upscale_models`, `controlnet`, ...) tell Graft the kind of a file; the file header tells it
@@ -66,12 +66,12 @@ the architecture.
   Map, Loop, If and Retry (the `graft.flow` pack) take the place of custom loop and switch nodes.
 - **Caching is per node.** Change one input and only the nodes downstream of it run again.
 - **Models stay loaded** between runs, and Graft picks a memory mode from the free VRAM. Run > Free VRAM and Run >
-  Unload All Models give memory back without quitting.
+  Unload All Models give memory back without quitting, and Run > Clear Results does it for the cached results.
 - **The workflow travels with the image.** Every PNG from Save Image carries the graph and a run manifest (models
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
-- **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows panel and the start screen
-  open more.
-- **Run count.** The number beside the Run button queues that many runs, each with its own seeds.
+- **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows and Templates tabs and the
+  start screen open more.
+- **Run count.** The number between minus and plus in the Run widget queues that many runs, each with its own seeds.
 
 ## Where things are in the window
 
@@ -81,8 +81,8 @@ the architecture.
 | Find a node already in the graph | Ctrl+F |
 | Queue a run | Ctrl+Enter or the play button of the Run widget |
 | Cancel | Ctrl+. or Esc on the canvas |
-| A starter graph | the Workflows panel (Ctrl+6) under Templates, or the start screen |
-| Your own and the example workflows | the Workflows panel (Ctrl+6) under Recent and Examples |
+| A starter graph | the Templates tab (Ctrl+8), grouped by model family, or the start screen |
+| Your own workflows | the Workflows tab (Ctrl+6): recent ones, your workflows folder and the folders you opened |
 | Past results | the Outputs panel (Ctrl+3) |
 | Installed models | Window > Models (Ctrl+5) |
 | Check a graph without running it | Graph > Validate |

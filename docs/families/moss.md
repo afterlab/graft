@@ -34,7 +34,8 @@ Layout prompts (experimental in the release): a JSON object with `summary` (`met
 text or object, `caption`, `text`, `bbox` as `[y_min, x_min, y_max, x_max]` in pixels from the image centre), with
 `"bbox_coord_space": "abs_centralized"` and `"bbox_format": "yxyx"`; keep the boxes consistent with the output size.
 
-Templates: MOSS-Image text to image, image to image, hires fix, edit, layout prompt, Kromoss 8 steps (DMD LoRA). Examples: `moss` (SFT,
+Templates: MOSS-Image text to image, image to image, hires fix, edit a picture, text to image with a layout, and Kromoss text to
+image, 8 steps (a DMD LoRA). Examples: `moss` (SFT,
 1024x1024, 28 Euler steps, CFG 3), `moss-edit` (the edit LoRA on one reference, 30 steps, CFG 4).
 
 ## Behaviour

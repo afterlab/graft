@@ -157,6 +157,8 @@ pub struct EnvManager {
     setup_active: AtomicUsize,
     /// One uv download at a time in this process (a file lock covers other processes).
     uv_fetch: tokio::sync::Mutex<()>,
+    /// The package index mirror and the offline switch of Preferences, for every uv run.
+    network: Mutex<Vec<(String, String)>>,
 }
 
 /// Drops the build approval of an environment when `ensure` returns.
@@ -189,7 +191,13 @@ impl EnvManager {
             progress: Fanout::default(),
             setup_active: AtomicUsize::new(0),
             uv_fetch: tokio::sync::Mutex::new(()),
+            network: Mutex::default(),
         }
+    }
+
+    /// The variables every uv run from now on gets (a package index mirror, `UV_OFFLINE`).
+    pub fn set_network(&self, vars: Vec<(String, String)>) {
+        *crate::lock(&self.network) = vars;
     }
 
     /// Lets the next build of `env` download (Python, wheels): the user approved that build. Builds
@@ -278,7 +286,7 @@ impl EnvManager {
         }
     }
 
-    /// Forgets an environment's build (Preferences > Python > Rebuild): removes its build record and its
+    /// Forgets an environment's build (Preferences > Python and Media > Rebuild): removes its build record and its
     /// `.venv`, so it reads Missing and the next setup builds it from scratch (uv's cache keeps that quick).
     /// Callers stop its worker first (`WorkerPool::stop`).
     pub fn reset(&self, env: &EnvId) -> std::io::Result<()> {
@@ -559,6 +567,7 @@ impl EnvManager {
             ("UV_NO_CONFIG".into(), "1".into()),
             ("UV_NO_PROGRESS".into(), "1".into()),
         ];
+        vars.extend(crate::lock(&self.network).iter().cloned());
         if !self.downloads_allowed(env) {
             vars.push(("UV_OFFLINE".into(), "1".into()));
         }
@@ -638,8 +647,19 @@ mod retry_tests {
 
     fn fake_uv(dir: &Path, script: &str) -> PathBuf {
         let path = dir.join("uv");
-        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        let probe = r#"[ "$1" = --probe ] && exit 0"#;
+        std::fs::write(&path, format!("#!/bin/sh\n{probe}\n{script}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A process that another test starts meanwhile holds the file open for writing until its own exec, and running it
+        // fails with "text file busy" until then.
+        for _ in 0..200 {
+            match std::process::Command::new(&path).arg("--probe").status() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(10))
+                }
+                _ => break,
+            }
+        }
         path
     }
 

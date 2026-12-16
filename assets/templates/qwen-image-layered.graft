@@ -3,7 +3,7 @@
   "version": 1,
   "id": "50f53ae5-e973-44ad-ade5-44dc3ffb045e",
   "meta": {
-    "title": "Qwen-Image-Layered",
+    "title": "Qwen-Image-Layered split a picture into layers",
     "description": "Split a picture into RGBA layers with Qwen-Image-Layered: a VL model captions the picture with the Layered caption preset (or disconnect it and write the caption), choose the number of layers (4 by default) and the 640 or 1024 bucket; 50 steps, true CFG 4. Every layer is saved as a transparent PNG.",
     "tags": [
       "qwen-image",

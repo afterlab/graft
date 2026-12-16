@@ -136,10 +136,10 @@ pub enum Size {
     ImageThumbnail,
     /// The narrowest thumbnail of the Outputs grid; the columns share the width that is left.
     OutputThumbMin,
-    /// An Outputs panel narrower than this shows its actions as icons, without their words.
-    OutputLabelsMin,
     /// The shortest view of the selected output above the grid.
     OutputViewMin,
+    /// The least height the search and one row of thumbnails keep when the divider is dragged down.
+    OutputGridMin,
     SelectionEdge,
     Hairline,
     WireWidth,
@@ -180,9 +180,7 @@ pub enum Size {
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
     ViewerMetaMax,
-    /// The Models window: the list and the details pane beside it.
-    ModelsDialogWidth,
-    /// The details pane of the Models window.
+    /// Widest text of a tooltip.
     ModelsInfoWidth,
     /// Width of the model details sheet.
     ModelsDetailWidth,
@@ -196,10 +194,8 @@ pub enum Size {
     MemoryBarWidth,
     /// The resident-model card above the status bar.
     MemoryCardWidth,
-    /// The model name column of the resident-model card.
-    MemoryNameColumn,
-    /// The size column of the resident-model card.
-    MemorySizeColumn,
+    /// One chart of the resource card.
+    MemoryChartHeight,
     /// The Plugins window.
     PluginsDialogWidth,
     /// Tallest plugin list in the Plugins window before it scrolls.
@@ -208,12 +204,17 @@ pub enum Size {
     StatusProgressWidth,
     /// Height of the status-bar progress bar.
     StatusProgressHeight,
-    /// Status column of the queue.
-    QueueStatusColumn,
-    /// Node column of the queue timeline.
+    /// The Queue shows its list and the details side by side from this width on.
+    QueueWide,
+    /// The Queue's list beside the details, until the divider is moved, and its least width.
+    QueueListWidth,
+    QueueListMin,
+    /// What the Queue keeps of the list under the running job in a low panel (the column scrolls then).
+    QueueLinesMin,
+    /// Node column of the queue timeline (its most).
     QueueNodeColumn,
-    /// State column of the queue timeline.
-    QueueStateColumn,
+    /// Duration column of the queue timeline.
+    QueueTimeColumn,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -268,8 +269,8 @@ pub fn size(s: Size) -> f32 {
         NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
         OutputThumbMin => 84.0,
-        OutputLabelsMin => 280.0,
         OutputViewMin => 180.0,
+        OutputGridMin => 110.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
         WireWidth => 1.0,
@@ -284,7 +285,7 @@ pub fn size(s: Size) -> f32 {
         MediaSlotEmpty => 44.0,
         CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
-        NodeSliderValue => 40.0,
+        NodeSliderValue => 42.0,
         ZoomPercent => 48.0,
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,
@@ -296,23 +297,24 @@ pub fn size(s: Size) -> f32 {
         StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
-        ModelsDialogWidth => 940.0,
         ModelsInfoWidth => 420.0,
         ModelsDetailWidth => 450.0,
         ModelsDetailHeight => 480.0,
         ModelsHashColumn => 57.6,
         ModelsRow => 51.2,
         MemoryBarWidth => 44.0,
-        MemoryCardWidth => 560.0,
-        MemoryNameColumn => 230.0,
-        MemorySizeColumn => 70.0,
+        MemoryCardWidth => 380.0,
+        MemoryChartHeight => 44.0,
         PluginsDialogWidth => 820.0,
         PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
         StatusProgressHeight => 3.0,
-        QueueStatusColumn => 60.0,
-        QueueNodeColumn => 180.0,
-        QueueStateColumn => 240.0,
+        QueueWide => 700.0,
+        QueueListWidth => 380.0,
+        QueueListMin => 260.0,
+        QueueLinesMin => 96.0,
+        QueueNodeColumn => 200.0,
+        QueueTimeColumn => 100.0,
     }
 }
 
@@ -476,9 +478,7 @@ pub mod breakpoints {
     }
 
     /// The status bar leaves readings out as the window narrows (logical px at interface scale 1): below
-    /// these widths the GPU's power, its temperature, the meter bars, then RAM.
-    pub const STATUS_POWER: f32 = 1500.0;
-    pub const STATUS_TEMPERATURE: f32 = 1350.0;
+    /// these widths the meter bars, then RAM.
     pub const STATUS_BARS: f32 = 1240.0;
     pub const STATUS_RAM: f32 = 1060.0;
 
@@ -513,9 +513,21 @@ pub mod dock {
     pub const DIVIDER_HIT: f32 = 7.0;
     /// A divider's width while the pointer is over it or drags it.
     pub const DIVIDER_ACTIVE: f32 = 3.0;
-    /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
-    pub const TAB_MAX_WIDTH: f32 = 220.0;
+    /// A workflow tab is at least and at most this wide (a longer title is cut).
+    pub const TAB_MIN_WIDTH: f32 = 96.0;
+    pub const TAB_MAX_WIDTH: f32 = 240.0;
+    /// The place kept free on both sides of a tab's title: the run mark; the unsaved dot, close or pin.
+    pub const TAB_SLOT: f32 = 18.0;
     pub const DIRTY_DOT: f32 = 6.0;
+    /// Pinned tabs stay in view at the left end while they take at most this share of the row.
+    pub const TAB_PINNED_SHARE: f32 = 0.5;
+    /// A tab dragged this close to an end of the row scrolls it, by this much a frame.
+    pub const TAB_SCROLL_EDGE: f32 = 28.0;
+    pub const TAB_SCROLL_STEP: f32 = 8.0;
+    /// The width of the workflow switcher.
+    pub const SWITCHER_WIDTH: f32 = 420.0;
+    /// The space kept above and below the workflow switcher.
+    pub const SWITCHER_TOP: f32 = 112.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
 }
@@ -526,6 +538,20 @@ pub mod window {
     pub const DEFAULT_HEIGHT: f32 = 1000.0;
     pub const MIN_WIDTH: f32 = 900.0;
     pub const MIN_HEIGHT: f32 = 600.0;
+}
+
+/// The Preferences window.
+pub mod prefs {
+    pub const WIDTH: f32 = 1000.0;
+    pub const HEIGHT: f32 = 760.0;
+    pub const MIN_WIDTH: f32 = 560.0;
+    pub const MIN_HEIGHT: f32 = 360.0;
+    /// The list of pages, and how far it can be dragged.
+    pub const SIDEBAR: f32 = 230.0;
+    pub const SIDEBAR_MIN: f32 = 170.0;
+    pub const SIDEBAR_MAX: f32 = 340.0;
+    /// Room for the button right of a page's title.
+    pub const HEADER_BUTTON: f32 = 160.0;
 }
 
 /// Throttles that are timing tokens.
@@ -560,7 +586,7 @@ pub mod timing {
     pub const SETUP_AUTO_CLOSE: Duration = Duration::from_millis(1500);
     /// Delay before a stage that was still unmeasured when painted is drawn once more.
     pub const STAGE_MEASURE_RETRY: Duration = Duration::from_millis(30);
-    /// How often the window looks at which agents are attached (status bar, Preferences > Agents).
+    /// How often the window looks at which agents are attached (status bar, Preferences > Agents and Approvals).
     pub const AGENTS_POLL: Duration = Duration::from_millis(500);
     /// How long a Copy button in Preferences says "Copied".
     pub const COPIED_NOTE: Duration = Duration::from_millis(2000);

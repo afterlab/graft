@@ -1,6 +1,6 @@
-//! Models plugins declare that are not installed yet, listed under the installed ones (in the picker
-//! only those that fit the input) with their size, source and licence, and a "Download" button. The
-//! download asks for consent first (the approval dialog) and shows its progress in the downloads card.
+//! Models plugins declare that are not installed yet (in the picker only those that fit the input) with their
+//! size, source and licence, and a "Download" button. The click is the consent; the progress shows in the
+//! Models panel under Downloads.
 
 use gpui_kit::*;
 use graft_core::DeclaredModelInfo;
@@ -9,7 +9,7 @@ use graft_types::fs_util::size_label;
 
 use super::panel::{Mode, ModelsEvent, ModelsPanel};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, section_title, text_button};
+use crate::widgets::text_button;
 
 impl ModelsPanel {
     /// The declared models this view offers: in the picker those of its kind and shape.
@@ -27,10 +27,7 @@ impl ModelsPanel {
                             .as_ref()
                             .is_none_or(|a| d.model.arch.as_ref().is_some_and(|m| m.as_str() == a))
                 }
-                Mode::Browser => self
-                    .kind
-                    .as_ref()
-                    .is_none_or(|k| k == d.model.kind.as_str()),
+                Mode::Browser => true,
             })
             .filter(|d| {
                 let text = format!("{} {} {} {}", d.model.title, d.name, d.plugin, d.model.kind)
@@ -40,6 +37,7 @@ impl ModelsPanel {
             .collect()
     }
 
+    /// The declared models on offer, without a heading.
     pub(super) fn render_declared(&self, cx: &mut Context<Self>) -> Option<Div> {
         let offered = self.offered();
         if offered.is_empty() {
@@ -48,8 +46,9 @@ impl ModelsPanel {
         let mut list = div()
             .flex()
             .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(section_title("Available to download"));
+            .gap(theme::px_space(tk::Space::M))
+            .px(crate::rows::inset())
+            .pb(theme::px_space(tk::Space::M));
         for (ix, d) in offered.into_iter().enumerate() {
             let (plugin, model) = (d.plugin.clone(), d.model.id.clone());
             let left = d.plan.download_bytes;
@@ -62,7 +61,18 @@ impl ModelsPanel {
             } else {
                 size_label(d.plan.total_bytes)
             };
-            let license = d.model.license.as_ref().map(|l| l.name.clone());
+            // "FLUX dev · Apache-2.0 · gated · huggingface.co/owner/name · plugin graft.core"
+            let about = [
+                d.model.arch.as_ref().map(|a| super::arch_label(a.as_str())),
+                d.model.license.as_ref().map(|l| l.name.clone()),
+                d.model.gated.then(|| "gated".to_owned()),
+                Some(d.plan.source.to_string()),
+                Some(format!("plugin {}", d.plugin)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
             let label = if d.downloading {
                 "Downloading"
             } else {
@@ -117,15 +127,6 @@ impl ModelsPanel {
                             .items_center()
                             .gap(theme::px_space(tk::Space::Xxs))
                             .overflow_hidden()
-                            .child(chip(
-                                if d.model.folder { "folder" } else { "file" },
-                                tk::ColorRole::Muted,
-                            ))
-                            .children(d.model.arch.as_ref().map(|a| {
-                                chip(super::arch_label(a.as_str()), tk::ColorRole::Accent)
-                            }))
-                            .children(license.map(|l| chip(l, tk::ColorRole::Muted)))
-                            .children(d.model.gated.then(|| chip("gated", tk::ColorRole::Warn)))
                             .child(
                                 div()
                                     .flex_1()
@@ -135,18 +136,11 @@ impl ModelsPanel {
                                     .whitespace_nowrap()
                                     .type_role(tk::TypeRole::UiSmall)
                                     .text_color(theme::color(tk::ColorRole::Faint))
-                                    .child(format!("{} · plugin {}", d.plan.source, d.plugin)),
+                                    .child(about),
                             ),
                     ),
             );
         }
-        Some(
-            div()
-                .flex_none()
-                .p(theme::px_space(tk::Space::S))
-                .border_t_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .child(list),
-        )
+        Some(list)
     }
 }

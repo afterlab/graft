@@ -66,6 +66,17 @@ class TaskContext:
             w, h, rgb = preview.latent_rgb(value, arch, side)  # [B, C, h, w]
         self._send(p.Preview(task=self.task_id, step=0, width=w, height=h, rgb=rgb))
 
+    def audio_chunk(self, port: str, pcm: Any, rate: int) -> None:
+        """Send a piece of audio ([S], [C, S] or [B, C, S], floats; the first batch item) as interleaved f32 little-endian."""
+        t = self._require_torch()
+        x = pcm.detach().to("cpu", t.float32)
+        x = x.reshape(1, 1, -1) if x.ndim == 1 else x.unsqueeze(0) if x.ndim == 2 else x
+        if x.ndim != 3:
+            raise g.UserError(f"audio_chunk takes [S], [C, S] or [B, C, S], got {tuple(pcm.shape)}")
+        x = x[0].clamp(-1.0, 1.0)  # [C, S]
+        data = x.t().contiguous().numpy().astype("<f4", copy=False).tobytes()
+        self._send(p.AudioChunk(task=self.task_id, port=port, sample_rate=int(rate), channels=int(x.shape[0]), pcm=data))
+
     def check_cancelled(self) -> None:
         if self._cancel.is_set():
             raise g.Cancelled()
@@ -106,6 +117,18 @@ class TaskContext:
         folder = Path(self._dirs.temp) / self._task.job  # the job's preview folder, removed with the session
         folder.mkdir(parents=True, exist_ok=True)
         return folder / f"t{self.task_id}-{self._temp_seq}{suffix}"
+
+    @property
+    def outputs_dir(self) -> Path:
+        """The output folder of the run (any node; output nodes also get it through `sink()`), e.g. for a chunk job folder."""
+        return Path(self._task.outputs_dir or self._dirs.outputs)
+
+    @property
+    def cache_dir(self) -> Path:
+        """A folder for small files a plugin keeps between runs."""
+        folder = Path(self._dirs.cache)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
     def sink(self) -> dict[str, Any] | None:
         s = self._task.sink

@@ -67,7 +67,7 @@ fn walk(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, depth: u
     if let Scope::Subgraph(sg) = scope
         && let Some(sub) = doc.subgraphs.get(sg)
     {
-        stack.extend(sub.outputs.iter().map(|o| o.from.node.to_string()));
+        stack.extend(sub.outputs.iter().filter_map(|o| Some(o.from.as_ref()?.node.to_string())));
     }
     upstream(doc, catalog, scope, prefix, depth, stack, out);
 }

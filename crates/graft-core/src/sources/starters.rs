@@ -32,26 +32,6 @@ pub struct StarterFile {
     pub sha256: String,
 }
 
-/// The first-run offer was answered (a starter installed, or "Not now"): `starters-seen` next to
-/// `network.toml`.
-fn seen_path() -> std::path::PathBuf {
-    super::network::settings_path().with_file_name("starters-seen")
-}
-
-pub fn seen() -> bool {
-    seen_path().exists()
-}
-
-pub fn mark_seen() {
-    let path = seen_path();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Err(e) = std::fs::write(&path, b"") {
-        tracing::warn!("{}: {e}", path.display());
-    }
-}
-
 #[derive(Deserialize)]
 struct List {
     starter: Vec<Starter>,

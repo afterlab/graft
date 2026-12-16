@@ -46,7 +46,7 @@ pub(crate) struct SavedOutputs {
 fn store(v: &Value, temp: &Path) -> Option<Stored> {
     let v2 = match &v.v {
         Val::Const(c) => Kind::Const { value: c.clone() },
-        Val::Worker { env, desc } => match &desc.repr {
+        Val::Worker { env, desc, .. } => match &desc.repr {
             ValueRepr::File { path, .. } if !Path::new(path).starts_with(temp) => Kind::File {
                 env: env.0.clone(),
                 desc: (**desc).clone(),
@@ -85,6 +85,7 @@ fn restore(s: &Stored) -> Value {
         Kind::File { env, desc } => Val::Worker {
             env: EnvId(env.clone()),
             desc: Arc::new(desc.clone()),
+            hold: None,
         },
         Kind::List { items } => Val::List(items.iter().map(restore).collect()),
     };

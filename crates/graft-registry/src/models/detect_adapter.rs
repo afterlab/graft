@@ -104,8 +104,11 @@ fn scan(h: &Header) -> Scan {
         s.te2 |= k.starts_with("lora_te2_");
         s.flux_kohya |=
             k.starts_with("lora_unet_double_blocks_") || k.starts_with("lora_unet_single_blocks_");
-        s.flux_diffusers |= k.starts_with("transformer.transformer_blocks.")
-            || k.starts_with("transformer.single_transformer_blocks.");
+        // LTX and H3 also name `transformer_blocks`; FLUX.1's are 3072 wide and have one `attn` each.
+        s.flux_diffusers |= (k.starts_with("transformer.transformer_blocks.")
+            || k.starts_with("transformer.single_transformer_blocks."))
+            && k.contains(".attn.")
+            && t.shape.contains(&3072);
         let seg = segments(k);
         let up = k.ends_with(".lora_up.weight") || k.contains(".lora_B.");
         s.krea2 |= krea2_key(&seg);

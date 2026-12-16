@@ -1,10 +1,125 @@
 # Models
 
-Graft runs models from files you already have. It reads every file header to tell what a file is (kind,
-architecture, storage type) instead of trusting file names, keeps an index of what it found, and never moves,
-renames or writes model files.
+Every model under [What works](#what-works) was run with a workflow that ships with Graft, and the result was looked at.
+Open the workflow from **Templates** in the app, or the file linked here.
 
-## What runs today
+**<sup>NC</sup>** marks a licence for non-commercial use, **<sup>R</sup>** one with limits by region or company revenue. The notes are a short
+summary, not legal advice: read the licence on the model's page before you use a model for work. Text encoders, VAEs and
+LoRAs come with licences of their own.
+
+## What works
+
+### Images
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | [text to image](../assets/templates/sd15-text-to-image.graft) | CreativeML OpenRAIL-M |
+| [SDXL 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) and checkpoints built on it, also v-prediction ones | [text to image](../assets/templates/sdxl-text-to-image.graft), [v-prediction](../assets/templates/sdxl-vpred.graft) | OpenRAIL++ (each checkpoint names its own) |
+| [FLUX.1 schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) | [text to image](../assets/templates/flux-schnell.graft), [for small cards](../examples/flux-schnell-fp8-offload.graft) | Apache 2.0 |
+| [FLUX.1 dev](https://huggingface.co/black-forest-labs/FLUX.1-dev) | [text to image](../assets/templates/flux-dev.graft), [with a speed LoRA](../examples/flux-speed-lora.graft) | FLUX.1 dev licence<sup>NC</sup> |
+| [FLUX.1 Krea dev](https://huggingface.co/black-forest-labs/FLUX.1-Krea-dev) | [text to image](../assets/templates/flux-krea-dev.graft) | FLUX.1 dev licence<sup>NC</sup> |
+| [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | [text to image](../assets/templates/flux2-klein-text-to-image.graft) | Apache 2.0 |
+| [FLUX.2 klein 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) | [text to image](../examples/flux2-klein-9b-gguf.graft) | FLUX non-commercial licence<sup>NC</sup> |
+| [FLUX.2 dev](https://huggingface.co/black-forest-labs/FLUX.2-dev) | [text to image](../assets/templates/flux2-dev-text-to-image.graft) | FLUX non-commercial licence<sup>NC</sup> |
+| [FLUX 3 Image Klein](https://huggingface.co/black-forest-labs/flux-3-image-klein) and [Klein Base](https://huggingface.co/black-forest-labs/flux-3-image-klein-base) | [text to image](../assets/templates/flux3-klein-text-to-image.graft), [Base](../examples/flux3-klein-base.graft) | FLUX Kommunity License<sup>NC</sup>; the pictures may be used commercially below 5 million USD yearly revenue |
+| [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [text to image](../assets/templates/zimage-turbo.graft) | Apache 2.0 |
+| [Qwen-Image 2512](https://huggingface.co/Qwen/Qwen-Image-2512) | [text to image](../assets/templates/qwen-image-text-to-image.graft), [8 steps](../examples/qwen-image-lightning.graft) | Apache 2.0 |
+| [Qwen-Image 2.1 and 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1) | [Turbo](../assets/templates/qwen-image-21-text-to-image.graft), [2.1 with a Turbo LoRA](../examples/qwen-image-21-turbo-lora.graft) | Qwen Research License<sup>NC</sup> |
+| [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
+| [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
+| [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
+| [MiniMax H3-Image](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) | [text to image](../assets/templates/h3-image-text-to-image.graft) | MiniMax H3-Image Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service |
+
+### Image editing
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [FLUX.1 Kontext dev](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | [edit a picture](../assets/templates/flux-kontext-edit.graft) | FLUX.1 dev licence<sup>NC</sup> |
+| [Qwen-Image-Edit 2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | [edit a picture](../assets/templates/qwen-image-edit.graft), [two pictures](../examples/qwen-image-edit-two-images.graft) | Apache 2.0 |
+| [Qwen-Image-Layered](https://huggingface.co/Qwen/Qwen-Image-Layered) | [split a picture into layers](../assets/templates/qwen-image-layered.graft) | Apache 2.0 |
+| FLUX.2 klein 4B | [two pictures](../examples/flux2-klein-edit.graft) | as above |
+| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above<sup>NC</sup> |
+| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>NC</sup> |
+| Krea 2 Turbo with an edit LoRA | [edit a picture](../assets/templates/krea-2-edit.graft) | as above<sup>R</sup> |
+| MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
+| MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
+
+### Video
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.1 T2V 1.3B](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B) | [text to video](../assets/templates/wan21-text-to-video.graft), [video to video](../assets/templates/wan21-video-to-video.graft) | Apache 2.0 |
+| [Wan 2.1 I2V 14B](https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-480P) | [image to video](../assets/templates/wan21-image-to-video.graft), [for small cards](../examples/wan21-i2v-14b-streamed.graft) | Apache 2.0 |
+| [Wan 2.1 FLF2V 14B](https://huggingface.co/Wan-AI/Wan2.1-FLF2V-14B-720P) | [first and last frame](../assets/templates/wan21-first-last-frame.graft) | Apache 2.0 |
+| [Wan 2.2 TI2V 5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) | [image to video](../assets/templates/wan22-ti2v-image-to-video.graft) | Apache 2.0 |
+| [Wan 2.2 I2V A14B](https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B) | [image to video, 4 steps](../assets/templates/wan22-image-to-video-a14b-4-step.graft) | Apache 2.0 |
+| [HunyuanVideo 1.5](https://huggingface.co/tencent/HunyuanVideo-1.5) (480p, enlarged to 720p) | [text to video](../assets/templates/hunyuan-video15-text-to-video.graft), [image to video](../assets/templates/hunyuan-video15-image-to-video.graft), [to 720p](../assets/templates/hunyuan-video15-text-to-video-sr.graft), [video to video](../assets/templates/hunyuan-video15-video-to-video.graft) | Tencent Hunyuan Community License<sup>R</sup>: not for the EU, the UK or South Korea |
+
+### Video with sound
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (distilled) | [text to video](../assets/templates/ltx-2.5-text-to-video.graft), [image to video](../examples/ltx-2.5-i2v-two-stage.graft), [from a sound](../examples/ltx-2.5-audio-to-video.graft), [sound for a clip](../examples/ltx-2.5-video-to-audio.graft), [control video](../examples/ltx-2.5-ic-lora-control.graft) | LTX-2.x Community License<sup>R</sup>: paid licence from 10 million USD yearly revenue |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | [text to video](../assets/templates/h3-text-to-video.graft), [first and last frame](../assets/templates/h3-first-last-frame.graft), [from a picture and a voice](../assets/templates/h3-reference-to-video.graft), [continue a clip](../assets/templates/h3-continue-clip.graft) | MiniMax H3 Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue |
+
+### Guided video
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.1 VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B) | [picture and depth](../examples/wan21-vace-1.3b.graft) | Apache 2.0 |
+| [Wan 2.2 VACE Fun A14B](https://huggingface.co/alibaba-pai/Wan2.2-VACE-Fun-A14B) | [picture and pose](../examples/wan22-fun-vace-a14b.graft) | Apache 2.0 |
+| [Wan 2.2 Fun Control 5B](https://huggingface.co/alibaba-pai/Wan2.2-Fun-5B-Control) | [control video](../assets/templates/wan22-fun-control.graft) | Apache 2.0 |
+| [Wan 2.2 Animate 14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B) | [move a character](../examples/wan22-animate-14b.graft), [replace a person](../assets/templates/wan22-animate-replace.graft) | Apache 2.0 |
+| [SCAIL-2](https://huggingface.co/zai-org/SCAIL-2) | [move a character](../assets/templates/scail2-animate.graft), [long clip](../examples/wan21-scail2-long.graft) | MIT |
+| [MAGREF 14B](https://huggingface.co/MAGREF-Video/MAGREF) | [from pictures of a person or thing](../assets/templates/wan21-magref-reference-to-video.graft) | Apache 2.0 ([project page](https://github.com/MAGREF-Video/MAGREF)) |
+
+### Talking people
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Wan 2.2 S2V 14B](https://huggingface.co/Wan-AI/Wan2.2-S2V-14B) | [picture and speech](../assets/templates/wan22-s2v-speech-to-video.graft) | Apache 2.0 |
+| [HuMo 1.7B and 17B](https://huggingface.co/bytedance-research/HuMo) | [1.7B](../examples/wan-humo-1.7b.graft), [17B](../examples/wan-humo-17b.graft) | Apache 2.0 |
+| [InfiniteTalk](https://huggingface.co/MeiGen-AI/InfiniteTalk) (one speaker) | [picture and speech](../assets/templates/wan21-infinitetalk-talking-video.graft) | Apache 2.0 |
+
+### Helpers
+
+| What | Files | Workflows to start with |
+|---|---|---|
+| ControlNet | SD 1.5 (v1.1 set), SDXL Union ProMax, Fun ControlNet Union for Z-Image Turbo, Qwen-Image 2512, Qwen-Image 2.1, FLUX.2 dev and MiniMax H3, LLLite depth for Anima | [SD 1.5](../assets/templates/sd15-controlnet.graft), [Z-Image](../examples/zimage-turbo-fun-controlnet.graft), [Qwen-Image](../examples/qwen-image-fun-controlnet.graft), [Qwen-Image 2.1](../examples/qwen-image-21-fun-controlnet.graft), [FLUX.2 dev](../examples/flux2-dev-fun-controlnet.graft), [MiniMax H3](../examples/h3-fun-controlnet.graft), [Anima](../examples/anima-lllite.graft) |
+| Pictures as a guide | IP-Adapter for SD 1.5, FLUX.1 Redux<sup>NC</sup> | [Redux](../examples/flux-redux-variation.graft) |
+| Keep a face | InstantID for SDXL, PuLID for SDXL and FLUX.1 dev<sup>NC</sup> (the InsightFace face models they need are for non-commercial research) | [InstantID](../examples/sdxl-instantid.graft), [PuLID SDXL](../examples/sdxl-pulid.graft), [PuLID FLUX](../examples/flux-pulid.graft) |
+| Select and cut out | SAM 3, BiRefNet, ultralytics detectors | [select by name](../examples/sam3-segment.graft), [follow in a clip](../examples/sam3-track-video.graft), [remove a background](../examples/birefnet-remove-background.graft) |
+| Upscale and repair | upscale models such as RealESRGAN, face detailer | [upscale](../assets/templates/recipe-upscale.graft), [face fix](../assets/templates/recipe-face-fix.graft) |
+| Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
+| Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
+
+## Known limits
+
+- Graft needs an NVIDIA graphics card for these models.
+- The video examples are sized for a card with 24 GB. Smaller cards can run some of them by streaming the model from system
+  memory, which takes longer ([Memory](#memory)).
+- Hands and small faces blur in fast movement. VACE 1.3B breaks them most; VACE Fun A14B holds up better.
+- MAGREF and Wan Animate keep a person's face only when it is large in the picture and the clip. Use a close shot.
+- HuMo can leave the mouth open in the last one or two frames, and HuMo 1.7B draws thin black lines at the top and bottom.
+- InfiniteTalk tends to hold a smile in the pauses of the speech.
+- HunyuanVideo 1.5 turns small, distant lettering into scribble.
+- There is no inpainting for the Wan models and FLUX 3.
+
+The pages in [families](families/) have the files, settings and limits of each model.
+
+## Getting a model
+
+The **Models** tab on the right of the window lists what is installed, what the open workflow still needs and what you can
+download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea dev, Qwen-Image 2.1 Turbo and Krea 2 Turbo,
+each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link. For the other models,
+download the files from the model's page; its page in [families](families/) says which ones and where they go.
+
+Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
+an index of what it found, and never renames or changes your files.
+
+## File formats
+
+This table says which files the loaders read. It names more variants than the list above; those have not had a full run.
 
 | Family | Files Graft loads |
 |---|---|
@@ -18,6 +133,11 @@ renames or writes model files.
 | FLUX 3 Image Klein | distilled and base transformers (GGUF), the Qwen3-VL-4B text encoder, the FLUX.2 VAE, layout boxes and the prompt upsampler; [family page](families/flux3.md) |
 | FLUX.1 Krea dev and Kontext dev | the FLUX.1 files below, with reference editing for Kontext; [family page](families/flux1-krea-kontext.md) |
 | Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
+| Wan 2.1 and Wan 2.2 | video DiTs (T2V, I2V, first/last frame, TI2V 5B, the A14B experts) as bf16, fp8, quantised formats or GGUF, the umT5-XXL text encoder, the Wan 2.1 or 2.2 VAE and CLIP ViT-H for image conditioning; Fun Control and Camera, SCAIL-2, VACE, S2V, Animate, MAGREF, HuMo and InfiniteTalk on the same network; [Wan](families/wan.md), [control](families/wan-control.md), [S2V and Animate](families/wan-s2v-animate.md), [MAGREF and HuMo](families/wan-magref-humo.md), [InfiniteTalk](families/wan-infinitetalk.md) |
+| LTX-2.5 | the 22B audio-video transformer (distilled or dev, GGUF, fp8 or bf16), the Gemma 4 text encoder, the video and audio VAEs and the latent upscalers; pack `graft-ltx`; [family page](families/ltx-2.5.md) |
+| HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
+| MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
+| Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |
@@ -34,7 +154,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > General > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -49,15 +169,15 @@ layout = "flat"
 | Key | Meaning |
 |---|---|
 | `path` | the folder; everything below it is indexed |
-| `layout` | `comfy` (default): the first folder name hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `luts`). `flat`: the header alone decides |
+| `layout` | `comfy` (default): the folder name at the top, or one folder down when the root holds one models folder per family (`ltx/vae`), hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `frame_interpolation`, `luts`). `flat`: the header alone decides |
 | `read_only` | `true` (default); Graft never writes to a model folder either way |
 
 The header decides the architecture in both layouts; the folder only decides the kind of files whose format is
 never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
-downloaded models go. In the app, an empty Window > Models or model picker shows that folder with Open folder (the
-subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > General
+downloaded models go. In the app, an empty Models panel or model picker has Open folder for it (the
+subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
 where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
@@ -76,6 +196,25 @@ A model is named by its path inside its folder, as `graft models list` prints it
 capabilities and the rule that matched. Files are hashed (SHA-256) when a run first needs them; workflows
 record the hash, so a renamed or moved file is still found.
 
+## The Models panel
+
+Models is a tab of the right sidebar, beside Outputs (Ctrl+5, or its button at the right end of the status bar). One list, with one
+search over it, has these groups; one with nothing in it does not show:
+
+- **Needed by this workflow**: the models the workflow on screen names that are not installed, with the download sources it
+  recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
+  in the status bar counts them.
+- **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
+- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results.
+- **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
+  after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
+  a right click has the same actions.
+- **Available to download**: starter models for each family, models plugins declare, and a field for a Hugging Face, Civitai or
+  https link. "Downloads to" names the folder, and Change… sets another one.
+
+The ⋮ menu of the panel has Rescan, Storage (disk use, files that are there twice, and the model folders of a ComfyUI or
+Automatic1111 install to add) and Model folders…, which opens Preferences.
+
 ## Pickle files
 
 Some model formats (`.pt`, `.pth`, `.ckpt`) are Python pickles, which can run code when loaded. Graft loads
@@ -86,8 +225,8 @@ needed. Only load pickle files you trust.
 ## Models that plugins declare
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
-shows them as "Available to download" in the model picker and in Window > Models, each with its size, source and
-licence; Download there (and Retry on the downloads card) starts it without a second question. A download a
+shows them as "Available to download" in the model picker and in the Models panel, each with its size, source and
+licence; Download there (and Retry under Downloads) starts it without a second question. A download a
 plugin or an agent asks for shows the approval dialog, with Download as the default button. From the command line:
 
 ```sh
@@ -96,7 +235,8 @@ graft models declared
 
 `graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
-location, or `download_dir` under `[models]`). For gated Hugging Face repositories,
+folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
+and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
 built-in packs declares a model, so this matters only with plugins that do.
 
@@ -114,3 +254,22 @@ idle_timeout = 600        # seconds before an idle worker exits and frees its me
 same models starts at once. Run > Free VRAM (Ctrl+Shift+M: idle models move to RAM) and Run > Unload All
 Models (idle models leave VRAM and RAM) give memory back without quitting, and the `Free VRAM` node does it
 between two stages of one workflow (see `examples/flux-free-vram-sdxl.graft`).
+
+Graft also keeps the results of the last runs in memory, so steps that did not change are not computed again. Both
+have a limit, and the defaults follow the RAM of the machine:
+
+```toml
+[workers]
+ram_budget_mb = 38000       # models kept in RAM; default 60 % of the RAM, 0 = no limit
+
+[cache]
+memory_mb = 8000            # results in RAM; default an eighth of the RAM, 1 to 16 GB
+memory_vram_mb = 2000       # results on the card; default a tenth of it, at most 2 GB
+memory_keep_free_mb = 8000  # RAM left for everything else; default an eighth of the RAM, 1 to 8 GB, 0 = not watched
+memory_entries = 2048       # how many steps at most
+```
+
+When a limit is reached, or less than `memory_keep_free_mb` is available on the system, the oldest results go first, then
+idle models; what a running job needs stays. Click the VRAM and RAM readings in the status bar to see what models
+and results hold. Clear results there, or Run > Clear Results, gives the memory of the results back; the next run then
+computes every step.

@@ -30,6 +30,9 @@ pub struct Slots {
     /// The content's height before rounding to the grid (no hand-set height).
     pub content: f32,
     pub height: f32,
+    /// The height of the rows a saved layout does not count on: "+" rows and parts past the minimum
+    /// (`clearance` pushes the nodes under them down).
+    pub extra: f32,
 }
 
 pub fn row() -> f32 {
@@ -86,16 +89,22 @@ pub fn required(row: &InputRow) -> bool {
     !row.port.optional && (!captioned(row) || matches!(row.widget, Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. })))
 }
 
+/// Whether the row says it is empty: a part whose control would otherwise look like it holds a value
+/// (an off switch, a slider at its start). An empty field shows that by itself.
+pub fn says_empty(row: &InputRow) -> bool {
+    row.empty && captioned(row) && matches!(row.widget, Some(WidgetKind::Toggle | WidgetKind::Slider { .. } | WidgetKind::Select { .. }))
+}
+
 /// Height of a control under its caption line, for a widget kind.
 pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 {
+    if super::controls::tall_text(kind, value) {
+        let text = match value {
+            Value::Text(t) => t.as_ref(),
+            _ => "",
+        };
+        return prompt_field(text, node_width);
+    }
     match kind {
-        WidgetKind::Prompt => {
-            let text = match value {
-                Value::Text(t) => t.as_ref(),
-                _ => "",
-            };
-            prompt_field(text, node_width)
-        }
         WidgetKind::Curve { .. } => tk::size(Size::NodeCurveHeight),
         WidgetKind::Rows { columns, list, .. } => {
             let text = match value {
@@ -177,6 +186,9 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
     let mut y = body_top() + node.outputs.len() as f32 * row();
     let place = |slots: &mut Slots, y: &mut f32, i: usize| {
         let height = input_height(&node.inputs[i], node.width);
+        if node.inputs[i].grown {
+            slots.extra += height;
+        }
         slots.inputs[i] = Some(Span { top: *y, height });
         *y += height;
     };

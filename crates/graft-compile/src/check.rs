@@ -5,7 +5,7 @@
 use crate::diags::Diags;
 use crate::flat::{FIn, Facts, Flat, Idx};
 use crate::{Ctx, State, modes};
-use graft_graph::{ConstProblem, NodeMode, check_const};
+use graft_graph::{ConstProblem, NodeMode, Parts, check_const};
 use graft_types::*;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -347,18 +347,14 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
         .iter()
         .filter(|p| !p.optional && p.default.is_none())
     {
-        let have = node
-            .inputs
-            .iter()
-            .filter(|(k, v)| k.base() == p.name.as_str() && !matches!(v, FIn::Const(Value::Null)))
-            .count() as u32;
-        let need = p.variadic.map_or(1, |v| v.min);
-        if have < need {
-            let what = if p.variadic.is_some() {
-                format!("{} needs at least {need} values", p.name)
-            } else {
-                format!("{} needs a value or a link", p.name)
-            };
+        let filled = |v: &FIn| !matches!(v, FIn::Const(Value::Null));
+        let inputs = node.inputs.iter().map(|(k, v)| (k, filled(v)));
+        if let Some(parts) = Parts::new(&node.ty, p, inputs, names_of(node)) {
+            if let Some((port, what)) = parts.missing(&node.spec.title) {
+                at(diags, "input.required", what, &port);
+            }
+        } else if !node.inputs.get(&p.name).is_some_and(filled) {
+            let what = format!("{} needs a value or a link", p.name);
             at(diags, "input.required", what, &p.name);
         }
     }
@@ -375,6 +371,14 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             format!("set at least one of {}", names.join(" or ")),
             &group[0],
         );
+    }
+}
+
+/// The names a String template gives its values.
+fn names_of(node: &crate::flat::FNode) -> Option<&str> {
+    match node.inputs.get(&PortName::new("names")) {
+        Some(FIn::Const(v)) => v.as_str(),
+        _ => None,
     }
 }
 

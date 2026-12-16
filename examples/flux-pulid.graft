@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4b10-7c20-9d31-5e6f70819203",
   "meta": {
-    "title": "FLUX.1 dev PuLID",
+    "title": "FLUX.1 dev PuLID, keep a face",
     "description": "A reference face is rendered first (FLUX.1 dev, fixed seed); Apply PuLID (v0.9 for FLUX, weight 1.0) keeps that face in a new scene, without CFG. Face Similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files.",
     "tags": [
       "flux",

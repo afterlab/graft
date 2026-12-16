@@ -7,7 +7,7 @@ use crate::actions::ctx;
 
 actions!(
     graft_outputs,
-    [PreviousOutput, NextOutput, CycleViewMode, FitOutput, ActualSize, DeleteOutput, BrushSmaller, BrushLarger, ToggleErase]
+    [PreviousOutput, NextOutput, CycleViewMode, FitOutput, ActualSize, ToggleGuides, DeleteOutput, BrushSmaller, BrushLarger, ToggleErase]
 );
 
 /// Bind the viewer's keys (called once from `run_with`).
@@ -20,6 +20,7 @@ pub fn install_keys(cx: &mut App) {
         KeyBinding::new("m", CycleViewMode, at),
         KeyBinding::new("f", FitOutput, at),
         KeyBinding::new("1", ActualSize, at),
+        KeyBinding::new("g", ToggleGuides, at),
         KeyBinding::new("delete", DeleteOutput, at),
         KeyBinding::new("[", BrushSmaller, at),
         KeyBinding::new("]", BrushLarger, at),

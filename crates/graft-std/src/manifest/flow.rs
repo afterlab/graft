@@ -26,7 +26,10 @@ pub(super) fn nodes() -> Vec<Value> {
             "Runs the body once per element of the `over` inputs (lists zip; a one-element list broadcasts).",
             "flow.map",
             &["body"],
-            json!([]),
+            json!([{
+                "name": "continue_on_error", "ty": "Bool", "default": false,
+                "description": "A failed element is logged and left out of the result lists; the other elements finish. Off: the first failure fails the Map.",
+            }]),
             json!([]),
         ),
         flow(

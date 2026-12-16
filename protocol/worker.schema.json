@@ -15,6 +15,41 @@
     "worker_to_host"
   ],
   "$defs": {
+    "AudioChunk": {
+      "description": "A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at\n`sample_rate`, in order per `port`. The host plays or stores it; a task may send none.",
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pcm": {
+          "type": "string",
+          "format": "binary"
+        },
+        "port": {
+          "type": "string"
+        },
+        "sample_rate": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "port",
+        "sample_rate",
+        "channels",
+        "pcm"
+      ]
+    },
     "CancelReason": {
       "type": "string",
       "enum": [
@@ -233,6 +268,14 @@
         "node_type": {
           "description": "Full node type id.",
           "type": "string"
+        },
+        "outputs_dir": {
+          "description": "The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "preview": {
           "$ref": "#/$defs/PreviewSpec"
@@ -710,6 +753,32 @@
         "free"
       ]
     },
+    "MemPart": {
+      "description": "One tensor storage or buffer. Values that share it name the same `storage`, so it counts once.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "storage": {
+          "description": "A number the worker gives the storage for as long as a resident value uses it.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "vram": {
+          "description": "On the accelerator instead of in RAM.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "storage",
+        "bytes"
+      ]
+    },
     "ModelCmd": {
       "oneOf": [
         {
@@ -996,6 +1065,11 @@
           "format": "uint32",
           "minimum": 0
         },
+        "method": {
+          "description": "`latent_rgb` | `taesd` | `none`; empty: the method the worker started with.",
+          "type": "string",
+          "default": ""
+        },
         "min_interval_ms": {
           "type": "integer",
           "format": "uint32",
@@ -1188,6 +1262,14 @@
           "format": "uint64",
           "default": null,
           "minimum": 0
+        },
+        "sizes": {
+          "description": "What the resident values this task made hold, and the inputs whose size it changed (a clip that\nread its frames). The host bounds its result cache by these numbers.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ValueSize"
+          }
         }
       },
       "required": [
@@ -1808,6 +1890,27 @@
         }
       ]
     },
+    "ValueSize": {
+      "description": "The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to\nare not part of it (`ModelState` lists those).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemPart"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "parts"
+      ]
+    },
     "WorkerDirs": {
       "type": "object",
       "properties": {
@@ -1923,6 +2026,20 @@
             }
           },
           "$ref": "#/$defs/Preview",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A piece of audio a node produced while it runs (streamed playback, `ctx.audio_chunk`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "audio_chunk"
+            }
+          },
+          "$ref": "#/$defs/AudioChunk",
           "required": [
             "type"
           ]
@@ -2186,6 +2303,16 @@
           "type": "string"
         },
         "ram_budget_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
+        "ram_keep_free_bytes": {
+          "description": "Available system memory below which idle models leave RAM before another one comes in.",
           "type": [
             "integer",
             "null"

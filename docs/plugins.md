@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
@@ -85,7 +85,9 @@ Convert nodes to a subgraph, then right-click the subgraph node > Publish to My 
 Nodes while a subgraph tab is open). The subgraph becomes a node of your own pack `user.pack` in the data folder's
 `plugins/user.pack`: its inputs and outputs become the node's ports, and a starter help page is written to
 `docs/nodes/<Id>.md`. Window > Reload Plugins adds it to Add Node under "My nodes". Publishing a subgraph with the
-same title again replaces the node. The pack is a plain plugin folder: copy it, or put it in git and install it from there.
+same title again replaces the node: it then has the sockets the subgraph has now, and the message names those that are gone,
+because other workflows that use the node lose what they have there (a renamed socket counts as a new one). The help page
+follows unless you edited it. The pack is a plain plugin folder: copy it, or put it in git and install it from there.
 
 ## Declaring nodes
 
@@ -170,9 +172,10 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 | Widget | For |
 |---|---|
 | `slider(log=False)`, `number()` | Int, Float (with `min` / `max` / `step`) |
-| `text()`, `prompt()` | String; `prompt` is multiline with weight-syntax highlighting |
+| `text()`, `prompt()` | String; `text` is one line, or several when the input is `multiline` or its text has line breaks or tabs; `prompt` is multiline with weight-syntax highlighting |
 | `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
 | `color(alpha=False)`, `curve(channels)` | String |
+| `folder()` | String, on an output node's `folder` input: where it saves, with a button for the folder dialog. Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder |
 | `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |
 | `file(*extensions)`, `text_file(*extensions)`, `video()`, `audio()` | `File<...>` pick / drop with previews |
 | `model(kind, arch=None)` | `ModelFile<kind>`: the registry's files of that kind (and arch), with badges |
@@ -193,6 +196,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
 | `ctx.resolve_model(ref)` | model file paths (pickle files load like any other, with no approval) |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
+| `ctx.cache_dir` | a folder the worker keeps between runs, for small files of your own |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
 
 ## Errors
@@ -380,7 +384,7 @@ Face token from the OS keychain (`graft models token set`), sends it to huggingf
 it to a workflow or a log.
 
 Users get declared models from the picker ("Available to download"), from a node whose model is missing
-("Download" in its hover card), from Window > Models, or from the command line and MCP:
+("Download" in its hover card), from the Models panel, or from the command line and MCP:
 
 - `graft models declared`: what the installed plugins declare, with size, source, licence and whether it is installed.
 - `graft models download <plugin> <model>`: asks, then downloads with progress; Ctrl+C keeps what arrived and the
@@ -523,7 +527,7 @@ version, commit and capabilities, then "Approve and install" (a plugin with no u
 the result says so when models were unloaded to load the new plugin); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
-`install_plugin` request shows the same review in the approval the user answers (Preferences > Approvals,
+`install_plugin` request shows the same review in the approval the user answers (Preferences > Agents and Approvals,
 "Agent actions").
 
 <p align="center">

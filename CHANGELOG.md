@@ -5,6 +5,269 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-17
+
+The Video release, in a new window: video models with sound, long-video and editing tools around them, and Preferences,
+Workflows, Templates, Models, Outputs and the Queue built anew. [Models](docs/models.md) lists what works out of the box.
+
+### Known limits
+
+- Hands and small faces blur in fast movement. MAGREF and Wan Animate keep a face only when it is large in the picture.
+  More under [Known limits](docs/models.md#known-limits).
+- The same seed gives another clip than before with UniPC on Wan models. SCAIL-2, VACE 1.3B, Wan 2.1 first/last frame and
+  Wan Animate passed their check before the last sampler and memory changes and were not run again after them.
+- These can be loaded but have not been checked with the real model files yet: Wan 2.1 text to video 14B and VACE 14B, Wan 2.2 text to
+  video A14B, Fun Control-Camera, Animate-2, MultiTalk, the LTX-2.5 dev model, and HunyuanVideo 1.5 at 1080p.
+- The example "folder-batch" looks for its folder in the directory Graft was started from. Pick the folder in its node.
+- The new title bar on Windows was tested by the automated tests only.
+
+### Added
+
+- **Video models.** Wan 2.1 and Wan 2.2 (text, image and first/last frame to video, the 14B models streamed from
+  disk, the 4-step LoRA pairs); Wan 2.2 Fun Control and Fun Control-Camera, SCAIL-2 (with long-clip segments),
+  VACE reference and control, S2V (speech to video), Animate and Animate-2, MAGREF and HuMo; InfiniteTalk and
+  MultiTalk talking video; LTX-2.5 (the audio-video transformer with its VAEs, latent upscalers, frame guides and
+  DFR passes); HunyuanVideo 1.5 (text and image to video, and the 720p and 1080p super-resolution stage); and MiniMax
+  H3 with sound (text, first/last frame, reference-to-video, continuation and Regenerate-2K) with H3-Image.
+  Each comes with templates, example workflows and a family page in `docs/families`.
+- **Control for new families.** Fun ControlNet Union patches for FLUX.2 dev and MiniMax H3.
+- **Video to video.** Partial-denoise video to video for Wan, HunyuanVideo and LTX ([video-to-video.md](docs/video-to-video.md)).
+- **Joint audio-video sampling,** and typed Audio and Video load, save and preview nodes with audio editing, loudness,
+  audio tags and audio latent helpers.
+- **Long video.** Lazy video clips and chunked processing with resume, a Wan 2.2 VAE with chunked, tiled causal
+  runs, context windows and segments, image sequences and timecode nodes, and taehv tiny video previews.
+- **Delivery and editing.** Save Video as mp4, webm, gif, animated webp, apng or ProRes (alpha, loop, ping-pong,
+  encode presets), Remux Video, RIFE and FILM frame interpolation, video edit nodes with OpenTimelineIO and EDL
+  export, titles, lower thirds and subtitle burn-in, auto-reframe to 9:16, 4:5 and 1:1 that follows a subject, 2.5D
+  parallax camera moves from a depth map, and a GLSL shader node for images and video.
+- **Interface.** A frame guides overlay in the viewer; histogram, waveform, vectorscope and pixel readout scopes; run a
+  recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
+  Character and Save Character nodes; folders that keep the outputs of their
+  workflows.
+- **Workflows is a file tree.** The Workflows panel shows the recent workflows, your workflows folder (Graft Workflows in your
+  documents, or the one set in Preferences) and every folder added with File > Open Folder…, and follows the disk. Make, rename,
+  move by dragging and trash files and folders there, and duplicate workflows; an open workflow keeps its tab, its unsaved changes and its
+  input files when it moves. An opened folder can keep the outputs of its workflows
+  ([Workflows](docs/workflows.md#your-workflow-files)).
+- **Templates is a tab of its own.** Beside Workflows, templates and examples are grouped by model family with their own search,
+  the technical tests folded at the end. Opening one makes a new workflow.
+- **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
+- **Parts on the card.** Nodes that take a list (String template, String concat, Switch, Make list, Path join, And, Or,
+  Combine conditioning, Image batch, Batch latents, Wan HuMo and MAGREF, and any plugin's) end with an "Add" row: click
+  it or drop a wire on it, up to the maximum. An x takes a part out and the others move up with their wires and values.
+  Also in the node's menu and with Alt+A and Alt+Shift+A. Parts can be typed on the card, and their labels match what the
+  node uses ("{0}" or the given name, "Index 0").
+- **A subgraph's sockets on its cards.** Inside a subgraph the Inputs and Outputs cards end with "Add input" and "Add
+  output": drop a wire there, pick a free port or pick a type. Sockets can be renamed, moved and removed there and from
+  the node that calls the subgraph; every call keeps its wires and values. Removing one in use first lists what loses a wire.
+- The node search, dropping a wire on the canvas and dropping a node on a wire offer nodes that take a list.
+- **Exact numbers on sliders.** The number beside every slider is a field now, on node cards, on subgraph nodes, in the rows of
+  a LoRA node and for the onion skin's opacity: click it or reach it with Tab, type, and press Enter. A number between the
+  steps is kept as typed and reaches the run unchanged; dragging still moves by steps. Up and Down change it by one step, with
+  Shift by ten, also in number fields without a slider. A comma works as the decimal sign, and past a limit the field
+  says which one ([Workflows](docs/workflows.md#typing-exact-numbers)).
+- **A dropdown on a subgraph's input.** "Text or Dropdown…" in a String socket's menu, inside the subgraph and on its node,
+  makes the input a list of named options, or text again. Options can be typed, pasted one per line, renamed, put in order
+  and removed, and one is the default. Every node that runs the subgraph follows; what happens to values that were picked is
+  listed before it happens.
+- **A folder on every save node.** Save image, video, audio, text, image sequence, character and the other save nodes have a
+  Folder field: empty saves where the project or Preferences say, which the field shows; type a folder or pick one to save
+  somewhere else. A relative folder is inside the outputs folder, a missing one is made, and Outputs lists what Graft wrote
+  there. It works over MCP and with `--set` too ([Workflows](docs/workflows.md#where-outputs-go)).
+- **Where models are downloaded.** The Models panel shows "Downloads to" with the folder, and Change… sets another one.
+- **Models in the right sidebar.** Models is a tab beside Outputs (Ctrl+5) with one list and one search: what the workflow on
+  screen needs, downloads, the models loaded now with Unload and Free VRAM, everything installed by kind, and what can be
+  downloaded, by name or by link. A click shows a model's details in the same place, with Move to Trash for any model.
+  Storage, Rescan and the model folders are in its ⋮ menu ([Models](docs/models.md#the-models-panel)).
+- **Workflow tabs.** A single click in Workflows or Templates shows a workflow in one preview tab that the next click reuses,
+  until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
+  from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
+  left go back and forward through the workflows visited, and Ctrl+Tab lists them by last use. A tab shows when its
+  workflow runs or failed. The open tabs return at the next start ([Workflows](docs/workflows.md#workflow-tabs)).
+
+### Changed
+
+- **Preferences is a window of its own.** It stays open beside the main window, which keeps working and shows each change at
+  once. A search over the list of pages finds settings on every page by name, description and similar words, and each row is
+  one setting: name, what it does, the control at the right. Opening it again brings it to the front, Esc and Ctrl+W close
+  it, and its size is remembered.
+- The Frames panel is gone; Find Node (Ctrl+F) lists the frames of the graph too. Ctrl+8 shows Templates.
+- The first save of a workflow starts in the workflows folder.
+- Every setting is in one place: model folders, the download folder, the Hugging Face token and the Civitai key on Models;
+  notifications, keep awake and update checks on General; ffmpeg with Python; approvals with the agents. The canvas widgets
+  have rows to show, hide and place them. Open config.toml opens the file behind it all.
+- Folders, programs and mirrors are saved with Enter or when you leave the field; their Save buttons are gone. A row says
+  when an environment variable or a development config replaces its setting.
+- Step previews (method, interval, size) and the mirrors apply at once, not from the next start. Attention and compile
+  apply to the next Python worker, and the row offers the restart while one still runs with the setting before.
+- **Run widget.** It is a card with the node cards' radius and a drop shadow: Run (Stop while its runs go), minus, the Run
+  count as a number field, plus, and a three-dots button for the Run menu. Type any Run count from 1 to 9999 (it was a
+  list of fixed counts up to 100); the list is gone from the Run menu, whose Run Count… puts the keyboard in the field.
+- **Minimap, zoom controls and Run widget share one placement.** The minimap takes any corner with its Snap, Fit and
+  zoom box on the outer side (one box like the Run widget's, as wide as the minimap; alone in its corner when no
+  minimap shows). The Run widget takes any of the eight places the minimap does not hold. Both can be dragged, and
+  View has rows to show or hide each and to place them.
+- The empty workflow shows a larger logo and two centered lines with Space drawn as a key.
+- Windows: the menu row is the title bar, with the window controls at its right edge (no second logo and name).
+- The hover and open backgrounds of the menu bar, the dropdowns and the context menus are small rounded boxes with space
+  around them, one step brighter so they can be seen, the open menu a little brighter than the hovered one.
+- **Outputs, simpler.** The selected output sits in one bordered box: the picture or the player, a row of controls
+  under it (Fit, 100 %, zoom out and in with the zoom shown for a picture; the clip's and the sound's own controls
+  stay in their players) and its name, size, date, seed and length. The box and the thumbnails are divided by a handle
+  you drag; Graft remembers where you left it and a double click puts it back. The thumbnails are plain squares with a
+  thin accent edge on the selected one, a clip shows its first frame with a play mark and its length, and the search
+  field is the only thing above them. Show in Folder is an icon in the panel header, the kind filter, Open Files and
+  Refresh are in its ⋮ menu, and the rest of an output's actions are in the ⋮ button under its picture and the right
+  click menu. Restore Graph and Reuse Seed are gone: drop the picture on the canvas or use File > Import Workflow
+  from PNG to get its workflow back.
+- The floating Models window and the Get models card over the canvas are gone. A workflow with missing models says so on its
+  nodes and with a number beside the Models button of the status bar, which also shows how far a download is.
+- **Queue, in three stages.** Running, Up next and History look different and a job is in one of them only: the running job
+  is tall with its node, step, time left and Cancel, the waiting ones are numbered, the finished ones are listed by day with
+  a picture, their length and the time of day, and can be filtered to the failed ones. The selected job's details show beside
+  the list (over it in a narrow panel): the error first with the node, Show on Canvas and Copy, then the result pictures and
+  a timeline with a time ruler, one bar per node and the slowest marked. Jobs of earlier sessions open too, with the same
+  details. Up, Down and Enter work in the list. Recall is called Open Workflow
+  ([Workflows](docs/workflows.md#the-queue)).
+- The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
+  folder before stays one of the model folders, so its models are still found.
+- In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft
+  wrote, and stop with the name of any other file in the way. In the outputs folder they overwrite as before.
+- Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
+  one used before it comes on screen.
+- Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and
+  Ctrl+PageUp.
+- All icons come from one set: the arrows of dropdowns, the marks in fields and menus and the like match the others now.
+- Text that was just typed into a field is kept when another workflow comes on screen; a number typed without Enter was lost.
+- The parts of a new node count from 0, as `{0}` and a Switch's index always did. Workflows with parts from 1 open and run
+  as before.
+- Disconnecting a part leaves it empty in its place; an empty part is ignored, or named in plain words where the node
+  needs it.
+- A selected card shows one border, in the selection colour, and its tag tells the state; a skipped node's border is solid.
+- The Interface and Recipe dialog says that it is for the whole workflow when a subgraph is open.
+- One icon stands for a workflow everywhere.
+- Wan files are told apart by what they are (1.3B or 14B, text, image or first/last frame to video, VACE, Fun, HuMo,
+  SCAIL-2, Animate, S2V, and the high and low noise experts), so an example takes the right one, with the LoRA of the same
+  expert, when all of them are installed. The model browser shows the variant.
+- The Wan examples use the Wan autoencoder when the Qwen-Image one, which has the same layout, is installed too.
+- Templates and examples are named one way: the model, always spelled the same, then what the workflow does. Where a
+  template and an example do the same thing, the title says how they differ.
+
+### Fixed
+
+- Waiting jobs can be moved and are listed as waiting until their turn. Run next, Up and Down worked only for the short
+  time before Graft had read a job's workflow.
+- The model download folder could not be changed in Preferences on Windows: a quoted path ("Copy as path") was refused, the
+  old folder came back when Preferences was opened again, and the reason stood out of sight. Paths with quotes, forward
+  slashes or other letter case work, the reason stands under the field, and a folder dialog that fails says so.
+- An outputs or download folder that cannot be opened, such as one on a drive that is not there, no longer stops Graft at the
+  start: it uses its own folder and says why.
+- A shipped example opens under its title in the tab, the tab list, the switcher and File > Open Recent, like in the Workflows
+  panel; your own files go by their file name everywhere. A file is listed once in Your Workflows, and two files of one name
+  show their folders. No empty card appears at the bottom right
+  while the engine is not running.
+- Connecting the first part of And, Or, Combine conditioning or Batch latents no longer hides the other one.
+- The border of a running node is even all around (it was thinner above the step count), a selected card's border is
+  complete above its tag, and the progress bar meets the border on both sides.
+- A dropdown whose value is not one of its options shows that value and says so. It showed the first option, which was not
+  what ran.
+- Shortcuts such as Ctrl+S work right after opening or leaving a subgraph and after opening, closing or switching workflows,
+  also when the cursor was in a field. They did nothing until a click on the canvas.
+- **Data loss: looking at a workflow could change it** (in every release since 0.1.0-alpha.1). When a node came on screen
+  at full detail, by opening a subgraph or zooming in, its one-line fields wrote back what they could show: a text with
+  several lines became one line, without its line breaks and tabs, and a number with more decimals than its step was
+  rounded. This also hit colours, boxes, points and file paths that held a line break or tab. The workflow was marked
+  as unsaved, and saving it kept the damage; a node that looks up lines, such as Tag Selector, then returned all of its
+  lines as one. Now only your own edits change a value. Saved files are not repaired by updating:
+  [Troubleshooting](docs/troubleshooting.md#a-text-lost-its-line-breaks) says how to find and restore them.
+- A String declared `multiline`, or one whose text has line breaks or tabs, shows in a field of several lines, and line
+  breaks of every kind, blank lines and tabs stay as they are when you edit another part of the text. Several lines
+  pasted into a one-line text keep their line breaks.
+- Undo, or an edit by an agent, is no longer typed back by the field that holds the cursor.
+- A number field shows all the decimals of its value instead of rounding them to its step.
+- Closing the title field or a note without typing saves nothing.
+- The Start screen scrolls, so all templates and the recent workflows under them can be reached.
+- Publishing a subgraph to My Nodes again after its sockets changed: an input that nothing inside reads yet stays on the
+  node, its help page lists the sockets of now, and the message names the sockets that are gone.
+- Wan LoRAs were listed as Anima LoRAs; LTX, HunyuanVideo and diffusers-style MiniMax H3 LoRAs were listed as FLUX.1 or
+  unsupported.
+- S2V and Animate LoRA skips and regional crops.
+- The Wan examples start from pictures the models can move: a photo-like fox, a person and a speaker, with a short dance as
+  the driving clip, and prompts that say what the subject does. The flat drawn fox lost an ear and grew a limb.
+- A new workflow from a template finds the pictures, clips and speech the template starts with. Some templates named files
+  that were never shipped, or a drawn fox where a person has to speak; where a template needs your own clip, the input is
+  empty until you pick one.
+- Templates show and use the same prompts and settings. VACE, Fun Control and regional prompts opened with empty prompts.
+- HunyuanVideo 1.5 plans the memory a call and a decode really take (121 frames at 1280x720 ran the card full), and a long clip is
+  encoded in time chunks when it does not fit whole. Wan Animate and video models with LoRAs keep more memory free as well.
+- The live preview of HunyuanVideo 1.5 uses its tiny decoder (`taehv1_5`) when it is installed. It always showed the plain
+  colour map.
+- SCAIL-2 takes the driving clip itself with the person on each of its frames (Remove background), which keeps the character's
+  face in fast movement. Replace uses the right masks, cuts the character out of its picture, so the clip keeps its own
+  background, and asks for the person to replace. The examples and the template
+  run this way and no longer need the DWPose files.
+- The Wan 2.2 Fun Control template no longer burns bright colours.
+- UniPC on Wan and other flow models is the solver of the model releases. Clips could get streaked backgrounds and burnt
+  colours, MAGREF most of all. The same seed gives another clip than before.
+- Wan models compute the timestep path and the head in float32, as the releases do. They were rounded to bf16, which shifts the
+  whole picture: MAGREF kept a face less well than the release's code.
+- Wan S2V: the mouth follows the speech with fp8 files too, and the lips are in time. The S2V, HuMo and InfiniteTalk examples
+  come with a short speech clip, so they run as they are, and the HuMo 1.7B example keeps the person of the picture.
+- Wan Animate: no thin black bars around a clip that almost fits, no repeated frames, and the result keeps the frame rate of
+  the pose video.
+- Long Wan clips (HuMo 17B, S2V, Animate) plan their memory before the first step instead of running out of it and starting
+  over, and the pose and face models leave the card when the sampler needs the room.
+- Before a long or large clip is sampled, models that earlier nodes used leave the card when the sampling needs their room.
+  81 frames with SCAIL-2 ran out of memory on a 24 GB card with a mask model and a vision model still there.
+- Text encoding and text generation with Qwen, Gemma, Mistral, umT5 and similar models work while another program holds most
+  of the graphics card. They stopped with "Expected all tensors to be on the same device" when no layer of the model could
+  stay on the card. When a model does not fit at all, the message names it and says how much of the card other programs use,
+  and the next try no longer runs on damaged weights.
+- The interpolation network runs in the compute dtype on the GPU, and RIFE and FILM files are recognised, so the example
+  finds an installed one.
+- Files in a kind folder one level below a model folder (`restore/frame_interpolation/`, `comfy/upscale_models/`) get their
+  kind when the folder that holds one models folder per family is added as a whole.
+- `graft run --set` takes a name pattern for a model (`"*conv*"`) as a graph file does.
+- LTX-2.5 clips decoded or encoded in more than one part are no longer smeared for a second around the join, and the
+  diffusion video decoder runs at the sizes of the examples instead of asking for 38 GB.
+- An LTX-2.5 IC-LoRA trained on a smaller control video gets it at that size, so the clip follows the control instead of
+  copying it, and the LTX-2.5 examples and templates have prompts whose sound is heard.
+- The Wan 2.2 VAE plans its memory from measured peaks, so a 1280x704 clip no longer runs out of memory and starts over, and
+  the first/last frame example moves steadily instead of jumping.
+- Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
+  Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
+  (H3-Image) says in the log that it cannot reuse steps.
+- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in Templates the same
+  workflows keep their full titles.
+- Templates and examples no longer open with one node lying on another.
+- A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked
+  candidate is the one highlighted and shown large.
+- 2.5D parallax shows one subject in front of a background that goes on behind it: no second, torn copy of the subject
+  beside it when the camera moves, and what is joined in the photo stays joined. A move that the picture and its depth
+  cannot carry is made smaller, and the log and the camera path say by how much.
+- LTX-2.5 audio latents have one layout on both sides of the audio-video join, so sound from a file can be joined,
+  sampled and decoded.
+- Auto-reframe on a clip without a face or subject stays in the centre, and glides over frames where the subject is not
+  found instead of jumping.
+- A 4-bit (w4a8) model whose 8-bit form would fill most of the card's memory, such as H3-Image, stays 4-bit in memory and
+  on the card instead of growing to 8 bits at load. The picture is the same.
+- **Graft's engine no longer takes more and more of the computer's memory.** The results kept so that unchanged steps
+  need not run again were counted, up to 2048 of them, but not measured, so an evening of large pictures could fill tens
+  of gigabytes. They are measured now, in RAM and on the card, and the oldest go first: by default they hold at most
+  an eighth of the RAM (1 to 16 GB) and go earlier when the system runs low on memory, never those a running job needs.
+  Their memory goes back to the system at once. `[cache] memory_mb`, `memory_vram_mb` and `memory_keep_free_mb` set
+  other limits; a config with only `memory_entries` still works ([Models](docs/models.md#memory)).
+- Models moved off the card stay within 60 % of the RAM, and idle ones leave it when the system runs low. Before, they were
+  not limited unless `[workers] ram_budget_mb` was set.
+- Clear Results in the Run menu clears the cached results. The resource card over the status bar only shows: GPU, VRAM
+  and RAM with a chart of the last ten minutes each, the temperature and power of the GPU, and the models held. The GPU's
+  temperature and power left the status bar for it. Unload All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
+- A long session no longer keeps every job with its workflow, every output's thumbnail and every replaced preview in
+  memory.
+- Scope titles are written in full in a small viewer.
+- The viewer's video uses the full width of the panel, the pixel readout wraps in a narrow one, and the menus of the
+  viewer's buttons open under them. A search in the Workflows panel starts at the top of its results.
+
 ## [0.1.0-alpha.4] - 2026-12-15
 
 The Image models, control and speed release: more image model families, ComfyUI workflow import, the control and

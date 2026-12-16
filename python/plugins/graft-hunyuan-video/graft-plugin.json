@@ -1,0 +1,1152 @@
+{
+  "manifest_version": 1,
+  "name": "graft.hunyuan_video",
+  "version": "0.1.0",
+  "title": "Graft HunyuanVideo",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "hunyuan_video15",
+      "title": "HunyuanVideo 1.5",
+      "latent": {
+        "channels": 32,
+        "downscale": 16,
+        "kind": "video",
+        "temporal": 4,
+        "frames_rule": "4n+1"
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "EmptyHunyuanVideo15Latent",
+      "version": "1.0",
+      "title": "Empty latent (HunyuanVideo 1.5)",
+      "category": "latent/empty",
+      "description": "A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (length - 1) / 4 + 1 latent frames (length 4n+1), 24 fps. 480p is 848x480, 720p 1280x720.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 848
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1001,
+            "step": 4
+          },
+          "default": 49
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:empty_hunyuan_video15_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "empty video latent",
+        "EmptyHunyuanLatentVideo",
+        "EmptyHunyuanVideo15Latent",
+        "text to video"
+      ]
+    },
+    {
+      "id": "HunyuanVideo15ImageToVideo",
+      "version": "1.0",
+      "title": "Image to video (HunyuanVideo 1.5)",
+      "category": "conditioning/video",
+      "description": "Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty (length 4n+1, 24 fps). Use an I2V model file.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<hunyuan_video15>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image_encoder",
+          "ty": "ModelFile<clip_vision>",
+          "description": "The SigLIP so400m-patch14-384 vision tower of the release.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start_image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 848
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames (4n+1).",
+          "constraints": {
+            "min": 1,
+            "max": 1001,
+            "step": 4
+          },
+          "default": 49
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:hunyuan_video15_image_to_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "first frame",
+        "HunyuanVideo15ImageToVideo",
+        "i2v",
+        "image to video",
+        "siglip",
+        "start image"
+      ],
+      "category_labels": {
+        "conditioning/video": "Video"
+      }
+    },
+    {
+      "id": "HunyuanVideo15LatentUpsample",
+      "version": "1.0",
+      "title": "Latent upsample (HunyuanVideo 1.5)",
+      "category": "latent/upscale",
+      "description": "Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for 1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it directly gives a soft preview of the upscale.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "upsampler",
+          "ty": "ModelFile<latent_upscaler>",
+          "description": "hunyuanvideo15_latent_upsampler_720p or _1080p.",
+          "widget": {
+            "model": {
+              "kind": "latent_upscaler",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 1280
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 16
+          },
+          "default": 720
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:hunyuan_video15_latent_upsample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1080p",
+        "720p",
+        "HunyuanVideo15LatentUpscaleWithModel",
+        "latent upsampler",
+        "super resolution",
+        "upscale video latent"
+      ]
+    },
+    {
+      "id": "HunyuanVideo15SuperResolution",
+      "version": "1.0",
+      "title": "Super-resolution (HunyuanVideo 1.5)",
+      "category": "conditioning/video",
+      "description": "Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 (1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the picture; the prompt conditionings may be the ones the first pass used.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>",
+          "description": "The upsampled latent.",
+          "constraints": {}
+        },
+        {
+          "name": "noise_augmentation",
+          "ty": "Float",
+          "description": "How much noise covers the upsampled latent: more lets the model redraw more detail, less keeps it closer.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.7
+        },
+        {
+          "name": "noise_seed",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 9223372036854775807
+          },
+          "default": 0
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<hunyuan_video15>",
+          "label": "VAE",
+          "optional": true,
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "start_image",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<hunyuan_video15>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:hunyuan_video15_super_resolution",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1080p",
+        "720p",
+        "HunyuanVideo15SuperResolution",
+        "refine",
+        "sr",
+        "super resolution",
+        "upscale video"
+      ],
+      "category_labels": {
+        "conditioning/video": "Video"
+      }
+    },
+    {
+      "id": "LoadHunyuanVideo15GlyphEncoder",
+      "version": "1.0",
+      "title": "Load HunyuanVideo 1.5 glyph encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the byT5-small glyph encoder of HunyuanVideo 1.5 (Glyph-SDXL-v2). It encodes the text a prompt quotes (\"...\" or curly quotes) so the video can show it written; prompts without quotes do not use it.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; cpu keeps it off the card (it is small).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "glyph",
+          "ty": "Clip<hunyuan_video15>",
+          "label": "Glyph encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:load_hunyuan_video15_glyph_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "byt5",
+        "CLIPLoader",
+        "glyph",
+        "hunyuan video",
+        "text rendering"
+      ]
+    },
+    {
+      "id": "LoadHunyuanVideo15Model",
+      "version": "1.0",
+      "title": "Load HunyuanVideo 1.5 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled, or the 720p / 1080p super-resolution one) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the file does not say. 480p: shift 5, CFG 6, 50 steps; 720p T2V shift 9, I2V shift 7; cfg-distilled files CFG 1; the step-distilled 480p I2V file 8 to 12 steps at CFG 1; super-resolution shift 2, CFG 1, 6 steps (720p) or 8 (1080p).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: from the file's metadata or name. Sets the flow shift (the Sampler's steps and CFG stay yours).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "480p_t2v",
+              "480p_t2v_distilled",
+              "480p_i2v",
+              "480p_i2v_distilled",
+              "480p_i2v_step_distilled",
+              "720p_t2v",
+              "720p_t2v_distilled",
+              "720p_i2v",
+              "720p_i2v_distilled",
+              "720p_sr_distilled",
+              "1080p_sr_distilled"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:load_hunyuan_video15_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "hunyuan video 1.5",
+        "hunyuanvideo",
+        "image to video",
+        "text to video",
+        "UNETLoader"
+      ]
+    },
+    {
+      "id": "LoadHunyuanVideo15TextEncoder",
+      "version": "1.0",
+      "title": "Load HunyuanVideo 1.5 text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load the Qwen2.5-VL-7B text encoder of HunyuanVideo 1.5 (bf16, fp16 or fp8 safetensors; the same file as Qwen-Image's). Only the 26 layers the conditioning reads are built; the vision tower and lm_head are never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "storage",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<hunyuan_video15>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:load_hunyuan_video15_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "DualCLIPLoader",
+        "hunyuan video text encoder",
+        "load clip",
+        "qwen 2.5 vl 7b",
+        "qwen2.5-vl"
+      ]
+    },
+    {
+      "id": "TextEncodeHunyuanVideo15",
+      "version": "1.0",
+      "title": "Text encode (HunyuanVideo 1.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for HunyuanVideo 1.5: Qwen2.5-VL-7B with the release's system turn (layer 26 states), plus the byT5 glyph tokens of any quoted text when the glyph encoder is wired. Use a second encode (often empty) as the negative prompt; cfg-distilled models sample at CFG 1 without one.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<hunyuan_video15>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "glyph",
+          "ty": "Clip<hunyuan_video15>",
+          "label": "Glyph encoder",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<hunyuan_video15>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_hunyuan_video.nodes:text_encode_hunyuan_video15",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "glyph"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "hunyuan",
+        "negative prompt",
+        "prompt",
+        "TextEncodeHunyuanVideo15",
+        "video prompt"
+      ]
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "conditioning/video": "Video"
+  },
+  "model_rules": [
+    {
+      "kind": "diffusion_model",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "cond_type_embedding.weight",
+          "shape": [
+            3,
+            null
+          ]
+        },
+        {
+          "name": "byt5_in.fc1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.proj.weight",
+          "shape": [
+            null,
+            65,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "cond_type_embedding.weight",
+          "shape": [
+            3,
+            null
+          ]
+        },
+        {
+          "name": "byt5_in.fc1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.proj.weight",
+          "shape": [
+            null,
+            98,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 super-resolution transformer"
+    },
+    {
+      "kind": "latent_upscaler",
+      "arch": "hunyuan_video15",
+      "tensors": [
+        {
+          "name": "in_conv.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "out_conv.conv.weight",
+          "shape": [
+            32,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "blocks.0.block.0.conv.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 720p latent upsampler"
+    },
+    {
+      "kind": "latent_upscaler",
+      "arch": "hunyuan_video15",
+      "tensors": [
+        {
+          "name": "conv_in.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv_out.conv.weight",
+          "shape": [
+            32,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "up.0.block.0.conv1.conv.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "norm_out.gamma",
+          "shape": [
+            null,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 1080p latent upsampler"
+    },
+    {
+      "kind": "vae",
+      "arch": "hunyuan_video15",
+      "capabilities": [
+        "encoder"
+      ],
+      "prefixes": [
+        "vae.",
+        "first_stage_model."
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.mid.attn_1.norm.gamma",
+          "shape": [
+            null,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv_out.conv.weight",
+          "shape": [
+            64,
+            null,
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "vae.",
+        "first_stage_model."
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            32,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.mid.attn_1.norm.gamma",
+          "shape": [
+            null,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 VAE, decoder only"
+    },
+    {
+      "kind": "lora",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "double_blocks.0.img_attn.qkv.lora_A.weight",
+          "shape": [
+            null,
+            2048
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 LoRA"
+    },
+    {
+      "kind": "lora",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "double_blocks.0.img_attn.qkv.lora_down.weight",
+          "shape": [
+            null,
+            2048
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 LoRA"
+    }
+  ],
+  "manifest_hash": "2bced31bc1f063a55223b8415a39dbc5c9847a5580e04703ae7f989b01bb376a",
+  "code_hash": "0597dd5f58bfd9bf52ed4060b5ec273ab56e6ab6ed25a17871c3b476449b1bca"
+}

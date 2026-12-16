@@ -43,7 +43,8 @@ Rules (both methods):
   network (two-expert hand-off) all start from a computed call.
 - Networks whose output differs in shape from their input (input and output channels differ) are never cached by teacache;
   a block stack whose output differs in shape from its input is never skipped by fbcache.
-- Joint audio-video inputs (tuples or dicts of tensors) decide once for all parts, so both parts skip together.
+- Joint audio-video inputs (a `PartState`, or tuples or dicts of tensors) decide once for all parts, so both parts skip
+  together; the window and the step are read from the main part's schedule.
 - The cache draws no random numbers and never touches the cancel check, so seeds and cancelling are unaffected.
 - The cached tensors live on the sampling device. They are counted against the device's free memory: when the free memory
   after storing them falls below the reserve (`RESERVE` or twice what the cache holds), the cache is dropped and stays off
@@ -71,11 +72,25 @@ stats: list[dict[str, Any]] = []  # one record per finished run (restore), newes
 # ---- nested tensors ----------------------------------------------------------------------------------------------
 
 
+def _parts(value: Any) -> Any:
+    """A joint latent (`sampling.state.PartState`) as its dict of parts; anything else as it is."""
+    from graft_core.sampling.state import PartState
+
+    return value.dict() if isinstance(value, PartState) else value
+
+
+def _main(value: Any) -> Any:
+    """The main part's sigma or model time of a joint call (each part has its own schedule, the step is shared)."""
+    parts = _parts(value)
+    return next(iter(parts.values())) if isinstance(parts, dict) else value
+
+
 def leaves(value: Any) -> list[torch.Tensor] | None:
     """The tensors of a tensor, tuple, list or dict (sorted keys), in order; None when anything else is in it."""
     if torch.is_tensor(value):
         return [value]
     items = None
+    value = _parts(value)
     if isinstance(value, (tuple, list)):
         items = list(value)
     elif isinstance(value, dict):
@@ -98,9 +113,11 @@ def rebuild(like: Any, tensors: list[torch.Tensor]) -> Any:
     def go(v: Any) -> Any:
         if torch.is_tensor(v):
             return next(it)
-        if isinstance(v, dict):
-            done = {k: go(v[k]) for k in sorted(v)}
-            return {k: done[k] for k in v}
+        d = _parts(v)
+        if isinstance(d, dict):
+            done = {k: go(d[k]) for k in sorted(d)}
+            done = {k: done[k] for k in d}
+            return done if d is v else type(v)(done)
         items = [go(x) for x in v]
         return tuple(items) if isinstance(v, tuple) else items
 
@@ -326,9 +343,11 @@ class StepCache:
             self.off = f"{held >> 20} MB of cached residuals left {free >> 20} MB free on the device"
 
     def model_call(self, call: Any, x_in: Any, t: Any, sigma: Any, rows: list[Any], extra: Any) -> Any:
-        s = float(sigma)
+        s = float(_main(sigma))
         keys, may = self._begin(s, rows, extra)
         self.calls += 1
+        if "output_head" in (extra or {}) and self.off is None:
+            self.off = "the model has its own output head for every step, so no step can reuse another's work"
         if self.off is not None:
             return call(x_in, t, sigma, rows, extra)
         if self.mode == "teacache":
@@ -352,6 +371,7 @@ class StepCache:
     # -- teacache
 
     def _time(self, t: Any) -> float:
+        t = _main(t)
         return float(t.float().mean()) if torch.is_tensor(t) else float(t)
 
     def _ve(self) -> Any:
@@ -363,13 +383,14 @@ class StepCache:
 
     @staticmethod
     def _sig(sigma: Any, like: torch.Tensor) -> torch.Tensor:
+        sigma = _main(sigma)
         return (sigma if torch.is_tensor(sigma) else torch.tensor(float(sigma))).to(device=like.device, dtype=torch.float32)
 
     def _kept(self, outs: list[torch.Tensor], ins: list[torch.Tensor], sigma: Any) -> tuple[list[torch.Tensor], bool]:
         """What a skipped call reuses, and whether it is the denoised estimate x0 (variance-exploding models) rather than
         the output itself."""
         ms = self._ve()
-        if ms is None or float(sigma) <= 0.0:
+        if ms is None or float(_main(sigma)) <= 0.0:
             return list(outs), False
         kept = []
         for o, xi in zip(outs, ins):

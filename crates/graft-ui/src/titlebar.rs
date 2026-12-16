@@ -38,13 +38,18 @@ impl Shell {
     pub(crate) fn menu_state(&self, action: &dyn Action, cx: &App) -> (bool, Option<bool>) {
         let is = |other: &dyn Action| action.partial_eq(other);
         let engine = self.bridge.read(cx).engine().is_some();
-        if let Some(a) = action.as_any().downcast_ref::<actions::SetRunCount>() {
-            return (true, Some(a.count == self.run_count(cx)));
-        }
         if let Some(a) = action.as_any().downcast_ref::<actions::SetRunDock>() {
+            let canvas = self.panels.graph().read(cx);
             return (
-                true,
-                Some(a.dock == self.panels.graph().read(cx).run_dock()),
+                canvas.run_dock_offered(a.dock),
+                Some(a.dock == canvas.run_dock()),
+            );
+        }
+        if let Some(a) = action.as_any().downcast_ref::<actions::SetMinimapPlace>() {
+            let canvas = self.panels.graph().read(cx);
+            return (
+                canvas.minimap_place_offered(a.place),
+                Some(a.place == canvas.minimap_place()),
             );
         }
         match () {
@@ -56,6 +61,17 @@ impl Shell {
             _ if is(&actions::RunGraph) || is(&actions::ValidateGraph) => (engine, None),
             _ if is(&actions::RunToSelected) => (
                 engine && !self.panels.graph().read(cx).run_targets().is_empty(),
+                None,
+            ),
+            _ if is(&actions::ReopenClosedWorkflow) => {
+                (self.panels.graph().read(cx).can_reopen(), None)
+            }
+            _ if is(&actions::WorkflowBack) => (self.panels.graph().read(cx).can_go(true), None),
+            _ if is(&actions::WorkflowForward) => {
+                (self.panels.graph().read(cx).can_go(false), None)
+            }
+            _ if is(&actions::CopyWorkflowPath) || is(&actions::ShowWorkflowInFolder) => (
+                self.panels.graph().read(cx).current_file().0.is_some(),
                 None,
             ),
             _ if is(&actions::ToggleBottomPanel) => {
@@ -74,6 +90,27 @@ impl Shell {
         }
     }
 
+    /// Windows: the menu row is the title bar (drag area, double click, snap layouts, minimize, maximize and close
+    /// at the far right): our logo once, then the menus.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn render_menu_row(&self) -> impl IntoElement {
+        gpui_kit::component::TitleBar::new()
+            .h(chrome::title_bar_height())
+            .pl(crate::theme::px_space(tk::Space::S))
+            .bg(crate::theme::color(tk::ColorRole::Chrome))
+            .border_color(crate::theme::color(tk::ColorRole::Divider))
+            .child(
+                div()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .gap(crate::theme::px_space(tk::Space::S))
+                    .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
+                    .child(self.menu_bar.clone()),
+            )
+    }
+
+    #[cfg(not(target_os = "windows"))]
     pub(crate) fn render_menu_row(&self) -> impl IntoElement {
         chrome::bar(true)
             .h(chrome::title_bar_height())

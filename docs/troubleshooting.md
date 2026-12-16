@@ -62,11 +62,34 @@ data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 state and its number of errors; Window > Plugins shows the messages. After editing a plugin's code or
 `pyproject.toml`, `graft plugin reload` rebuilds its manifest.
 
+<a id="a-text-lost-its-line-breaks"></a>
+**A text lost its line breaks, or a number its last decimals.** Up to 0.1.0-alpha.4, showing a node at full detail
+(opening a subgraph, zooming in) could join the lines of a String input and round a number to its step; saving the
+workflow then kept it. Newer versions do not do this, but a file saved that way stays as it is. To find the damage, look
+at text inputs that hold lists, such as the Presets of Tag Selector: several entries on one line, with no space
+where one ends and the next begins (`[Ada]Ada - red[Bo]Bo - green`). The prompt fields that highlight weights were not
+affected. To restore the values:
+
+- The workflow is still open in the old version: first leave the subgraph the node is in (for a node at the top level,
+  open a subgraph), since a node on screen changes its values again at once. Then undo the "Edit ..." steps you did not
+  make (Ctrl+H lists them) and save before you go back to the node.
+- You have a PNG saved before the damage: it carries the workflow as it ran. Drop it on the app, or run
+  `graft graph from-png old.png -o earlier.graft`, and copy the text from there. Open Workflow on a finished run in the Queue
+  does the same from the pictures that run saved. The `.graft-manifest.json` beside any output holds it too, under
+  `graph`.
+- Otherwise use a copy from a backup, an exported bundle or version control, or type the line breaks in again. Files in
+  the `recovery` folder do not help: they hold the workflow as it was last open, with the damage.
+
 **Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
 fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF
 or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
 
-**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Media programs (or
+**Graft uses a lot of system memory.** Click the RAM reading in the status bar: the card shows the RAM in use over the last ten
+minutes and the models held. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config
+file ([Models](models.md#memory)). Releases before 0.1.0-alpha.5 did not limit the cached results by size; there, lower
+`memory_entries` under `[cache]`.
+
+**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Python and Media (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).
 
 **The window does not open on Linux.** GPUI needs a working Vulkan driver and a Wayland or X11 session. Run

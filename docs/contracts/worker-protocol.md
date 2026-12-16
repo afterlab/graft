@@ -28,7 +28,7 @@ Host → worker (`HostMsg`): `init`, `execute`, `cancel {task, reason: user|job_
 `shutdown {grace_ms}`.
 
 Worker → host (`WorkerMsg`): `hello` (first frame, unprompted), `ready`, `init_failed`, `started`,
-`progress`, `preview`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
+`progress`, `preview`, `audio_chunk`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
 `exported`, `imported`, `chunk`, `transfer_done`, `model_state` (after every task and whenever
 residency changes), `req_error`, `pong {nonce, busy}`, `bye`.
 
@@ -39,9 +39,9 @@ worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, device
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
-host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
-        hints: {memory_mode?, device_index?, dtype?, oom_retry}
-worker: started → progress* / preview* / log* → result | failed | cancelled
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job
+worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
 worker: model_state
 ```
 
@@ -81,10 +81,15 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
   descriptor. `release` drops ids; an input that names an id the worker no longer holds fails the task
   (`internal`, "not resident") so the host can re-run the producer. A `model_state` frame follows every
-  task and every residency change. `model_cmd` is answered by a fresh `model_state` whose `reply_to` is the
+  task and every residency change. `release` is handled at once, also while a task runs, and the freed memory goes
+  back to the system (`malloc_trim` with glibc). `model_cmd` is answered by a fresh `model_state` whose `reply_to` is the
   command's `req` (or by `req_error`); `query model_state` and `query memory` likewise. Unprompted frames
   leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
   for a value listing).
+- `result.stats.sizes` says what resident values hold: `{id, parts: [{storage, bytes, vram}]}`, one part per tensor storage
+  (or byte string) with a number that is the same wherever that storage appears, so the host counts shared memory
+  once. Models and file handles have no parts and are not listed. A value a later task changed (a lazy clip that
+  read its frames) is listed again.
 - `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
   created. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.
@@ -128,7 +133,9 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 ## 4. Shared memory and transfer
 
 A tensor leaves or enters a worker only through `export` / `import` as a **bundle**: named tensors plus JSON
-metadata. Images, masks, latents, conditioning and opaque values have a codec in the worker
+metadata. Images, masks, latents (any rank; a joint latent carries one `part.<name>` tensor per part and one `part_mask.<name>` per part noise mask), audio
+(`waveform` [B, C, S] + `sample_rate`, `labels`), video (`frames` [F, H, W, C] and optionally `audio`, with `fps`, `fps_num`, `fps_den`),
+conditioning and opaque values have a codec in the worker
 (`transfer/bundles.py`; `meta.value` says which, `meta.format` is 1); models are descriptors and are refused. Opaque
 values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. `export` of a tensor in mode
 `inline` is refused.
@@ -171,7 +178,10 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   upscale | detect | hash | other`.
 - `preview` at most every `min_interval_ms` (default 250), computed in the worker with a per-arch linear
   latent → RGB map (4×3 for SDXL, 16×3 for FLUX, plus bias; matrices fitted from real decodes and
-  shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline.
+  shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline. `method` (`latent_rgb | taesd | none`; empty: the
+  one in `configure`) comes with each `execute`, so a changed setting applies to the next task.
+- `audio_chunk {task, port, sample_rate, channels, pcm}`: a node streams audio while it runs with `ctx.audio_chunk(port, pcm, rate)`;
+  `pcm` is interleaved little-endian f32 in -1..1, in order per port. The host may play or store it; the final value still arrives in `result`.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
   raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills
@@ -245,7 +255,8 @@ skips a worker whose last `model_state` lists a kept-loaded model.
 Commands are served on the executor thread between tasks, except `prefetch`, which loads on a helper thread
 (its `model_state` reply comes when the load is done) so the next model set warms while a task runs. A descriptor
 names its `loader`, `key` and `arch` (see [python-sdk.md §4](python-sdk.md)); `unload` / `unload_all` skip models that
-are in use. `WorkerSettings.ram_budget_bytes` caps the `cpu` tier (excess drops to `mmap`) and `vram_budget_bytes` emulates
+are in use. `WorkerSettings.ram_budget_bytes` caps the `cpu` tier (excess drops to `mmap`), `ram_keep_free_bytes` drops idle models
+when the system has less RAM available, and `vram_budget_bytes` emulates
 a smaller card.
 
 ## 8. Worker kinds and launch

@@ -68,7 +68,7 @@ fn port(name: &'static str, role: SocketRole) -> PortSpec {
         SocketRole::Opaque | SocketRole::File => SocketShape::Square,
         _ => SocketShape::Circle,
     };
-    PortSpec { name: name.into(), label: crate::display::port(name, None).into(), role, shape, optional: false, ty: None }
+    PortSpec { name: name.into(), label: crate::display::port(name, None).into(), role, shape, optional: false, ty: None, edit: Default::default() }
 }
 
 fn list(name: &'static str, role: SocketRole) -> PortSpec {
@@ -92,7 +92,7 @@ fn options(items: &[&'static str]) -> WidgetKind {
 }
 
 fn slider(min: f64, max: f64, step: f64) -> WidgetKind {
-    WidgetKind::Slider { min, max, step }
+    WidgetKind::Slider { min, max, step, limits: (min, max) }
 }
 
 fn int(min: f64, max: f64, step: f64) -> WidgetKind {
@@ -121,7 +121,7 @@ fn template(kind: usize, rng: &mut Rng) -> Template {
         ]),
         2 => ("Text Encode", vec![port("conditioning", R::Conditioning)], vec![
             linked(port("clip", R::Clip)),
-            widget(port("text", R::String), WidgetKind::Text, Value::Text("a lighthouse at dusk, (volumetric light:1.2)".into())),
+            widget(port("text", R::String), WidgetKind::Text { multiline: false }, Value::Text("a lighthouse at dusk, (volumetric light:1.2)".into())),
         ]),
         3 => ("Empty Latent", vec![port("latent", R::Latent)], vec![
             widget(port("width", R::Int), int(64.0, 4096.0, 64.0), Value::Int(1024)),
@@ -143,7 +143,7 @@ fn template(kind: usize, rng: &mut Rng) -> Template {
         5 => ("VAE Decode", vec![port("image", R::Image)], vec![linked(port("samples", R::Latent)), linked(port("vae", R::Vae))]),
         6 => ("Save Image", vec![], vec![
             linked(list("images", R::Image)),
-            widget(port("prefix", R::String), WidgetKind::Text, Value::Text("graft".into())),
+            widget(port("prefix", R::String), WidgetKind::Text { multiline: false }, Value::Text("graft".into())),
             widget(port("embed", R::Bool), WidgetKind::Toggle, Value::Bool(true)),
         ]),
         7 => ("Upscale Image", vec![port("image", R::Image)], vec![
@@ -193,7 +193,7 @@ fn showcase() -> Template {
         widget(port("toggle", R::Bool), WidgetKind::Toggle, Value::Bool(true)),
         widget(port("select", R::String), options(SAMPLERS), Value::Choice(2)),
         widget(port("seed", R::Seed), WidgetKind::Seed, Value::Int(123_456_789)),
-        widget(port("text", R::String), WidgetKind::Text, Value::Text("hello".into())),
+        widget(port("text", R::String), WidgetKind::Text { multiline: false }, Value::Text("hello".into())),
     ])
 }
 

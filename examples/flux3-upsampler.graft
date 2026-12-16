@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f04",
   "meta": {
-    "title": "FLUX 3 prompt upsampler, text to image and edit",
+    "title": "FLUX 3 Image Klein with prompts rewritten by the upsampler",
     "description": "The FLUX 3 prompt upsampler (Qwen3.5-9B GGUF with its mmproj; the release system_prompts.json beside it) expands a short request into a full caption and renders it (16 steps, 1024x1024); then it writes an edit instruction from that picture, which is kept whole as the only reference (FLUX 3 reference image, one: padded to the grid), rendered at the canvas size and cropped back.",
     "tags": [
       "flux3",

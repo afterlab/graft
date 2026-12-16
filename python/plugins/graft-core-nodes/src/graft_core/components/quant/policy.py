@@ -6,7 +6,9 @@
   which a GeForce Ada card runs at its bf16 rate, so native fp8 is no faster than dequantising there; `auto` dequantises
   fp8.
 - `decode`: grouped w3a8..w6a8 weights are decoded once at load into int8 (int8 speed, 8-bit storage) and then run as
-  int8 natively; without int8 matmul they stay packed and dequantise per call.
+  int8 natively. A model whose int8 form would take more than `DECODED_SHARE` of the card's memory stays packed
+  (`decodes_at_load`): a 4-bit file then keeps its size in RAM and on the card, and each layer is decoded to the same int8
+  grid on the card when it is called. Without int8 matmul they stay packed and dequantise per call.
 - `dequant`: everything else (nvfp4 / mxfp8 / w4a4: block-scaled MMA is Blackwell-only and no kernel is shipped; fp8
   e5m2; fp32 compute; the CPU; files that ask for `full_precision_matrix_mult`).
 
@@ -36,6 +38,7 @@ ENV = "GRAFT_QUANT_COMPUTE"
 MODES = ("auto", "native", "dequant")
 NATIVE, DECODE, DEQUANT = "native", "decode", "dequant"
 _WXA8 = ("w3a8", "w4a8", "w5a8", "w6a8")
+DECODED_SHARE = 0.6  # of the card's memory: the rest is for activations, the text encoder or VAE, and other programs
 _counts: Counter = Counter()
 _warned: set = set()
 
@@ -93,6 +96,11 @@ def decide(spec: QuantSpec, caps: Capabilities, mode: str = "auto", *, compute_d
     if spec.fmt in _WXA8:
         return DECODE if caps.int8_mm else DEQUANT
     return DEQUANT
+
+
+def decodes_at_load(decoded_bytes: int, card_bytes: int) -> bool:
+    """Whether w*a8 weights are decoded to int8 at load: yes while the decoded model leaves the card room to work."""
+    return decoded_bytes <= DECODED_SHARE * card_bytes
 
 
 def note(fmt: str, route: str) -> None:

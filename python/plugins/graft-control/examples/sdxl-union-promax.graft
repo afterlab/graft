@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-6c10-7a10-9c04-5d3a7e0b4c14",
   "meta": {
-    "title": "SDXL Union ProMax: canny and tile",
+    "title": "SDXL Union ProMax ControlNet, canny and tile",
     "description": "One SDXL Union ProMax ControlNet read twice with a control type each: the canny edges of the picture steer the layout, a tile map keeps its colours. The same file takes openpose, depth, scribble, softedge, lineart, anime line art, MLSD, normal and segmentation maps through the control type. Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
@@ -390,7 +390,7 @@
         "n_latent": {
           "pos": [
             1500,
-            325
+            950
           ]
         },
         "n_samp": {
@@ -408,7 +408,7 @@
         "n_save": {
           "pos": [
             750,
-            650
+            825
           ]
         }
       }

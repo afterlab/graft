@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a04-9c21-6b0f1a2d3c04",
   "meta": {
-    "title": "FLUX Kontext edit",
+    "title": "FLUX.1 Kontext dev edit a picture",
     "description": "FLUX.1 Kontext dev edits a picture from an instruction: the picture is scaled to a Kontext size, encoded, and its tokens join the sequence the transformer attends to. 28 steps, guidance 2.5.",
     "tags": [
       "flux",
@@ -371,7 +371,7 @@
         "n_pos": {
           "pos": [
             350,
-            550
+            625
           ]
         },
         "n_ref": {
@@ -383,7 +383,7 @@
         "n_seed": {
           "pos": [
             350,
-            900
+            1000
           ]
         },
         "n_base": {

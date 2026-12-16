@@ -1,7 +1,8 @@
 //! The panel's frame, top to bottom: the selected output, its name and everyday actions, then the
-//! thumbnails. What is for now and then sits in menus; comparing, the settings and the mask painter each
-//! add one row over the view while they are on.
+//! thumbnails. What is for now and then sits in menus; comparing, the settings, the mask painter and the
+//! guides and scopes each add one row over the view while they are on.
 
+use gpui_kit::component::resizable::{resizable_panel, v_resizable};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -9,50 +10,81 @@ use graft_tokens as tk;
 use super::item::ItemId;
 use super::keys::*;
 use super::panel::{OutputsPanel, ViewMode};
-use super::ui::{icon_text_button, text_button};
+use super::route::{Group, MediaKind};
+use super::split;
+use super::ui::{icon_text_button, menu_button, text_button};
+use super::surface::Xform;
+use super::{guides, overlay, scopes};
 use crate::actions::ctx;
 use crate::bridge::Severity;
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::popup::{self, Item};
 use crate::rows;
-use crate::theme;
+use crate::theme::{self, StyledExt};
 use graft_types::fs_util::size_label;
 
 /// A panel narrower than this many minimum panel widths stacks the two sides of a comparison.
 const COMPACT_PANEL_WIDTHS: f32 = 2.2;
-/// The selected output takes at most this share of the panel's height.
-const VIEW_SHARE: f32 = 0.55;
+/// How far from the divider a double click still counts as on it.
+const DIVIDER_GRAB: f32 = 6.0;
 
 impl OutputsPanel {
-    /// The region header's "..." menu: what is about the whole list.
+    /// The region header: Show in Folder, and the "..." menu with what is about the whole list.
     pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
-        let panel = panel.clone();
+        let (reveal, more) = (panel.clone(), panel.clone());
         vec![
-            icon_button("outputs-more", Icon::More, false, true)
+            icon_button("outputs-reveal", Icon::FolderOpen, false, true)
+                .aria_label("Show in Folder")
+                .tooltip(|window, cx| popup::tooltip("Show in Folder", window, cx))
+                .on_click(move |_, _, cx| reveal.update(cx, |p, cx| p.reveal(cx)))
+                .into_any_element(),
+            icon_button("outputs-more", Icon::MoreVertical, false, true)
                 .aria_label("More")
                 .tooltip(|window, cx| popup::tooltip("More", window, cx))
                 .on_click(move |e, window, cx| {
-                    let (open, refresh, folder) = (panel.clone(), panel.clone(), panel.clone());
-                    let dir = panel.read(cx).outputs_dir.clone();
-                    let items = vec![
-                        Item::new("Open Files…", move |_, cx| {
-                            open.update(cx, |p, cx| p.open_dialog(cx))
-                        }),
-                        Item::new("Show Outputs Folder", move |_, cx| {
-                            if let Some(dir) = folder.read(cx).outputs_dir.clone() {
-                                cx.open_with_system(&dir);
-                            }
-                        })
-                        .enabled(dir.is_some()),
-                        Item::new("Refresh", move |_, cx| {
-                            refresh.update(cx, |p, cx| p.refresh(cx))
-                        }),
-                    ];
+                    let items = more.update(cx, |p, cx| p.list_menu(cx));
                     popup::open(items, e.position(), window, cx);
                 })
                 .into_any_element(),
         ]
+    }
+
+    /// Open Files, Refresh and the kind filter: what is about the whole list.
+    fn list_menu(&self, cx: &mut Context<Self>) -> Vec<Item> {
+        let me = cx.entity();
+        let (open, refresh) = (me.clone(), me.clone());
+        let mut items = vec![
+            Item::new("Open Files…", move |_, cx| open.update(cx, |p, cx| p.open_dialog(cx))),
+            Item::new("Refresh", move |_, cx| refresh.update(cx, |p, cx| p.refresh(cx))),
+        ];
+        let groups = self.groups();
+        if groups.len() > 1 || self.filter.is_some() {
+            items.push(Item::separator());
+            let on = self.filter;
+            let row = |label: &'static str, pick: Option<Group>| {
+                let me = me.clone();
+                Item::new(label, move |_, cx| {
+                    me.update(cx, |p, cx| {
+                        p.filter = pick;
+                        cx.notify();
+                    })
+                })
+                .checked(on == pick)
+            };
+            items.push(row("All Outputs", None));
+            items.extend(groups.iter().map(|g| row(g.label(), Some(*g))));
+        }
+        items
+    }
+
+    /// Show in Folder of the header: the selected output, else the outputs folder.
+    fn reveal(&mut self, cx: &mut Context<Self>) {
+        match (self.a, self.outputs_dir.clone()) {
+            (Some(id), _) => self.show_in_folder(id, cx),
+            (None, Some(dir)) => cx.open_with_system(&dir),
+            _ => {}
+        }
     }
 
     /// Everything an output can do: the "..." button under the view and the right click on a thumbnail.
@@ -81,17 +113,6 @@ impl OutputsPanel {
             );
             items.push(Item::separator());
         }
-        items.push(
-            act("Restore Graph", |p, id, cx| p.restore_graph(id, cx)).enabled(item.graph.is_some()),
-        );
-        let seeds = item.manifest().map(|m| &m.seeds).filter(|s| !s.is_empty());
-        for (node, seed) in seeds.into_iter().flatten() {
-            let (me, node_id, seed) = (me.clone(), node.clone(), *seed);
-            let label = format!("Reuse Seed {seed} ({})", item.node_title(node));
-            items.push(Item::new(label, move |_, cx| {
-                me.update(cx, |p, cx| p.reuse_seed(id, node_id.clone(), seed, cx))
-            }));
-        }
         items.push(act("Settings", |p, id, cx| {
             p.user_picked = true;
             p.select_a(id, cx);
@@ -109,6 +130,23 @@ impl OutputsPanel {
         if self.a == Some(id) && item.viewable() {
             items.push(act("Fit to View", |p, _, cx| p.fit(cx)).keys("F"));
             items.push(act("Actual Size", |p, _, cx| p.actual_size(cx)).keys("1"));
+        }
+        if self.a == Some(id) && self.takes_overlays() {
+            items.push(
+                act("Guides and Scopes", |p, _, cx| p.toggle_overlays(cx))
+                    .checked(overlay::shown())
+                    .keys("G"),
+            );
+        }
+        if item.media() == MediaKind::Image {
+            items.push(Item::separator());
+            for (ix, _) in crate::recipes::recipes().iter().enumerate() {
+                let me = me.clone();
+                items.push(Item::new(
+                    format!("Recipe: {}", crate::recipes::title(ix)),
+                    move |window, cx| me.update(cx, |p, cx| p.open_recipe(id, ix, window, cx)),
+                ));
+            }
         }
         items.push(Item::separator());
         items.push(act("Show in Folder", |p, id, cx| p.show_in_folder(id, cx)));
@@ -136,28 +174,20 @@ impl OutputsPanel {
         let title = if comparing && self.mode != ViewMode::Mask {
             let me = cx.entity();
             let mode = self.mode;
-            text_button("compare-mode", mode.label(), false, true)
-                .text_color(theme::color(tk::ColorRole::Foreground))
-                .child(icon(
-                    Icon::CaretDown,
-                    tk::Size::IconSmall,
-                    tk::ColorRole::Muted,
-                ))
-                .on_click(move |e, window, cx| {
-                    let items = ViewMode::ALL
-                        .into_iter()
-                        .filter(|m| *m != ViewMode::Mask)
-                        .map(|m| {
-                            let me = me.clone();
-                            Item::new(m.label(), move |_, cx| {
-                                me.update(cx, |p, cx| p.set_mode(m, cx))
-                            })
-                            .checked(m == mode)
+            menu_button("compare-mode", mode.label(), true, move || {
+                ViewMode::ALL
+                    .into_iter()
+                    .filter(|m| *m != ViewMode::Mask)
+                    .map(|m| {
+                        let me = me.clone();
+                        Item::new(m.label(), move |_, cx| {
+                            me.update(cx, |p, cx| p.set_mode(m, cx))
                         })
-                        .collect();
-                    popup::open(items, e.position(), window, cx);
-                })
-                .into_any_element()
+                        .checked(m == mode)
+                    })
+                    .collect()
+            })
+            .into_any_element()
         } else {
             div()
                 .px(theme::px_space(tk::Space::S))
@@ -195,14 +225,108 @@ impl OutputsPanel {
         )
     }
 
-    /// The selected output's name and size, then its everyday actions.
-    fn info(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The row that chooses the guides and the scopes, while they are on and the view can show them. The scopes
+    /// read one picture, so they leave while two are compared or a mask is painted.
+    fn overlay_row(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if !overlay::shown() || !self.takes_overlays() {
+            return None;
+        }
+        let single = self.mode == ViewMode::Single;
+        Some(
+            div()
+                .w_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(theme::px_space(tk::Space::Xs))
+                .pb(theme::px_space(tk::Space::Xs))
+                .child(guides::button(cx))
+                .children(single.then(|| scopes::button(cx)))
+                .child(div().flex_1())
+                .child(
+                    icon_button("overlays-close", Icon::Close, false, true)
+                        .aria_label("Hide guides and scopes")
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Hide guides and scopes").build(window, cx)
+                        })
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_overlays(cx)),
+                        ),
+                ),
+        )
+    }
+
+    /// Whether the view shows something guides can lie over: a picture or a single video.
+    pub(super) fn takes_overlays(&self) -> bool {
+        let picture = !matches!(self.mode, ViewMode::Manifest | ViewMode::Onion);
+        picture
+            && self.media_pair().is_none()
+            && self.selected(self.a).is_some_and(|i| {
+                i.viewable() || (i.media() == MediaKind::Video && self.mode == ViewMode::Single)
+            })
+    }
+
+    pub(super) fn toggle_overlays(&mut self, cx: &mut Context<Self>) {
+        overlay::show(!overlay::shown());
+        cx.notify();
+    }
+
+    /// The row under the view: the zoom controls of a picture, and the output's menu.
+    fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
-        let facts: Vec<String> = [item.dims_label(), size_label(item.bytes)]
-            .into_iter()
-            .filter(|f| !f.is_empty())
-            .collect();
+        let mut row = div()
+            .w_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(theme::px_space(tk::Space::Xs))
+            .px(theme::px_space(tk::Space::Xs))
+            .py(theme::px_space(tk::Space::Xs));
+        if self.mode == ViewMode::Single && self.b.is_none() && item.viewable() {
+            let fitted = self.xform == Xform::default();
+            // The percentage is the first thing to go when the sidebar is narrow, so the menu button stays in reach.
+            let percent = self.zoom_percent().map_or(String::new(), |p| format!("{p} %"));
+            let percent = (self.frame.get().size.width >= px(ZOOM_PERCENT_MIN)).then_some(percent);
+            row = row
+                .child(text_button("fit", "Fit", fitted, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
+                .child(text_button("actual", "100 %", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))))
+                .child(
+                    icon_button("zoom-out", Icon::Minus, false, true)
+                        .aria_label("Zoom out")
+                        .tooltip(|window, cx| popup::tooltip("Zoom out", window, cx))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(1.0 / ZOOM_STEP, cx))),
+                )
+                .children(percent.map(|percent| {
+                    div()
+                        .min_w(theme::px_size(tk::Size::Control) * 1.5)
+                        .text_center()
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .type_role(tk::TypeRole::Value)
+                        .child(percent)
+                }))
+                .child(
+                    icon_button("zoom-in", Icon::Plus, false, true)
+                        .aria_label("Zoom in")
+                        .tooltip(|window, cx| popup::tooltip("Zoom in", window, cx))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(ZOOM_STEP, cx))),
+                );
+        }
+        Some(
+            row.child(div().flex_1()).child(
+                icon_button("output-more", Icon::MoreVertical, false, true)
+                    .aria_label("More actions")
+                    .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
+                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                        popup::open(this.menu(id, cx), e.position(), window, cx)
+                    })),
+            ),
+        )
+    }
+
+    /// What is known of the selected output, inside the viewer's box: its name, then size, date, seed, length.
+    fn facts(&self) -> Option<Div> {
+        let item = self.selected(self.a)?;
         let mut about = item.path.display().to_string();
         if let Some(job) = &item.job {
             about.push_str(&format!("\nJob {job}"));
@@ -214,88 +338,25 @@ impl OutputsPanel {
             .h(rows::height())
             .flex()
             .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .px(rows::inset())
+            .px(theme::px_space(tk::Space::S))
             .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
-            .child(rows::name(item.name.clone()))
-            .child(rows::note(facts.join("  ")));
-        let words = self.frame.get().size.width >= theme::px_size(tk::Size::OutputLabelsMin);
-        let action = |id: &'static str, glyph: Icon, label: &'static str| {
-            if words {
-                return icon_text_button(id, glyph, label, true);
-            }
-            icon_button(id, glyph, false, true)
-                .aria_label(label)
-                .tooltip(move |window, cx| popup::tooltip(label, window, cx))
-        };
-        let mut actions = div()
+            .child(rows::name(item.name.clone()));
+        let notes = div()
             .w_full()
             .flex()
-            .items_center()
-            .pl(theme::px_space(tk::Space::Xs))
-            .pr(theme::px_space(tk::Space::Xs));
-        if item.graph.is_some() {
-            actions = actions.child(action("restore", Icon::Graph, "Restore graph").on_click(
-                cx.listener(move |this, _: &ClickEvent, _, cx| this.restore_graph(id, cx)),
-            ));
-        }
-        // One seed: the button reuses it. Several: they are in a menu, by the node that used them.
-        let seeds: Vec<(String, u64, String)> = item
-            .manifest()
-            .map(|m| {
-                m.seeds
-                    .iter()
-                    .map(|(node, seed)| (node.clone(), *seed, item.node_title(node)))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if !seeds.is_empty() {
-            let me = cx.entity();
-            actions = actions.child(action("seed", Icon::Undo, "Reuse seed").on_click(
-                move |e, window, cx| match seeds.as_slice() {
-                    [(node, seed, _)] => {
-                        me.update(cx, |p, cx| p.reuse_seed(id, node.clone(), *seed, cx))
-                    }
-                    _ => {
-                        let items = seeds
-                            .iter()
-                            .map(|(node, seed, title)| {
-                                let (me, node, seed) = (me.clone(), node.clone(), *seed);
-                                Item::new(format!("{seed} ({title})"), move |_, cx| {
-                                    me.update(cx, |p, cx| p.reuse_seed(id, node.clone(), seed, cx))
-                                })
-                            })
-                            .collect();
-                        popup::open(items, e.position(), window, cx);
-                    }
-                },
-            ));
-        }
-        let actions = actions
-            .child(div().flex_1())
-            .child(
-                icon_button("reveal", Icon::FolderOpen, false, true)
-                    .aria_label("Show in folder")
-                    .tooltip(|window, cx| Tooltip::new("Show in folder").build(window, cx))
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.show_in_folder(id, cx)),
-                    ),
-            )
-            .child(
-                icon_button("output-more", Icon::More, false, true)
-                    .aria_label("More actions")
-                    .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
-                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-                        popup::open(this.menu(id, cx), e.position(), window, cx)
-                    })),
-            );
+            .flex_wrap()
+            .gap_x(theme::px_space(tk::Space::S))
+            .px(theme::px_space(tk::Space::S))
+            .pb(theme::px_space(tk::Space::S))
+            .children(facts_of(item).into_iter().map(rows::note));
         Some(
             div()
                 .w_full()
                 .flex_none()
-                .pt(theme::px_space(tk::Space::Xs))
+                .border_t_1()
+                .border_color(theme::color(tk::ColorRole::Border))
                 .child(name)
-                .child(actions),
+                .child(notes),
         )
     }
 
@@ -367,16 +428,31 @@ impl OutputsPanel {
                 .child(div().flex_1().min_w_0().child(notice.text.clone())),
         )
     }
+}
 
-    /// The view's height: a square of the panel's width, within the share it may take of the height. The
-    /// view keeps it from one output to the next, so the thumbnails under it stay where they are.
-    fn view_height(&self) -> Pixels {
-        let panel = self.frame.get().size;
-        panel
-            .width
-            .min(panel.height * VIEW_SHARE)
-            .max(theme::px_size(tk::Size::OutputViewMin))
+/// A panel narrower than this shows the zoom buttons without the percentage between them.
+const ZOOM_PERCENT_MIN: f32 = 260.0;
+
+/// What a zoom button multiplies the zoom by.
+const ZOOM_STEP: f32 = 1.25;
+
+/// The facts of an output the box shows under its name: size, file size, date, seed and length.
+fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
+    let mut facts = vec![item.dims_label(), size_label(item.bytes)];
+    facts.extend(item.modified.map(graft_types::fs_util::date_label));
+    if let Some(manifest) = item.manifest() {
+        let mut seeds: Vec<u64> = manifest.seeds.values().copied().collect();
+        seeds.sort_unstable();
+        seeds.dedup();
+        facts.extend(match seeds.as_slice() {
+            [] => None,
+            [one] => Some(format!("seed {one}")),
+            [first, more @ ..] => Some(format!("seed {first} +{}", more.len())),
+        });
     }
+    facts.extend(item.duration_ms.map(|ms| format!("{:.1} s", ms as f64 / 1000.0)));
+    facts.retain(|f| !f.is_empty());
+    facts
 }
 
 impl Render for OutputsPanel {
@@ -404,6 +480,11 @@ impl Render for OutputsPanel {
             .on_action(cx.listener(|this, _: &CycleViewMode, _, cx| this.cycle_mode(cx)))
             .on_action(cx.listener(|this, _: &FitOutput, _, cx| this.fit(cx)))
             .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.actual_size(cx)))
+            .on_action(cx.listener(|this, _: &ToggleGuides, _, cx| {
+                if this.takes_overlays() {
+                    this.toggle_overlays(cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &DeleteOutput, _, cx| {
                 this.confirm_delete = this.a;
                 cx.notify();
@@ -431,20 +512,104 @@ impl Render for OutputsPanel {
         if self.items.is_empty() {
             return panel.child(self.body(cx));
         }
-        let height = self.view_height();
-        panel
+        let viewer = self.viewer(cx);
+        // Until the panel has been measured (it was closed) the divider has nothing to share out.
+        let measured = self.frame.get().size.height >= theme::px_size(tk::Size::OutputViewMin);
+        let grid = self.grid(window, cx).filter(|_| measured);
+        let Some(grid) = grid else {
+            return panel.child(div().flex_1().min_h_0().w_full().child(viewer));
+        };
+        panel.child(self.split_view(viewer, grid, cx))
+    }
+}
+
+impl OutputsPanel {
+    /// One bordered box: the view, the row of controls, then what is known of the output.
+    fn viewer(&mut self, cx: &mut Context<Self>) -> Div {
+        let stage = div().flex_1().min_h_0().w_full().bg(theme::color(tk::ColorRole::Canvas)).child(self.body(cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .border_1()
+            .border_color(theme::color(tk::ColorRole::Border))
+            .rounded(theme::px_radius(tk::Radius::Medium))
             .children(self.mode_row(cx))
-            .child(
-                div()
-                    .w_full()
-                    .h(height)
-                    .flex_none()
-                    .bg(theme::color(tk::ColorRole::Canvas))
-                    .child(self.body(cx)),
-            )
-            .children(self.info(cx))
+            .children(self.overlay_row(cx))
+            .child(stage)
+            .children(self.controls(cx))
             .children(self.confirm(cx))
             .children(self.notice_line(cx))
-            .children(self.grid(window, cx))
+            .children(self.facts())
+    }
+
+    /// The viewer above the thumbnails with a divider between them: drag to move it, double click to reset.
+    fn split_view(&self, viewer: Div, grid: AnyElement, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (me, area) = (cx.entity(), self.split_area.clone());
+        let reset = (me.clone(), self.split.clone());
+        let height = f32::from(self.frame.get().size.height).max(1.0);
+        let first = px(height * self.split_at.unwrap_or(split::DEFAULT));
+        let min_view = theme::px_size(tk::Size::OutputViewMin);
+        let min_grid = theme::px_size(tk::Size::OutputGridMin);
+        let inset = rows::inset();
+        let group = v_resizable("outputs-split")
+            .with_state(&self.split)
+            .on_resize(move |_, _, cx| me.update(cx, |p, cx| p.split_moved(cx)))
+            .child(
+                resizable_panel()
+                    .size(first)
+                    .size_range(min_view..Pixels::MAX)
+                    .child(div().size_full().px(inset).pt(theme::px_space(tk::Space::Xs)).pb(theme::px_space(tk::Space::Xs)).child(viewer)),
+            )
+            .child(resizable_panel().size_range(min_grid..Pixels::MAX).child(div().size_full().child(grid)));
+        div()
+            .id("outputs-split-area")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(group)
+            .child(
+                canvas(
+                    move |b, _, _| {
+                        area.set(b);
+                        b
+                    },
+                    move |area, _, window, _| {
+                        // The divider's own handle takes the press, so a double click on it is heard here.
+                        let (view, state) = (reset.0.clone(), reset.1.clone());
+                        window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
+                            let first = state.read(cx).sizes().first().copied().unwrap_or_default();
+                            let near = (e.position.y - (area.origin.y + first)).abs() < px(DIVIDER_GRAB) && area.contains(&e.position);
+                            if phase.bubble() && e.button == MouseButton::Left && e.click_count == 2 && near {
+                                view.update(cx, |p, cx| p.split_reset(cx));
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::facts_of;
+    use crate::viewer::item;
+
+    #[test]
+    fn the_box_lists_size_date_and_length_of_the_output() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("voice.wav");
+        std::fs::write(&path, vec![0u8; 2500]).unwrap();
+        let mut output = item::load_item(1, path, None);
+        output.duration_ms = Some(2500);
+        let facts = facts_of(&output);
+        assert_eq!(facts[0], "2.5 kB");
+        assert_eq!(facts[1].len(), 10, "a date: {facts:?}");
+        assert_eq!(facts[2], "2.5 s");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

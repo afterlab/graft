@@ -1,0 +1,622 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "854f8d20-4e16-4c9c-a3f8-2fede376d359",
+  "meta": {
+    "title": "Wan 2.2 A14B image to video, 4 steps",
+    "description": "Wan 2.2 I2V A14B with a 4-step distillation LoRA on each expert (lightx2v): the picture becomes the first frame of an 81-frame clip at 832x480; 4 Euler steps at CFG 1, the high-noise expert first and the low-noise expert after the hand-off at model time 0.9 (shift 5). Pick the high-noise LoRA for the high-noise expert and the low-noise LoRA for the other.",
+    "tags": [
+      "wan",
+      "video",
+      "image-to-video",
+      "lora"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "High-noise expert (Wan 2.2 I2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.a14b_i2v"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_high_noise"
+        }
+      }
+    },
+    "n_model2": {
+      "type": "graft.core@1.0/LoadWan",
+      "title": "Low-noise expert (Wan 2.2 I2V A14B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.a14b_i2v"
+          }
+        },
+        "expert": {
+          "value": "wan2.2_low_noise"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "4-step LoRA (high noise)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*4step*",
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_lora2": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "4-step LoRA (low noise)",
+      "inputs": {
+        "model": {
+          "from": "n_model2:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*4step*",
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Start picture",
+      "inputs": {}
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_i2v": {
+      "type": "graft.core@1.0/WanImageToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "start_image": {
+          "from": "n_image:image"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 81
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_i2v:positive"
+        },
+        "negative": {
+          "from": "n_i2v:negative"
+        },
+        "latent": {
+          "from": "n_i2v:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "model_2": {
+          "from": "n_lora2:model"
+        },
+        "cfg_2": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-i2v-a14b-4-step"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+        "widget": {
+          "prompt": {}
+        },
+        "advanced": true
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Start picture",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_i2v:width"
+        ],
+        "default": 832,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_i2v:height"
+        ],
+        "default": 480,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 16
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (4n+1)",
+        "group": "Video",
+        "bind": [
+          "n_i2v:length"
+        ],
+        "default": 81,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 5,
+          "max": 161,
+          "step": 4
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 40,
+          "step": 1
+        }
+      },
+      {
+        "name": "lora_strength",
+        "type": "Float",
+        "label": "LoRA strength",
+        "group": "Models",
+        "bind": [
+          "n_lora:strength_model",
+          "n_lora2:strength_model"
+        ],
+        "default": 1,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 1.5,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "High-noise expert (Wan 2.2 I2V A14B)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "model_2",
+        "type": "ModelFile<diffusion_model>",
+        "label": "Low-noise expert (Wan 2.2 I2V A14B)",
+        "group": "Models",
+        "bind": [
+          "n_model2:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "lora",
+        "type": "ModelFile<lora>",
+        "label": "4-step LoRA (high noise)",
+        "group": "Models",
+        "bind": [
+          "n_lora:lora"
+        ],
+        "widget": {
+          "model": {
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "lora_2",
+        "type": "ModelFile<lora>",
+        "label": "4-step LoRA (low noise)",
+        "group": "Models",
+        "bind": [
+          "n_lora2:lora"
+        ],
+        "widget": {
+          "model": {
+            "kind": "lora",
+            "arch": "wan21"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (umT5-XXL)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE (Wan 2.1)",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_decode:video",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model2": {
+          "pos": [
+            0,
+            200
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            300,
+            0
+          ]
+        },
+        "n_lora2": {
+          "pos": [
+            300,
+            350
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            400
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            600
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            650,
+            100
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            650,
+            350
+          ]
+        },
+        "n_image": {
+          "pos": [
+            650,
+            600
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            650,
+            850
+          ]
+        },
+        "n_i2v": {
+          "pos": [
+            1000,
+            300
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1350,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1700,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2050,
+            200
+          ]
+        }
+      }
+    }
+  }
+}

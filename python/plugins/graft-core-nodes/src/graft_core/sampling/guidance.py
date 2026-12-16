@@ -166,7 +166,7 @@ def combine(preds: list[torch.Tensor], entries: list[Any], weights: list[Any] | 
         return preds[0]
     num = sum(w * p for w, p in zip(weights, preds))
     den = sum(weights)
-    return num / den.clamp_min(1e-8) if torch.is_tensor(den) else num / den
+    return num / den if isinstance(den, (int, float)) else num / den.clamp_min(1e-8)
 
 
 def _shape_key(entry: Any, tokens: str | None = None) -> tuple:

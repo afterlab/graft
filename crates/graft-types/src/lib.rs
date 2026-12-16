@@ -8,6 +8,7 @@
 pub mod arch;
 pub mod assign;
 pub mod docfile;
+pub mod folder;
 pub mod fs_util;
 pub mod ids;
 mod macros;

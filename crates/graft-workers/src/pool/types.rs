@@ -28,9 +28,8 @@ pub struct WorkersConfig {
     /// Variables read again at every worker start (the media programs), so a change made while Graft
     /// runs reaches the next worker without a restart.
     pub live_env: Arc<Mutex<Vec<(String, String)>>>,
-    /// The long side of a step preview and the least time between two (the `[preview]` settings).
-    pub preview_side: u32,
-    pub preview_interval_ms: u32,
+    /// The step previews (the `[preview]` settings), read again at every task.
+    pub preview: Arc<Mutex<PreviewSpec>>,
 }
 
 impl WorkersConfig {
@@ -47,6 +46,7 @@ impl WorkersConfig {
                 device_index: 0,
                 vram_budget_bytes: None,
                 ram_budget_bytes: None,
+                ram_keep_free_bytes: None,
                 memory_mode: "auto".into(),
                 attention: "sdpa".into(),
                 deterministic: false,
@@ -56,8 +56,12 @@ impl WorkersConfig {
             log_level: "info".into(),
             extra_env: Vec::new(),
             live_env: Arc::default(),
-            preview_side: 320,
-            preview_interval_ms: 250,
+            preview: Arc::new(Mutex::new(PreviewSpec {
+                enabled: true,
+                max_side: 320,
+                min_interval_ms: 250,
+                method: String::new(),
+            })),
         }
     }
 }
@@ -68,6 +72,7 @@ pub enum TaskEvent {
     Started,
     Progress(Progress),
     Preview(Preview),
+    AudioChunk(AudioChunk),
     Log(LogLine),
 }
 

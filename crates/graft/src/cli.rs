@@ -79,12 +79,31 @@ pub struct RunArgs {
     /// Node ids to run, or `interface`; default every output node.
     #[arg(long, value_delimiter = ',')]
     pub targets: Vec<String>,
-    /// How many runs to queue (1 to 100). Random seeds change every run, increment seeds advance by one.
+    /// How many runs to queue (1 to 9999). Random seeds change every run, increment seeds advance by one.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=graft_core::MAX_RUN_COUNT as i64))]
     pub count: u32,
-    /// Directory for the outputs (default: the configured outputs folder).
+    /// Directory for the outputs (default: the configured outputs folder). A save node with a folder of its own
+    /// writes there; a relative one is inside this directory.
     #[arg(long)]
     pub out: Option<PathBuf>,
+    /// Run the graph once per file: a glob (`photos/**/*.png`), a comma-separated list of files and
+    /// globs, or one .csv file read as rows (a header row; the column named like --each-input, else the
+    /// first, holds the file; the other columns are --input name=value for that row). Each run's saved
+    /// files are named after the input file's stem. A failed file is reported and the rest still run
+    /// (exit 1 at the end).
+    #[arg(long, conflicts_with = "watch")]
+    pub each: Option<String>,
+    /// Watch a folder and run the graph once for each file that appears in it (until Ctrl-C). Files
+    /// already there are run only with --skip-existing.
+    #[arg(long)]
+    pub watch: Option<PathBuf>,
+    /// The interface input that receives the file with --each or --watch (default: the graph's only
+    /// Image, Video, Audio or File input).
+    #[arg(long = "each-input")]
+    pub each_input: Option<String>,
+    /// With --each or --watch: skip a file whose outputs (`<stem>_NNNNN.*`) already exist where the run saves.
+    #[arg(long = "skip-existing")]
+    pub skip_existing: bool,
     /// Cache use: use | refresh | off.
     #[arg(long, default_value = "use")]
     pub cache: String,

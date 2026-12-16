@@ -1,0 +1,636 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c84",
+  "meta": {
+    "title": "MiniMax H3 reference to video that keeps the person",
+    "description": "Identity by editing: MiniMax H3-Image edits a portrait (Picture 1 of the edit: new outfit and scene, same person), and the edited picture becomes Picture 1 of a MiniMax H3 Ref2VA clip with sound, so the person stays recognisable in a scene the source photo does not show. H3-Image 6 steps at 2048x2048, then Ref2VA 20 steps at CFG 1 (its own transformer file).",
+    "tags": [
+      "h3",
+      "h3_image",
+      "video",
+      "audio",
+      "reference-to-video",
+      "identity",
+      "edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "title": "MiniMax H3 model (Ref2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ref2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "inputs": {
+        "width": {
+          "value": 640
+        },
+        "height": {
+          "value": 384
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_imodel": {
+      "type": "graft.core@1.0/LoadMiniMaxH3Image",
+      "title": "MiniMax H3-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ivae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "h3_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_portrait": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Portrait",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker.jpg"
+          }
+        }
+      }
+    },
+    "n_edit": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Edit prompt (H3-Image)",
+      "inputs": {
+        "clip": {
+          "from": "n_ite:clip"
+        },
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "text": {
+          "value": "Keep the person of Picture 1 exactly (face, hair, build); dress them in a dark wool coat and place them on a rainy city street at dusk, natural light, photographic."
+        },
+        "picture_1": {
+          "from": "n_portrait:image"
+        }
+      }
+    },
+    "n_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "inputs": {
+        "width": {
+          "value": 2048
+        },
+        "height": {
+          "value": 2048
+        },
+        "min_megapixels": {
+          "value": 4.19
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_isample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Edit sampler (6 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_imodel:model"
+        },
+        "positive": {
+          "from": "n_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_canvas:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 6
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_idecode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode edit",
+      "inputs": {
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "latent": {
+          "from": "n_isample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_isave": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save the edited picture",
+      "inputs": {
+        "images": {
+          "from": "n_idecode:image"
+        },
+        "filename_prefix": {
+          "value": "h3-identity-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (edited)",
+      "inputs": {
+        "image": {
+          "from": "n_idecode:image"
+        },
+        "video_sound": {
+          "value": true
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3References",
+      "title": "Prompt with references (Ref2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "references": {
+          "from": "n_r1:references"
+        },
+        "text": {
+          "value": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps."
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (20 steps, one pass)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "h3-identity-ref2va"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_ite": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (H3-Image edit; the same file)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3_image"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "portrait",
+        "type": "File<image/*>",
+        "label": "Portrait",
+        "group": "Input",
+        "bind": [
+          "n_portrait:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "edit_prompt",
+        "type": "String",
+        "label": "Edit (keep the person)",
+        "group": "Prompt",
+        "bind": [
+          "n_edit:text"
+        ],
+        "default": "Keep the person of Picture 1 exactly (face, hair, build); dress them in a dark wool coat and place them on a rainy city street at dusk, natural light, photographic.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 640,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 384,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (17n+5, 24 fps)",
+        "group": "Video",
+        "bind": [
+          "n_latent:frames"
+        ],
+        "default": 124,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 22,
+          "max": 345,
+          "step": 17
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 20,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MiniMax H3 model (Ref2VA)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        }
+      },
+      {
+        "name": "image_model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MiniMax H3-Image model",
+        "group": "Models",
+        "bind": [
+          "n_imodel:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Qwen3-VL-32B text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file",
+          "n_ite:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      },
+      {
+        "name": "edited",
+        "from": "n_isave:files",
+        "label": "Edited picture"
+      }
+    ]
+  }
+}

@@ -70,10 +70,10 @@ def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose
         if device not in c.DEVICES:
             raise g.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
         provider = session.provider_for(device)
-        det = c.manager_entry(ctx, model, openpose.DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
-        pos = c.manager_entry(ctx, pose_model, openpose.POSE_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
+        det = session.entry(ctx, model, openpose.DETECTOR_TAG, provider, residency)
+        pos = session.entry(ctx, pose_model, openpose.POSE_TAG, provider, residency)
         maps = []
-        with ctx.models.use(det, pos, device=None):
+        with ctx.models.use(det, pos, device=session.use_device(provider)):
             for i, frame in enumerate(frames):
                 ctx.check_cancelled()
                 ctx.progress(i, len(frames), "pose")

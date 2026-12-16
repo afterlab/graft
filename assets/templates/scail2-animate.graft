@@ -1,0 +1,677 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "fc7e564f-6cc2-474b-9340-88432541af43",
+ "meta": {
+  "title": "Wan 2.1 SCAIL-2 character animation",
+  "description": "SCAIL-2: the person of a picture moves as the person of a driving clip (the clip itself drives it, with masks of both people from Remove background); 81 frames at 896x512 (16 fps), 40 UniPC steps, CFG 5, shift 3. Replace puts the picture's person into the clip, in place of the one there.",
+  "tags": [
+   "wan",
+   "video",
+   "animation"
+  ]
+ },
+ "requires": {
+  "plugins": {
+   "graft.core": "^0.1",
+   "graft.detect": "^0.1",
+   "graft.media": "^0.1",
+   "graft.std": "^0.1"
+  }
+ },
+ "interface": {
+  "inputs": [
+   {
+    "name": "prompt",
+    "type": "String",
+    "label": "Prompt",
+    "group": "Prompt",
+    "bind": [
+     "n_pos:text"
+    ],
+    "default": "a young woman in a red jacket and jeans dances on a plain light studio floor, full body, the camera stays still, her arms swing and her feet step in rhythm, soft even light",
+    "widget": {
+     "prompt": {}
+    }
+   },
+   {
+    "name": "negative",
+    "type": "String",
+    "label": "Negative prompt",
+    "group": "Prompt",
+    "bind": [
+     "n_neg:text"
+    ],
+    "default": "",
+    "widget": {
+     "prompt": {}
+    },
+    "advanced": true
+   },
+   {
+    "name": "seed",
+    "type": "Seed",
+    "label": "Seed",
+    "group": "Prompt",
+    "bind": [
+     "n_seed:seed"
+    ],
+    "widget": {
+     "seed": {}
+    }
+   },
+   {
+    "name": "width",
+    "type": "Int",
+    "label": "Width",
+    "group": "Video",
+    "bind": [
+     "n_sc:width"
+    ],
+    "default": 896,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 256,
+     "max": 1920,
+     "step": 32
+    }
+   },
+   {
+    "name": "height",
+    "type": "Int",
+    "label": "Height",
+    "group": "Video",
+    "bind": [
+     "n_sc:height"
+    ],
+    "default": 512,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 256,
+     "max": 1920,
+     "step": 32
+    }
+   },
+   {
+    "name": "frames",
+    "type": "Int",
+    "label": "Frames (4n+1)",
+    "group": "Video",
+    "bind": [
+     "n_sc:length"
+    ],
+    "default": 81,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 5,
+     "max": 161,
+     "step": 4
+    }
+   },
+   {
+    "name": "steps",
+    "type": "Int",
+    "label": "Steps",
+    "group": "Sampling",
+    "bind": [
+     "n_sample:steps"
+    ],
+    "default": 40,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 1,
+     "max": 100,
+     "step": 1
+    }
+   },
+   {
+    "name": "guidance",
+    "type": "Float",
+    "label": "Guidance",
+    "group": "Sampling",
+    "bind": [
+     "n_sample:cfg"
+    ],
+    "default": 5,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 1,
+     "max": 15,
+     "step": 0.1
+    }
+   },
+   {
+    "name": "model",
+    "type": "ModelFile<diffusion_model>",
+    "label": "SCAIL-2 model",
+    "group": "Models",
+    "bind": [
+     "n_model:file"
+    ],
+    "widget": {
+     "model": {
+      "kind": "diffusion_model",
+      "arch": "wan21"
+     }
+    }
+   },
+   {
+    "name": "text_encoder",
+    "type": "ModelFile<text_encoder>",
+    "label": "Text encoder (umT5-XXL)",
+    "group": "Models",
+    "bind": [
+     "n_te:file"
+    ],
+    "widget": {
+     "model": {
+      "kind": "text_encoder"
+     }
+    }
+   },
+   {
+    "name": "vae",
+    "type": "ModelFile<vae>",
+    "label": "VAE",
+    "group": "Models",
+    "bind": [
+     "n_vae:vae"
+    ],
+    "widget": {
+     "model": {
+      "kind": "vae",
+      "arch": "wan21"
+     }
+    }
+   },
+   {
+    "name": "reference",
+    "type": "File<image/*>",
+    "label": "Character picture",
+    "group": "Input",
+    "bind": [
+     "n_ref:file"
+    ],
+    "widget": {
+     "image": {}
+    }
+   },
+   {
+    "name": "driving",
+    "type": "File<video/*>",
+    "label": "Driving clip",
+    "group": "Input",
+    "bind": [
+     "n_clip:file"
+    ],
+    "widget": {
+     "video": {}
+    }
+   },
+   {
+    "name": "replace",
+    "type": "Bool",
+    "label": "Replace the person in the clip",
+    "group": "Input",
+    "bind": [
+     "n_sc:replace"
+    ],
+    "default": false,
+    "advanced": true
+   },
+   {
+    "name": "clip_vision",
+    "type": "ModelFile<clip_vision>",
+    "label": "CLIP vision (ViT-H)",
+    "group": "Models",
+    "bind": [
+     "n_sc:clip_vision"
+    ],
+    "widget": {
+     "model": {
+      "kind": "clip_vision"
+     }
+    }
+   },
+   {
+    "name": "matting",
+    "type": "ModelFile<matting>",
+    "label": "Remove background (BiRefNet)",
+    "group": "Models",
+    "bind": [
+     "n_bg:model",
+     "n_person:model"
+    ],
+    "widget": {
+     "model": {
+      "kind": "matting"
+     }
+    }
+   }
+  ],
+  "outputs": [
+   {
+    "name": "video",
+    "from": "n_decode:video",
+    "label": "Video"
+   }
+  ]
+ },
+ "nodes": {
+  "n_model": {
+   "type": "graft.core@1.0/LoadScail",
+   "title": "SCAIL-2 model",
+   "inputs": {
+    "file": {
+     "value": {
+      "name": "*",
+      "kind": "diffusion_model",
+      "arch": "wan21.scail2"
+     }
+    }
+   }
+  },
+  "n_te": {
+   "type": "graft.core@1.0/LoadWanTextEncoder",
+   "title": "Text encoder (umT5-XXL)",
+   "inputs": {
+    "file": {
+     "value": {
+      "name": "*",
+      "kind": "text_encoder",
+      "arch": "umt5_xxl"
+     }
+    },
+    "family": {
+     "value": "wan21"
+    }
+   }
+  },
+  "n_vae": {
+   "type": "graft.core@1.0/LoadVAE",
+   "title": "VAE (Wan 2.1)",
+   "inputs": {
+    "vae": {
+     "value": {
+      "name": "*",
+      "kind": "vae",
+      "arch": "wan21"
+     }
+    },
+    "family": {
+     "value": "wan21"
+    },
+    "dtype": {
+     "value": "auto"
+    }
+   }
+  },
+  "n_pos": {
+   "type": "graft.core@1.0/TextEncodeWan",
+   "title": "Prompt",
+   "inputs": {
+    "clip": {
+     "from": "n_te:clip"
+    },
+    "text": {
+     "value": "a young woman in a red jacket and jeans dances on a plain light studio floor, full body, the camera stays still, her arms swing and her feet step in rhythm, soft even light"
+    }
+   }
+  },
+  "n_neg": {
+   "type": "graft.core@1.0/TextEncodeWan",
+   "title": "Negative prompt",
+   "inputs": {
+    "clip": {
+     "from": "n_te:clip"
+    },
+    "text": {
+     "value": ""
+    }
+   }
+  },
+  "n_ref": {
+   "type": "graft.core@1.0/LoadImage",
+   "title": "Character picture",
+   "inputs": {
+    "file": {
+     "value": {
+      "path": "input/character.jpg"
+     }
+    }
+   }
+  },
+  "n_bg": {
+   "type": "graft.detect@1.0/RemoveBackground",
+   "title": "Character mask",
+   "inputs": {
+    "image": {
+     "from": "n_ref:image"
+    },
+    "model": {
+     "value": {
+      "name": "*birefnet*",
+      "kind": "matting",
+      "arch": "birefnet"
+     }
+    },
+    "mode": {
+     "value": "mask"
+    },
+    "threshold": {
+     "value": 0.5
+    },
+    "refine_foreground": {
+     "value": false
+    },
+    "resolution": {
+     "value": 1024
+    }
+   }
+  },
+  "n_clip": {
+   "type": "graft.media@1.0/LoadVideoClip",
+   "title": "Driving clip",
+   "inputs": {
+    "file": {
+     "value": {
+      "path": "input/driving.mp4"
+     }
+    },
+    "start_frame": {
+     "value": 0
+    },
+    "frame_count": {
+     "value": 81
+    },
+    "every_nth": {
+     "value": 1
+    },
+    "resize": {
+     "value": "none"
+    }
+   }
+  },
+  "n_frames": {
+   "type": "graft.core@1.0/VideoFrames",
+   "inputs": {
+    "video": {
+     "from": "n_clip:video"
+    }
+   }
+  },
+  "n_person": {
+   "type": "graft.detect@1.0/RemoveBackground",
+   "title": "Person in the driving clip",
+   "inputs": {
+    "image": {
+     "from": "n_frames:images"
+    },
+    "model": {
+     "value": {
+      "name": "*birefnet*",
+      "kind": "matting",
+      "arch": "birefnet"
+     }
+    },
+    "mode": {
+     "value": "mask"
+    },
+    "threshold": {
+     "value": 0.5
+    },
+    "refine_foreground": {
+     "value": false
+    },
+    "resolution": {
+     "value": 1024
+    }
+   }
+  },
+  "n_sc": {
+   "type": "graft.core@1.0/ScailAnimate",
+   "inputs": {
+    "positive": {
+     "from": "n_pos:conditioning"
+    },
+    "negative": {
+     "from": "n_neg:conditioning"
+    },
+    "vae": {
+     "from": "n_vae:vae"
+    },
+    "reference_image": {
+     "from": "n_ref:image"
+    },
+    "pose_video": {
+     "from": "n_frames:images"
+    },
+    "clip_vision": {
+     "value": {
+      "name": "*",
+      "kind": "clip_vision",
+      "arch": "vit_h"
+     }
+    },
+    "character_mask": {
+     "from": "n_bg:mask"
+    },
+    "driving_person": {
+     "from": "n_person:mask"
+    },
+    "replace": {
+     "value": false
+    },
+    "width": {
+     "value": 896
+    },
+    "height": {
+     "value": 512
+    },
+    "length": {
+     "value": 81
+    },
+    "batch": {
+     "value": 1
+    }
+   }
+  },
+  "n_sample": {
+   "type": "graft.core@1.0/Sampler",
+   "title": "Sampler",
+   "inputs": {
+    "model": {
+     "from": "n_model:model"
+    },
+    "positive": {
+     "from": "n_sc:positive"
+    },
+    "negative": {
+     "from": "n_sc:negative"
+    },
+    "latent": {
+     "from": "n_sc:latent"
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    },
+    "steps": {
+     "value": 40
+    },
+    "cfg": {
+     "value": 5
+    },
+    "sampler": {
+     "value": "uni_pc"
+    },
+    "scheduler": {
+     "value": "simple"
+    },
+    "denoise": {
+     "value": 1
+    }
+   }
+  },
+  "n_decode": {
+   "type": "graft.core@1.0/VAEDecodeVideo",
+   "inputs": {
+    "vae": {
+     "from": "n_vae:vae"
+    },
+    "latent": {
+     "from": "n_sample:latent"
+    },
+    "fps": {
+     "value": 0
+    },
+    "tiled": {
+     "value": false
+    },
+    "temporal_chunk": {
+     "value": 0
+    }
+   }
+  },
+  "n_save": {
+   "type": "graft.media@1.0/SaveVideoClip",
+   "inputs": {
+    "video": {
+     "from": "n_decode:video"
+    },
+    "filename_prefix": {
+     "value": "scail2-animate"
+    },
+    "format": {
+     "value": "mp4"
+    }
+   }
+  },
+  "n_seed": {
+   "type": "graft.std@1.0/Seed",
+   "inputs": {
+    "seed": {
+     "value": {
+      "mode": "random",
+      "value": 0
+     }
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "n_model": {
+     "pos": [
+      0,
+      0
+     ]
+    },
+    "n_te": {
+     "pos": [
+      0,
+      250
+     ]
+    },
+    "n_vae": {
+     "pos": [
+      0,
+      500
+     ]
+    },
+    "n_pos": {
+     "pos": [
+      0,
+      750
+     ]
+    },
+    "n_neg": {
+     "pos": [
+      350,
+      0
+     ]
+    },
+    "n_ref": {
+     "pos": [
+      350,
+      250
+     ]
+    },
+    "n_bg": {
+     "pos": [
+      350,
+      500
+     ]
+    },
+    "n_clip": {
+     "pos": [
+      350,
+      875
+     ]
+    },
+    "n_frames": {
+     "pos": [
+      700,
+      0
+     ]
+    },
+    "n_pose": {
+     "pos": [
+      700,
+      250
+     ]
+    },
+    "n_sc": {
+     "pos": [
+      700,
+      725
+     ]
+    },
+    "n_sample": {
+     "pos": [
+      700,
+      1300
+     ]
+    },
+    "n_decode": {
+     "pos": [
+      1050,
+      0
+     ]
+    },
+    "n_save": {
+     "pos": [
+      1050,
+      300
+     ]
+    },
+    "n_seed": {
+     "pos": [
+      1050,
+      800
+     ]
+    }
+   }
+  }
+ }
+}

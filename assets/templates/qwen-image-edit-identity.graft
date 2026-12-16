@@ -3,7 +3,7 @@
   "version": 1,
   "id": "fd71eee7-f415-4d47-a64e-d27fdf44692d",
   "meta": {
-    "title": "Qwen-Image-Edit identity by editing",
+    "title": "Qwen-Image-Edit edit that keeps the person",
     "description": "Keep a person from one picture and change the rest by instruction with Qwen-Image-Edit 2511: Picture 1 is the person, Picture 2 an outfit, a place or a style; the instruction names them. 40 steps, true CFG 4.",
     "tags": [
       "qwen-image",

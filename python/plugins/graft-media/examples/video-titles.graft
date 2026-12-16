@@ -1,0 +1,133 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a31",
+  "meta": {
+    "title": "Title, lower third and subtitles on a clip",
+    "description": "Loads a short clip, adds a title, a lower third and subtitles pasted as SRT, and saves an mp4. The clip is input/driving.mp4; pick your own on the Load video clip node. Put fonts in a folder and set fonts_folder to use them.",
+    "tags": [
+      "media",
+      "video",
+      "text",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "frame_count": {
+          "value": 120
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_title": {
+      "type": "graft.media@1.0/AddTitle",
+      "inputs": {
+        "video": {
+          "from": "n_load:video"
+        },
+        "text": {
+          "value": "Opening night"
+        },
+        "start": {
+          "value": 0
+        },
+        "end": {
+          "value": 2.5
+        }
+      }
+    },
+    "n_third": {
+      "type": "graft.media@1.0/AddLowerThird",
+      "inputs": {
+        "video": {
+          "from": "n_title:video"
+        },
+        "name": {
+          "value": "Alex Example"
+        },
+        "role": {
+          "value": "Host"
+        },
+        "start": {
+          "value": 2.5
+        },
+        "duration": {
+          "value": 2
+        }
+      }
+    },
+    "n_subs": {
+      "type": "graft.media@1.0/BurnSubtitles",
+      "inputs": {
+        "video": {
+          "from": "n_third:video"
+        },
+        "text": {
+          "value": "1\n00:00:00,500 --> 00:00:02,000\nWelcome to the show.\n\n2\n00:00:02,500 --> 00:00:04,500\nToday: titles, lower thirds and subtitles."
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_subs:video"
+        },
+        "filename_prefix": {
+          "value": "titled"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_title": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_third": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_subs": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-//! What the buttons do on the selected output: notices, reuse seed, restore graph, open with the
+//! What the buttons do on the selected output: notices, restore graph, open with the
 //! system app, and the mask painter's save.
 
 use gpui_kit::*;
@@ -30,11 +30,14 @@ impl OutputsPanel {
         cx.notify();
     }
 
-    pub(super) fn reuse_seed(&mut self, id: ItemId, node: String, seed: u64, cx: &mut Context<Self>) {
-        let Some(title) = self.item(id).map(|i| i.node_title(&node)) else { return };
-        cx.write_to_clipboard(ClipboardItem::new_string(seed.to_string()));
-        cx.emit(ViewerEvent::ReuseSeed { node, seed });
-        self.say(Severity::Info, format!("Seed {seed} of {title} sent to the graph and copied"), cx);
+    /// Open recipe `ix` as a new workflow with this output wired in.
+    pub(super) fn open_recipe(&mut self, id: ItemId, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.item(id).map(|i| i.path.clone()) else { return };
+        let models = self._bridge.read(cx).engine().map(|e| e.models().list(&graft_registry::ModelQuery::default())).unwrap_or_default();
+        match crate::recipes::open(ix, &path, &models) {
+            Some(graph) => window.dispatch_action(Box::new(crate::actions::OpenGraph { graph: Arc::new(graph) }), cx),
+            None => self.say(Severity::Error, format!("The recipe {} has no image input", crate::recipes::title(ix)), cx),
+        }
     }
 
     pub(super) fn restore_graph(&mut self, id: ItemId, cx: &mut Context<Self>) {

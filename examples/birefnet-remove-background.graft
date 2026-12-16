@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3b02",
   "meta": {
-    "title": "Remove background (BiRefNet)",
+    "title": "Remove the background (BiRefNet)",
     "description": "Cut the subject out with BiRefNet: a hard mask, then a soft matte with the edge colours cleaned. Feed the Mask to Save Image's alpha input for a transparent PNG.",
     "tags": [
       "birefnet",

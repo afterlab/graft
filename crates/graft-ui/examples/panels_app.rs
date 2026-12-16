@@ -5,7 +5,7 @@
 //!
 //! - `--start`: open the start screen at launch.
 //! - `--no-engine`: no engine; `--feed log|approval` sends synthetic events instead.
-//! - `--models`: open the Models dialog. `--picker KIND`: open the loader picker for one model kind.
+//! - `--models`: open the Models panel. `--picker KIND`: open the loader picker for one model kind.
 //! - `--template N`: open the Nth template (0 = first) as the engine's active document before the
 //!   window opens (model slots are filled from the engine's model registry), `--graph FILE` opens a file.
 //! - `--approval KIND`: after `--approval-after N` (units of the dev feed interval, default 10) the engine is asked for an approval of

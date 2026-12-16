@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0037",
   "meta": {
-    "title": "MOSS-Image layout prompt",
+    "title": "MOSS-Image text to image with a layout",
     "description": "MOSS-Image with a JSON layout prompt (experimental in the release): a summary plus text and object items, each with a box [y_min, x_min, y_max, x_max] in pixels from the image centre (bbox_coord_space abs_centralized, bbox_format yxyx), here for a 1024x1024 canvas. The prompt is passed through unchanged; change the boxes when you change the size.",
     "tags": [
       "moss",

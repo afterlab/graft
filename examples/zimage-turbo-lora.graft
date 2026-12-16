@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c22",
   "meta": {
-    "title": "Z-Image Turbo with a LoRA",
+    "title": "Z-Image Turbo text to image with a LoRA",
     "description": "Z-Image Turbo at 1024x1024 with a Z-Image LoRA (PEFT split q/k/v names land in the fused attention) at strength 0.8, 9 steps, CFG 0, fixed seed.",
     "tags": [
       "zimage",
@@ -227,13 +227,13 @@
         "n_ae": {
           "pos": [
             750,
-            775
+            850
           ]
         },
         "n_pos": {
           "pos": [
             350,
-            250
+            350
           ]
         },
         "n_latent": {
@@ -245,7 +245,7 @@
         "n_seed": {
           "pos": [
             350,
-            875
+            950
           ]
         },
         "n_base": {

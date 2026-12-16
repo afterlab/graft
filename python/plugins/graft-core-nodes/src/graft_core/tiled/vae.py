@@ -43,8 +43,7 @@ class TileCodec:
         vae = self.vae
         if self.custom is not None:
             return self.custom.encode(vae, image, check=self.ctx.check_cancelled)
-        param = next(vae.encoder.parameters())
-        x = (image.to(param.device, param.dtype) * 2.0 - 1.0)
+        x = (image.to(g.module_device(vae), next(vae.encoder.parameters()).dtype) * 2.0 - 1.0)
         z = vae.encode(x).latent_dist.mean.float()
         shift = getattr(vae.config, "shift_factor", None) or 0.0
         return (z - shift) * vae.config.scaling_factor

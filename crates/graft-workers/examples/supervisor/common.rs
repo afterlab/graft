@@ -175,8 +175,10 @@ pub fn exec(task: TaskId, node: &str, inputs: &[(&str, &str, Value)]) -> Execute
             enabled: false,
             max_side: 320,
             min_interval_ms: 250,
+            method: String::new(),
         },
         hints: ExecHints::default(),
+        outputs_dir: None,
         sink: None,
         effect: None,
     }
@@ -202,6 +204,10 @@ pub async fn run(handle: &WorkerHandle, req: Execute) -> Result<TaskOutcome, Wor
                 TaskEvent::Preview(p) => {
                     say(format!("task {task}: preview {}x{}", p.width, p.height))
                 }
+                TaskEvent::AudioChunk(c) => say(format!(
+                    "task {task}: audio chunk {} {} Hz x{}",
+                    c.port, c.sample_rate, c.channels
+                )),
                 TaskEvent::Log(l) => say(format!("task {task}: log {} {}", l.level, l.message)),
             }
         }

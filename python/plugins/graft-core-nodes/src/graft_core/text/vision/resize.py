@@ -76,13 +76,17 @@ def h3_canvas(aspect_width: float, aspect_height: float, *, multiple: int = H3_M
 
 def h3_keyframes(images: list[Any], height: int | None = None, width: int | None = None) -> tuple[list[Any], int, int]:
     """Keyframes on MiniMax-H3's canvas: the canvas from the first keyframe unless given, the first stretched, the
-    others cover-cropped. Returns (pictures, height, width)."""
+    others cover-cropped. The release always takes the canvas from the first keyframe, so its stretch only rounds the
+    sides to whole cells; on a given canvas of another shape (more than 10% off) the first is cover-cropped too, or the
+    clip would open on a squashed picture. Returns (pictures, height, width)."""
     pics = [to_pil(i) for i in images]
     if (height is None) != (width is None):
         raise ValueError("height and width go together, or neither")
     if height is None:
         height, width = h3_canvas(*pics[0].size)
-    return [stretch(p, width, height) if i == 0 else cover(p, width, height) for i, p in enumerate(pics)], height, width
+    aspect = (pics[0].width * height) / (pics[0].height * width)
+    rounding = 1 / 1.1 <= aspect <= 1.1
+    return [stretch(p, width, height) if i == 0 and rounding else cover(p, width, height) for i, p in enumerate(pics)], height, width
 
 
 def on_white(image: Any) -> Any:

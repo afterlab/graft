@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0031",
   "meta": {
-    "title": "MOSS-Image 1024",
+    "title": "MOSS-Image text to image, 28 steps",
     "description": "MOSS-Image SFT text to image at 1024x1024: Qwen3.5-9B prompt and negative, 28 Euler steps on the simple schedule (sigma shift 5), CFG 3 with the negative side skipping block 22, the FLUX.2 VAE, fixed seed. The release default is 50 steps.",
     "tags": [
       "moss",

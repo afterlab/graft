@@ -1,7 +1,7 @@
-//! Preferences (Edit > Preferences…, Ctrl+,): one window with a sidebar of pages. Every change takes
-//! effect and is saved at once (the user config file, the canvas settings file, the OS keychain); there
-//! is no OK or Apply. Pages: General, Python, Models, Plugins, Approvals, Agents (MCP), Media programs,
-//! Canvas, Appearance and Keyboard Shortcuts, each in its own module.
+//! Preferences (Edit > Preferences…, Ctrl+,): a window of its own beside the main one. A search field over the
+//! list of pages at the left, one setting per row at the right (`rows`). Every change takes effect and is saved at
+//! once (the user config file, the canvas settings file, the OS keychain); a text field is saved with Enter or when
+//! it is left. Each page is a module that gives its sections.
 
 mod agent_config;
 mod agents;
@@ -9,337 +9,419 @@ pub(crate) mod appearance;
 mod approvals;
 mod canvas;
 mod general;
-mod keys;
 pub(crate) mod keymap;
+mod keys;
 mod media;
 mod models;
-mod pages;
+mod network;
 mod performance;
 mod plugins;
 mod python;
-mod shell;
-mod store;
-mod ui;
+mod rows;
+pub(crate) mod store;
+#[cfg(test)]
+mod tests;
+mod window;
 
-pub use pages::ExtraPage;
+pub(crate) use window::Open;
 
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::{
+    Sizable as _,
+    button::Button,
+    input::{InputEvent, InputState},
+    setting::{SelectIndex, SettingGroup, SettingPage, Settings, SettingsState},
+};
 use gpui_kit::*;
-use graft_core::LocalEngine;
+use graft_core::{LocalEngine, config::Layers, sources::NetworkSettings};
 use graft_tokens as tk;
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
-use crate::actions::ctx;
+use crate::actions::{self, ctx};
 use crate::bridge::EngineBridge;
-use crate::canvas::CanvasView;
-use crate::chrome::icon_button;
-use crate::icons::Icon;
+use crate::canvas::{CanvasView, settings::CanvasSettings};
 use crate::theme::{self, StyledExt};
+use rows::Row;
 
-/// The Preferences pages, in sidebar order.
+/// The Preferences pages, in the order of the list. Approvals is a section of the Agents page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
-    Python,
+    Appearance,
+    Canvas,
     Models,
     Performance,
+    Python,
     Plugins,
-    Approvals,
     Agents,
-    Media,
-    Canvas,
-    Appearance,
+    Approvals,
+    Network,
     Keys,
-    /// A page a lane module registered in [`pages::EXTRA`] (the index).
-    Extra(u8),
 }
 
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Python, Page::Models, Page::Performance, Page::Plugins, Page::Approvals, Page::Agents, Page::Media, Page::Canvas, Page::Appearance, Page::Keys];
-
-    /// The built-in pages, then the registered pages that are enabled.
-    pub fn all() -> Vec<Page> {
-        Page::ALL.into_iter().chain(pages::shown().map(|(i, _)| Page::Extra(i))).collect()
-    }
+    const LIST: [Page; 10] = [Page::General, Page::Appearance, Page::Canvas, Page::Models, Page::Performance, Page::Python, Page::Plugins, Page::Agents, Page::Network, Page::Keys];
 
     pub fn title(self) -> &'static str {
         match self {
             Page::General => "General",
-            Page::Python => "Python",
+            Page::Appearance => "Appearance",
+            Page::Canvas => "Canvas",
             Page::Models => "Models",
             Page::Performance => "Performance",
+            Page::Python => "Python and Media",
             Page::Plugins => "Plugins",
-            Page::Approvals => "Approvals",
-            Page::Agents => "Agents (MCP)",
-            Page::Media => "Media programs",
-            Page::Canvas => "Canvas",
-            Page::Appearance => "Appearance",
+            Page::Agents | Page::Approvals => "Agents and Approvals",
+            Page::Network => "Network",
             Page::Keys => "Keyboard Shortcuts",
-            Page::Extra(i) => pages::EXTRA.get(i as usize).map_or("", |p| p.title),
         }
+    }
+
+    fn index(self) -> SelectIndex {
+        let list = if self == Page::Approvals { Page::Agents } else { self };
+        SelectIndex { page_ix: Page::LIST.iter().position(|p| *p == list).unwrap_or(0), group_ix: (self == Page::Approvals).then_some(agents::APPROVALS_SECTION) }
     }
 
     /// A page by its short name (the dev launcher's `--preferences <page>`).
     #[cfg(feature = "dev")]
     pub fn parse(s: &str) -> Option<Page> {
         let s = s.to_ascii_lowercase();
-        Page::all().into_iter().find(|p| p.title().to_ascii_lowercase().starts_with(&s) || (s == "mcp" && *p == Page::Agents) || (s == "keys" && *p == Page::Keys))
+        match s.as_str() {
+            "mcp" => Some(Page::Agents),
+            "keys" => Some(Page::Keys),
+            "approvals" => Some(Page::Approvals),
+            _ => Page::LIST.into_iter().find(|p| p.title().to_ascii_lowercase().starts_with(&s)),
+        }
     }
 }
 
-/// A text field whose text is replaced at the next draw (a folder dialog's answer, a cleared token).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The text fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Field {
+    Workflows,
     Outputs,
+    Downloads,
+    /// A model folder to add.
     NewFolder,
-    Token,
-    DownloadDir,
+    HfToken,
+    CivitaiKey,
+    Ffmpeg,
+    Ffprobe,
+    HfMirror,
+    PypiMirror,
 }
 
 /// What the window asks the shell for.
 pub enum PrefsEvent {
-    Closed,
     /// Open the Python setup screen (Run Setup, after a Rebuild).
     OpenSetup,
     OpenPlugins,
     ReloadPlugins,
+    Quit,
 }
 
 impl EventEmitter<PrefsEvent> for PrefsWindow {}
 
 pub struct PrefsWindow {
-    pub(super) bridge: Entity<EngineBridge>,
-    pub(super) canvas: Entity<CanvasView>,
-    pub(super) page: Page,
+    bridge: Entity<EngineBridge>,
+    canvas: Entity<CanvasView>,
+    /// The page on screen and the search.
+    settings: Entity<SettingsState>,
     focus: FocusHandle,
     /// The user config file every page writes (none: this platform names no config folder).
-    pub(super) user_file: Option<PathBuf>,
-    /// What replaces the settings written here at the next start (environment, development config).
-    pub(super) overrides: store::Overrides,
-    /// What the last change on the page said.
-    pub(super) status: Option<(String, tk::ColorRole)>,
-    pub(super) outputs: Entity<InputState>,
-    pub(super) new_folder: Entity<InputState>,
-    pub(super) token: Entity<InputState>,
-    /// Whether a Hugging Face token is stored (`Err`: the keychain did not answer).
-    pub(super) token_state: Option<Result<bool, String>>,
-    pub(super) download_dir: Entity<InputState>,
-    pub(super) ffmpeg: Entity<InputState>,
-    pub(super) ffprobe: Entity<InputState>,
-    pub(super) media_status: Option<(String, tk::ColorRole)>,
-    /// The worker and preview settings the Performance page shows.
-    pub(super) perf: performance::Performance,
-    /// Which Copy button was pressed last (its row shows "Copied").
-    pub(super) copied: Option<&'static str>,
-    /// The client the Agents page shows the configuration of.
-    pub(super) agent_client: agents::Client,
-    /// The remembered approvals, read when the Approvals page opens (`None` until then).
-    pub(super) remembered: Option<Vec<graft_core::RememberedApproval>>,
-    pub(super) busy: bool,
-    /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
-    pub(super) key_recording: Option<usize>,
+    user_file: Option<PathBuf>,
+    /// What replaces a setting (environment, development config), by the id of its row.
+    overrides: HashMap<&'static str, String>,
+    /// What the last change of a row said, shown in the row.
+    said: HashMap<SharedString, (String, tk::ColorRole)>,
+    fields: HashMap<Field, Entity<InputState>>,
+    /// The text each field stands for when nobody types in it, and the text last tried.
+    saved: HashMap<Field, String>,
+    tried: HashMap<Field, String>,
     /// Field texts to set at the next draw.
-    pub(super) refill: Vec<(Field, String)>,
+    refill: Vec<(Field, String)>,
+    /// Whether each secret is stored (`Err`: the keychain did not answer), by its row.
+    secrets: HashMap<&'static str, Result<bool, String>>,
+    net: NetworkSettings,
+    /// The ffmpeg the media layer found.
+    media_found: Option<(String, tk::ColorRole)>,
+    perf: performance::Performance,
+    /// The client the Agents page shows the configuration of, and whether it was just copied.
+    agent_client: agents::Client,
+    copied: bool,
+    /// The remembered approvals (`None` until they are read).
+    remembered: Option<Vec<graft_core::RememberedApproval>>,
+    busy: bool,
+    /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
+    key_recording: Option<usize>,
+    canvas_seen: CanvasSettings,
+    place: Option<window::Place>,
+    /// The page the window opened with: its sections are unfolded in the list.
+    first: Page,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl PrefsWindow {
-    pub fn new(bridge: Entity<EngineBridge>, canvas: Entity<CanvasView>, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(bridge: Entity<EngineBridge>, canvas: Entity<CanvasView>, layers: Layers, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = cx.new(|cx| SettingsState::new(window, cx));
         let engine = bridge.read(cx).engine().cloned();
-        let field = |window: &mut Window, cx: &mut Context<Self>, value: String, hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(value));
-        let outputs = field(window, cx, engine.as_ref().map(|e| e.config.outputs_dir.display().to_string()).unwrap_or_default(), "Outputs folder");
-        let new_folder = field(window, cx, String::new(), "A models folder");
-        let token = cx.new(|cx| InputState::new(window, cx).placeholder("Hugging Face token (read access)").masked(true));
-        let download_dir = field(window, cx, engine.as_ref().map(|e| e.config.models_folder().display().to_string()).unwrap_or_default(), "Download folder");
-        let (ffmpeg_now, ffprobe_now) = engine.as_ref().map(|e| (e.config.media.ffmpeg.clone(), e.config.media.ffprobe.clone())).unwrap_or_default();
+        // The files as they are now: the engine's own copy is from its start.
+        let config = graft_core::Config::load_from(&layers).map(|(c, _)| c).ok().or_else(|| engine.as_ref().map(|e| e.config.clone()));
+        let net = NetworkSettings::load();
         let shown = |p: Option<PathBuf>| p.map(|p| p.display().to_string()).unwrap_or_default();
-        let ffmpeg = field(window, cx, shown(ffmpeg_now), "Automatic");
-        let ffprobe = field(window, cx, shown(ffprobe_now), "Automatic");
+        let media = config.as_ref().map(|c| c.media.clone()).unwrap_or_default();
+        let texts = [
+            (Field::Workflows, "Graft Workflows in your documents", shown(engine.as_ref().map(|e| e.workflows_folder()))),
+            (Field::Outputs, "Graft's own folder", shown(engine.as_ref().map(|e| e.outputs_folder()))),
+            (Field::Downloads, "Graft's own folder", shown(engine.as_ref().map(|e| e.download_folder()))),
+            (Field::NewFolder, "Type a folder and press Enter", String::new()),
+            (Field::HfToken, "Paste a token with read access", String::new()),
+            (Field::CivitaiKey, "Paste a key", String::new()),
+            (Field::Ffmpeg, "Found automatically", shown(media.ffmpeg)),
+            (Field::Ffprobe, "Found automatically", shown(media.ffprobe)),
+            (Field::HfMirror, graft_core::sources::network::DEFAULT_HF_ENDPOINT, net.hf_endpoint.clone().unwrap_or_default()),
+            (Field::PypiMirror, "https://pypi.org/simple", net.pypi_index.clone().unwrap_or_default()),
+        ];
+        let mut subscriptions = vec![
+            cx.observe(&bridge, |this, _, cx| {
+                this.follow_folders(cx);
+                cx.notify();
+            }),
+            cx.observe(&canvas, |this, canvas, cx| {
+                let now = canvas.read(cx).canvas_settings();
+                if std::mem::replace(&mut this.canvas_seen, now) != now {
+                    cx.notify();
+                }
+            }),
+            // Approvals may have been answered, and options switched in a menu, in the main window.
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.load_remembered(cx);
+                    cx.notify();
+                }
+            }),
+        ];
+        let (mut fields, mut saved) = (HashMap::new(), HashMap::new());
+        for (field, hint, text) in texts {
+            let secret = matches!(field, Field::HfToken | Field::CivitaiKey);
+            let state = cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(text.clone()).masked(secret));
+            subscriptions.push(cx.subscribe(&state, move |this, _, event: &InputEvent, cx| match event {
+                InputEvent::PressEnter { .. } => this.commit(field, true, cx),
+                InputEvent::Blur => this.commit(field, false, cx),
+                _ => {}
+            }));
+            fields.insert(field, state);
+            saved.insert(field, text);
+        }
         let mut this = Self {
+            canvas_seen: canvas.read(cx).canvas_settings(),
             bridge,
             canvas,
-            page,
+            settings,
             focus: cx.focus_handle(),
-            user_file: store::user_file(),
-            overrides: store::Overrides::read(),
-            status: None,
-            outputs,
-            new_folder,
-            token,
-            token_state: None,
-            download_dir,
-            ffmpeg,
-            ffprobe,
-            media_status: None,
-            perf: performance::Performance::read(engine.as_ref().map(|e| &e.config)),
-            copied: None,
+            overrides: store::overrides(&layers),
+            user_file: layers.user_file,
+            said: HashMap::new(),
+            fields,
+            saved,
+            tried: HashMap::new(),
+            refill: Vec::new(),
+            secrets: HashMap::new(),
+            net,
+            media_found: None,
+            perf: performance::Performance::of(config.as_ref()),
             agent_client: agents::Client::default(),
+            copied: false,
             remembered: None,
             busy: false,
             key_recording: None,
-            refill: Vec::new(),
+            place: None,
+            first: Page::General,
+            _subscriptions: subscriptions,
         };
         this.check_media(cx);
-        this.refresh_token(cx);
-        if page == Page::Approvals {
-            this.load_remembered(cx);
+        this.load_remembered(cx);
+        for secret in models::SECRETS {
+            this.read_secret(secret, cx);
         }
         this
     }
 
-    pub fn focus_handle(&self) -> FocusHandle {
-        self.focus.clone()
-    }
-
-    pub(crate) fn engine(&self, cx: &App) -> Option<Arc<LocalEngine>> {
+    fn engine(&self, cx: &App) -> Option<Arc<LocalEngine>> {
         self.bridge.read(cx).engine().cloned()
     }
 
-    pub fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        if self.page != page {
-            self.page = page;
-            self.status = None;
-            self.copied = None;
-            if page == Page::Approvals {
-                self.load_remembered(cx);
-            }
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn say(&mut self, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
-        self.status = Some((text.into(), ink));
-        cx.notify();
-    }
-
-    /// Writes the user config file, or says why it could not.
-    pub(crate) fn save_config(&mut self, cx: &mut Context<Self>, what: &str, change: impl FnOnce(&mut toml_edit::DocumentMut)) -> bool {
-        let Some(file) = self.user_file.clone() else {
-            self.say("This system names no config folder, so the change lasts until Graft quits.", tk::ColorRole::Warn, cx);
-            return false;
-        };
-        match store::update(&file, change) {
-            Ok(()) => {
-                self.say(format!("Saved: {what}."), tk::ColorRole::Ok, cx);
-                true
-            }
-            Err(e) => {
-                self.say(e, tk::ColorRole::Error, cx);
-                false
-            }
-        }
-    }
-
-    fn sidebar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let rows = Page::all().into_iter().enumerate().map(|(i, page)| {
-            let on = page == self.page;
-            div()
-                .id(("prefs-page", i))
-                .role(Role::Tab)
-                .aria_label(page.title())
-                .aria_selected(on)
-                .h(theme::px_size(tk::Size::ListRow))
-                .px(theme::px_space(tk::Space::S))
-                .flex()
-                .items_center()
-                .rounded(theme::px_radius(tk::Radius::Small))
-                .cursor_pointer()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(theme::color(if on { tk::ColorRole::Foreground } else { tk::ColorRole::Muted }))
-                .bg(if on { theme::hsla(tk::selection_wash()) } else { gpui_kit::transparent_black() })
-                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                .child(page.title())
-                .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)))
+    /// Shows a page, with the search cleared.
+    pub(crate) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.update(cx, |s, cx| {
+            s.set_query("", window, cx);
+            s.set_selected_index(page.index(), cx);
         });
-        div()
-            .id("prefs-pages")
-            .role(Role::TabList)
-            .aria_label("Preferences pages")
-            .aria_orientation(Orientation::Vertical)
-            .w(theme::px_size(tk::Size::MenuMinWidth))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .pr(theme::px_space(tk::Space::M))
-            .border_r_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .children(rows)
     }
 
-    fn page_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        match self.page {
-            Page::General => self.general_page(cx).into_any_element(),
-            Page::Python => self.python_page(cx).into_any_element(),
-            Page::Models => self.models_page(cx).into_any_element(),
-            Page::Performance => self.performance_page(cx).into_any_element(),
-            Page::Plugins => self.plugins_page(cx).into_any_element(),
-            Page::Approvals => self.approvals_page(cx).into_any_element(),
-            Page::Agents => self.agents_page(window, cx).into_any_element(),
-            Page::Media => self.media_page(cx).into_any_element(),
-            Page::Canvas => self.canvas_page(cx).into_any_element(),
-            Page::Appearance => self.appearance_page(cx).into_any_element(),
-            Page::Keys => self.keys_page(cx).into_any_element(),
-            Page::Extra(i) => match pages::EXTRA.get(i as usize) {
-                Some(p) => (p.render)(self, window, cx),
-                None => div().into_any_element(),
-            },
+    /// A row, with what its last change said and what replaces it.
+    fn row(&self, id: impl Into<SharedString>, title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &Context<Self>) -> Row {
+        let id = id.into();
+        let said = self.said.get(&id).cloned();
+        let replaced = self.overrides.get(id.as_ref()).cloned();
+        let mut row = Row::new(cx.entity(), id, title, about);
+        if let Some((text, ink)) = said {
+            row = row.note(text, ink);
         }
+        match replaced {
+            Some(why) => row.note(why, tk::ColorRole::Warn),
+            None => row,
+        }
+    }
+
+    fn say(&mut self, row: impl Into<SharedString>, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
+        self.said.insert(row.into(), (text.into(), ink));
+        cx.notify();
+    }
+
+    /// Writes the user config file; the row says why when it could not.
+    fn save_config(&mut self, row: &'static str, cx: &mut Context<Self>, change: impl FnOnce(&mut toml_edit::DocumentMut)) {
+        let done = match &self.user_file {
+            Some(file) => store::update(file, change),
+            None => Err(crate::folders::NOT_KEPT.into()),
+        };
+        match done {
+            Ok(()) => {
+                self.said.remove(row);
+                cx.notify();
+            }
+            Err(e) => self.say(row, e, tk::ColorRole::Error, cx),
+        }
+    }
+
+    fn text(&self, field: Field, cx: &App) -> String {
+        self.fields[&field].read(cx).value().trim().to_owned()
+    }
+
+    /// Puts a text into a field as the one it stands for.
+    fn fill(&mut self, field: Field, text: String) {
+        self.saved.insert(field, text.clone());
+        self.tried.remove(&field);
+        self.refill.push((field, text));
+    }
+
+    /// Saves a field: with Enter, or when it is left with another text than the one it stands for.
+    fn commit(&mut self, field: Field, enter: bool, cx: &mut Context<Self>) {
+        let text = self.text(field, cx);
+        if !enter && (self.saved.get(&field) == Some(&text) || self.tried.get(&field) == Some(&text)) {
+            return;
+        }
+        self.tried.insert(field, text.clone());
+        match field {
+            Field::Workflows | Field::Outputs | Field::Downloads => self.save_folder(field, text, cx),
+            Field::Ffmpeg | Field::Ffprobe => self.save_media(field, text, cx),
+            Field::HfMirror | Field::PypiMirror => self.save_mirror(field, &text, cx),
+            Field::NewFolder if enter => self.add_typed_folder(text, cx),
+            Field::HfToken | Field::CivitaiKey if enter => self.save_secret(field, cx),
+            Field::NewFolder | Field::HfToken | Field::CivitaiKey => {}
+        }
+    }
+
+    /// The window goes: what is typed is saved like a field that is left.
+    fn commit_all(&mut self, cx: &mut Context<Self>) {
+        for field in self.fields.keys().copied().collect::<Vec<_>>() {
+            self.commit(field, false, cx);
+        }
+    }
+
+    /// Esc: a text that was typed goes back; with nothing being edited the window closes.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.key_recording.is_some() {
+            return cx.propagate();
+        }
+        let editing = self.fields.iter().find(|(f, s)| s.focus_handle(cx).is_focused(window) && self.saved[f] != self.text(**f, cx)).map(|(f, _)| *f);
+        match editing {
+            Some(field) => {
+                let text = self.saved[&field].clone();
+                self.fill(field, text);
+                cx.notify();
+            }
+            None => window.remove_window(),
+        }
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.key_recording.is_some() {
+            return cx.propagate();
+        }
+        self.commit_all(cx);
+        window.remove_window();
+    }
+
+    /// Opens the config file in the system's editor (made when there is none yet).
+    fn open_config(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.user_file.clone() else { return };
+        if !file.is_file() && store::update(&file, |_| {}).is_err() {
+            return;
+        }
+        cx.open_with_system(&file);
+    }
+
+    fn page(&self, page: Page, cx: &Context<Self>) -> SettingPage {
+        let sections: Vec<SettingGroup> = match page {
+            Page::General => self.general_page(cx),
+            Page::Appearance => self.appearance_page(cx),
+            Page::Canvas => self.canvas_page(cx),
+            Page::Models => self.models_page(cx),
+            Page::Performance => self.performance_page(cx),
+            Page::Python => self.python_page(cx),
+            Page::Plugins => self.plugins_page(cx),
+            Page::Agents | Page::Approvals => self.agents_page(cx),
+            Page::Network => self.network_page(cx),
+            Page::Keys => self.keys_page(cx),
+        };
+        let title = tk::font(tk::TypeRole::NodeTitle);
+        let header = StyleRefinement::default()
+            .border_b_0()
+            .pl(theme::px_space(tk::Space::Xxl))
+            .pt(theme::px_space(tk::Space::Xl))
+            .pr(theme::scaled(tk::prefs::HEADER_BUTTON))
+            .text_size(theme::scaled(title.size))
+            .font_weight(FontWeight(f32::from(title.weight)));
+        SettingPage::new(page.title()).default_open(page.index().page_ix == self.first.index().page_ix).header_style(&header).groups(sections)
     }
 }
 
 impl Render for PrefsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         for (field, text) in std::mem::take(&mut self.refill) {
-            let state = match field {
-                Field::Outputs => &self.outputs,
-                Field::NewFolder => &self.new_folder,
-                Field::Token => &self.token,
-                Field::DownloadDir => &self.download_dir,
-            };
-            state.update(cx, |s, cx| s.set_value(text, window, cx));
+            self.fields[&field].update(cx, |s, cx| s.set_value(text, window, cx));
         }
-        let header = div()
-            .flex()
-            .items_center()
-            .child(div().flex_1().type_role(tk::TypeRole::Title).child("Preferences"))
-            .child(icon_button("prefs-close", Icon::Close, false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(PrefsEvent::Closed))));
-        let status = self.status.clone().map(|(text, ink)| ui::note(text, ink));
-        let body = self.page_body(window, cx);
-        let content = div()
-            .id("prefs-content")
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .pl(theme::px_space(tk::Space::L))
-            .child(body)
-            .children(status);
-        let panel = div()
+        let pages: Vec<SettingPage> = Page::LIST.into_iter().map(|p| self.page(p, cx)).collect();
+        let open = self.user_file.is_some().then(|| {
+            div()
+                .absolute()
+                .top(theme::px_space(tk::Space::L))
+                .right(theme::px_space(tk::Space::Xxl))
+                .child(Button::new("prefs-open-config").label("Open config.toml").outline().small().on_click(cx.listener(|this, _, _, cx| this.open_config(cx))))
+        });
+        div()
             .id("prefs-window")
-            .role(Role::Dialog)
+            .role(Role::Group)
             .aria_label("Preferences")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.record_key(e, cx)))
-            .w(theme::scaled(tk::dock::DIALOG_WIDTH * ui::WIDTH_SCALE))
-            .max_w_full()
-            .h(relative(0.86))
-            .occlude()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .p(theme::px_space(tk::Space::L))
-            .rounded(theme::px_radius(tk::Radius::Large))
-            .bg(theme::color(tk::ColorRole::SurfaceRaised))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .elevation(tk::Elevation::Dialog)
+            .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| this.escape(window, cx)))
+            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, a: &actions::ShowPreferences, window, cx| match this.key_recording {
+                Some(_) => cx.propagate(),
+                None => this.show_page(a.page, window, cx),
+            }))
+            .on_action(cx.listener(|this, _: &actions::Quit, _, cx| match this.key_recording {
+                Some(_) => cx.propagate(),
+                None => cx.emit(PrefsEvent::Quit),
+            }))
+            .relative()
+            .size_full()
+            .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(header)
-            .child(div().flex_1().min_h_0().flex().child(self.sidebar(cx)).child(content));
-        div().absolute().inset_0().flex().items_center().justify_center().bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY))).occlude().child(panel)
+            .type_role(tk::TypeRole::Ui)
+            .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
+            .children(open)
     }
 }

@@ -26,6 +26,9 @@
 !/docs/**/*.png
 !/docs/**/*.jpg
 !/examples/input/*.png
+!/examples/input/*.jpg
+!/python/plugins/*/examples/input/*.png
+!/python/plugins/*/examples/input/*.jpg
 # GPUI shaders compiled for a Windows cross-build (docs/building.md).
 /shaders/
 *.graft-manifest.json

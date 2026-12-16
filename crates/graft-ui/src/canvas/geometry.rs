@@ -4,8 +4,10 @@
 use gpui_kit::*;
 use graft_tokens::{self as tk, Size, Space, TypeRole};
 
-use super::model::{CanvasGraph, CanvasNode, Reroute, Side, Socket, WidgetKind};
+use super::controls::RowAct;
+use super::model::{CanvasGraph, CanvasNode, InputRow, Reroute, RowEdit, Side, Socket, WidgetKind, float_range};
 use super::rows::{self, Span};
+use crate::numeric;
 
 pub fn title_band() -> f32 {
     tk::size(Size::NodeTitleBand)
@@ -88,9 +90,65 @@ pub fn lock_center(node: &CanvasNode) -> Point<f32> {
 /// The reset-to-default button at the right end of a changed input's caption line (shown on hover).
 pub fn reset_rect(node: &CanvasNode, input: usize) -> Option<Bounds<f32>> {
     let row = &node.inputs[input];
-    let span = input_span(node, input).filter(|_| !node.collapsed && row.changed && rows::captioned(row))?;
+    // A part that can go shows its remove button there instead.
+    let span = input_span(node, input).filter(|_| !node.collapsed && row.changed && rows::captioned(row) && !row.port.removable())?;
     let side = tk::size(Size::Icon);
     Some(square(node.pos.x + node.width - row_inset() - side / 2.0, node.pos.y + span.top + rows::first_line(row) / 2.0, side))
+}
+
+/// The row of a port (graph units, the card's whole width): its label line. `None` while it is folded away.
+pub fn row_rect(node: &CanvasNode, side: Side, index: usize) -> Option<Bounds<f32>> {
+    if node.collapsed {
+        return None;
+    }
+    let (top, height) = match side {
+        Side::Output => (rows::body_top() + index as f32 * row_height(), row_height()),
+        Side::Input => (input_span(node, index)?.top, rows::first_line(&node.inputs[index])),
+    };
+    Some(Bounds { origin: point(node.pos.x, node.pos.y + top), size: size(node.width, height) })
+}
+
+/// Hover button `n` of a row, counted from the end away from its socket.
+fn row_button(node: &CanvasNode, side: Side, index: usize, n: f32) -> Option<Bounds<f32>> {
+    let row = row_rect(node, side, index)?;
+    let button = tk::size(Size::Icon);
+    let inset = row_inset() + button / 2.0 + n * (button + tk::space(Space::Xs));
+    let x = if side == Side::Input { node.pos.x + node.width - inset } else { node.pos.x + inset };
+    Some(square(x, row.center().y, button))
+}
+
+/// The remove button of a part or a subgraph socket (shown on hover).
+pub fn remove_rect(node: &CanvasNode, side: Side, index: usize) -> Option<Bounds<f32>> {
+    row_button(node, side, index, 0.0).filter(|_| node.port(side, index).is_some_and(|p| p.removable()))
+}
+
+/// The menu button of a subgraph socket, beside its remove button (shown on hover).
+pub fn more_rect(node: &CanvasNode, side: Side, index: usize) -> Option<Bounds<f32>> {
+    row_button(node, side, index, 1.0).filter(|_| node.port(side, index).is_some_and(|p| p.edit == RowEdit::Socket))
+}
+
+/// What a press at graph point `p` does to a row: its remove or menu button, or the "+" row (clear of its
+/// socket by `reach`, where a wire starts).
+pub fn row_act_at(node: &CanvasNode, ix: u32, p: Point<f32>, reach: f32) -> Option<RowAct> {
+    node.ports().find_map(|(side, i, port)| {
+        let s = Socket { node: ix, side, index: i as u16 };
+        let on = |b: Option<Bounds<f32>>| b.is_some_and(|b| b.contains(&p));
+        let socket = socket_anchor(node, side, i);
+        if on(remove_rect(node, side, i)) {
+            Some(RowAct::Remove(s))
+        } else if on(more_rect(node, side, i)) {
+            Some(RowAct::SocketMenu(s))
+        } else if port.adds().is_some() && on(row_rect(node, side, i)) && (socket.x - p.x).hypot(socket.y - p.y) > reach {
+            Some(RowAct::Add(s))
+        } else {
+            None
+        }
+    })
+}
+
+/// The row (its label line) at graph point `p`.
+pub fn row_at(node: &CanvasNode, p: Point<f32>) -> Option<(Side, usize)> {
+    node.ports().map(|(side, i, _)| (side, i)).find(|(side, i)| row_rect(node, *side, *i).is_some_and(|r| r.contains(&p)))
 }
 
 /// The span of input `input` (`None` while folded away).
@@ -244,8 +302,27 @@ fn span_bounds(node: &CanvasNode, s: Span) -> Bounds<f32> {
     Bounds { origin: point(node.pos.x, node.pos.y + s.top), size: size(node.width, s.height) }
 }
 
-/// A slider's track inside the widget area: the value cell sits at its right.
-pub fn slider_track_span(node: &CanvasNode) -> (f32, f32) {
+/// The width of the number beside a slider: room for the ends of its range and for the value as it shows, so it is
+/// never cut and the track keeps its length while the slider is dragged. `span` is the control's width.
+pub fn slider_number_width(row: &InputRow, span: f32) -> f32 {
+    let Some(WidgetKind::Slider { min, max, step, .. }) = &row.widget else { return tk::size(Size::NodeSliderValue) };
+    let (lo, hi) = float_range(*min, *max);
+    let texts = [numeric::fixed(lo, *step), numeric::fixed(hi, *step), numeric::shown(row.value.as_f64(), *step)];
+    let chars = texts.iter().map(|t| t.chars().count()).max().unwrap_or(0);
+    // The track keeps a third of the row, however long the number is.
+    numeric::text_width(chars).max(tk::size(Size::NodeSliderValue)).min(span * 2.0 / 3.0)
+}
+
+/// The track of slider row `input` inside the widget area: the number sits at its right.
+pub fn slider_track_span(node: &CanvasNode, input: usize) -> (f32, f32) {
     let (left, right) = widget_span(node);
-    (left, right - tk::size(Size::NodeSliderValue) - tk::space(Space::Xs))
+    (left, right - slider_number_width(&node.inputs[input], right - left) - tk::space(Space::Xs))
+}
+
+/// The number beside a slider on a card.
+pub fn slider_number_rect(node: &CanvasNode, input: usize) -> Option<Bounds<f32>> {
+    let row = node.inputs.get(input).filter(|r| rows::captioned(r) && matches!(r.widget, Some(WidgetKind::Slider { .. })))?;
+    let b = input_visible(node, input).then(|| control_rect(node, input))?;
+    let left = b.right() - slider_number_width(row, b.size.width);
+    Some(Bounds::from_corners(point(left, b.top()), b.bottom_right()))
 }

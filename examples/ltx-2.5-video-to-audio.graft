@@ -1,0 +1,327 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a2-ade5-7a1f-99ab-a1c62a9fe79d",
+  "meta": {
+    "title": "LTX-2.5 video to audio",
+    "description": "Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video is input/driving.mp4; pick your own on Load video.",
+    "tags": [
+      "ltx",
+      "video",
+      "audio",
+      "video to audio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "The sound of the scene in the video: footsteps, ambience and anything that moves or speaks, in time with the picture."
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, still frame, watermark, text, distorted audio"
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptyLTXLatent",
+      "inputs": {
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "frames": {
+          "value": 121
+        },
+        "fps": {
+          "value": 24
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_empty": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "title": "Empty parts",
+      "inputs": {
+        "latent": {
+          "from": "n_latent:latent"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideo",
+      "title": "Video",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 121
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "force_fps": {
+          "value": 24
+        },
+        "load_frames": {
+          "value": true
+        }
+      }
+    },
+    "n_venc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "Encode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_video:frames"
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.core@1.0/JoinAVLatent",
+      "inputs": {
+        "video": {
+          "from": "n_venc:latent"
+        },
+        "audio": {
+          "from": "n_empty:audio"
+        }
+      }
+    },
+    "n_part": {
+      "type": "graft.core@1.0/AVPartSampling",
+      "title": "Keep the video",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "part": {
+          "value": "video"
+        },
+        "denoise": {
+          "value": 0
+        },
+        "shift": {
+          "value": 0
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_part:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_join:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_video:frames"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-2.5-video-to-audio"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    }
+  }
+}

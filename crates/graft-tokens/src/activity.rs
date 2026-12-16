@@ -48,15 +48,13 @@ pub const GLOW_ALPHA_HIGH: f32 = 0.7;
 /// Redraw rate while something animates (the glow pulse, an agent highlight fading): the pulse is
 /// one swell per 1.4 s, so 30 frames per second are smooth and half the cost of every vsync.
 pub const REDRAW_INTERVAL: Duration = Duration::from_millis(33);
-/// A node that failed in the last run: a slim Error accent this high along the top of its title band
-/// (the message is in its hover card), never a band under its rows.
-pub const FAIL_ACCENT: f32 = 3.0;
+/// The canvas between a running node's outline and the selection ring around it (screen px).
+pub const SELECTED_GAP: f32 = 2.0;
 /// How long the socket of a required input pulses when a Run is refused for it.
 pub const MISSING_PULSE: Duration = Duration::from_millis(1800);
-/// A queued node is washed with the canvas colour by this share; a skipped one (it never ran) too, with a
-/// dashed outline.
+/// A queued node is washed with the canvas colour by this share; a skipped one (it never ran) too.
 pub const QUEUED_WASH: f32 = 0.38;
-/// A finished or cached node's outline opacity (the running and failed ones are full strength).
+/// How strong a finished or cached node's outline is (every other phase's is full strength).
 pub const SETTLED_EDGE_ALPHA: f32 = 0.55;
 
 /// The in-node progress bar along the bottom of the title band.

@@ -66,17 +66,60 @@ pub fn arch_label(id: &str) -> String {
         "krea2" => "Krea 2".to_owned(),
         "anima" => "Anima".to_owned(),
         "moss" => "MOSS-Image".to_owned(),
+        "wan21" => "Wan 2.1".to_owned(),
+        "wan22" => "Wan 2.2".to_owned(),
+        "h3" => "MiniMax H3".to_owned(),
+        "h3_image" => "MiniMax H3 Image".to_owned(),
+        "ltx2" => "LTX-2".to_owned(),
+        "hunyuan_video15" => "HunyuanVideo 1.5".to_owned(),
+        "whisper" => "Whisper".to_owned(),
         other => other.to_uppercase(),
     };
     let variant = variant.map(|v| match v {
         "klein4b" => "klein 4B".to_owned(),
         "klein9b" => "klein 9B".to_owned(),
-        other => other.to_owned(),
+        other => variant_name(other).unwrap_or(other).to_owned(),
     });
     match variant {
         Some(v) => format!("{family} {v}"),
         None => family,
     }
+}
+
+/// The Wan releases and the speech encoders, as their makers write them.
+fn variant_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "t2v1_3b" => "T2V 1.3B",
+        "t2v14b" => "T2V 14B",
+        "i2v14b" => "I2V 14B",
+        "flf2v14b" => "FLF2V 14B",
+        "magref14b" => "MAGREF 14B",
+        "fun14b" => "Fun 14B",
+        "a14b_t2v" => "2.2 T2V A14B",
+        "a14b_i2v" => "2.2 I2V A14B",
+        "vace1_3b" => "VACE 1.3B",
+        "vace14b" => "VACE 14B",
+        "vace_a14b" => "2.2 VACE Fun A14B",
+        "fun_control_a14b" => "2.2 Fun Control A14B",
+        "fun_camera_a14b" => "2.2 Fun Camera A14B",
+        "fun_control5b" => "Fun Control 5B",
+        "fun_camera5b" => "Fun Camera 5B",
+        "ti2v5b" => "TI2V 5B",
+        "humo17b" => "HuMo 17B",
+        "humo1_7b" => "HuMo 1.7B",
+        "scail2" => "SCAIL-2",
+        "animate" => "2.2 Animate",
+        "animate2" => "2.2 Animate 2",
+        "s2v" => "2.2 S2V",
+        "infinitetalk" => "InfiniteTalk",
+        "wan1_3b" => "1.3B",
+        "wan14b" => "14B",
+        "wan5b" => "5B",
+        "wav2vec2_large" => "wav2vec2 large",
+        "wav2vec2_base" => "wav2vec2 base",
+        "whisper_large" => "Whisper large",
+        _ => return None,
+    })
 }
 
 fn prediction_label(p: &str) -> String {
@@ -129,7 +172,7 @@ impl Row {
         if let Some(sub) = d
             .subtype
             .as_deref()
-            .map(crate::display::words)
+            .map(|s| variant_name(s).map_or_else(|| crate::display::words(s), str::to_owned))
             .filter(|s| arch.as_ref().is_none_or(|a| !a.eq_ignore_ascii_case(s)))
         {
             badges.push(Badge::new(sub, tk::ColorRole::Muted));

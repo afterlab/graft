@@ -1,0 +1,361 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1b4-9d3e-7c60-8a17-4f2b6c9e0d53",
+  "meta": {
+    "title": "MiniMax H3 depth ControlNet",
+    "description": "MiniMax H3 text to video with sound following a depth video through the MiniMax H3 Fun ControlNet Union 2.0 patch: the depth map of input/source.png (Depth Anything 3) moved by its own depth for a 124-frame dolly-in (Parallax) as the control frames, encoded by the H3 video VAE (Apply control patch, strength 0.8); 640x384, 124 frames at 24 fps (5.2 s) with stereo 32 kHz sound, 20 steps at CFG 1. The depth video is saved beside the clip.",
+    "tags": [
+      "h3",
+      "video",
+      "audio",
+      "controlnet",
+      "fun-union",
+      "depth",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.control": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "title": "MiniMax H3 model (T2VA / FL2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A red fox stands in fresh snow in a pine forest at dawn, its breath steaming; the camera slowly moves towards it. Soft wind in the branches, snow settling, a distant crow."
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "inputs": {
+        "width": {
+          "value": 640
+        },
+        "height": {
+          "value": 384
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (20 steps, one pass)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_control:positive"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "h3-fun-controlnet"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_img": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Still",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_depth0": {
+      "type": "graft.control@1.0/DepthMapDA3",
+      "title": "Depth of the still",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "near_white": {
+          "value": true
+        }
+      }
+    },
+    "n_px": {
+      "type": "graft.utils@1.0/ParallaxVideo",
+      "title": "Depth video (the map moved by its own depth)",
+      "inputs": {
+        "image": {
+          "from": "n_depth0:map"
+        },
+        "depth": {
+          "from": "n_depth0:map"
+        },
+        "move": {
+          "value": "dolly in"
+        },
+        "amount": {
+          "value": 0.25
+        },
+        "frames": {
+          "value": 124
+        },
+        "fps": {
+          "value": 24
+        },
+        "easing": {
+          "value": "smooth"
+        },
+        "loop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_px:video"
+        }
+      }
+    },
+    "n_control": {
+      "type": "graft.core@1.0/ApplyControlPatch",
+      "title": "Control patch (control video)",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "patch": {
+          "value": {
+            "name": "*fun_controlnet_union_2.0*",
+            "kind": "model_patch",
+            "arch": "h3"
+          }
+        },
+        "image": {
+          "from": "n_frames:images"
+        },
+        "strength": {
+          "value": 0.8
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "resize": {
+          "value": "crop"
+        }
+      }
+    },
+    "n_savedepth": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_px:video"
+        },
+        "filename_prefix": {
+          "value": "h3-fun-controlnet-depth"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

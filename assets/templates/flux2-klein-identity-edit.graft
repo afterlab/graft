@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000204",
   "meta": {
-    "title": "FLUX.2 klein identity by editing",
+    "title": "FLUX.2 klein edit that keeps the person",
     "description": "Keep a person from one picture and change the rest by prompt with klein multi-reference editing: picture 1 (the person) and picture 2 (an outfit, a place or a style) become references 1 and 2; the prompt names them as image 1 and image 2. 4 steps at CFG 1.",
     "tags": [
       "flux2",

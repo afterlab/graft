@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f35bce3e-eb7e-409e-9313-3cfbcc0289f6",
   "meta": {
-    "title": "Krea 2 Raw at CFG 7 with APG",
+    "title": "Krea 2 Raw text to image with APG at a high CFG",
     "description": "Krea 2 Raw, 28 steps at a high CFG of 7 with APG (adaptive projected guidance: eta 0, norm cap 5, momentum -0.5) on the model, which keeps colours and contrast from burning; fixed seed 42. Bypass the APG node to compare.",
     "tags": [
       "krea-2",
@@ -406,25 +406,25 @@
         "n_pos": {
           "pos": [
             350,
-            150
+            275
           ]
         },
         "n_neg": {
           "pos": [
             350,
-            350
+            525
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            550
+            750
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            750
+            1075
           ]
         },
         "n_base": {

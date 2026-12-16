@@ -162,7 +162,11 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 - **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
   `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
-  audio-video) is handed to `graft_core.sampling.state.sample_parts`. The sampled latent comes back on the CPU.
+  audio-video) is handed to `graft_core.sampling.state.sample_parts`: one ModelSampling and sigma schedule per part (the
+  descriptor's `sampling.per_part.<name>`, the family's `SamplingDefaults.per_part`), a shared step index, one network call
+  per step with `x_in` / `t` as `PartState`s (returns a dict per part), per-part denoise (node `AVPartSampling`) and noise
+  masks (`LatentValue.part_masks`; a part at denoise 0 or mask 0 is given clean at model time 0 and kept); part k > 0
+  draws its noise from `state.part_seed(seed, k)`. Nodes: `SplitAVLatent`, `JoinAVLatent`, `EmptyAVLatent` (`CN/latent/av`). The sampled latent comes back on the CPU.
 - **Flow shift modes** (`SamplingDefaults.shift` or a descriptor's `sampling.shift`): `none`, `fixed{mu}`,
   `dynamic{base_shift, max_shift, base_seq, max_seq, terminal}` (mu linear in `family.latent.token_count`),
   `empirical{fn: flux2}`, `shift{shift}` (Wan / SD3 sigma shift), `sigmas{list}` (a saved schedule that replaces the
@@ -201,6 +205,32 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,
   `index` i+1, `flux2` 10+10i, `qwen` frame i+1), and read layouts with `layout(refs)` (`{id, desc, src_bbox, tgt_bbox}`).
 
+## 6a. Video pipeline (`CN/video`)
+
+- **Frame counts.** `video.frames` reads both rule forms, `an+b` (Wan, Hunyuan `4n+1`, LTX `8n+1`) and
+  `an+b->cn+d` (H3 `17n+5->5n+2`): `valid_frames(layout, n, down|up|nearest)`, `latent_frames`, `pixel_frames`,
+  `valid_latents`, `latent_index(layout, frame)` and `frames_for_seconds`. Node `VideoLength`.
+- **Video values.** `VideoFromFrames(images, fps, audio?)`, `VideoFrames(video) -> images, fps, frame_count, audio,
+  has_audio` (silence when the clip has none), `ResampleFps` (drop / repeat, duration kept). Audio is fitted to the
+  frames by sample count, `round(frames * rate / fps)` at its own rate (`nodes.fit_audio`); graft.media saves it.
+- **Video VAE nodes.** `VAEEncodeVideo` / `VAEDecodeVideo` pass `[1, 3, F, H, W]` to the VAE registry's
+  `encode` / `decode` (frames cut to the VAE layout's rule, sides to its multiple; the latent keeps the clip's fps).
+  `memory_mode` and `chunk` (latent frames per time chunk) are passed to VAEs whose functions take them.
+  `tiling.temporal_run(fn, total, tile=, overlap=, span_frames=)` is the overlapping temporal tile runner for VAEs that
+  carry no state between chunks (outputs blended along time); causal VAEs use `causal_chunks` / `causal_run`.
+- **Frame guides.** `FrameGuide` builds `Opaque<graft.core.frame_guides>` (`guides.FrameGuides`: media, frame index,
+  negative from the end, strength, role keyframe | reference | control). A family maps them with
+  `guides.register_guide_mapper(family, fn(mapped, layout, frames, **kw))`; `map_guides(arch, guides, frames)` resolves
+  indexes to `MappedGuide` (pixel frame, latent frame, latent frames covered) and returns the family's result, else a
+  `GuideMap`.
+- **Context windows.** Node `ContextWindows` adds the sampler hook `context_windows` (window and overlap in pixel
+  frames, uniform or looped, pyramid / linear / flat fuse, optional causal anchor). Per window the hook slices the
+  latent, per-token time, 5-D extras whose third dim is the latent's frame count, and any extras value with a
+  `window(indices)` method; the weighted sum lives on the CPU and returns to the device once per call.
+- **Chained segments.** `segments.plan_segments(total, length, carry, layout)`, `register_segment_hook(id, factory)`
+  and `run_segments(plan, hook, blend=)`: a family's generator gets each segment and the previous segment's last
+  `carry` frames; the driver stitches (carried frames dropped or cross-faded).
+
 ## 7. Checks (`graft_core_dev`, dev only)
 
 `python -m graft_core_dev.check_family <family>` (docs/porting-a-model.md §11): tiny writers (safetensors, fp8, GGUF
@@ -210,5 +240,8 @@ dry loads, every `dev/**/checks/*.py`, and `graft validate` on the family's exam
 `python -m graft_core_dev.text_check [encoder files...]`: the text runtime's CPU check (tokenizer golden ids and chat
 templates, tiny encoders of every family in every layout and fp8 against a plain transformers forward bit for bit,
 truncation, pre-norm, batching, post modes, LoadTextEncoder in-process, dry loads of the given headers).
+`python -m graft_core_dev.checks.stream_devices`: encoders, language models and VAEs on a stand-in card
+(`graft_core_dev.tiny.fake_cuda`, no GPU needed), whole and streamed with all, some and no blocks resident, against the
+plain CPU run bit for bit.
 `python -m graft_core_dev.tiny.legacy --save|--compare` hashes tiny SDXL and FLUX.1 chains (EmptyLatent, Sampler,
 SamplerAdvanced, LatentUpscale, VAE encode / decode, inpaint) for changes that must keep those outputs identical.

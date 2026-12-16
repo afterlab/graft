@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a10",
   "meta": {
-    "title": "SDXL v-pred portrait: LoRAs, wildcards, hires fix, detail, tiled upscale, LUT",
+    "title": "SDXL v-prediction portrait, every step up to the final upscale",
     "description": "Reference workflow for the contracts. Model names are placeholders.",
     "tags": ["sdxl", "v-pred", "example"],
     "recipe": {

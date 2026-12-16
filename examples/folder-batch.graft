@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b03",
   "meta": {
-    "title": "Folder batch: image to image over every picture of a folder",
+    "title": "SDXL image to image over a folder of pictures",
     "description": "Loads every picture of the input folder as a list, scales each to a 1024 longest side (a multiple of 16) and refines it with SDXL image to image through Map, then saves the results.",
     "tags": [
       "sdxl",

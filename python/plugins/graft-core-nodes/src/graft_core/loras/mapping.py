@@ -3,7 +3,9 @@
 `plan_file` turns every adapter group into `Planned` placements: the live module(s) it changes and, for a fused
 source (a reference `qkv` feeding `to_q`/`to_k`/`to_v`), the adapter rows each one takes. Anything that does
 not fit (no module of that name, a shape that disagrees, an adapter kind we do not implement, a key of no
-known scheme) is listed in the `MappingReport`; a report that is not `ok` is never applied.
+known scheme) is listed in the `MappingReport`; a report that is not `ok` is never applied. Adapters for names the
+family declares absent (`ComponentIndex.absent`: a module this variant does not have, a parameter LoRA cannot
+reach) are skipped and listed under `ignored` with the reason; they do not make the report fail.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ class MappingReport:
     unsupported: list[tuple[str, str]] = field(default_factory=list)
     shape_errors: list[str] = field(default_factory=list)
     stray_keys: list[str] = field(default_factory=list)
+    ignored: list[tuple[str, str]] = field(default_factory=list)  # (adapter, why): names the family declares absent, skipped
 
     @property
     def ok(self) -> bool:
@@ -62,6 +65,9 @@ class MappingReport:
                 f"stray keys {len(self.stray_keys)}")
         if self.skipped:
             text += "; for the other input: " + ", ".join(f"{k} {v}" for k, v in sorted(self.skipped.items()))
+        if self.ignored:
+            why = Counter(w for _n, w in self.ignored)
+            text += "; not applied: " + ", ".join(f"{n} ({w})" for w, n in sorted(why.items()))
         return text
 
     def problems(self, limit: int = 12) -> list[str]:
@@ -107,7 +113,11 @@ def plan_file(tensors: Mapping[str, torch.Tensor], metadata: Mapping[str, object
 def _place(group: Group, adapter: Adapter, index: TargetIndex, report: MappingReport, style: str = "default") -> list[Placement] | None:
     source = index.resolve(group.namespace, group.path, style)
     if source is None:
-        report.unmatched.append(group.name)
+        why = index.absent(group.namespace, group.path)
+        if why is not None:
+            report.ignored.append((group.name, why))
+        else:
+            report.unmatched.append(group.name)
         return None
     shape = adapter.delta_shape
     out, cols = shape[0], math.prod(shape[1:])

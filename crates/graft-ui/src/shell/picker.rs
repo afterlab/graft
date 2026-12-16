@@ -2,21 +2,7 @@ use super::*;
 use crate::canvas::ModelName;
 
 impl Shell {
-    /// Open (or close) the Models dialog, a floating window you can drag a model out of.
-    pub fn show_models(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.models_open = open;
-        if open {
-            self.panels
-                .models()
-                .update(cx, |panel, cx| panel.request_focus(cx));
-        } else {
-            // The dialog's focus handle goes away with it: put focus back so shortcuts keep working.
-            self.focus_canvas(window, cx);
-        }
-        cx.notify();
-    }
-
-    /// Open the Models window on one model.
+    /// Show one model in the Models panel.
     pub(super) fn show_model_info(
         &mut self,
         model: &ModelName,
@@ -26,7 +12,7 @@ impl Shell {
         self.panels
             .models()
             .update(cx, |panel, cx| panel.show_model(model, window, cx));
-        self.show_models(true, window, cx);
+        self.show_panel(PanelKind::Models, window, cx);
     }
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
@@ -81,7 +67,7 @@ impl Shell {
                         this.close_picker(window, cx);
                         this.show_model_info(&ModelName::Path(path.clone()), window, cx);
                     }
-                    ModelsEvent::AddLoader(_) => {}
+                    ModelsEvent::AddLoader(_) | ModelsEvent::Unload(..) => {}
                 }
             },
         ));
@@ -122,11 +108,17 @@ impl Shell {
                 .bridge
                 .update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins => self.install_missing_plugins(window, cx),
-            CanvasEvent::WorkflowsChanged => cx.notify(),
-            CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
+            CanvasEvent::WorkflowsChanged => {
+                self.tabs_changed(cx);
+                cx.notify();
+            }
+            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), window, cx),
             CanvasEvent::PathUsed { path, title } => self
                 .start
                 .update(cx, |start, cx| start.remember(path, title, cx)),
+            CanvasEvent::FilesMoved { from, to } => self
+                .start
+                .update(cx, |start, cx| start.files_moved(from, to, cx)),
             CanvasEvent::WorkflowOpened { graph, title } => {
                 self.check_workflow_plugins(graph.clone(), title.clone(), cx)
             }

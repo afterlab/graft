@@ -9,21 +9,21 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | Command | Where in the app |
 |---|---|
 | `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
-| `graft run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `--count` is the widget's count (Run > Run Count). The widget's Stop, Run > Cancel Run (Ctrl+.) or Esc on the canvas stops it. `--attach` is the app itself. |
+| `graft run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `--count` is the widget's count (the number field; Run > Run Count…). The widget's Stop, Run > Cancel Run (Ctrl+.) or Esc on the canvas stops it. `--attach` is the app itself. |
 | `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
-| `graft mcp` | Preferences > Agents (MCP): the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
+| `graft mcp` | Preferences > Agents and Approvals: the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
 | `graft nodes describe` | The hover card of a node type in the palette, and of a placed node (ports, types, defaults). |
-| `graft models list` | Window > Models… (Ctrl+5) and the model picker of a loader node. |
-| `graft models scan` | Automatic: model folders are watched and rescanned when they change; Window > Models… has Rescan. |
-| `graft models hash` | Automatic: files are hashed in the background; Window > Models… shows each file's SHA-256 with Copy hash. |
-| `graft models declared` | Window > Models… lists the models plugins declare, with size, source, licence and whether they are installed. |
-| `graft models download` | Window > Models… Download on a declared model; a refused Run offers Download… for a missing declared model. |
-| `graft models cancel` | Cancel on the download card. |
-| `graft models token` | Preferences > Models: Save Token, Clear Token and whether one is stored (OS keychain only). |
-| `graft env status` | Preferences > Python lists every environment with its state; the status bar shows "Set up Python" or progress. |
+| `graft models list` | The Models panel (Ctrl+5) and the model picker of a loader node. |
+| `graft models scan` | Automatic: model folders are watched and rescanned when they change; the ⋮ menu of the Models panel has Rescan. |
+| `graft models hash` | Automatic: files are hashed in the background; a model's details in the Models panel show its SHA-256 with Copy hash. |
+| `graft models declared` | The Models panel lists the models plugins declare that are not installed, with size, source and licence, under Available to download. |
+| `graft models download` | The Models panel: Download on a declared model; a refused Run offers Download… for a missing declared model. |
+| `graft models cancel` | Cancel under Downloads in the Models panel. |
+| `graft models token` | Preferences > Models: Hugging Face token with Save, Clear and whether one is stored (OS keychain only). |
+| `graft env status` | Preferences > Python and Media lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
-| `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
+| `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |
@@ -37,7 +37,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft plugin update` | Window > Plugins… > Update on an installed plugin. |
 | `graft plugin remove` | Window > Plugins… > Remove on an installed plugin. |
 | `graft plugin gc` | Window > Plugins… > Remove unused versions…. |
-| `graft plugin reload` | Window > Reload Plugins (Ctrl+Shift+R); Preferences > Plugins > Reload Plugins. |
+| `graft plugin reload` | Window > Reload Plugins (Ctrl+Shift+R); Preferences > Plugins > Reload. |
 
 ## MCP tools
 
@@ -45,19 +45,19 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 |---|---|
 | `search_nodes` | The Add Node palette's search. |
 | `describe_node` | The hover card of a node type in the palette, and of a placed node. |
-| `list_documents` | The workflow tabs (and the overflow list at the end of the tab row). |
+| `list_documents` | The workflow tabs (and the list of all tabs at the end of the row when they do not fit), Ctrl+Tab. |
 | `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
-| `edit_graph` | Editing on the canvas: add, connect, set values, move, group, delete (an agent's edits appear live and share the undo history). |
+| `edit_graph` | Editing on the canvas: add, connect, set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
-| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (Run > Run Count), and Run > Run Until Cancelled keeps going. |
+| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Cancelled keeps going. |
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
 | `cancel_job` | The Run widget's Stop, Run > Cancel Run (Ctrl+.), Esc on the canvas, Cancel in the Queue panel. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
-| `close_document` | The tab's close button, File > Close Workflow (Ctrl+W). |
-| `set_active_document` | Clicking a tab, Ctrl+Tab and Ctrl+Shift+Tab. |
+| `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
+| `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
 | `list_plugins` | Window > Plugins…. |
 | `reload_plugins` | Window > Reload Plugins. |
@@ -67,6 +67,6 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `check_plugins` | Opening a workflow checks the plugins it records and shows the install prompt when one is missing. |
 | `install_plugin` | Window > Plugins… > Add from git, then Install. |
 | `sync_plugins` | The missing-plugins prompt's Install. |
-| `list_models` | Window > Models… (Ctrl+5) and the model picker of a loader node. |
-| `list_declared_models` | Window > Models…: the declared models section. |
-| `download_models` | Window > Models… > Download. |
+| `list_models` | The Models panel (Ctrl+5) and the model picker of a loader node. |
+| `list_declared_models` | The Models panel: Available to download. |
+| `download_models` | The Models panel > Download. |

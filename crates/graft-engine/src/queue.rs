@@ -14,13 +14,12 @@ use crate::{
 use graft_compile::{Body, ExecTarget, Plan, PlanNode};
 use graft_types::{ConstValue, ModelRef};
 use std::{
-    collections::BTreeMap,
-    future::Future,
+    cmp::Reverse,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
-    task::Poll,
     time::Instant,
 };
-use tokio::sync::OwnedSemaphorePermit;
+use tokio::sync::oneshot;
 
 fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
     crate::lock(&state.snap).status = status;
@@ -41,6 +40,7 @@ pub(crate) fn finish_unstarted(
 ) {
     crate::lock(&state.snap).error = error.clone();
     set_status(inner, state, status);
+    inner.retire(state);
     inner.events.send(RunEvent::JobFinished {
         job: state.id.clone(),
         status,
@@ -55,55 +55,114 @@ fn pop(inner: &Inner) -> Option<Queued> {
     Some(q.remove(best))
 }
 
-/// Where to put a waiting job in the queue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueueMove {
-    /// First to run among the jobs of its priority.
-    Front,
-    /// One place earlier.
-    Up,
-    /// One place later.
-    Down,
+/// A compiled job that waits for the worker slot.
+struct Waiting {
+    job: JobId,
+    priority: i32,
+    seq: u64,
+    start: oneshot::Sender<Slot>,
+}
+
+/// The worker slot, one for all jobs with worker nodes, and the compiled jobs that wait for it. It goes to the
+/// first in the queue's order, which can still change while they wait.
+#[derive(Default)]
+pub(crate) struct Turns(Mutex<State>);
+
+#[derive(Default)]
+struct State {
+    busy: bool,
+    waiting: Vec<Waiting>,
+}
+
+/// The worker slot in the hands of a job; dropped, it goes to the next one.
+pub(crate) struct Slot(Arc<Turns>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        crate::lock(&self.0.0).busy = false;
+        self.0.call_next();
+    }
+}
+
+impl Turns {
+    /// Takes a place among the waiting jobs; the slot comes through the receiver.
+    fn join(self: &Arc<Self>, job: JobId, priority: i32, seq: u64) -> oneshot::Receiver<Slot> {
+        let (start, slot) = oneshot::channel();
+        crate::lock(&self.0).waiting.push(Waiting {
+            job,
+            priority,
+            seq,
+            start,
+        });
+        self.call_next();
+        slot
+    }
+
+    /// A job was cancelled while it waited.
+    fn leave(&self, job: &JobId) {
+        crate::lock(&self.0).waiting.retain(|w| w.job != *job);
+    }
+
+    fn call_next(self: &Arc<Self>) {
+        let mut state = crate::lock(&self.0);
+        if state.busy {
+            return;
+        }
+        let order = |&i: &usize| (Reverse(state.waiting[i].priority), state.waiting[i].seq);
+        let Some(first) = (0..state.waiting.len()).min_by_key(order) else {
+            return;
+        };
+        let next = state.waiting.swap_remove(first);
+        state.busy = true;
+        drop(state);
+        // A job cancelled just now does not take it: the slot drops and goes to the one after.
+        drop(next.start.send(Slot(self.clone())));
+    }
+}
+
+/// Puts `first` in that order before the other jobs of one priority, by handing out their sequence numbers
+/// again.
+fn reorder(mut jobs: Vec<(&JobId, &mut u64)>, first: &HashMap<&JobId, usize>) {
+    jobs.sort_by_key(|(id, seq)| (first.get(*id).copied().unwrap_or(usize::MAX), **seq));
+    let mut slots: Vec<u64> = jobs.iter().map(|(_, seq)| **seq).collect();
+    slots.sort_unstable();
+    for ((_, seq), slot) in jobs.into_iter().zip(slots) {
+        *seq = slot;
+    }
 }
 
 impl Runtime {
-    /// The jobs still waiting to be taken from the queue, in the order they will be taken.
+    /// The jobs that wait for their turn (compiled already or not), in the order they will be taken.
     pub fn queued(&self) -> Vec<JobId> {
         let q = crate::lock(&self.inner.queue);
-        let mut order: Vec<&Queued> = q.iter().collect();
-        order.sort_by_key(|j| (std::cmp::Reverse(j.state.priority), j.seq));
-        order.into_iter().map(|j| j.state.id.clone()).collect()
+        let turns = crate::lock(&self.inner.turns.0);
+        let mut order: Vec<(i32, u64, &JobId)> = q
+            .iter()
+            .map(|j| (j.state.priority, j.seq, &j.state.id))
+            .chain(turns.waiting.iter().map(|w| (w.priority, w.seq, &w.job)))
+            .collect();
+        order.sort_by_key(|(priority, seq, _)| (Reverse(*priority), *seq));
+        order.into_iter().map(|(_, _, id)| id.clone()).collect()
     }
 
-    /// Moves a waiting job among the waiting jobs of its priority (the order inside a priority is the
-    /// jobs' sequence numbers, so the numbers are handed out again in the new order). False when the
-    /// job is not waiting any more or is already at that end.
-    pub fn move_queued(&self, job: &JobId, to: QueueMove) -> bool {
+    /// Puts these waiting jobs at the front of the queue, in the order given; the others follow as they were. A
+    /// job of a higher priority still runs before one of a lower priority.
+    pub fn run_first(&self, jobs: &[JobId]) {
+        let first: HashMap<&JobId, usize> = jobs.iter().zip(0..).collect();
         let mut q = crate::lock(&self.inner.queue);
-        let Some(me) = q.iter().position(|j| &j.state.id == job) else {
-            return false;
-        };
-        let prio = q[me].state.priority;
-        let mut group: Vec<usize> = (0..q.len())
-            .filter(|&i| q[i].state.priority == prio)
-            .collect();
-        group.sort_by_key(|&i| q[i].seq);
-        let slots: Vec<u64> = group.iter().map(|&i| q[i].seq).collect();
-        let at = group.iter().position(|&i| i == me).unwrap_or(0);
-        let target = match to {
-            QueueMove::Front => 0,
-            QueueMove::Up => at.saturating_sub(1),
-            QueueMove::Down => (at + 1).min(group.len() - 1),
-        };
-        if target == at {
-            return false;
+        let mut turns = crate::lock(&self.inner.turns.0);
+        let mut by_priority: BTreeMap<i32, Vec<(&JobId, &mut u64)>> = BTreeMap::new();
+        for Queued { state, seq, .. } in q.iter_mut() {
+            let group = by_priority.entry(state.priority).or_default();
+            group.push((&state.id, seq));
         }
-        let item = group.remove(at);
-        group.insert(target, item);
-        for (i, seq) in group.into_iter().zip(slots) {
-            q[i].seq = seq;
+        for w in turns.waiting.iter_mut() {
+            let group = by_priority.entry(w.priority).or_default();
+            group.push((&w.job, &mut w.seq));
         }
-        true
+        for group in by_priority.into_values() {
+            reorder(group, &first);
+        }
     }
 }
 
@@ -112,7 +171,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         let wake = inner.queue_wake.notified();
         tokio::pin!(wake);
         wake.as_mut().enable();
-        let Some(Queued { spec, state, .. }) = pop(&inner) else {
+        let Some(Queued { spec, state, seq }) = pop(&inner) else {
             wake.await;
             continue;
         };
@@ -171,57 +230,44 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         if let Some(seeds) = crate::lock(&inner.seeds).clone() {
             seeds.commit(&plan.graph_id, &plan.seeds);
         }
-        let slot = if needs_worker(&inner, &plan, spec.cache) {
+        // The job takes its place here, so the dispatcher goes on to the jobs behind it: a Rust-only job
+        // behind a waiting worker job starts at once.
+        let turn = needs_worker(&inner, &plan, spec.cache).then(|| {
             set_status(&inner, &state, JobStatus::Queued);
-            Slot::wait(&inner).await
-        } else {
-            Slot::Free(None)
-        };
+            inner.turns.join(state.id.clone(), state.priority, seq)
+        });
         let bits = Bits {
             cache: spec.cache,
             input_dir: spec.input_dir,
+            outputs_dir: spec.outputs_dir,
         };
-        tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
+        tokio::spawn(start_job(inner.clone(), state, plan, bits, turn));
     }
 }
 
-type Acquire = std::pin::Pin<
-    Box<dyn Future<Output = Result<OwnedSemaphorePermit, tokio::sync::AcquireError>> + Send>,
->;
-
-/// The worker slot of a job: held already (or not needed), or a place in the slot's FIFO queue.
-enum Slot {
-    Free(Option<OwnedSemaphorePermit>),
-    Waiting(Acquire),
-}
-
-impl Slot {
-    /// Polls the acquire once: that takes the job's place in the semaphore's FIFO queue now, so worker
-    /// jobs keep their queue order while the dispatcher goes on to the jobs behind them (a Rust-only
-    /// job behind a waiting worker job starts at once). The job's own task waits for the rest.
-    async fn wait(inner: &Inner) -> Self {
-        let mut acquire: Acquire = Box::pin(inner.gpu_jobs.clone().acquire_owned());
-        match std::future::poll_fn(|cx| Poll::Ready(acquire.as_mut().poll(cx))).await {
-            Poll::Ready(p) => Slot::Free(p.ok()),
-            Poll::Pending => Slot::Waiting(acquire),
-        }
-    }
-}
-
-/// Waits for the worker slot (cancel ends the job unstarted), then runs the job.
-async fn start_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits, slot: Slot) {
-    let permit = match slot {
-        Slot::Free(p) => p,
-        Slot::Waiting(acquire) => tokio::select! {
-            p = acquire => p.ok(),
-            () = state.cancel.wait() => None,
+/// Waits for its turn when the job needs the worker slot (cancel ends the job unstarted), then runs the job.
+async fn start_job(
+    inner: Arc<Inner>,
+    state: Arc<JobState>,
+    plan: Plan,
+    bits: Bits,
+    turn: Option<oneshot::Receiver<Slot>>,
+) {
+    let slot = match turn {
+        None => None,
+        Some(turn) => tokio::select! {
+            slot = turn => slot.ok(),
+            () = state.cancel.wait() => {
+                inner.turns.leave(&state.id);
+                None
+            }
         },
     };
     if state.cancel.is_set() {
         finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
         return;
     }
-    run_job(inner, state, plan, bits, permit).await;
+    run_job(inner, state, plan, bits, slot).await;
 }
 
 fn uses_workers(nodes: &[PlanNode], regions: &[graft_compile::Region]) -> bool {
@@ -258,6 +304,7 @@ fn needs_worker(inner: &Inner, plan: &Plan, cache: CacheMode) -> bool {
 struct Bits {
     cache: CacheMode,
     input_dir: Option<std::path::PathBuf>,
+    outputs_dir: Option<std::path::PathBuf>,
 }
 
 fn walk<'a>(
@@ -330,7 +377,7 @@ async fn run_job(
     state: Arc<JobState>,
     plan: Plan,
     bits: Bits,
-    permit: Option<OwnedSemaphorePermit>,
+    slot: Option<Slot>,
 ) {
     set_status(&inner, &state, JobStatus::Running);
     let manifest = initial_manifest(&inner, &plan, &state.id);
@@ -348,13 +395,12 @@ async fn run_job(
         cache: bits.cache,
         banks,
         input_dir: bits.input_dir,
+        outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),
         started: Instant::now(),
         background: Mutex::default(),
-        unkept: Mutex::default(),
-        kept: Mutex::default(),
     });
     let Plan {
         nodes,
@@ -380,8 +426,12 @@ async fn run_job(
     for t in background {
         let _ = t.await;
     }
-    job.release_unkept().await;
-    drop(permit);
+    // Before the next job starts: what this one made and no cache keeps goes, and the cache is back within
+    // its limits.
+    root.finish();
+    drop(root);
+    inner.results_changed();
+    drop(slot);
     let records = outputs::finish(&job);
     let error = crate::lock(&state.snap).error.clone();
     let status = match (&error, &result) {
@@ -436,6 +486,7 @@ async fn run_job(
         s.eta_ms = None;
     }
     set_status(&inner, &state, status);
+    inner.retire(&state);
     let error = crate::lock(&state.snap).error.clone();
     inner.events.send(RunEvent::JobFinished {
         job: state.id.clone(),
@@ -443,4 +494,49 @@ async fn run_job(
         outputs: records,
         error,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(name: &str) -> JobId {
+        JobId(name.into())
+    }
+
+    #[test]
+    fn the_slot_goes_to_the_first_in_the_changed_order() {
+        let turns = Arc::new(Turns::default());
+        let mut ready: Vec<_> = ["a", "b", "c", "d"]
+            .iter()
+            .zip(0..)
+            .map(|(name, seq)| (*name, turns.join(job(name), 0, seq)))
+            .collect();
+        let mut urgent = turns.join(job("urgent"), 1, 9);
+        let (_, mut first) = ready.remove(0);
+        let running = first.try_recv().expect("the slot was free");
+        assert!(urgent.try_recv().is_err(), "one job at a time");
+
+        // "b" is cancelled, "d" moves before "c".
+        turns.leave(&job("b"));
+        ready.remove(0);
+        let (d, c) = (job("d"), job("c"));
+        let first = HashMap::from([(&d, 0), (&c, 1)]);
+        let mut state = crate::lock(&turns.0);
+        let same = state.waiting.iter_mut().filter(|w| w.priority == 0);
+        reorder(same.map(|w| (&w.job, &mut w.seq)).collect(), &first);
+        drop(state);
+
+        drop(running);
+        let running = urgent.try_recv().expect("a higher priority is first");
+        drop(running);
+        let (_, mut d) = ready.pop().expect("d");
+        let (_, mut c) = ready.pop().expect("c");
+        assert!(c.try_recv().is_err());
+        let running = d.try_recv().expect("then the one moved up");
+        // "c" goes away without a word: the slot is not lost.
+        drop(c);
+        drop(running);
+        assert!(!crate::lock(&turns.0).busy);
+    }
 }

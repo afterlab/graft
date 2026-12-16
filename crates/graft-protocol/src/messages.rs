@@ -70,6 +70,8 @@ pub enum WorkerMsg {
     },
     Progress(Progress),
     Preview(Preview),
+    /// A piece of audio a node produced while it runs (streamed playback, `ctx.audio_chunk`).
+    AudioChunk(AudioChunk),
     Log(LogLine),
     Result {
         task: TaskId,
@@ -174,6 +176,9 @@ pub struct WorkerSettings {
     pub vram_budget_bytes: Option<u64>,
     #[serde(default)]
     pub ram_budget_bytes: Option<u64>,
+    /// Available system memory below which idle models leave RAM before another one comes in.
+    #[serde(default)]
+    pub ram_keep_free_bytes: Option<u64>,
     /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
     pub memory_mode: String,
     /// `sdpa` (default).
@@ -215,6 +220,9 @@ pub struct Execute {
     pub preview: PreviewSpec,
     #[serde(default)]
     pub hints: ExecHints,
+    /// The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.
+    #[serde(default)]
+    pub outputs_dir: Option<String>,
     /// Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
     #[serde(default)]
     pub sink: Option<SinkCtx>,
@@ -228,6 +236,9 @@ pub struct PreviewSpec {
     pub enabled: bool,
     pub max_side: u32,
     pub min_interval_ms: u32,
+    /// `latent_rgb` | `taesd` | `none`; empty: the method the worker started with.
+    #[serde(default)]
+    pub method: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
@@ -288,6 +299,19 @@ pub struct Preview {
     pub rgb: Vec<u8>,
 }
 
+/// A piece of audio produced while a task runs: `channels` interleaved little-endian f32 samples at
+/// `sample_rate`, in order per `port`. The host plays or stores it; a task may send none.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AudioChunk {
+    pub task: TaskId,
+    pub port: PortName,
+    pub sample_rate: u32,
+    pub channels: u32,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "BinaryData")]
+    pub pcm: Vec<u8>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LogLine {
     pub level: String,
@@ -305,6 +329,29 @@ pub struct TaskStats {
     pub peak_vram_bytes: Option<u64>,
     #[serde(default)]
     pub memory_mode: Option<String>,
+    /// What the resident values this task made hold, and the inputs whose size it changed (a clip that
+    /// read its frames). The host bounds its result cache by these numbers.
+    #[serde(default)]
+    pub sizes: Vec<ValueSize>,
+}
+
+/// The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to
+/// are not part of it (`ModelState` lists those).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ValueSize {
+    pub id: ValueId,
+    pub parts: Vec<MemPart>,
+}
+
+/// One tensor storage or buffer. Values that share it name the same `storage`, so it counts once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct MemPart {
+    /// A number the worker gives the storage for as long as a resident value uses it.
+    pub storage: u64,
+    pub bytes: u64,
+    /// On the accelerator instead of in RAM.
+    #[serde(default)]
+    pub vram: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

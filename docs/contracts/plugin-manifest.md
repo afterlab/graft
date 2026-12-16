@@ -93,7 +93,8 @@ No category holds more than about 15 nodes directly. Every model loader declares
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 
-`slider {log}`, `number`, `text`, `prompt` (multiline with weight-syntax highlighting), `select`
+`slider {log}`, `number`, `text` (one line; several when `constraints.multiline` is set or the value has line breaks or
+tabs, which are always kept), `prompt` (multiline with weight-syntax highlighting), `select`
 (from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
@@ -103,7 +104,8 @@ increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: t
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
-playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
+playback), `folder {}` (on the `String` input `folder` of an output node: the folder it saves into, a path field with the
+folder dialog; empty = the job's outputs folder, which the field shows), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a

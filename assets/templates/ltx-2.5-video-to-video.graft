@@ -1,0 +1,601 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "613e42d3-1bab-45e6-b893-f0595f32e552",
+  "meta": {
+    "title": "LTX-2.5 video to video",
+    "description": "Restyle a clip with LTX-2.5 distilled: the clip is encoded with the LTX video VAE and its video part sampled from denoise 0.4 (8 steps, CFG 1) while the sound is generated from the prompt. Describe what is in your clip and the look you want: 0.25 stays close to the clip, 0.6 keeps only its layout and movement. The Sampler stays at denoise 1; the video part's denoise is set on the model.",
+    "tags": [
+      "ltx",
+      "video",
+      "audio",
+      "video-to-video"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.ltx": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Stop-motion clay animation: a clay woman in a yellow coat walks along a miniature city street, the camera tracks beside her. Footsteps on the pavement, city traffic."
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, still frame, watermark, text, distorted audio"
+        },
+        "frame_rate": {
+          "value": 24
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_part:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_v2v:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_afile": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_adecode:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "title": "Save video",
+      "inputs": {
+        "frames": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_afile:file"
+        },
+        "filename_prefix": {
+          "value": "ltx-2.5"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_v2v": {
+      "type": "graft.core@1.0/VideoToVideoLatent",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "video": {
+          "from": "n_clip:video"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 512
+        },
+        "fit": {
+          "value": "crop"
+        },
+        "fps": {
+          "value": 24
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "max_frames": {
+          "value": 121
+        },
+        "tiled": {
+          "value": false
+        },
+        "tile_size": {
+          "value": 512
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_part": {
+      "type": "graft.core@1.0/AVPartSampling",
+      "title": "Video part denoise",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "part": {
+          "value": "video"
+        },
+        "denoise": {
+          "value": 0.4
+        },
+        "shift": {
+          "value": 0.0
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "File<video/*>",
+        "label": "Source clip",
+        "group": "Input",
+        "bind": [
+          "n_clip:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "Stop-motion clay animation: a clay woman in a yellow coat walks along a miniature city street, the camera tracks beside her. Footsteps on the pavement, city traffic.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_v2v:width"
+        ],
+        "default": 768,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_v2v:height"
+        ],
+        "default": 512,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 32
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames to use (8n+1)",
+        "group": "Video",
+        "bind": [
+          "n_v2v:max_frames"
+        ],
+        "default": 121,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 9,
+          "max": 481,
+          "step": 8
+        }
+      },
+      {
+        "name": "denoise",
+        "type": "Float",
+        "label": "Denoise",
+        "group": "Sampling",
+        "bind": [
+          "n_part:denoise"
+        ],
+        "default": 0.4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 8,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "LTX-2.5 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Gemma text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            0,
+            700
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            325
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            1175
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750,
+            200
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1100,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1400,
+            100
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1400,
+            350
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            1700,
+            350
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2000,
+            150
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            350,
+            1325
+          ]
+        },
+        "n_v2v": {
+          "pos": [
+            350,
+            600
+          ]
+        },
+        "n_part": {
+          "pos": [
+            750,
+            -150
+          ]
+        }
+      }
+    }
+  }
+}

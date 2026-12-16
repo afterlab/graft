@@ -1,19 +1,26 @@
 """Wan-family causal 3-D VAEs in the original single-file key layout: the Wan 2.1 VAE (the same architecture as the
 Qwen-Image VAE, seam SM4: one implementation serves Wan 2.1, Qwen-Image, Krea 2 and Anima; the Wan 2.1 and Qwen-Image
-files hold different weights), its RGBA Qwen-Image-Layered variant
-(4 image channels) and the Qwen-Image 2.1 VAE (64 latent channels, x16, RGBA, residual levels with parameter-free
-average-down / duplicate-up shortcuts, frame-wise 1x3x3 kernels). Wan 2.2's 48-channel VAE and spatial / temporal tiling
-belong to the video half (V2v).
+files hold different weights), its RGBA Qwen-Image-Layered variant (4 image channels), the Qwen-Image 2.1 VAE (64 latent
+channels, x16, RGBA, residual levels with parameter-free average-down / duplicate-up shortcuts, frame-wise 1x3x3 kernels)
+and the Wan 2.2 VAE (48 latent channels, residual levels with causal 3-D kernels, a 2x2 pixel-unshuffle around the
+network: stride 4 in time, 16 in space).
 
 The architecture is read from the tensor shapes (`config_from_shapes`), so decoder-only files and other widths load too.
 Ported from diffusers (Apache-2.0: `autoencoder_kl_wan.py`, `autoencoder_kl_qwenimage.py`,
-`autoencoder_kl_qwenimage21.py`) and Wan-Video/Wan2.1 `wan/modules/vae.py` (Apache-2.0); see SOURCE.md.
+`autoencoder_kl_qwenimage21.py`) and Wan-Video/Wan2.1 `wan/modules/vae.py` and Wan-Video/Wan2.2 `wan/modules/vae2_2.py` (Apache-2.0); see SOURCE.md.
 
 Clips are encoded causally: frame 0 alone, then chunks of `temporal` frames (4), with every causal convolution's last
 two input frames carried to the next chunk; decoding goes one latent frame at a time the same way. A single frame takes
 no cache at all, and with one frame and no cache a causal convolution's earlier temporal taps only ever see the zero
 padding, so it runs as a 2-D convolution with the last temporal kernel slice and the spatial padding inside the conv (no
 padded copy). Set `GRAFT_VAE_FAST_FRAME=0` to run the padded 3-D path instead (for timing and comparison).
+
+`encode` / `decode_all` run through `graft_core.video.tiling`: the input stays on the CPU and each chunk is moved to the
+device just in time; decoded chunks go through one pinned staging buffer into a preallocated CPU output, post-processed
+in place. Chunk length and spatial tile come from an activation estimate against the free memory (the chunk shrinks
+first, then the tile grows from its minimum while it fits; a requested tile size caps it), and an out-of-memory failure
+retries with the next smaller plan after the except block. Spatial tiles are blended with linear ramps; chunking in
+time is exact (the causal cache carries across chunks).
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from graft_core.components.attention import attention
+from graft_core.video import tiling
 
 log = logging.getLogger("graft.vae")
 
@@ -60,7 +68,25 @@ NORMS: dict[int, tuple[tuple[float, ...], tuple[float, ...]]] = {
          3.5327, 4.7833, 3.1286, 4.1819, 3.8527, 3.8312, 3.5605, 4.3875, 3.9624, 4.0168, 3.5643, 4.0550, 5.5614,
          4.2963, 4.4080, 3.4959, 3.8747, 3.7608, 3.5735, 3.1490, 3.7662, 3.6746, 3.4563, 3.8161),
     ),
+    48: (  # Wan 2.2 (Wan-AI/Wan2.2-TI2V-5B-Diffusers vae/config.json)
+        (-0.2289, -0.0052, -0.1323, -0.2339, -0.2799, 0.0174, 0.1838, 0.1557, -0.1382, 0.0542, 0.2813, 0.0891, 0.1570,
+         -0.0098, 0.0375, -0.1825, -0.2246, -0.1207, -0.0698, 0.5109, 0.2665, -0.2108, -0.2158, 0.2502, -0.2055,
+         -0.0322, 0.1109, 0.1567, -0.0729, 0.0899, -0.2799, -0.1230, -0.0313, -0.1649, 0.0117, 0.0723, -0.2839,
+         -0.2083, -0.0520, 0.3748, 0.0152, 0.1957, 0.1433, -0.2944, 0.3573, -0.0548, -0.1681, -0.0667),
+        (0.4765, 1.0364, 0.4514, 1.1677, 0.5313, 0.4990, 0.4818, 0.5013, 0.8158, 1.0344, 0.5894, 1.0901, 0.6885,
+         0.6165, 0.8454, 0.4978, 0.5759, 0.3523, 0.7135, 0.6804, 0.5833, 1.4146, 0.8986, 0.5659, 0.7069, 0.5338,
+         0.4889, 0.4917, 0.4069, 0.4999, 0.6866, 0.4093, 0.5709, 0.6065, 0.6415, 0.4944, 0.5726, 1.2042, 0.5458,
+         1.6887, 0.3971, 1.0600, 0.3943, 0.5537, 0.5444, 0.4089, 0.7468, 0.7744),
+    ),
 }
+
+# Activation estimate (bytes = positions x top-level width x itemsize x factor): live full-resolution maps per output
+# frame at a chunk's peak, and the causal cache (CACHE_T frames per cached convolution at the top level, plus the lower
+# levels' share). Fitted to measured peaks in bf16 (832x480 and 1280x704, 1 to 4 latent frames); the Wan 2.2 decoder (patch 2)
+# holds more per position. `dev/graft_core_dev/checks/wan_vae_memory.py` keeps the measurements.
+ACT_DECODE, ACT_DECODE_PATCHED, ACT_ENCODE = 8.0, 13.0, 8.0
+CACHE_SHARE, CACHE_SHARE_PATCHED = 2.5, 3.5
+WORKSPACE_SHARE = 0.6  # of the card: the most a decode asks other models to leave for it
 
 
 def fast_frame() -> bool:
@@ -121,6 +147,10 @@ class FeatCache:
 
     def __init__(self):
         self.slots: list[Any] = []
+        self.i = 0
+
+    def start(self) -> None:
+        """Rewind to the first slot (before each chunk; `tiling.CausalState`)."""
         self.i = 0
 
     def get(self) -> Any:
@@ -304,12 +334,17 @@ class WanVaeConfig:
     in_channels: int
     out_channels: int
     kt: int  # temporal kernel size: 3 (causal 3-D) or 1 (frame-wise)
-    residual: bool  # levels with average-down / duplicate-up shortcuts (Qwen-Image 2.1)
+    residual: bool  # levels with average-down / duplicate-up shortcuts (Qwen-Image 2.1, Wan 2.2)
     has_encoder: bool
+    patch: int = 1  # pixel-unshuffle factor around the network (Wan 2.2: 2; in/out_channels count the folded channels)
 
     @property
     def spatial(self) -> int:
-        return 2 ** (len(self.dim_mult) - 1)
+        return 2 ** (len(self.dim_mult) - 1) * self.patch
+
+    @property
+    def image_channels(self) -> int:
+        return self.in_channels // (self.patch * self.patch)
 
     @property
     def temporal(self) -> int:
@@ -351,7 +386,7 @@ def _decoder_levels(shapes: Mapping[str, tuple[int, ...]], residual: bool) -> li
 
 def config_from_shapes(shapes: Mapping[str, tuple[int, ...]]) -> WanVaeConfig | None:
     """The architecture of a Wan-layout VAE from its tensor shapes (prefix stripped); None when the keys are not that
-    layout. Raises ValueError for a Wan-layout file this code does not run (Wan 2.2's 48-channel VAE)."""
+    layout. Raises ValueError for a Wan-layout file this code does not run."""
     conv = shapes.get("decoder.conv1.weight")
     head = shapes.get("decoder.head.2.weight")
     if conv is None or head is None or len(conv) != 5 or "conv2.weight" not in shapes:
@@ -369,17 +404,34 @@ def config_from_shapes(shapes: Mapping[str, tuple[int, ...]]) -> WanVaeConfig | 
     enc = shapes.get("encoder.conv1.weight")
     in_channels = int(enc[1]) if enc is not None else int(head[0])
     if z not in NORMS:
-        if z == 48:
-            raise ValueError("the Wan 2.2 VAE (48 latent channels) is not supported yet: it arrives with the video VAEs")
         raise ValueError(f"Wan-layout VAE with {z} latent channels: no latent statistics are known for it")
-    if in_channels != int(head[0]) or in_channels not in (3, 4):
-        raise ValueError(f"Wan-layout VAE with {in_channels} input and {head[0]} output channels (patchified input is not supported)")
+    patch = next((p for p in (1, 2) if in_channels % (p * p) == 0 and in_channels // (p * p) in (3, 4)), None)
+    if in_channels != int(head[0]) or patch is None:
+        raise ValueError(f"Wan-layout VAE with {in_channels} input and {head[0]} output channels (not RGB / RGBA, plain or 2x2 folded)")
     return WanVaeConfig(
         z_dim=z, enc_dim=int(enc[0]) if enc is not None else 0, dec_dim=dec_dim, dim_mult=mult,
         num_res_blocks=blocks.pop() - 1, temporal_down=tuple(bool(t) for _, t in reversed(levels[:-1])),
         in_channels=in_channels, out_channels=int(head[0]), kt=int(conv[2]), residual=residual,
-        has_encoder=enc is not None and "conv1.weight" in shapes,
+        has_encoder=enc is not None and "conv1.weight" in shapes, patch=patch,
     )
+
+
+def patchify(x: torch.Tensor, p: int) -> torch.Tensor:
+    """`[B, C, F, H, W]` -> `[B, C * p * p, F, H / p, W / p]`, channel = c * p * p + column offset * p + row offset."""
+    if p == 1:
+        return x
+    b, c, f, h, w = x.shape
+    x = x.view(b, c, f, h // p, p, w // p, p).permute(0, 1, 6, 4, 2, 3, 5)
+    return x.reshape(b, c * p * p, f, h // p, w // p)
+
+
+def unpatchify(x: torch.Tensor, p: int) -> torch.Tensor:
+    """The inverse of `patchify`."""
+    if p == 1:
+        return x
+    b, c, f, h, w = x.shape
+    x = x.view(b, c // (p * p), p, p, f, h, w).permute(0, 1, 4, 5, 3, 6, 2)
+    return x.reshape(b, c // (p * p), f, h * p, w * p)
 
 
 class Encoder(nn.Module):
@@ -458,34 +510,29 @@ class WanVAE(nn.Module):
         self.decoder = Decoder(cfg)
         self.conv2 = CausalConv3d(z, z, 1)
 
-    def encode_frames(self, x: torch.Tensor, check: Callable[[], None] | None = None) -> torch.Tensor:
-        """`[1, C, F, H, W]` in -1..1 (F = 1 + k * temporal) -> the latent mean `[1, z, 1 + k, h, w]`."""
-        if x.shape[2] == 1:
-            h = self.encoder(x)
-        else:
-            cache, step, outs = FeatCache(), self.config.temporal, []
-            for a, b in [(0, 1), *((s, s + step) for s in range(1, x.shape[2], step))]:
-                if check is not None:
-                    check()
-                cache.i = 0
-                outs.append(self.encoder(x[:, :, a:b], cache))
-            h = torch.cat(outs, dim=2)
+    def encode_chunk(self, x: torch.Tensor, cache: FeatCache | None = None) -> torch.Tensor:
+        """One causal chunk `[1, C, f, H, W]` in -1..1 (f = 1 first, then a multiple of `temporal`) -> its latent mean."""
+        h = self.encoder(patchify(x, self.config.patch), cache)
         return self.conv1(h)[:, : self.config.z_dim]
 
+    def decode_chunk(self, z: torch.Tensor, cache: FeatCache | None = None, first: bool = True) -> torch.Tensor:
+        """One causal chunk of latent frames (one alone first) -> its frames in -1..1 (1, then `temporal` per latent frame)."""
+        x = self.decoder(self.conv2(z), cache, first_chunk=first)
+        return unpatchify(x, self.config.patch).clamp_(-1.0, 1.0)
+
+    def encode_frames(self, x: torch.Tensor, check: Callable[[], None] | None = None) -> torch.Tensor:
+        """`[1, C, F, H, W]` in -1..1 (F = 1 + k * temporal) -> the latent mean `[1, z, 1 + k, h, w]`, untiled, on the device."""
+        cache = FeatCache() if x.shape[2] > 1 else None
+        chunks = tiling.causal_chunks(x.shape[2], self.config.temporal)
+        return torch.cat([z for _a, _b, z in tiling.causal_run(lambda a, b: self.encode_chunk(x[:, :, a:b], cache), cache, chunks,
+                                                              check=check)], dim=2)
+
     def decode_frames(self, z: torch.Tensor, check: Callable[[], None] | None = None) -> torch.Tensor:
-        """`[1, z, T, h, w]` -> `[1, C, 1 + (T - 1) * temporal, H, W]` in -1..1."""
-        x = self.conv2(z)
-        if x.shape[2] == 1:
-            out = self.decoder(x, None, first_chunk=True)
-        else:
-            cache, outs = FeatCache(), []
-            for i in range(x.shape[2]):
-                if check is not None:
-                    check()
-                cache.i = 0
-                outs.append(self.decoder(x[:, :, i:i + 1], cache, first_chunk=i == 0))
-            out = torch.cat(outs, dim=2)
-        return out.clamp(-1.0, 1.0)
+        """`[1, z, T, h, w]` -> `[1, C, 1 + (T - 1) * temporal, H, W]` in -1..1, untiled, one latent frame at a time."""
+        cache = FeatCache() if z.shape[2] > 1 else None
+        chunks = tiling.causal_chunks(z.shape[2], 1)
+        return torch.cat([x for _a, _b, x in tiling.causal_run(lambda a, b: self.decode_chunk(z[:, :, a:b], cache, a == 0), cache,
+                                                              chunks, check=check)], dim=2)
 
 
 def build(state: Mapping[str, torch.Tensor], *, device: str | torch.device, dtype: torch.dtype) -> WanVAE:
@@ -516,22 +563,27 @@ VARIANTS = {
     "wan21": ("qwen_image", "Wan 2.1 / Qwen-Image VAE"),
     "qwen_image_layered": ("qwen_image.layered", "Qwen-Image-Layered RGBA VAE"),
     "qwen21": ("qwen_image21", "Qwen-Image 2.1 RGBA VAE"),
+    "wan22": ("wan22", "Wan 2.2 VAE"),
 }
+# registry id -> the variants it claims
+REGISTERED = {"wan21": ("wan21", "qwen_image_layered"), "qwen21": ("qwen21",), "wan22": ("wan22",)}
 
 
 def variant_of(cfg: WanVaeConfig) -> str:
+    if cfg.patch > 1:
+        return "wan22"
     if cfg.residual:
         return "qwen21"
     return "qwen_image_layered" if cfg.in_channels == 4 else "wan21"
 
 
-def detect_fields(shapes: Mapping[str, tuple[int, ...]], *, residual: bool) -> dict[str, Any] | None:
+def detect_fields(shapes: Mapping[str, tuple[int, ...]], *, vae: str) -> dict[str, Any] | None:
     cfg = config_from_shapes(shapes)
-    if cfg is None or cfg.residual != residual:
+    if cfg is None or variant_of(cfg) not in REGISTERED[vae]:
         return None
     variant = variant_of(cfg)
     arch, label = VARIANTS[variant]
-    return {"arch": arch, "variant": variant, "latent_channels": cfg.z_dim, "image_channels": cfg.in_channels,
+    return {"arch": arch, "variant": variant, "latent_channels": cfg.z_dim, "image_channels": cfg.image_channels,
             "spatial": cfg.spatial, "can_encode": cfg.has_encoder,
             "label": label + ("" if cfg.has_encoder else ", decoder only")}
 
@@ -542,8 +594,8 @@ def _norm(module: WanVAE, device, dtype=torch.float32) -> tuple[torch.Tensor, to
     return torch.tensor(mean, device=device, dtype=dtype).view(shape), torch.tensor(std, device=device, dtype=dtype).view(shape)
 
 
-def _param(module: nn.Module) -> torch.Tensor:
-    return next(module.decoder.parameters())
+def _compute(module: nn.Module) -> tuple[torch.device, torch.dtype]:
+    return g.module_device(module), next(module.decoder.parameters()).dtype
 
 
 def _sync(device: torch.device) -> None:
@@ -551,9 +603,83 @@ def _sync(device: torch.device) -> None:
         torch.cuda.synchronize(device)
 
 
-def _untiled(tile) -> None:
-    if tile:
-        log.info("Wan-family VAEs run untiled here (spatial tiling arrives with the video VAEs); tile size ignored")
+def _empty_cache(device: torch.device) -> None:
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+
+
+def _cost(cfg: WanVaeConfig, *, decode: bool, frames: int, cached: bool, height: int, width: int, itemsize: int) -> int:
+    """Estimated peak bytes of one chunk of `frames` output (decode) / input (encode) frames at `height` x `width` pixels."""
+    pos = (height // cfg.patch) * (width // cfg.patch)
+    top = (cfg.dec_dim if decode else cfg.enc_dim) * cfg.dim_mult[0]
+    convs = 2 * (cfg.num_res_blocks + (1 if decode else 0)) + 1 if cached and cfg.kt > 1 else 0
+    patched = decode and cfg.patch > 1
+    act = ACT_ENCODE if not decode else ACT_DECODE_PATCHED if patched else ACT_DECODE
+    factor = act * frames + (CACHE_SHARE_PATCHED if patched else CACHE_SHARE) * CACHE_T * convs
+    return int(pos * top * itemsize * factor)
+
+
+def workspace(shape: tuple[int, ...], module: WanVAE | None = None) -> int:
+    """Bytes an untiled decode of a latent needs in its shortest chunks, with the slack `device_budget` takes off: models that
+    are not in use make room for it. At most `WORKSPACE_SHARE` of the card, where the decode goes on in tiles."""
+    if module is None:
+        return 0
+    cfg, (_device, dtype) = module.config, _compute(module)
+    clip = len(shape) == 5 and shape[2] > 1
+    need = _cost(cfg, decode=True, frames=cfg.temporal if clip else 1, cached=clip, height=shape[-2] * cfg.spatial,
+                 width=shape[-1] * cfg.spatial, itemsize=dtype.itemsize)
+    need = int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+    if torch.cuda.is_available():
+        need = min(need, int(torch.cuda.get_device_properties(0).total_memory * WORKSPACE_SHARE))
+    return need
+
+
+def _plan(module: WanVAE, *, decode: bool, frames: int, height: int, width: int, tile, overlap: int,
+          memory_mode: str | None, chunk: int | None = None) -> tiling.TilePlan:
+    """Chunk length and spatial tile for one item: `frames` latent frames (decode) / pixel frames (encode), a latent of
+    `height` x `width`; `tile` / `overlap` in pixels (a requested tile caps the tile side)."""
+    cfg, (device, dtype) = module.config, _compute(module)
+    s, t = cfg.spatial, cfg.temporal
+    clip = frames > 1
+    if decode:
+        steps = ((int(chunk),) if chunk else (4, 2, 1)) if clip else (1,)
+        def cost(st, th, tw):
+            return _cost(cfg, decode=True, frames=st * t if clip else 1, cached=clip, height=th * s, width=tw * s,
+                         itemsize=dtype.itemsize)
+    else:
+        steps = ((int(chunk) * t,) if chunk else (4 * t, 2 * t, t)) if clip else (1,)
+        def cost(st, th, tw):
+            return _cost(cfg, decode=False, frames=st if clip else 1, cached=clip, height=th * s, width=tw * s,
+                         itemsize=dtype.itemsize)
+    ov = max(0, int(overlap)) // s if tile else max(2, 64 // s)
+    return tiling.plan_tiles(height=height, width=width, cost=cost, budget=tiling.device_budget(device, memory_mode),
+                             steps=steps, tile=max(1, int(tile) // s) if tile else None, overlap=ov,
+                             min_tile=max(4, 256 // s), grow=max(1, 64 // s))
+
+
+def _run(item: Callable[[tiling.TilePlan], None], plan: tiling.TilePlan, device: torch.device, what: str) -> tiling.TilePlan:
+    """Run `item(plan)`; on running out of memory retry with the next smaller plan. The retry happens after the except
+    block, so the failed attempt's tensors are freed with its traceback first."""
+    while True:
+        try:
+            item(plan)
+            return plan
+        except torch.OutOfMemoryError:
+            pass
+        smaller = plan.smaller()
+        if smaller is None:
+            raise torch.OutOfMemoryError(f"VAE {what} ran out of memory even in {plan.tile_w}x{plan.tile_h} latent tiles "
+                                         f"with {plan.step}-frame chunks")
+        _empty_cache(device)
+        log.warning("VAE %s ran out of memory: retrying with %d-frame chunks in %dx%d latent tiles", what, smaller.step,
+                    smaller.tile_w, smaller.tile_h)
+        plan = smaller
+
+
+def _describe(plan: tiling.TilePlan, budget_known: bool) -> str:
+    tiles = f"{plan.tile_w}x{plan.tile_h} latent tiles, overlap {plan.overlap}" if plan.tiled else "untiled"
+    est = f", estimate {plan.estimate / 1e9:.2f} GB" if budget_known and plan.estimate else ""
+    return f"{tiles}, {plan.step}-frame chunks{est}"
 
 
 def _match_channels(x: torch.Tensor, want: int) -> torch.Tensor:
@@ -569,14 +695,16 @@ def _match_channels(x: torch.Tensor, want: int) -> torch.Tensor:
 
 
 @torch.inference_mode()
-def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=None) -> torch.Tensor:
+def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """Images `[B, C, H, W]` or clips `[B, C, F, H, W]` in 0..1 (C = 3, or 4 with alpha) -> model-space latents
     `(z - mean) / std`, float32 on CPU, 4-D for images and 5-D for clips. Sides are cropped to the VAE's multiple and
-    a clip to 1 + k * temporal frames; the latent is the distribution mean, so encoding is deterministic."""
+    a clip to 1 + k * temporal frames; the latent is the distribution mean, so encoding is deterministic. The pixels
+    stay where they are and each chunk moves to the device just in time; `tile` / `overlap` (pixels) cap the spatial
+    tile, `memory_mode` sets the share of free memory the estimate may plan for; `chunk` fixes the chunk length (latent
+    frames per chunk after the first, i.e. `chunk` x temporal pixel frames; None: by memory)."""
     if module.encoder is None:
         raise g.UserError("vae.no_encoder: this VAE file has no encoder (a decoder-only VAE decodes only)")
-    _untiled(tile)
-    cfg, param = module.config, _param(module)
+    cfg, (device, dtype) = module.config, _compute(module)
     clip = pixels.dim() == 5
     frames = pixels.shape[2] if clip else 1
     if frames > 1 and not cfg.frames:
@@ -588,53 +716,94 @@ def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=
     h, w = pixels.shape[-2] // s * s, pixels.shape[-1] // s * s
     if h < s or w < s:
         raise g.UserError(f"the image ({pixels.shape[-1]}x{pixels.shape[-2]}) is smaller than the VAE's {s}-pixel step")
-    mean, std = _norm(module, param.device)
+    mean, std = _norm(module, device)
+    plan = _plan(module, decode=False, frames=keep, height=h // s, width=w // s, tile=tile, overlap=overlap,
+                 memory_mode=memory_mode, chunk=chunk)
+    out = torch.empty(pixels.shape[0], cfg.z_dim, 1 + (keep - 1) // cfg.temporal, h // s, w // s)
     started = time.perf_counter()
-    out = []
-    for item in pixels.split(1):
-        x = item if clip else item.unsqueeze(2)
-        x = _match_channels(x[:, :, :keep, :h, :w], cfg.in_channels).to(param.device, param.dtype) * 2.0 - 1.0
+
+    def item(i: int, plan: tiling.TilePlan) -> None:
+        x = pixels[i:i + 1] if clip else pixels[i:i + 1].unsqueeze(2)
+        x = x[:, :, :keep, :h, :w]
+        grid = tiling.tiles(h // s, w // s, plan.tile_h, plan.tile_w, plan.overlap)
+        canvas = tiling.Canvas(out[i], blend=len(grid) > 1)
+        chunks = tiling.causal_chunks(keep, plan.step)
+        for tl in grid:
+            weight = tiling.tile_weight(tl) if len(grid) > 1 else None
+            if weight is not None:
+                canvas.add_weight(tl.y0, tl.x0, weight)
+            cache = FeatCache() if keep > 1 else None
+
+            def step(a: int, b: int, tl=tl, cache=cache) -> torch.Tensor:
+                xc = x[:, :, a:b, tl.y0 * s:tl.y1 * s, tl.x0 * s:tl.x1 * s].to(device, non_blocking=True)
+                xc = _match_channels(xc, cfg.image_channels).to(dtype) * 2.0 - 1.0
+                return (module.encode_chunk(xc, cache).float() - mean) / std
+
+            for a, _b, z in tiling.causal_run(step, cache, chunks, check=check):
+                canvas.put(z[0], 0 if a == 0 else 1 + (a - 1) // cfg.temporal, tl.y0, tl.x0, weight)
+        canvas.finish()
+
+    for i in range(pixels.shape[0]):
         if check is not None:
             check()
-        z = module.encode_frames(x, check)
-        out.append(((z.float() - mean) / std).cpu())
-    _sync(param.device)
-    log.info("VAE encode %dx%d x%d in %.3f s (single-frame fast path %s)", w, h, pixels.shape[0] * keep,
-             time.perf_counter() - started, "on" if fast_frame() else "off")
-    latents = torch.cat(out)
-    return latents if clip else latents[:, :, 0]
+        plan = _run(lambda p, i=i: item(i, p), plan, device, "encode")
+    _sync(device)
+    log.info("VAE encode %dx%d x%d in %.3f s (%s; single-frame fast path %s)", w, h, pixels.shape[0] * keep,
+             time.perf_counter() - started, _describe(plan, device.type == "cuda"), "on" if fast_frame() else "off")
+    return out if clip else out[:, :, 0]
 
 
 @torch.inference_mode()
-def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, check=None) -> torch.Tensor:
+def decode_all(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """Model-space latents `[B, z, h, w]` / `[B, z, T, h, w]` -> every channel the VAE decodes (RGB, or RGBA) in 0..1,
-    `[B, C, H, W]` / `[B, C, F, H, W]` float32 on CPU."""
-    _untiled(tile)
-    cfg, param = module.config, _param(module)
+    `[B, C, H, W]` / `[B, C, F, H, W]` float32 on CPU, written chunk by chunk into one preallocated output (see
+    `encode` for `tile`, `overlap` and `memory_mode`)."""
+    cfg, (device, dtype) = module.config, _compute(module)
     clip = samples.dim() == 5
     if clip and samples.shape[2] > 1 and not cfg.frames:
         raise g.UserError(f"this VAE ({VARIANTS[variant_of(cfg)][1]}) decodes still images only")
     if samples.shape[1] != cfg.z_dim:
         raise g.UserError(f"this VAE works on {cfg.z_dim}-channel latents, the latent has {samples.shape[1]}")
-    mean, std = _norm(module, param.device)
+    z_all = samples if clip else samples.unsqueeze(2)
+    b, _, t, lh, lw = z_all.shape
+    s = cfg.spatial
+    mean, std = _norm(module, device)
+    plan = _plan(module, decode=True, frames=t, height=lh, width=lw, tile=tile, overlap=overlap, memory_mode=memory_mode, chunk=chunk)
+    out = torch.empty(b, cfg.image_channels, 1 + (t - 1) * cfg.temporal, lh * s, lw * s)
     started = time.perf_counter()
-    out = []
-    for item in samples.split(1):
-        z = item if clip else item.unsqueeze(2)
-        z = (z.to(param.device, torch.float32) * std + mean).to(param.dtype)
-        if check is not None:
-            check()
-        out.append(((module.decode_frames(z, check).float() + 1.0) / 2.0).cpu())
-    _sync(param.device)
-    images = torch.cat(out)
-    log.info("VAE decode %dx%d x%d in %.3f s (single-frame fast path %s)", images.shape[-1], images.shape[-2],
-             images.shape[0] * images.shape[2], time.perf_counter() - started, "on" if fast_frame() else "off")
-    return images if clip else images[:, :, 0]
+
+    def item(i: int, plan: tiling.TilePlan) -> None:
+        z = z_all[i:i + 1]
+        grid = tiling.tiles(lh, lw, plan.tile_h, plan.tile_w, plan.overlap)
+        canvas = tiling.Canvas(out[i], blend=len(grid) > 1)
+        chunks = tiling.causal_chunks(t, plan.step)
+        for tl in grid:
+            weight = tiling.tile_weight(tl, s) if len(grid) > 1 else None
+            if weight is not None:
+                canvas.add_weight(tl.y0 * s, tl.x0 * s, weight)
+            cache = FeatCache() if t > 1 else None
+
+            def step(a: int, b: int, tl=tl, cache=cache) -> torch.Tensor:
+                zc = z[:, :, a:b, tl.y0:tl.y1, tl.x0:tl.x1].to(device, torch.float32, non_blocking=True)
+                return module.decode_chunk((zc * std + mean).to(dtype), cache, first=a == 0)
+
+            for a, _b, x in tiling.causal_run(step, cache, chunks, check=check):
+                canvas.put(x[0], 0 if a == 0 else 1 + (a - 1) * cfg.temporal, tl.y0 * s, tl.x0 * s, weight)
+        canvas.finish()
+
+    for i in range(b):
+        plan = _run(lambda p, i=i: item(i, p), plan, device, "decode")
+    out.add_(1.0).mul_(0.5)  # -1..1 -> 0..1 in place (every chunk is already clamped)
+    _sync(device)
+    log.info("VAE decode %dx%d x%d in %.3f s (%s; single-frame fast path %s)", out.shape[-1], out.shape[-2],
+             out.shape[0] * out.shape[2], time.perf_counter() - started, _describe(plan, device.type == "cuda"),
+             "on" if fast_frame() else "off")
+    return out if clip else out[:, :, 0]
 
 
-def decode(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None) -> torch.Tensor:
+def decode(module: WanVAE, samples: torch.Tensor, *, tile=None, overlap=0, check=None, memory_mode=None, chunk=None) -> torch.Tensor:
     """As `decode_all`, RGB only (an RGBA VAE's alpha is dropped; VAEDecodeAlpha keeps it)."""
-    images = decode_all(module, samples, tile=tile, check=check)
+    images = decode_all(module, samples, tile=tile, overlap=overlap, check=check, memory_mode=memory_mode, chunk=chunk)
     return images[:, :3]
 
 
@@ -645,10 +814,9 @@ def layout(arch: str):
 def _register() -> None:
     from graft_core.components.vae.registry import register_vae
 
-    register_vae("wan21", detect=lambda shapes: detect_fields(shapes, residual=False), load=LOADER, encode=encode,
-                 decode=decode, layout=layout)
-    register_vae("qwen21", detect=lambda shapes: detect_fields(shapes, residual=True), load=LOADER, encode=encode,
-                 decode=decode, layout=layout)
+    for vae in REGISTERED:
+        register_vae(vae, detect=lambda shapes, vae=vae: detect_fields(shapes, vae=vae), load=LOADER, encode=encode,
+                     decode=decode, layout=layout, workspace=workspace)
 
 
 _register()

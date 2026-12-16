@@ -85,7 +85,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   installed at another commit lists them (app prompt, `graft run` hint, `check_plugins`); nothing is
   installed without the user agreeing. Documents without `requires`, or with range strings only, open
   and run as before.
-- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
+- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`, counted
+  from 0 (as `{0}` in a String template and a Switch's `index` count). A node shows every position from 0 to the
+  highest one stored, and at least the port's minimum. A part that is there but empty is the constant `null`: it is left
+  out when the graph runs, and named in the error when the node needs it. A document whose parts start at 1 is valid and
+  means what it meant.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.
   Constants are interpreted against the port type ([types.md §5](types.md)).
@@ -117,7 +121,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   loaders with an inline preview) keep a `height`, other cards follow their content; a card is never
   smaller than its content, and no size means the default), `collapsed`, `color` (a label-colour token such as `label3`, or
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
-  [core-api.md §2](core-api.md)); the engine ignores all three. The root scope may carry `run_count` (1 to 100;
+  [core-api.md §2](core-api.md)); the engine ignores all three. The root scope may carry `run_count` (1 to 9999;
   absent means 1): how many runs the app's Run button queues for this document (`set_run_count`). Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
   (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
@@ -170,7 +174,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
 A subgraph has a typed interface (`inputs`: `InterfacePort`, `outputs`: name + type + `from`) and its
 own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` calls it with ordinary
 typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
-inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
+inlines both, and "Unpack Subgraph" in the UI copies the body into the document. Recursion is forbidden.
+
+An input of a call may stay unset when it has a `default` or when every inner port it feeds is optional. An output
+without `from` is a socket nothing is wired to yet: it is an error (`nothing is connected to the output …`) only when
+something reads it. An output may come straight from an input (`$in:<name>`).
 
 A plugin's subgraph node is a whole graph document: its root `interface` inputs are the node's inputs (an
 input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the
@@ -187,7 +195,7 @@ checker see ordinary typed ports.
 
 | Node | props | ports | semantics |
 |---|---|---|---|
-| `Map` | `body`, `over: [port…]` | body inputs, `over` ports become `List<T>`; outputs `List<U>` | runs the body per element (zip, length-1 broadcast); elements are independent tasks |
+| `Map` | `body`, `over: [port…]` | `continue_on_error: Bool` (default off) + body inputs, `over` ports become `List<T>`; outputs `List<U>` | runs the body per element (zip, length-1 broadcast); elements are independent tasks. With `continue_on_error` a failed element is logged and left out of the result lists and the others finish; cancellation still stops the Map |
 | `Loop` | `body` | `count: Int` + body inputs; body ports named `state_*` are carried (output `state_x` feeds input `state_x` of the next iteration); outputs `collect_*` are gathered | sequential fold; outputs the final `state_*` and `List<…>` of each `collect_*` |
 | `If` | `then`, `else` | `cond: Bool` + the shared interface of both bodies | only the chosen body and its exclusive upstream are evaluated |
 | `Retry` | `body`, `on_exhausted: fail \| last` | `max_attempts: Int`, `seed: Seed` + body inputs; the body has inputs `attempt: Int`, `seed: Seed` and output `accept: Bool` | attempt k runs with seed + k; stops at the first `accept = true`; outputs the accepted attempt's outputs plus `attempts: Int`; side-effect nodes in the body run only for the accepted attempt ([core-api.md §8](core-api.md)) |

@@ -17,7 +17,7 @@ use super::controls::Key;
 use super::geometry;
 use super::hit::{Hit, sockets_of};
 use super::model::{Side, Socket, Value};
-use super::project::{OUTPUTS_ID, is_fixed};
+use super::project::is_fixed;
 use super::view::CanvasView;
 
 #[derive(Clone, Copy, Debug)]
@@ -124,6 +124,13 @@ impl CanvasView {
             MouseButton::Left => {
                 let hit = self.hit_at(e.position, canvas);
                 if let Hit::Widget((ix, _)) = hit {
+                    // A painted card has no buttons of its own: a press on a drawn one acts at once.
+                    if self.painted(ix)
+                        && let Some(act) = self.row_act_at(ix, e.position, canvas)
+                    {
+                        window.prevent_default();
+                        return self.row_act(act, window, cx);
+                    }
                     self.arm_compact(ix, cx);
                     return;
                 }
@@ -299,7 +306,6 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let (fixed, picked) = match s.side {
             Side::Output => (s, None),
-            Side::Input if graph.nodes[s.node as usize].id.as_ref() == OUTPUTS_ID => return Gesture::Idle,
             Side::Input => match graph.input_link(s.node, s.index) {
                 Some(w) => {
                     let from = graph.wires[w as usize].from;
@@ -380,8 +386,8 @@ impl CanvasView {
         cx.notify();
     }
 
-    /// Where a dragged wire snaps: over a node, its best-ranked compatible socket (nearest row
-    /// on a tie); elsewhere the nearest compatible socket within the snap radius.
+    /// Where a dragged wire snaps: over a node, the "+" row it is held on, else its best-ranked compatible
+    /// socket (nearest row on a tie); elsewhere the nearest compatible socket within the snap radius.
     fn find_snap(&self, fixed: Socket, p: Point<f32>) -> Option<Socket> {
         let want = if fixed.side == Side::Output { Side::Input } else { Side::Output };
         let graph = self.shared.graph.borrow();
@@ -392,7 +398,15 @@ impl CanvasView {
             Some(ix) => sockets_of(&graph, ix).filter(|(s, _)| s.side == want).collect(),
             None => near.iter().flat_map(|&i| sockets_of(&graph, i)).filter(|(s, a)| s.side == want && (a.x - p.x).hypot(a.y - p.y) <= r).collect(),
         };
+        let adds = over.and_then(|ix| {
+            let n = &graph.nodes[ix as usize];
+            let (side, i) = geometry::row_at(n, p).filter(|(side, i)| *side == want && n.port(*side, *i).is_some_and(|port| port.adds().is_some()))?;
+            Some(Socket { node: ix, side, index: i as u16 })
+        });
         drop(graph);
+        if let Some(s) = adds.filter(|s| self.wire_rank(*s) < 3) {
+            return Some(s);
+        }
         candidates
             .into_iter()
             .map(|(s, a)| (self.wire_rank(s), (a.x - p.x).hypot(a.y - p.y), s))

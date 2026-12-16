@@ -1,5 +1,5 @@
 //! The Outputs panel (right sidebar): the finished outputs and their manifests, the viewer with
-//! compare modes (side by side, wipe, difference), manifest diff, reuse seed, PNG drop that restores
+//! compare modes (side by side, wipe, difference), manifest diff, PNG drop that restores
 //! the graph, the mask painter, and "open with the system app" for outputs without a viewer.
 //!
 //! Outputs come from the engine's `OutputRecord`s (job-finished events), from the outputs folder, and
@@ -17,6 +17,8 @@ mod options;
 pub(crate) mod overlay;
 mod route;
 mod panel;
+mod scopes;
+mod split;
 mod pixel_diff;
 pub mod png_meta;
 mod render;
@@ -27,6 +29,7 @@ mod views;
 
 #[cfg(feature = "dev")]
 pub use item::sidecar_of;
+pub(crate) use item::thumb_of;
 pub use keys::install_keys;
 #[cfg(feature = "dev")]
 pub use options::{ViewerOptions, configure};

@@ -12,6 +12,7 @@ use crate::menu::{self, Entry, Level, Mark, Nav, Spec, Stack};
 use crate::theme;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+type Read = Rc<dyn Fn() -> bool>;
 
 /// One row: a label and what a press does, or a separator.
 #[derive(Clone)]
@@ -19,6 +20,8 @@ pub struct Item {
     label: SharedString,
     shortcut: Option<String>,
     check: Option<bool>,
+    /// A toggle: its state is read at every draw, and pressing it leaves the menu open.
+    toggle: Option<Read>,
     enabled: bool,
     run: Option<Run>,
 }
@@ -32,8 +35,22 @@ impl Item {
             label: label.into(),
             shortcut: None,
             check: None,
+            toggle: None,
             enabled: true,
             run: Some(Rc::new(run)),
+        }
+    }
+
+    /// A checked row for one of several choices that may be on together: the menu stays open, so a few can be
+    /// changed in one go. `on` tells the state, `flip` changes it.
+    pub fn toggle(
+        label: impl Into<SharedString>,
+        on: impl Fn() -> bool + 'static,
+        flip: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            toggle: Some(Rc::new(on)),
+            ..Self::new(label, flip)
         }
     }
 
@@ -42,6 +59,7 @@ impl Item {
             label: SharedString::default(),
             shortcut: None,
             check: None,
+            toggle: None,
             enabled: false,
             run: None,
         }
@@ -70,7 +88,12 @@ impl Item {
         Spec {
             label: self.label.to_string(),
             shortcut: self.shortcut.clone(),
-            mark: self.check.map_or(Mark::None, Mark::Check),
+            mark: self
+                .toggle
+                .as_ref()
+                .map(|on| on())
+                .or(self.check)
+                .map_or(Mark::None, Mark::Check),
             submenu: false,
             separator: false,
             enabled: self.enabled,
@@ -148,6 +171,26 @@ pub fn tooltip(text: impl Into<SharedString>, window: &mut Window, cx: &mut App)
     .build(window, cx)
 }
 
+/// Where the open menu is, for the tests.
+#[cfg(test)]
+pub fn open_rect(cx: &App) -> Option<Bounds<Pixels>> {
+    let popup = overlay(cx)?;
+    popup.read(cx).stack.levels.first().map(menu::Level::rect)
+}
+
+/// Presses the row called `label` of the open menu, as a click does; false when there is none, or it is off.
+#[cfg(test)]
+pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
+    let run = overlay(cx).and_then(|p| {
+        let p = p.read(cx);
+        p.items
+            .iter()
+            .find(|i| i.label == label && i.enabled)
+            .and_then(|i| i.run.clone())
+    });
+    run.map(|run| run(window, cx)).is_some()
+}
+
 /// The open menu, for the shell to draw.
 pub fn overlay(cx: &App) -> Option<Entity<Popup>> {
     cx.try_global::<Current>()?.0.clone()
@@ -166,11 +209,18 @@ impl Popup {
         let Some(item) = self.items.get(row).filter(|i| i.enabled) else {
             return;
         };
-        let run = item.run.clone();
-        self.close(window, cx);
+        let (run, stays) = (item.run.clone(), item.toggle.is_some());
+        if !stays {
+            self.close(window, cx);
+        }
         if let Some(run) = run {
             // After this update, so the action may read or open anything, another menu too.
-            window.defer(cx, move |window, cx| run(window, cx));
+            window.defer(cx, move |window, cx| {
+                run(window, cx);
+                if stays {
+                    window.refresh();
+                }
+            });
         }
     }
 

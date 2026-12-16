@@ -45,15 +45,16 @@ fn finite(v: f64) -> Option<f64> {
 /// The widget hint and constraints that make the projection show this widget again.
 fn hint(kind: &WidgetKind) -> (Json, Json) {
     match kind {
-        WidgetKind::Slider { min, max, step } => (json!({"slider": {"log": false}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
+        WidgetKind::Slider { min, max, step, .. } => (json!({"slider": {"log": false}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Number { min, max, step, .. } => (json!({"number": {}}), json!({"min": finite(*min), "max": finite(*max), "step": step})),
         WidgetKind::Toggle => (json!({"toggle": {}}), json!({})),
         WidgetKind::Select { options } => (json!({"select": {}}), json!({"choices": options.iter().map(|o| o.to_string()).collect::<Vec<_>>()})),
         WidgetKind::Seed => (json!({"seed": {}}), json!({})),
-        WidgetKind::Text => (json!({"text": {}}), json!({})),
+        WidgetKind::Text { multiline } => (json!({"text": {}}), json!({"multiline": multiline})),
         WidgetKind::Prompt => (json!({"prompt": {}}), json!({"multiline": true})),
         WidgetKind::Color => (json!({"color": {"alpha": false}}), json!({})),
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
+        WidgetKind::Folder { .. } => (json!({"folder": {}}), json!({})),
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
         WidgetKind::Pose { .. } => (json!({"pose": {}}), json!({})),

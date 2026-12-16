@@ -1,4 +1,4 @@
-"""CPU check of two sampler hooks (alpha.4 X1 and PS): `python -m graft_core_dev.tiny.sampler_hooks_check`.
+"""CPU check of the sampler hooks (alpha.4 X1 and PS, alpha.5 TV): `python -m graft_core_dev.tiny.sampler_hooks_check`.
 
 1. Detail Daemon: at a step inside the window the network gets the input scaled for the lower sigma and its time, and
    the prediction it returns is re-expressed so the sampler's x0 (read at the real sigma) equals the x0 the network meant
@@ -6,6 +6,8 @@
    plain one. Checked on an eps and a v discrete schedule and on a flow schedule.
 2. Variation seed: the variation noise's weight in the blend equals the strength, the blend keeps unit variance,
    strength 0 and 1 give the two noises exactly.
+3. Previews: the preview of a joint video and audio latent reaches the family's tiny video decoder (a small random one
+   here), not the linear map.
 Exits non-zero on a failed item.
 """
 
@@ -87,8 +89,42 @@ def variation_problems() -> list[str]:
     return found
 
 
+def preview_problems() -> list[str]:
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from graft_worker import preview, taehv
+    from safetensors.torch import save_file
+
+    from graft_core.sampling.state import _preview
+
+    torch.manual_seed(2)
+    net = taehv._build(torch, [8, 8, 8, 8], 24, [1, 2, 2], 2, taehv.SPACE_UP)
+    x0 = {"video": torch.randn(1, 24, 7, 4, 6), "audio": torch.randn(1, 64, 37)}
+    before = os.environ.get("GRAFT_MODEL_DIRS")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "vae_approx").mkdir()
+        save_file(net.state_dict(), Path(tmp) / "vae_approx" / "taeh3.safetensors")
+        os.environ["GRAFT_MODEL_DIRS"] = tmp
+        preview.configure("taesd")
+        try:
+            w, h, rgb = preview.latent_rgb(_preview(x0, "video"), "h3", 640)
+        finally:
+            preview.configure("latent_rgb")
+            if before is None:
+                del os.environ["GRAFT_MODEL_DIRS"]
+            else:
+                os.environ["GRAFT_MODEL_DIRS"] = before
+    if not torch.equal(_preview(x0, "video"), x0["video"][:, :, :1]):
+        return ["the preview is not the first latent frame"]
+    if (w, h) != (6 * 16, 4 * 16) or len(rgb) != 3 * w * h:
+        return [f"the preview of a 6x4 video latent is {w}x{h}: the tiny video decoder was not used"]
+    return []
+
+
 if __name__ == "__main__":
-    bad = daemon_problems() + variation_problems()
+    bad = daemon_problems() + variation_problems() + preview_problems()
     for line in bad:
         print("FAIL", line)
     print("ok" if not bad else f"{len(bad)} problem(s)")

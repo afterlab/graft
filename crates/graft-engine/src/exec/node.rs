@@ -1,7 +1,7 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{Fail, Instance, Outs, memory, regions, rust, store, worker};
+use super::{Fail, Instance, Outs, memory, pick, regions, rust, store, worker};
 use crate::{
     CacheMode,
     jobs::*,
@@ -27,7 +27,6 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
         job.count(true);
-        job.keep(&hit);
         job.set_node(&path, NodeRunState::Cached);
         if n.spec.output_node && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
@@ -50,12 +49,10 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         }
         Ok((outs, false)) => {
             let outs = Arc::new(outs);
-            match key {
-                Some(k) if job.cache != CacheMode::Off => {
-                    job.keep(&outs);
-                    store::save(&job, k, n, outs.clone(), &path);
-                }
-                _ => inst.unkept(&outs),
+            if let Some(k) = key
+                && job.cache != CacheMode::Off
+            {
+                store::save(&job, k, n, outs.clone(), &path);
             }
             if n.spec.output_node && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());
@@ -99,7 +96,8 @@ fn saved_key(
     if !save || job.cache != CacheMode::Use {
         return None;
     }
-    let dir = job.rt.config.outputs_dir.to_string_lossy();
+    let dir = job.save_folder(n, inputs).ok()?;
+    let dir = dir.to_string_lossy();
     Some(hex(&digest(&[
         b"saved",
         path.as_bytes(),
@@ -197,6 +195,9 @@ async fn execute(
         }
         ExecTarget::Rust { entry } if entry == graft_std::UNLOAD_MODEL => {
             memory::unload_model(inst, i, inputs, path).await?
+        }
+        ExecTarget::Rust { entry } if entry == graft_std::PICK => {
+            pick::run(inst, n, inputs, path, ident).await?
         }
         ExecTarget::Rust { entry } => rust::run(inst, n, entry, inputs, path, ident).await?,
         ExecTarget::Worker { env, entry, .. } => {

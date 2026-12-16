@@ -1,10 +1,11 @@
 //! State of the details pane: the model shown, its sidecar info, the editors, saving and the Civitai
-//! lookup (both off the UI thread). The list beside it, in `ModelsPanel`, says which model it shows.
+//! lookup (both off the UI thread). The list it opens from, in `ModelsPanel`, says which model it shows.
 
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
 use graft_registry::sidecar::{self, ModelDefaults, ModelInfo, UserEdits};
 
+use crate::models::manage::trash::Trash;
 use crate::models::panel::ModelsPanel;
 use crate::models::view::Row;
 
@@ -33,6 +34,8 @@ pub struct InfoPane {
     /// "Saving" or "Looking up" while a background job runs.
     pub(super) busy: Option<&'static str>,
     pub(super) notice: Option<String>,
+    /// Move to Trash waits for a yes.
+    pub(super) trash: Option<Trash>,
     generation: u64,
 }
 
@@ -47,6 +50,7 @@ impl InfoPane {
             fill_pending: false,
             busy: None,
             notice: None,
+            trash: None,
             generation: 0,
         }
     }
@@ -64,6 +68,7 @@ impl InfoPane {
             return;
         }
         self.notice = None;
+        self.trash = None;
         self.load_info(cx);
     }
 
@@ -216,6 +221,40 @@ impl InfoPane {
             .ok();
         })
         .detach();
+    }
+
+    /// Asks before the shown model goes to the trash.
+    pub fn ask(&mut self, trash: Trash, cx: &mut Context<Self>) {
+        self.trash = Some(trash);
+        cx.notify();
+    }
+
+    pub(super) fn ask_trash(&mut self, cx: &mut Context<Self>) {
+        let (Some(row), Some(list)) = (&self.row, self.list.upgrade()) else {
+            return;
+        };
+        let trash = list.read(cx).trash(&row.entry.path);
+        self.ask(trash, cx);
+    }
+
+    pub(super) fn do_trash(&mut self, cx: &mut Context<Self>) {
+        let list = self.list.upgrade();
+        let engine = list.as_ref().and_then(|l| l.read(cx).engine(cx));
+        let (Some(trash), Some(engine)) = (self.trash.take(), engine) else {
+            return;
+        };
+        self.busy = Some("Deleting");
+        cx.notify();
+        crate::rt::call(cx, trash.run(engine), move |this, said, cx| {
+            this.busy = None;
+            match said {
+                Ok(said) => {
+                    this.list.update(cx, |l, cx| l.gone(said, cx)).ok();
+                }
+                Err(e) => this.notice = Some(e),
+            }
+            cx.notify();
+        });
     }
 
     /// Sends the selected file's SHA-256 to Civitai (only on this click) and saves what comes back.

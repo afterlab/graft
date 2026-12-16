@@ -7,26 +7,18 @@ use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::Sizable;
 use gpui_kit::*;
-use graft_tokens::{Size, Space, TypeRole};
+use graft_tokens::Space;
 
 use super::{RowCtx, WidgetState, id};
-use crate::canvas::model::{Value, WidgetKind, format_step};
-use crate::theme::{StyledExt, rem_size, rem_space};
+use crate::canvas::model::{Value, WidgetKind};
+use crate::theme::rem_space;
 
 pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let cell = div().flex_1().min_w_0().flex().items_center().gap(rem_space(Space::Xs));
     match (row.kind, row.state.clone()) {
-        (WidgetKind::Slider { step, .. }, Some(WidgetState::Slider(state))) => cell
+        (WidgetKind::Slider { .. }, Some(WidgetState::Slider(state))) => cell
             .child(Slider::new(&state).flex_1())
-            .child(
-                div()
-                    .w(rem_size(Size::NodeSliderValue))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .type_role_rem(TypeRole::Value)
-                    .child(SharedString::from(format_step(row.value.as_f64(), *step))),
-            )
+            .child(super::number::slider_value(&row, window, cx))
             .into_any_element(),
         (WidgetKind::Select { .. }, Some(WidgetState::Select(state))) => {
             cell.child(Select::new(&state).id(id("kit-select", row.key)).small()).into_any_element()
@@ -43,7 +35,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         (WidgetKind::Number { .. } | WidgetKind::Seed, Some(WidgetState::Input(state))) => {
             cell.child(NumberInput::new(&state).small()).into_any_element()
         }
-        (WidgetKind::Text, Some(WidgetState::Input(state))) => cell.child(Input::new(&state).small()).into_any_element(),
+        (WidgetKind::Text { .. }, Some(WidgetState::Input(state))) => cell.child(Input::new(&state).small()).into_any_element(),
         (_, _) => super::rem::control(row, window, cx),
     }
 }

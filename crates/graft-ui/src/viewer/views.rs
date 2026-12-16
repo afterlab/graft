@@ -1,15 +1,16 @@
 //! The body of the panel for each view mode: single, side by side, wipe, difference, mask. The
 //! manifest diff has its own file (`table.rs`).
 
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 use graft_tokens as tk;
-use std::sync::Arc;
+use image::RgbaImage;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use super::item::{Loaded, OutputItem};
 use super::panel::{OutputsPanel, ViewMode};
 use super::mask::MaskEditor;
 use super::overlay;
-use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, surface};
+use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, Xform, surface};
 use super::ui::{message, tag, text_button};
 use crate::icons::Icon;
 use crate::theme::{self, StyledExt};
@@ -26,6 +27,51 @@ enum Slot {
 
 /// Opacity of the mask tint.
 const MASK_ALPHA: f32 = 0.55;
+
+thread_local! {
+    /// The guides and scopes over a single video in the viewer (one closure, so the player sees the same overlay).
+    static VIDEO_OVERLAY: crate::media::video::PictureOverlay = Rc::new(video_overlay);
+    /// The last video frame turned into RGBA for the scopes, keyed by the frame on screen.
+    static FRAME_RGBA: RefCell<Option<(std::sync::Weak<RenderImage>, Arc<RgbaImage>)>> = const { RefCell::new(None) };
+}
+
+/// The frame's pixels as RGBA (the player holds BGRA), converted once per frame and only for the scopes.
+fn frame_rgba(frame: &Arc<RenderImage>, dims: (u32, u32)) -> Arc<RgbaImage> {
+    FRAME_RGBA.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if let Some((seen, rgba)) = slot.as_ref()
+            && std::sync::Weak::ptr_eq(seen, &Arc::downgrade(frame))
+        {
+            return rgba.clone();
+        }
+        let mut bytes = frame.as_bytes(0).map(<[u8]>::to_vec).unwrap_or_default();
+        for p in bytes.chunks_exact_mut(4) {
+            p.swap(0, 2);
+        }
+        let rgba = Arc::new(RgbaImage::from_raw(dims.0, dims.1, bytes).unwrap_or_else(|| RgbaImage::new(dims.0.max(1), dims.1.max(1))));
+        *slot = Some((Arc::downgrade(frame), rgba.clone()));
+        rgba
+    })
+}
+
+/// The overlays of the still viewer, drawn over the video frame on screen: the frame is fitted into the picture.
+fn video_overlay(frame: &Arc<RenderImage>, bounds: Bounds<Pixels>, hover: Option<Point<Pixels>>, cx: &mut App) -> Vec<AnyElement> {
+    if !overlay::shown() {
+        return Vec::new();
+    }
+    let scopes = super::scopes::get().any();
+    if !scopes && !super::guides::get().any() {
+        return Vec::new();
+    }
+    let size = frame.size(0);
+    let dims = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
+    if dims.0 == 0 || dims.1 == 0 {
+        return Vec::new();
+    }
+    // The guides need no pixels: a 1x1 stand-in skips the copy while the scopes are off.
+    let rgba = if scopes { frame_rgba(frame, dims) } else { Arc::new(RgbaImage::new(1, 1)) };
+    overlay::collect(&overlay::OverlayCtx { dims, xform: Xform::default(), rgba, bounds, hover }, cx)
+}
 
 impl OutputsPanel {
     fn slot(&self, which: Option<u64>) -> Slot {
@@ -61,7 +107,7 @@ impl OutputsPanel {
         let kind = item.media();
         // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
         if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
-            return self.media_host(cx);
+            return self.media_host(kind == super::route::MediaKind::Video, cx);
         }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
@@ -86,11 +132,15 @@ impl OutputsPanel {
 
     /// The media viewer filling the stage: it is laid out at the stage's measured size (the dock has
     /// no fixed width), so players and waveforms use all of it.
-    fn media_host(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn media_host(&self, video: bool, cx: &mut Context<Self>) -> AnyElement {
         let stage = self.media_stage.clone();
         let b = stage.get();
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
         self.media.update(cx, |m, cx| m.fit_dock(w, h, cx));
+        // Guides and scopes draw over a single video; compare views have none.
+        let single = self.mode == ViewMode::Single && self.media_pair().is_none();
+        let overlay = single.then(|| VIDEO_OVERLAY.with(Rc::clone));
+        self.media.update(cx, |m, cx| m.set_video_overlay(overlay, cx));
         if w < 1.0 {
             // The stage is measured while painting: draw once more so the bodies get its size.
             cx.spawn(async move |this, cx| {
@@ -101,6 +151,9 @@ impl OutputsPanel {
         }
         div()
             .relative()
+            .flex()
+            .justify_center()
+            .when(video, |d| d.items_center())
             .size_full()
             .overflow_hidden()
             .child(canvas(move |b, _, _| stage.set(b), |_, _, _, _| {}).absolute().inset_0())
@@ -139,6 +192,11 @@ impl OutputsPanel {
         div().size_full().flex().child(pane).into_any_element()
     }
 
+    /// The frame guides alone (side by side, wipe, difference, mask): the scopes belong to the single view.
+    fn guides(&self, dims: (u32, u32), rgba: Arc<RgbaImage>, cx: &mut App) -> Option<AnyElement> {
+        super::guides::overlay(&overlay::OverlayCtx { dims, xform: self.xform, rgba, bounds: self.bounds.get(), hover: self.hover }, cx)
+    }
+
     fn corner_tag(label: &'static str, fill: tk::ColorRole, right: bool) -> Div {
         let corner = div().absolute().top(theme::px_space(tk::Space::S)).child(tag(label, fill));
         if right { corner.right(theme::px_space(tk::Space::S)) } else { corner.left(theme::px_space(tk::Space::S)) }
@@ -153,7 +211,7 @@ impl OutputsPanel {
             if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
                 return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
             }
-            return self.media_host(cx);
+            return self.media_host(true, cx);
         }
         match self.mode {
             ViewMode::Single => self.single(cx),
@@ -171,7 +229,7 @@ impl OutputsPanel {
             Slot::Ready(l, alpha) => {
                 let dims = l.rgba.dimensions();
                 let spec = self.spec(dims, vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
-                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform }, cx);
+                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform, rgba: l.rgba.clone(), bounds: self.bounds.get(), hover: self.hover }, cx);
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
             other => self.slot_message(&other, "Select an output below.", cx).unwrap_or_else(|| div().into_any_element()),
@@ -189,7 +247,8 @@ impl OutputsPanel {
             let cell = match slot {
                 Slot::Ready(l, alpha) => {
                     let spec = self.spec(l.rgba.dimensions(), vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
-                    self.pane(n as u8, spec, cx).child(Self::corner_tag(label, fill, false))
+                    let guides = self.guides(l.rgba.dimensions(), l.rgba.clone(), cx);
+                    self.pane(n as u8, spec, cx).children(guides).child(Self::corner_tag(label, fill, false))
                 }
                 other => {
                     let hint = if n == 0 { "Select an output below." } else { "Ctrl+click another output to compare with it." };
@@ -214,7 +273,8 @@ impl OutputsPanel {
         ];
         let mut spec = self.spec(la.rgba.dimensions(), layers, *alpha, CursorStyle::ResizeLeftRight);
         spec.divider = Some(self.wipe);
-        let pane = self.pane(0, spec, cx).child(Self::corner_tag("A", tk::ColorRole::Accent, false)).child(Self::corner_tag("B", tk::ColorRole::Label(3), true));
+        let guides = self.guides(la.rgba.dimensions(), la.rgba.clone(), cx);
+        let pane = self.pane(0, spec, cx).children(guides).child(Self::corner_tag("A", tk::ColorRole::Accent, false)).child(Self::corner_tag("B", tk::ColorRole::Label(3), true));
         Self::fill(pane)
     }
 
@@ -247,7 +307,11 @@ impl OutputsPanel {
             .bg(theme::color(tk::ColorRole::SurfaceRaised))
             .type_role(tk::TypeRole::Value)
             .child(stats);
-        let pane = self.pane(0, spec, cx).child(strip);
+        let guides = match &a {
+            Slot::Ready(la, _) => self.guides(result.size, la.rgba.clone(), cx),
+            _ => None,
+        };
+        let pane = self.pane(0, spec, cx).children(guides).child(strip);
         Self::fill(pane)
     }
 
@@ -269,7 +333,8 @@ impl OutputsPanel {
         spec.overlay = overlay;
         spec.brush = self.hover.zip(radius_px).filter(|(at, _)| self.bounds.get().contains(at));
         let toolbar = self.mask_toolbar(cx);
-        div().size_full().flex().flex_col().child(toolbar).child(self.pane(0, spec, cx)).into_any_element()
+        let guides = self.guides(dims, l.rgba.clone(), cx);
+        div().size_full().flex().flex_col().child(toolbar).child(self.pane(0, spec, cx).children(guides)).into_any_element()
     }
 
     fn mask_toolbar(&self, cx: &mut Context<Self>) -> Div {

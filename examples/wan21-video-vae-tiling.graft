@@ -1,0 +1,171 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "7c1e9a4d-2b6f-4e83-9a5d-0f3b8c6e2a17",
+  "meta": {
+    "title": "Wan 2.1 video VAE, whole and tiled",
+    "description": "Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip is input/driving.mp4; pick your own on the Load video clip node.",
+    "tags": [
+      "vae",
+      "wan",
+      "video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 49
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "video": {
+          "from": "n_clip:video"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_dect": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "tiled": {
+          "value": true
+        },
+        "tile_size": {
+          "value": 256
+        },
+        "overlap": {
+          "value": 64
+        },
+        "temporal_chunk": {
+          "value": 1
+        }
+      }
+    },
+    "n_save_in": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-video-vae-input"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 100
+        },
+        "pixel_format": {
+          "value": "yuv444p"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_dec:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-video-vae-whole"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 100
+        },
+        "pixel_format": {
+          "value": "yuv444p"
+        }
+      }
+    },
+    "n_save_t": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_dect:video"
+        },
+        "filename_prefix": {
+          "value": "wan21-video-vae-chunked"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 100
+        },
+        "pixel_format": {
+          "value": "yuv444p"
+        }
+      }
+    }
+  }
+}

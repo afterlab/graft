@@ -1,0 +1,315 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "f0915e88-4fc5-4842-bfbf-c75b13dbb811",
+  "meta": {
+    "title": "Wan 2.1 SCAIL-2 character animation, 2 seconds",
+    "description": "SCAIL-2 animation: the character of input/character.jpg (its mask from Remove background) moves as the first 33 frames of input/driving.mp4 show: the clip itself drives the character, with the mask of its person from Remove background; 704x704, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, saved as mp4 at 16 fps. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.detect and graft.media, a BiRefNet file and CLIP vision H.",
+    "tags": [
+      "wan",
+      "video",
+      "animation",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadScail",
+      "title": "SCAIL-2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.scail2"
+          }
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a young woman in a red jacket and jeans dances on a plain light studio floor, full body, the camera stays still, her arms swing and her feet step in rhythm, soft even light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Character picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/character.jpg"
+          }
+        }
+      }
+    },
+    "n_bg": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Character mask",
+      "inputs": {
+        "image": {
+          "from": "n_ref:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "mask"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Driving clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 33
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        }
+      }
+    },
+    "n_person": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Person in the driving clip",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "mask"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_sc": {
+      "type": "graft.core@1.0/ScailAnimate",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "reference_image": {
+          "from": "n_ref:image"
+        },
+        "pose_video": {
+          "from": "n_frames:images"
+        },
+        "clip_vision": {
+          "value": {
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_h"
+          }
+        },
+        "character_mask": {
+          "from": "n_bg:mask"
+        },
+        "driving_person": {
+          "from": "n_person:mask"
+        },
+        "replace": {
+          "value": false
+        },
+        "width": {
+          "value": 704
+        },
+        "height": {
+          "value": 704
+        },
+        "length": {
+          "value": 33
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_sc:positive"
+        },
+        "negative": {
+          "from": "n_sc:negative"
+        },
+        "latent": {
+          "from": "n_sc:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "scail2-animate"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}

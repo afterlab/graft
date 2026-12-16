@@ -99,6 +99,8 @@ pub(super) fn rebuild(host: &mut MediaHost, cx: &mut Context<MediaHost>) {
             if let Some(source) = video_source(Some(&current)) {
                 player.update(cx, |p, cx| p.set_source(source, cx));
             }
+            let overlay = host.video_overlay.clone();
+            player.update(cx, |p, cx| p.set_overlay(overlay, cx));
             host.body = Body::Video(player);
         }
         Family::Audio => {

@@ -34,10 +34,9 @@ impl CanvasView {
         let mut at = point((c.x - w / 2.0).max(min.x).min(max.x.max(min.x)), (c.y - h / 2.0).max(min.y).min(max.y.max(min.y)));
         let mut pill = Bounds::new(at, size(w, h));
         // Keep clear of the minimap and the zoom controls in the bottom-right corner.
-        let (rw, rh) = (px(act::INDICATOR_RESERVED_WIDTH), px_size(Size::MinimapHeight) + px_size(Size::Control) + px_space(Space::L) * 3.0);
-        let reserved = Bounds::new(point(canvas.right() - rw, canvas.bottom() - rh), size(rw, rh));
+        let reserved = self.group_geometry(canvas).map_or(Bounds::new(canvas.bottom_right(), size(Pixels::ZERO, Pixels::ZERO)), |g| g.bounds.dilate(px_space(Space::M)));
         if pill.intersects(&reserved) {
-            at.x = (reserved.origin.x - px_space(Space::M) - w).max(min.x);
+            at.x = if reserved.center().x > canvas.center().x { (reserved.origin.x - px_space(Space::M) - w).max(min.x) } else { (reserved.right() + px_space(Space::M)).min(max.x.max(min.x)) };
             if pill.intersects(&Bounds::new(point(at.x, at.y), size(w, h))) && at.x == min.x {
                 at.y = (reserved.origin.y - px_space(Space::M) - h).max(min.y);
             }

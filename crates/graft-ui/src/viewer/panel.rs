@@ -1,9 +1,10 @@
-//! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff, reuse seed,
+//! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff,
 //! graph restore from a dropped PNG and the mask painter. State and behaviour live here; `render.rs` and
 //! `grid.rs` draw it, `surface.rs` paints and reports pointer input, `keys.rs` binds the keys.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::resizable::ResizableState;
 use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_engine::{OutputRecord, RunEvent};
@@ -77,8 +78,6 @@ impl ViewMode {
 /// (open a document, set a node's seed); the viewer itself never edits a graph.
 #[derive(Clone, Debug)]
 pub enum ViewerEvent {
-    /// "Reuse seed": set `node`'s seed input to `seed`.
-    ReuseSeed { node: String, seed: u64 },
     /// A dropped or chosen PNG carries a graph: open it as a new document.
     RestoreGraph { graph: Arc<GraphDoc> },
     /// The mask painter saved a mask file.
@@ -113,6 +112,8 @@ enum After {
     Open,
     /// The mask painter's hand-off: select it and paint, without restoring a graph.
     Paint,
+    /// The Queue's result pictures: select it.
+    Select,
 }
 
 pub(super) struct Notice {
@@ -147,6 +148,11 @@ pub struct OutputsPanel {
     pub(super) query: String,
     search: Option<(Entity<InputState>, Subscription)>,
     pub(super) filter: Option<Group>,
+    /// The divider between the viewer and the thumbnails, and where the person left it (a share of the height).
+    pub(super) split: Entity<ResizableState>,
+    pub(super) split_at: Option<f32>,
+    /// The two sides together, from the last paint.
+    pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
     /// The output Delete was asked for, until it is confirmed or cancelled.
     pub(super) confirm_delete: Option<ItemId>,
     /// The first reading of the outputs folder is not finished.
@@ -171,7 +177,7 @@ pub struct OutputsPanel {
     startup: Option<ViewerOptions>,
     drag: Option<Drag>,
     /// Held so the event stream the subscription listens to lives as long as the panel.
-    _bridge: Entity<EngineBridge>,
+    pub(super) _bridge: Entity<EngineBridge>,
     _subscription: Subscription,
     _media_events: Subscription,
 }
@@ -187,7 +193,7 @@ impl OutputsPanel {
         let outputs_dir = startup
             .outputs_dir
             .clone()
-            .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()));
+            .or_else(|| bridge.read(cx).engine().map(|e| e.outputs_folder()));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
         let media = cx.new(|_| MediaViewer::dock());
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
@@ -214,6 +220,9 @@ impl OutputsPanel {
             query: String::new(),
             search: None,
             filter: None,
+            split: cx.new(|_| ResizableState::default()),
+            split_at: None,
+            split_area: Rc::new(Cell::new(Bounds::default())),
             confirm_delete: None,
             scanning: true,
             notice_generation: 0,
@@ -232,15 +241,13 @@ impl OutputsPanel {
             _subscription: subscription,
             _media_events: media_events,
         };
+        panel.split_at = panel.ui_dir(cx).and_then(|dir| super::split::load(&dir));
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
-        let (dir, files) = (panel.outputs_dir.clone(), startup.files.clone());
+        let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
         panel.pending_loads += 1;
         cx.spawn(async move |this, cx| {
-            let mut scan = match dir {
-                Some(dir) => cx.background_executor().spawn(async move { item::scan_dir(&dir) }).await,
-                None => Vec::new(),
-            };
+            let mut scan = cx.background_executor().spawn(async move { item::scan_dirs(&folders(dir, ui_dir.as_deref())) }).await;
             scan.extend(files);
             this.update(cx, |panel, cx| {
                 panel.pending_loads -= 1;
@@ -260,6 +267,11 @@ impl OutputsPanel {
         }
         panel.finish_startup_if_idle(cx);
         panel
+    }
+
+    /// Where the interface keeps the list of projects.
+    fn ui_dir(&self, cx: &App) -> Option<PathBuf> {
+        self._bridge.read(cx).engine().map(|e| e.config.data_dir.join("ui"))
     }
 
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {
@@ -315,16 +327,16 @@ impl OutputsPanel {
     /// Read the outputs folder again: files that are gone leave the list, new ones join it.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.outputs_dir.is_none() {
-            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone());
+            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.outputs_folder());
         }
-        let Some(dir) = self.outputs_dir.clone() else { return };
+        let (dir, ui_dir) = (self.outputs_dir.clone(), self.ui_dir(cx));
         let listed: Vec<PathBuf> = self.items.iter().map(|i| i.path.clone()).collect();
         cx.spawn(async move |this, cx| {
             let (found, gone) = cx
                 .background_executor()
                 .spawn(async move {
                     let gone: Vec<PathBuf> = listed.into_iter().filter(|p| !p.exists()).collect();
-                    (item::scan_dir(&dir), gone)
+                    (item::scan_dirs(&folders(dir, ui_dir.as_deref())), gone)
                 })
                 .await;
             this.update(cx, |panel, cx| {
@@ -367,6 +379,20 @@ impl OutputsPanel {
             }
         }
         cx.notify();
+    }
+
+    /// The list keeps as many outputs as a scan of the folder finds, so a long session does not collect
+    /// thousands of thumbnails and manifests: the oldest leave it (their files stay), never a selected one.
+    fn trim_items(&mut self, cx: &mut Context<Self>) {
+        while self.items.len() > item::SCAN_LIMIT {
+            let shown = [self.a, self.b];
+            let Some(at) = self.items.iter().rposition(|i| !shown.contains(&Some(i.id))) else { return };
+            let old = self.items.remove(at);
+            self.pixels.remove(&old.id);
+            if let Some(thumb) = old.thumb {
+                cx.drop_image(thumb, None);
+            }
+        }
     }
 
     /// Delete an output's file and its manifest, after the confirmation.
@@ -420,6 +446,7 @@ impl OutputsPanel {
                 let at = self.items.partition_point(|i| i.seq <= new.seq);
                 let id = new.id;
                 self.items.insert(at, new);
+                self.trim_items(cx);
                 id
             }
         };
@@ -430,6 +457,8 @@ impl OutputsPanel {
             if self.item(id).is_some_and(|i| i.mime == "image/png") {
                 self.restore_graph(id, cx);
             }
+        } else if after == After::Select {
+            self.select_a(id, cx);
         } else if after == After::Paint {
             self.select_a(id, cx);
             self.set_mode(ViewMode::Mask, cx);
@@ -466,6 +495,10 @@ impl OutputsPanel {
     }
 
     fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
+        if matches!(event, EngineEvent::FoldersChanged) {
+            self.outputs_dir = None;
+            return self.refresh(cx);
+        }
         let EngineEvent::Run { run } = event else { return };
         if matches!(run, RunEvent::JobStarted { .. }) {
             self.user_picked = false;
@@ -492,6 +525,10 @@ impl OutputsPanel {
                     None => self.newest = Some(path),
                 }
             }
+        // Nothing of this job is announced again.
+        if let RunEvent::JobFinished { job, .. } = run {
+            self.announced.retain(|(j, _)| *j != job.0);
+        }
     }
 
     /// Open `path` for painting a mask: select it and switch to the mask painter (nothing is restored).
@@ -503,6 +540,21 @@ impl OutputsPanel {
         let seq = self.next_front;
         self.user_picked = true;
         self.request(path, None, seq, After::Paint, cx);
+    }
+
+    /// Select the output `path`, which joins the list when it is not in it (a result clicked in the Queue).
+    pub fn show_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.user_picked = true;
+        self.back_to_single(cx);
+        if let Some(id) = self.items.iter().find(|i| i.path == path).map(|i| i.id) {
+            self.select_a(id, cx);
+        } else if path.is_file() {
+            self.next_front -= 1;
+            let seq = self.next_front;
+            self.request(path, None, seq, After::Select, cx);
+        } else {
+            self.say(Severity::Info, format!("{} is gone", path.display()), cx);
+        }
     }
 
     /// The media viewer's own mode switcher moved the mode.
@@ -665,6 +717,47 @@ impl OutputsPanel {
         self.recompute_diff(cx);
     }
 
+    /// Zoom the picture by `factor` about the middle of the view.
+    pub(super) fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        let bounds = self.bounds.get();
+        self.xform.zoom_about(bounds.center(), factor, bounds);
+        cx.notify();
+    }
+
+    /// The picture's scale on screen, in percent of its own pixels.
+    pub(super) fn zoom_percent(&self) -> Option<u32> {
+        let dims = self.pixels_of(self.a)?.rgba.dimensions();
+        Some((Xform::fit_scale(self.bounds.get(), dims) * self.xform.zoom * 100.0).round() as u32)
+    }
+
+    /// The divider was let go: keep where it is.
+    pub(super) fn split_moved(&mut self, cx: &mut Context<Self>) {
+        let state = self.split.read(cx);
+        let (viewer, whole) = (f32::from(state.sizes().first().copied().unwrap_or_default()), f32::from(state.container_size()));
+        if whole < 1.0 {
+            return;
+        }
+        let at = (viewer / whole).clamp(super::split::MIN, 1.0 - super::split::MIN);
+        self.split_at = Some(at);
+        if let Some(dir) = self.ui_dir(cx) {
+            super::split::save(&dir, Some(at));
+        }
+    }
+
+    /// Double click on the divider: back to the default place.
+    pub(super) fn split_reset(&mut self, cx: &mut Context<Self>) {
+        self.split_at = None;
+        self.split.update(cx, |state, cx| {
+            for ix in 0..2 {
+                state.reset_panel(ix, cx);
+            }
+        });
+        if let Some(dir) = self.ui_dir(cx) {
+            super::split::save(&dir, None);
+        }
+        cx.notify();
+    }
+
     pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
         self.xform = Xform::default();
         cx.notify();
@@ -786,6 +879,17 @@ impl Panel for OutputsPanel {
     }
 }
 
+/// The folders whose files the panel lists: the outputs folder, every project's, and the others files were saved
+/// into (a save node's own folder), of which only what Graft wrote is listed (`true`).
+fn folders(outputs: Option<PathBuf>, ui_dir: Option<&std::path::Path>) -> Vec<(PathBuf, bool)> {
+    let projects = ui_dir.map(graft_core::project::registered).unwrap_or_default();
+    let saved = ui_dir.map(graft_core::save_folders::remembered).unwrap_or_default();
+    let whole = outputs.into_iter().chain(projects.into_iter().map(|p| p.path.join(graft_core::project::OUTPUTS)));
+    let all = whole.map(|d| (d, false)).chain(saved.into_iter().map(|d| (d, true)));
+    let mut seen = std::collections::HashSet::new();
+    all.filter(|(d, _)| seen.insert(d.canonicalize().unwrap_or_else(|_| d.clone()))).collect()
+}
+
 /// Remove an output and the manifest beside it; a file already gone is fine. The inner error is the
 /// manifest's (the output itself is deleted then).
 fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Error>> {
@@ -800,6 +904,42 @@ fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Erro
 #[cfg(test)]
 mod tests {
     use super::{item, remove_output};
+
+    #[test]
+    fn the_outputs_of_every_project_are_listed_too() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-dirs-{}", std::process::id()));
+        let (ui, outputs, shoot) = (dir.join("ui"), dir.join("outputs"), dir.join("shoot"));
+        std::fs::create_dir_all(&outputs).unwrap();
+        let project = graft_core::project::create(&shoot, "").unwrap();
+        graft_core::project::register(&ui, &project.path).unwrap();
+        std::fs::write(outputs.join("a.png"), b"x").unwrap();
+        std::fs::write(shoot.join("outputs/b.png"), b"x").unwrap();
+        let mut names: Vec<_> = item::scan_dirs(&super::folders(Some(outputs), Some(&ui)))
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a.png", "b.png"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_nodes_own_folder_lists_what_graft_wrote_there() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-own-{}", std::process::id()));
+        let (ui, outputs, own) = (dir.join("ui"), dir.join("outputs"), dir.join("own"));
+        for d in [&ui, &outputs, &own] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(ui.join("output-folders.json"), serde_json::to_vec(&[&own, &outputs]).unwrap()).unwrap();
+        let (saved, mine) = (own.join("graft_00001.png"), own.join("holiday.png"));
+        for path in [&saved, &item::sidecar_of(&saved), &mine, &outputs.join("a.png")] {
+            std::fs::write(path, b"x").unwrap();
+        }
+        let mut found = item::scan_dirs(&super::folders(Some(outputs.clone()), Some(&ui)));
+        found.sort();
+        assert_eq!(found, [outputs.join("a.png"), saved]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn deleting_an_output_takes_its_manifest_along() {
