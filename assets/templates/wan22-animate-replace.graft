@@ -102,7 +102,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/character.png"
+            "path": "input/character-close.jpg"
           }
         }
       }
@@ -113,7 +113,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/driving.mp4"
+            "path": "input/driving-close.mp4"
           }
         },
         "start_frame": {

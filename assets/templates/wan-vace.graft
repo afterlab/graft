@@ -385,24 +385,12 @@
   "n_ref": {
    "type": "graft.core@1.0/LoadImage",
    "title": "Reference picture",
-   "inputs": {
-    "file": {
-     "value": {
-      "path": "input/reference.png"
-     }
-    }
-   }
+   "inputs": {}
   },
   "n_clip": {
    "type": "graft.media@1.0/LoadVideoClip",
    "title": "Control clip",
-   "inputs": {
-    "file": {
-     "value": {
-      "path": "input/clip.mp4"
-     }
-    },
-    "start_frame": {
+   "inputs": {    "start_frame": {
      "value": 0
     },
     "frame_count": {

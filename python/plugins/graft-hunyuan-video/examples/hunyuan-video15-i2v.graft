@@ -4,7 +4,7 @@
   "id": "0193f1a2-9d41-7c6e-8b2f-5a1c3e7d9b11",
   "meta": {
     "title": "HunyuanVideo 1.5 image to video, fixed seed",
-    "description": "Image to video with the 480p step-distilled HunyuanVideo 1.5 I2V transformer: the start image is scaled to cover 848x480 and centre cropped, encoded by the VAE into the first latent frame and by SigLIP into 729 image tokens; 49 frames at 24 fps, 8 Euler steps at CFG 1 (the file's MeanFlow embedder reads the next step's sigma), flow shift 7 from the file. The start image path is a placeholder: pick a picture on the Load image node (any 16:9 still, e.g. an SDXL render).",
+    "description": "Image to video with the 480p step-distilled HunyuanVideo 1.5 I2V transformer: the start image is scaled to cover 848x480 and centre cropped, encoded by the VAE into the first latent frame and by SigLIP into 729 image tokens; 49 frames at 24 fps, 8 Euler steps at CFG 1 (the file's MeanFlow embedder reads the next step's sigma), flow shift 7 from the file. The start image is input/fox.jpg beside the example; pick your own on the Load image node.",
     "tags": [
       "hunyuan",
       "hunyuan video 1.5",
@@ -101,7 +101,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/start.png"
+            "path": "input/fox.jpg"
           }
         }
       }
@@ -116,7 +116,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "The scene comes alive: a gentle breeze moves through the frame, the subject turns slightly toward the camera, the camera slowly pushes in, natural light, smooth motion."
+          "value": "The fox turns its head toward the camera, then trots forward through the snow; the camera slowly pushes in, soft morning light."
         }
       }
     },

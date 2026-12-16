@@ -110,7 +110,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "Stop-motion clay animation: a clay figure of a young man with short dark hair, in a grey T-shirt, black trousers and white trainers, stands in a bright empty studio with a wooden floor and a plain white wall and dances, his arms swinging out wide and up over his head. His face, hair and clothes are modelled from coloured clay with soft fingerprints in the surface, warm studio light, the camera stands still."
         }
       }
     },
@@ -199,7 +199,7 @@
           "from": "n_decode:video"
         },
         "filename_prefix": {
-          "value": "hunyuan-video15-t2v"
+          "value": "hunyuan-video15-v2v"
         },
         "format": {
           "value": "mp4"
@@ -212,7 +212,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "start_frame": {

@@ -69,8 +69,30 @@ impl Template {
         let mut graph = self.graph.clone();
         graph.id = uuid::Uuid::now_v7().to_string();
         graft_registry::fill_open_slots(&mut graph, models);
+        if let Some(examples) = examples_dir() {
+            anchor_inputs(&mut graph, &examples);
+        }
         graph
     }
+}
+
+/// A template names the pictures, clips and sounds shipped with the examples (`input/speaker.jpg`). A new document
+/// has no folder yet, so a relative path would point into the inputs folder, where nobody put them: they become the
+/// files themselves.
+fn anchor_inputs(graph: &mut GraphDoc, examples: &std::path::Path) {
+    graft_graph::for_each_node_mut(&mut graph.nodes, |_, node| {
+        for (_, input) in node.inputs.iter_mut() {
+            if let Input::Const { value } = input
+                && let Some(Value::String(path)) = value.get_mut("path")
+                && std::path::Path::new(&*path).is_relative()
+            {
+                let file = examples.join(&*path);
+                if file.is_file() {
+                    *path = file.to_string_lossy().into_owned();
+                }
+            }
+        }
+    });
 }
 
 /// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the
@@ -107,6 +129,32 @@ pub fn display_name(path: Option<&std::path::Path>, meta_title: &str, shipped: b
         None => title,
     }
     .unwrap_or_else(|| "Untitled".to_owned())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::{Input, Value, templates};
+
+    /// Every file a template starts with is shipped, and a new document from the template finds it.
+    #[test]
+    fn a_new_document_finds_the_files_its_template_names() {
+        let mut seen = 0;
+        for template in templates() {
+            let graph = template.instantiate(&[]);
+            for (id, node) in &graph.nodes {
+                for (port, input) in &node.inputs {
+                    if let Input::Const { value } = input
+                        && let Some(path) = value.get("path").and_then(Value::as_str)
+                    {
+                        let file = std::path::Path::new(path);
+                        assert!(file.is_absolute() && file.is_file(), "{}: {id}.{port} names {path}, which is not shipped", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 10, "only {seen} files found in the templates");
+    }
 }
 
 #[cfg(test)]
