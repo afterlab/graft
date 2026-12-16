@@ -1,7 +1,8 @@
-//! The empty state of the Models window and the model picker, so neither is a dead end: Graft's own
-//! model folder with "Open folder", "Add model folder…" (Preferences, where the folders Graft searches
-//! are listed) and the subfolder each kind of model goes in.
+//! The empty state of the Models panel and the model picker, so neither is a dead end: "Add model folder…"
+//! (Preferences, where the folders Graft searches are listed), Graft's own model folder with "Open folder",
+//! and in the picker the subfolder its kind of model goes in. The panel offers downloads right below.
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 
@@ -29,25 +30,33 @@ fn subfolder(kind: &str) -> &str {
 /// Preferences, where the model folders are listed.
 pub(super) fn folders_page() -> crate::actions::ShowPreferences {
     crate::actions::ShowPreferences {
-        page: crate::prefs::Page::General,
+        page: crate::prefs::Page::Models,
     }
 }
 
 impl ModelsPanel {
     /// Shown instead of the list while nothing is installed (the picker: nothing that fits its input).
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> Div {
+        let picker = self.is_picker();
         let own = self.bridge.read(cx).engine().map(|e| e.download_folder());
         let (headline, where_to) = match &self.mode {
             Mode::Picker { kind, arch, .. } => {
                 let what = match arch {
-                    Some(a) => format!("{} {}", super::arch_label(a), crate::display::words(kind).to_lowercase()),
+                    Some(a) => format!(
+                        "{} {}",
+                        super::arch_label(a),
+                        crate::display::words(kind).to_lowercase()
+                    ),
                     None => crate::display::words(kind).to_lowercase(),
                 };
-                (format!("No {what} files yet."), format!("Put {what} files in {}/", subfolder(kind)))
+                (
+                    format!("No {what} files yet."),
+                    format!("Put {what} files in {}/", subfolder(kind)),
+                )
             }
             Mode::Browser => (
                 "No model files yet.".to_owned(),
-                "Subfolders: checkpoints/, loras/, vae/, text_encoders/, diffusion_models/, controlnet/, upscale_models/".to_owned(),
+                "Add a folder you have, or download a model below.".to_owned(),
             ),
         };
         let open_dir = own.clone().map(|dir| match &self.mode {
@@ -69,7 +78,7 @@ impl ModelsPanel {
             .justify_center()
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::L))
-            .child(icon(Icon::Stack, tk::Size::IconLarge, tk::ColorRole::Faint))
+            .child(icon(Icon::Cube, tk::Size::IconLarge, tk::ColorRole::Faint))
             .child(
                 div()
                     .text_center()
@@ -77,11 +86,13 @@ impl ModelsPanel {
                     .text_color(theme::color(tk::ColorRole::Muted))
                     .child(headline),
             )
-            .child(text(
-                "Add a folder you have, or put files here:".into(),
-                tk::ColorRole::Faint,
-            ))
-            .children(own.map(|dir| {
+            .when(picker, |d| {
+                d.child(text(
+                    "Add a folder you have, or put files here:".into(),
+                    tk::ColorRole::Faint,
+                ))
+            })
+            .children(own.filter(|_| picker).map(|dir| {
                 div()
                     .max_w_full()
                     .overflow_hidden()

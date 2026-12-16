@@ -291,7 +291,7 @@ impl LocalEngine {
 
     /// Asks for what the plan needs. Side-effect nodes run on your own runs (the app, your command
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
-    /// of Preferences > Approvals answers. Environment builds ask on every origin; an approved build
+    /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
     /// may download. Model files, pickle formats included, need no approval.
     async fn approve_plan(
         &self,

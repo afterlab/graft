@@ -271,6 +271,24 @@ fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     assert!(!regions(&shell, cx)[1], "nor in the next session");
 }
 
+/// Models is a tab beside Outputs: nothing opens it by itself, and an output does not take its place.
+#[gpui_kit::test]
+fn models_is_a_tab_of_the_right_sidebar(cx: &mut TestAppContext) {
+    let dir = Dir::new("models");
+    let (shell, events, cx) = open(&dir.0, cx);
+    cx.dispatch_action(crate::actions::ShowModels);
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    press(&shell, PanelKind::Models, cx);
+    assert!(!regions(&shell, cx)[1], "its button closes the sidebar");
+    events.try_send(output()).expect("sent");
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Outputs));
+}
+
 /// The Templates panel starts with every model group folded; the group of the workflow on screen is open, and folds
 /// again when a workflow of another group comes on screen.
 #[gpui_kit::test]
@@ -298,4 +316,21 @@ fn the_templates_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppCont
     assert_eq!(groups(cx), ["Wan"]);
     show("Something of my own", cx);
     assert!(groups(cx).is_empty(), "{:?}", groups(cx));
+}
+
+#[gpui_kit::test]
+fn the_models_button_counts_what_the_workflow_misses(cx: &mut TestAppContext) {
+    let dir = Dir::new("models-count");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    cx.update(|_, cx| crate::models::need(&["base.safetensors", "vae.safetensors"], cx));
+    shell.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    let missing = shell.read_with(cx, |s, cx| {
+        crate::models::status(s.bridge.read(cx), cx).missing
+    });
+    assert_eq!(missing, 2, "and the status bar drew it");
+    assert!(
+        !regions(&shell, cx)[1],
+        "the right sidebar does not open by itself"
+    );
 }

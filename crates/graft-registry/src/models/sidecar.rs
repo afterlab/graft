@@ -1,5 +1,5 @@
 //! Model sidecars: the small files beside a model that describe it, and what the model file's own
-//! header says about it. Read for the Models window and the LoRA picker; written only when the
+//! header says about it. Read for the Models panel and the LoRA picker; written only when the
 //! user saves notes or defaults, or asks for a Civitai lookup.
 //!
 //! For a model `<dir>/<stem>.<ext>` (a model folder uses its whole name as the stem):

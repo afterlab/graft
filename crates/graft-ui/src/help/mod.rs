@@ -122,7 +122,7 @@ const STEPS: [(&str, &str); 4] = [
     ),
     (
         "Get models",
-        "Press Ctrl+5 for the Models window to see what is installed and download more. Help > Take the Tour shows this again.",
+        "Press Ctrl+5 for Models, in the right sidebar, to see what is installed and download more. Help > Take the Tour shows this again.",
     ),
 ];
 

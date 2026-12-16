@@ -26,8 +26,9 @@ pub(super) struct JobOwners {
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
-    /// Jobs that ended, oldest first: what is remembered of them goes after the last [`KEEP_ENDED`].
-    ended: VecDeque<JobId>,
+    /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
+    /// [`KEEP_ENDED`].
+    ended: VecDeque<(JobId, Option<u64>)>,
 }
 
 /// Ended jobs whose node titles are still looked up (the Queue lists fewer).
@@ -38,12 +39,12 @@ const KEEP_RETIRED: usize = 16;
 impl JobOwners {
     /// A job ended: it needs no owner any more, and the oldest ended one loses its titles.
     fn end(&mut self, job: &JobId) {
-        self.owner.remove(job);
+        let uid = self.owner.remove(job);
         self.started.remove(job);
         self.targets.remove(job);
-        self.ended.push_back(job.clone());
+        self.ended.push_back((job.clone(), uid));
         if self.ended.len() > KEEP_ENDED
-            && let Some(old) = self.ended.pop_front()
+            && let Some((old, _)) = self.ended.pop_front()
         {
             self.titles.get_mut().retain(|(j, _), _| *j != old);
         }
@@ -51,6 +52,11 @@ impl JobOwners {
 
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// The workflow a job runs, or ran when it ended a while ago.
+    pub fn ran_in(&self, job: &JobId) -> Option<u64> {
+        self.owner(job).or_else(|| self.ended.iter().find(|(j, _)| j == job)?.1)
     }
 
     /// What the runs of workflow `uid` do now; none when it has none.
@@ -404,6 +410,7 @@ mod tests {
         }
         assert!(owners.owner.is_empty());
         assert_eq!(owners.titles.borrow().len(), KEEP_ENDED);
+        assert_eq!((owners.ran_in(&job(499)), owners.ran_in(&job(0))), (Some(1), None));
         assert_eq!(owners.title(&job(499), "n_a", None), Some("Upscale".into()));
         assert_eq!(owners.title(&job(0), "n_a", None), None);
     }

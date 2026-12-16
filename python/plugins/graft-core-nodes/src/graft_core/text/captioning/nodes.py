@@ -191,8 +191,8 @@ def _ends_with_newline(path: Path) -> bool:
     description="Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same "
                 "name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every "
                 "image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are "
-                "written to the output folder as <prefix>_NNNNN.txt. overwrite replaces a file Graft wrote before (never another "
-                "one); append adds the text as a new line.",
+                "written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file (in a folder set here, "
+                "only one Graft wrote); append adds the text as a new line.",
     inputs=[
         In("texts", "List<String>", optional=True, description="One text per image (Describe, Caption and Tag image give this)."),
         In("text", "String", default="", multiline=True, optional=True, description="One text, used when texts is not connected."),
@@ -223,7 +223,7 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
         paths = sidecar_paths(images)
         if (sink := ctx.sink()) and str(folder or "").strip():
             paths = [Path(sink["output_dir"]) / p.name for p in paths]
-        ours = Written(ctx)
+        ours = Written(ctx, folder)
         if mode == "overwrite":
             ours.check(paths)
         for i, path in enumerate(paths):

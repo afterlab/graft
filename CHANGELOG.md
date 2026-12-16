@@ -31,11 +31,15 @@ a first set of project and batch features.
   parallax camera moves from a depth map, and a GLSL shader node for images and video.
 - **Interface.** A frame guides overlay in the viewer; histogram, waveform, vectorscope and pixel readout scopes; run a
   recipe on any output; a Pick node that stops a run at a batch and continues from the cache; character cards with
-  Character and Save Character nodes; project folders, where a workflow saved in a project writes to its own
-  outputs folder.
-- **Finding workflows.** The Workflows panel lists your own workflows and project folders first, open, then the templates
-  and examples grouped by model family, folded, with the technical tests at the end. Folding is remembered, the group of
-  the workflow on screen is open, and one search covers all of them, folded or not.
+  Character and Save Character nodes; folders that keep the outputs of their
+  workflows.
+- **Workflows is a file tree.** The Workflows panel shows the recent workflows, your workflows folder (Graft Workflows in your
+  documents, or the one set in Preferences) and every folder added with File > Open Folder…, and follows the disk. Make, rename,
+  duplicate, move by dragging and trash files and folders there; an open workflow keeps its tab, its unsaved changes and its
+  input files when it moves. An opened folder can keep the outputs of its workflows
+  ([Workflows](docs/workflows.md#your-workflow-files)).
+- **Templates is a tab of its own.** Beside Workflows, templates and examples are grouped by model family with their own search,
+  the technical tests folded at the end. Opening one makes a new workflow.
 - **Command line.** Batch runs with `--each` and `--watch`, Map with continue on error, and a portable mode.
 - **Parts on the card.** Nodes that take a list (String template, String concat, Switch, Make list, Path join, And, Or,
   Combine conditioning, Image batch, Batch latents, Wan HuMo and MAGREF, and any plugin's) end with an "Add" row: click
@@ -59,9 +63,12 @@ a first set of project and batch features.
   Folder field: empty saves where the project or Preferences say, which the field shows; type a folder or pick one to save
   somewhere else. A relative folder is inside the outputs folder, a missing one is made, and Outputs lists what Graft wrote
   there. It works over MCP and with `--set` too ([Workflows](docs/workflows.md#where-outputs-go)).
-- **Where models are downloaded.** Get models and the list of models a workflow needs show "Downloads to" with the folder,
-  and Change… sets another one.
-- **Workflow tabs.** A single click in the Workflows panel shows a workflow in one preview tab that the next click reuses,
+- **Where models are downloaded.** The Models panel shows "Downloads to" with the folder, and Change… sets another one.
+- **Models in the right sidebar.** Models is a tab beside Outputs (Ctrl+5) with one list and one search: what the workflow on
+  screen needs, downloads, the models loaded now with Unload and Free VRAM, everything installed by kind, and what can be
+  downloaded, by name or by link. A click shows a model's details in the same place, with Move to Trash for any model.
+  Storage, Rescan and the model folders are in its ⋮ menu ([Models](docs/models.md#the-models-panel)).
+- **Workflow tabs.** A single click in Workflows or Templates shows a workflow in one preview tab that the next click reuses,
   until you edit, run or double-click it. Tabs can be pinned, dragged into order, renamed, duplicated and closed in groups
   from their right-click menu, with one question for everything unsaved. Ctrl+Shift+T reopens a closed one, the arrows at the
   left go back and forward through the workflows visited, and Ctrl+Tab lists them by last use. A tab shows when its
@@ -69,6 +76,19 @@ a first set of project and batch features.
 
 ### Changed
 
+- **Preferences is a window of its own.** It stays open beside the main window, which keeps working and shows each change at
+  once. A search over the list of pages finds settings on every page by name, description and similar words, and each row is
+  one setting: name, what it does, the control at the right. Opening it again brings it to the front, Esc and Ctrl+W close
+  it, and its size is remembered.
+- The Frames panel is gone; Find Node (Ctrl+F) lists the frames of the graph too. Ctrl+8 shows Templates.
+- The first save of a workflow starts in the workflows folder.
+- Every setting is in one place: model folders, the download folder, the Hugging Face token and the Civitai key on Models;
+  notifications, keep awake and update checks on General; ffmpeg with Python; approvals with the agents. The canvas widgets
+  have rows to show, hide and place them. Open config.toml opens the file behind it all.
+- Folders, programs and mirrors are saved with Enter or when you leave the field; their Save buttons are gone. A row says
+  when an environment variable or a development config replaces its setting.
+- Step previews (method, interval, size) and the mirrors apply at once, not from the next start. Attention and compile
+  apply to the next Python worker, and the row offers the restart while one still runs with the setting before.
 - **Run widget.** It is a card with the node cards' radius and a drop shadow: Run (Stop while its runs go), minus, the Run
   count as a number field, plus, and a three-dots button for the Run menu. Type any Run count from 1 to 9999 (it was a
   list of fixed counts up to 100); the list is gone from the Run menu, whose Run Count… puts the keyboard in the field.
@@ -89,10 +109,12 @@ a first set of project and batch features.
   Refresh are in its ⋮ menu, and the rest of an output's actions are in the ⋮ button under its picture and the right
   click menu. Restore Graph and Reuse Seed are gone: drop the picture on the canvas or use File > Import Workflow
   from PNG to get its workflow back.
+- The floating Models window and the Get models card over the canvas are gone. A workflow with missing models says so on its
+  nodes and with a number beside the Models button of the status bar, which also shows how far a download is.
 - The outputs folder and the model download folder in Preferences apply at once, not from the next start. The download
   folder before stays one of the model folders, so its models are still found.
-- Save text, Save image sequence with `overwrite` and Save character replace only files Graft wrote, and stop with the name
-  of any other file in the way. Files written by an earlier release count as other files.
+- In a folder set on the node, Save text, Save image sequence with `overwrite` and Save character replace only files Graft
+  wrote, and stop with the name of any other file in the way. In the outputs folder they overwrite as before.
 - Workflow tabs are flat and open into the canvas, and one line runs under all headers of the window. After closing a tab the
   one used before it comes on screen.
 - Ctrl+Tab and Ctrl+Shift+Tab go through the workflows by last use; the next and previous tab are on Ctrl+PageDown and
@@ -152,6 +174,14 @@ a first set of project and batch features.
 - S2V and Animate LoRA skips and regional crops.
 - The Wan examples start from pictures the models can move: a photo-like fox, a person and a speaker, with a short dance as
   the driving clip, and prompts that say what the subject does. The flat drawn fox lost an ear and grew a limb.
+- A new workflow from a template finds the pictures, clips and speech the template starts with. Some templates named files
+  that were never shipped, or a drawn fox where a person has to speak; where a template needs your own clip, the input is
+  empty until you pick one.
+- Templates show and use the same prompts and settings. VACE, Fun Control and regional prompts opened with empty prompts.
+- HunyuanVideo 1.5 plans the memory a call and a decode really take (121 frames at 1280x720 ran the card full), and a long clip is
+  encoded in time chunks when it does not fit whole. Wan Animate and video models with LoRAs keep more memory free as well.
+- The live preview of HunyuanVideo 1.5 uses its tiny decoder (`taehv1_5`) when it is installed. It always showed the plain
+  colour map.
 - SCAIL-2 takes the driving clip itself with the person on each of its frames (Remove background), which keeps the character's
   face in fast movement. Replace uses the right masks, cuts the character out of its picture, so the clip keeps its own
   background, and asks for the person to replace. The examples and the template
@@ -187,7 +217,7 @@ a first set of project and batch features.
 - Regional prompts and the step cache work on joint audio-video latents (MiniMax H3, LTX-2.5), and an area prompt on a
   Wan image-to-video model runs as a weight instead of failing. A model with its own output head for every step
   (H3-Image) says in the log that it cannot reuse steps.
-- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in the Workflows panel the same
+- A picture's menu names its recipes by what they do (Vary, Refine, Upscale, Face fix); in Templates the same
   workflows keep their full titles.
 - Templates and examples no longer open with one node lying on another.
 - A Pick node that waits for a choice shows its candidates clearly and says "pick one". After the choice the picked
@@ -209,8 +239,9 @@ a first set of project and batch features.
   other limits; a config with only `memory_entries` still works ([Models](docs/models.md#memory)).
 - Models moved off the card stay within 60 % of the RAM, and idle ones leave it when the system runs low. Before, they were
   not limited unless `[workers] ram_budget_mb` was set.
-- The memory card shows how much memory the cached results hold, with Clear results there and in the Run menu. Unload
-  All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
+- Clear Results in the Run menu clears the cached results. The resource card over the status bar only shows: GPU, VRAM
+  and RAM with a chart of the last ten minutes each, the temperature and power of the GPU, and the models held. The GPU's
+  temperature and power left the status bar for it. Unload All Models says what it freed and what is still held, and `graft run --logs` shows the results next to the models.
 - A long session no longer keeps every job with its workflow, every output's thumbnail and every replaced preview in
   memory.
 - Scope titles are written in full in a small viewer.

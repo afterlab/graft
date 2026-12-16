@@ -33,6 +33,7 @@ TILE = 256  # pixels
 TILE_OVERLAP = 64
 TIME_TILE = 16  # latent frames per temporal tile of a long decode (0 = whole clip)
 TIME_OVERLAP = 4
+PIXEL_BYTES = 2100  # measured per pixel of a tile in bf16, encode and decode alike (5 frames and more)
 
 
 class CausalConv(nn.Module):
@@ -365,11 +366,36 @@ def _spatial(fn: Callable[[torch.Tensor], torch.Tensor], x: torch.Tensor, cells:
     return out.reshape(shape[0], shape[1], *out.shape[1:])
 
 
+def _tile_bytes(latents: int, h: int, w: int, itemsize: int = 2, tile: int | None = None) -> int:
+    """What one spatial tile of `latents` latent frames needs on the card, its size in latent cells."""
+    side = max(TILE, int(tile or 0)) // SPATIAL
+    frames = max(5, TEMPORAL * (latents - 1) + 1)
+    return int(frames * min(h, side) * min(w, side) * SPATIAL**2 * PIXEL_BYTES * itemsize / 2)
+
+
+def workspace(shape: tuple[int, ...], module: Any = None) -> int:
+    """Bytes a decode of a latent needs beside the weights, one tile of one time chunk, with the slack `device_budget` takes off.
+    Idle models make room for it."""
+    from graft_core.video import tiling
+
+    itemsize = 2 if module is None else _dtype(module)[1].itemsize
+    need = _tile_bytes(min(int(shape[2]) if len(shape) == 5 else 1, TIME_TILE), shape[-2], shape[-1], itemsize)
+    return int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+
+
+def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None, budget: int | None) -> int:
+    """Latent frames per time chunk of an encode: the whole clip when it fits `budget` bytes, else the longest chunk that does."""
+    if budget is None:
+        return latents
+    return next((n for n in (latents, TIME_TILE, TIME_TILE // 2) if n <= latents and _tile_bytes(n, h, w, itemsize, tile) <= budget),
+                min(latents, TIME_TILE // 2))
+
+
 @torch.inference_mode()
 def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            temporal_chunk: int = 0, **_: Any) -> torch.Tensor:
     """Pixels 0..1 `[B, 3, F, H, W]` (or `[B, 3, H, W]`, one frame) -> model-space latents `[B, 32, (F - 1) / 4 + 1, H / 16, W / 16]`."""
-    from graft_core.video.tiling import temporal_run
+    from graft_core.video.tiling import device_budget, spans
 
     if module.encoder is None:
         raise g.UserError("this HunyuanVideo 1.5 VAE file has no encoder (decoder only)")
@@ -390,15 +416,22 @@ def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None 
 
     outs = []
     for xi in x.split(1):
-        chunk = int(temporal_chunk or 0)
-        if chunk <= 0 or latents <= chunk:
+        chunk = int(temporal_chunk or 0) or _encode_chunk(latents, h, w, dt.itemsize, tile, device_budget(dev))
+        if latents <= chunk:
             outs.append(run(xi))
             continue
 
         def span(a: int, b: int, xi=xi) -> torch.Tensor:
             return run(xi[:, :, TEMPORAL * a: TEMPORAL * (b - 1) + 1])
 
-        outs.append(temporal_run(span, latents, tile=chunk, overlap=min(TIME_OVERLAP, chunk // 2), span_frames=lambda a, b: (a, b), check=check))
+        parts, done = [], 0
+        for a, b in spans(latents, chunk, min(TIME_OVERLAP, chunk // 2)):
+            if check is not None:
+                check()
+            # a chunk starts over with one frame in its first latent, not four: what the chunk before has too is left out
+            parts.append(span(a, b)[:, :, done - a:])
+            done = b
+        outs.append(torch.cat(parts, dim=2))
     return torch.cat(outs) * SCALING
 
 
@@ -442,7 +475,7 @@ def layout(arch: str) -> Any:
 def _register() -> None:
     from graft_core.components.vae.registry import register_vae
 
-    register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=layout)
+    register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=layout, workspace=workspace)
 
 
 _register()

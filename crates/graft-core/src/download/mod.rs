@@ -262,7 +262,7 @@ pub fn install(
                     ErrorKind::Unauthorized if model.host == Host::Civitai => DownloadError::new(
                         ErrorKind::Unauthorized,
                         format!(
-                            "{}: Civitai wants you signed in for this download: add your Civitai API key under Preferences > Network and privacy, then retry",
+                            "{}: Civitai wants you signed in for this download: add your Civitai API key under Preferences > Models, then retry",
                             model.title
                         ),
                     ),

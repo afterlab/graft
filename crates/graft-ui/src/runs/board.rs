@@ -17,6 +17,8 @@ pub struct NodeEntry {
     /// When the node first reported running (timeline offset), and how long it took once done.
     pub started: Option<Instant>,
     pub ms: Option<u64>,
+    /// When it was done: a quick node can end without having reported that it runs.
+    pub ended: Option<Instant>,
 }
 
 #[derive(Clone, Debug)]
@@ -93,19 +95,36 @@ impl JobRun {
         )
     }
 
-    pub fn done_count(&self) -> usize {
-        self.nodes
+    /// The node of this job that executes now.
+    pub fn running(&self) -> Option<Running> {
+        let entry = self
+            .nodes
             .iter()
-            .filter(|n| {
-                matches!(
-                    n.state,
-                    NodeRunState::Done { .. }
-                        | NodeRunState::Cached
-                        | NodeRunState::Skipped
-                        | NodeRunState::Cancelled
-                )
-            })
-            .count()
+            .rev()
+            .find(|n| matches!(n.state, NodeRunState::Running { .. }))?;
+        let NodeRunState::Running {
+            step,
+            total,
+            activity,
+        } = &entry.state
+        else {
+            return None;
+        };
+        let eta_ms = entry
+            .started
+            .filter(|_| *step > 0 && total > step)
+            .map(|start| {
+                let spent = start.elapsed().as_millis() as u64;
+                spent * u64::from(total - step) / u64::from(*step)
+            });
+        Some(Running {
+            job: self.id.clone(),
+            node: entry.node.clone(),
+            step: *step,
+            total: *total,
+            activity: activity.clone(),
+            eta_ms,
+        })
     }
 
     fn entry(&mut self, node: &str) -> &mut NodeEntry {
@@ -117,6 +136,7 @@ impl JobRun {
                     state: NodeRunState::Queued,
                     started: None,
                     ms: None,
+                    ended: None,
                 });
                 self.nodes.len() - 1
             }
@@ -217,35 +237,8 @@ impl RunBoard {
 
     /// The node executing now (in the latest running job).
     pub fn running(&self) -> Option<Running> {
-        let job = self.jobs.iter().find(|j| j.status == JobStatus::Running)?;
-        let entry = job
-            .nodes
-            .iter()
-            .rev()
-            .find(|n| matches!(n.state, NodeRunState::Running { .. }))?;
-        let NodeRunState::Running {
-            step,
-            total,
-            activity,
-        } = &entry.state
-        else {
-            return None;
-        };
-        let eta_ms = entry
-            .started
-            .filter(|_| *step > 0 && total > step)
-            .map(|start| {
-                let spent = start.elapsed().as_millis() as u64;
-                spent * u64::from(total - step) / u64::from(*step)
-            });
-        Some(Running {
-            job: job.id.clone(),
-            node: entry.node.clone(),
-            step: *step,
-            total: *total,
-            activity: activity.clone(),
-            eta_ms,
-        })
+        let running = |j: &&JobRun| j.status == JobStatus::Running;
+        self.jobs.iter().find(running)?.running()
     }
 
     fn job_mut(&mut self, id: &JobId) -> &mut JobRun {
@@ -304,6 +297,7 @@ impl RunBoard {
                 }
                 if let NodeRunState::Done { ms } = state {
                     entry.ms = Some(*ms);
+                    entry.ended = Some(Instant::now());
                 }
                 entry.state = state.clone();
             }

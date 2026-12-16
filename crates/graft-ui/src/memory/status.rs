@@ -1,5 +1,5 @@
 //! The status bar's readings: VRAM and RAM as a label, a thin neutral bar and "used / total", and the GPU's
-//! use, temperature and power. The digits keep their width, so nothing moves as values change; a memory
+//! use (temperature and power are in the card). The digits keep their width, so nothing moves as values change; a memory
 //! that is nearly full turns bright. Hovering opens the resident-model card (`card`); a click pins it open.
 
 use gpui_kit::*;
@@ -55,23 +55,13 @@ impl Shell {
         width: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let (vram, ram) = self
-            .bridge
-            .read(cx)
-            .memory()
-            .map(|m| (m.vram, m.ram))
-            .unwrap_or_default();
+        let state = self.memory_state(cx);
+        let (vram, ram) = (state.vram, state.ram);
         self.start_gpu_poll(cx);
         let bars = width >= breakpoints::STATUS_BARS;
         // The first device; the card has a row for each.
         let gpu = self.memory.gpu.first().map(|g| {
-            let mut text = format!("{:>3}%", g.util);
-            if width >= breakpoints::STATUS_TEMPERATURE {
-                text.push_str(&format!(" {:>2}°C", g.temp_c));
-            }
-            if let Some(w) = g.power_w.filter(|_| width >= breakpoints::STATUS_POWER) {
-                text.push_str(&format!(" {w:>3} W"));
-            }
+            let text = format!("{:>3}%", g.util);
             let chars = text.chars().count();
             div()
                 .flex_none()

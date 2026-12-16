@@ -98,15 +98,35 @@ Graph > Interface and Recipe is something else: the inputs and outputs of the wh
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
 
+## Your workflow files
+
+The **Workflows** tab of the left sidebar (Ctrl+6) is a tree of real folders. At the top are the workflows opened last, then the
+workflows folder, then every folder you opened. The workflows folder is `Graft Workflows` in your documents until you choose
+another one in Preferences > General; it is made when you first save a workflow. The portable app keeps it beside its data.
+
+- **Open Folder…** (File menu, and the button in the header) adds a folder; **Remove from Sidebar** in its menu takes it out
+  again and leaves the files alone.
+- **Right-click** a folder or a workflow for New Workflow, New Folder, Rename (F2), Duplicate, Move to Trash (Del), Show in
+  Folder and Copy Path. Drag a workflow or a folder into another folder to move it.
+- An open workflow that is renamed or moved keeps its tab and its unsaved changes. Files it names by a relative path are
+  still found: a path that would break is written in full. A name that is taken is refused.
+- **Keep Outputs in This Folder**, in the menu of an opened folder, makes it a project: its workflows save into its own
+  `outputs` folder. It writes `graft-project.json` there.
+- The tree shows folders and workflows, no other files, and follows what other programs change. Links to folders are not
+  followed. The search looks into closed folders too.
+
+The **Templates** tab (Ctrl+8) has the workflows that come with Graft. Opening one makes a new workflow, so the original stays
+as it is.
+
 ## Workflow tabs
 
 Every open workflow is a tab over the canvas. The active tab has the colour of the canvas. A dot means unsaved changes, a
 small broken ring a run that waits or works, and an exclamation mark a run that failed while you were elsewhere; it goes
 when you look at the tab. Two workflows with one name show their folders. Rest on a tab for its full name and file.
 
-- **Preview.** A single click on an entry of the Workflows panel shows it in a preview tab, its name in italics, and the
+- **Preview.** A single click on an entry of Workflows or Templates shows it in a preview tab, its name in italics, and the
   next single click takes its place. Editing or running it, double-clicking the tab or the entry, or dragging the tab keeps
-  it. Preferences > Canvas > Workflow tabs turns previews off; a double click opens an entry either way.
+  it. Preferences > Canvas > Preview workflows turns previews off; a double click opens an entry either way.
 - **Pin.** Right-click > Pin Tab puts a tab at the left end with a pin in place of its close button. Close Others, Close
   Left, Close Right, Close Saved and Close All leave it open.
 - **Close and reopen.** Closing several workflows asks once about all that have unsaved changes. After a close the tab you
@@ -154,13 +174,14 @@ Another Run (and Queue N More Runs) is in the widget's menu.
 ## Where outputs go
 
 Every save node has a **Folder** field. Empty, it saves into the outputs folder, which the field shows in grey: the
-project's own for a workflow in a project folder, else the one in Edit > Preferences… > General > Outputs
+folder's own for a workflow in an opened folder that keeps its outputs, else the one in Edit > Preferences… > General > Outputs
 folder. Type a folder or pick one with the button in the field to save somewhere else. A relative folder
 (`shots/day 1`) is inside the outputs folder, a missing one is made, and a folder that cannot be written to fails the
 node with its path. Outputs lists these folders too, showing only the files Graft wrote there.
 
-Saving never replaces a file Graft did not write. Nodes that can write over their own files (Save text, Save image
-sequence with `overwrite`, Save character) stop with the file's name when there is another file in the way.
+In a folder set on the node, saving never replaces a file Graft did not write: the nodes that can overwrite (Save text,
+Save image sequence with `overwrite`, Save character) stop with the name of the file in the way. In the outputs folder they
+replace any file of that name.
 
 A new outputs folder in Preferences applies to the next run, without a restart.
 
@@ -189,7 +210,7 @@ Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ct
 `--input` (`{"path": "photo.png"}`) is read from the current directory; input files named inside a workflow
 (`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
 (`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
-agent starts over MCP asks first (Preferences > Approvals, "Agent actions").
+agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions").
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
@@ -311,7 +332,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder |
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture. |
-| `h3-continue` | Continuation of the h3-t2va clip (input/h3-t2va.mp4: its 640x384, 124-frame output) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame. |
+| `h3-continue` | Continues a clip (input/fox-walk.mp4, 81 frames at 640x384 without sound; or the output of the h3-t2va example) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame. |
 | `h3-fl2va` | MiniMax H3 FL2VA: input/source.png cropped to the canvas aspect as the first keyframe and a closer centre crop of it as the last one (Frame guide nodes at frames 0 and -1), a 4-step FL2V turbo LoRA, 448x256, 90 frames at 24 fps with stereo 32 kHz sound, 4 steps at CFG 1. The keyframes are read by the Qwen3-VL encoder (vision blocks before the prompt) and encoded by the video VAE as the anchors of the run. |
 | `h3-fun-controlnet` | MiniMax H3 text to video with sound following a depth video through the MiniMax H3 Fun ControlNet Union 2.0 patch: the depth map of input/source.png (Depth Anything 3) moved by its own depth for a 124-frame dolly-in (Parallax) as the control frames, encoded by the H3 video VAE (Apply control patch, strength 0.8); 640x384, 124 frames at 24 fps (5.2 s) with stereo 32 kHz sound, 20 steps at CFG 1. The depth video is saved beside the clip. |
 | `h3-image-edit` | MiniMax H3-Image edit a picture: input/source.png as Picture 1, read by the Qwen3-VL encoder (a vision block) and by the VAE (a reference latent at its own size), the prompt refers to it as Picture 1; 2048x2048 canvas, 6 fixed steps, no guidance. |
@@ -320,14 +341,14 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `h3-ref2va-turbo` | The h3-ref2va example with the 4-step Ref2V turbo LoRA at 4 steps: input/source.png as Picture 1, 3 s of input/speech.wav as Audio 1, 640x384, 124 frames, CFG 1. |
 | `h3-ref2va` | MiniMax H3 Ref2VA (its own transformer file): input/source.png as Picture 1 and 3 s of input/speech.wav as Audio 1 (MiniMax H3 reference nodes, in that order), 640x384, 124 frames at 24 fps with stereo 32 kHz sound, 20 steps at CFG 1. The picture is read by the Qwen3-VL encoder (a vision block after "<Picture 1>: ") and encoded by the video VAE at the clip's pixel area; the speech is encoded by the audio VAE; both anchor the whole run. |
 | `h3-t2va` | MiniMax H3 (T2VA, guidance-distilled; GGUF or another single file) with the Qwen3-VL-32B text encoder (unloaded after the prompt): 448x256, 90 frames at 24 fps (3.75 s) with stereo 32 kHz sound, 20 steps at CFG 1 (video on a sigma shift of 12, sound on 3, one pass per step), decoded by the H3 video VAE and the H3 audio VAE into one MP4. No negative prompt. |
-| `ltx-2.5-audio-to-video` | Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The audio path is a placeholder: pick a file on Load audio clip. |
+| `ltx-2.5-audio-to-video` | Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio clip. |
 | `ltx-2.5-dfr` | DFR text to video with sound: stage 1 at 384x256 generates the clip (49 frames at 24 fps) with one extra keyframe at every segment border; the spatial upscaler doubles the canvas and its keyframes and stage 2 refines it at 768x512; one temporal round doubles the frames (97 at 48 fps) in tiles cut on the keyframe seams, the stage-1 sound frozen; the canvas is doubled again with the keyframes rebuilt as pictures, and the spatial epilogue refines 1536x1024 in 2 x 2 x 2 tiles with the keyframes pinned. LTX DFR trim cuts the padded canvas before decoding. |
-| `ltx-2.5-i2v-two-stage` | Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture path is a placeholder: pick a file on Load image. |
-| `ltx-2.5-ic-lora-control` | Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video path is a placeholder: pick a file on Load video. |
+| `ltx-2.5-i2v-two-stage` | Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture is input/fox.jpg; pick your own on Load image. |
+| `ltx-2.5-ic-lora-control` | Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video. |
 | `ltx-2.5-t2v-distilled` | LTX-2.5 22B distilled (GGUF) with the Gemma 4 12B text encoder: 768x512, 49 frames at 24 fps with matching audio, 8 steps at CFG 1 on the saved distilled schedule, decoded by the LTX video VAE and the audio VAE (48 kHz stereo) into one MP4. The negative prompt is not used at CFG 1. |
-| `ltx-2.5-video-to-audio` | Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video path is a placeholder: pick a file on Load video. |
-| `parallax-from-depth` | Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The image path is a placeholder: pick a file on the Load image node. Needs a Depth Anything 3 model.safetensors. |
-| `reframe-follow-person` | Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip path is a placeholder: pick a file on the Load video clip node. Needs a detector model with a person class. |
+| `ltx-2.5-video-to-audio` | Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video is input/driving.mp4; pick your own on Load video. |
+| `parallax-from-depth` | Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The picture is input/source.png; pick your own on the Load image node. Needs a Depth Anything 3 model.safetensors. |
+| `reframe-follow-person` | Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip is input/driving.mp4; pick your own on the Load video clip node. Needs a detector model with a person class. |
 | `sdxl-pick` | Four SDXL candidates stop at Pick. Pick one (or several) by number and run again: the sampler and decode come from the cache and only the picked image is saved. |
 | `wan-humo-1.7b` | HuMo 1.7B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 50 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4. |
 | `wan-humo-17b` | HuMo 17B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 5, audio scale 5.5; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4. |
@@ -339,7 +360,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan21-scail2-long` | SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.jpg (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show: the clip itself drives the character, with the mask of its person from Remove background. The second segment starts at clip frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 704x704, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.detect and graft.media, a BiRefNet file and CLIP vision H. |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B: 33 frames at 832x480 (9 latent frames), 20 UniPC steps at CFG 6 on the 1.3B schedule (shift 8), umT5-XXL prompt and the release's negative prompt, the Wan 2.1 VAE; saved as mp4 at the model's 16 fps. |
 | `wan21-vace-1.3b` | Wan 2.1 VACE 1.3B: input/fox.jpg is the reference picture and becomes a 33-frame dolly-in depth video (Depth Anything 3 + Parallax) that drives the motion; 832x480, 20 UniPC steps at CFG 5 (shift 16), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model. |
-| `wan21-video-vae-tiling` | Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip path is a placeholder: pick a file on the Load video clip node. |
+| `wan21-video-vae-tiling` | Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip is input/driving.mp4; pick your own on the Load video clip node. |
 | `wan22-animate-14b` | Wan 2.2 Animate 14B: the character in input/character-close.jpg performs the motion of a driving clip (input/driving-close.mp4, one person) at its own frame rate: YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE. |
 | `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: input/fox.jpg becomes a 33-frame dolly-in clip (Depth Anything 3 + Parallax), its depth video drives the motion and the still is the reference picture; 832x480, 25 Euler steps at CFG 6 (shift 5), saved as mp4 at 24 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.safetensors. |
 | `wan22-fun-vace-a14b` | Wan 2.2 VACE Fun A14B (high- and low-noise experts, hand-off at 0.875): the person of input/character.jpg moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 20 Euler steps at CFG 5 (shift 12), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the pose video. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.control and graft.media and the DWPose ONNX files. |
@@ -348,7 +369,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/fox.jpg becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps. |
 | `wan22-vae-round-trip` | Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other. |
 
-Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Workflows
-panel, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
+Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Templates
+tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

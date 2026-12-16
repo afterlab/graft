@@ -9,19 +9,12 @@ use graft_tokens as tk;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use super::scan::{self, DupGroup, RootUse};
-use super::{import, trash};
+use super::{import, trash::Trash};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::icons::Icon;
 use crate::rt;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, message, section_title, size_label, text_button};
-
-/// A delete waiting for the user's yes.
-struct Confirm {
-    path: PathBuf,
-    size: u64,
-    sidecars: Vec<PathBuf>,
-}
 
 pub struct StoragePage {
     focus: FocusHandle,
@@ -33,7 +26,7 @@ pub struct StoragePage {
     /// Files still being hashed (duplicates are only found among hashed files).
     pending: usize,
     polling: bool,
-    confirm: Option<Confirm>,
+    confirm: Option<Trash>,
     busy: bool,
     notice: Option<String>,
     input: Option<Entity<InputState>>,
@@ -123,61 +116,19 @@ impl StoragePage {
         self.polling = was;
     }
 
-    fn ask_trash(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let entries = self.entries();
-        let size = entries
-            .iter()
-            .find(|e| e.path == path)
-            .map_or(0, |e| e.size);
-        let sidecars = if path.is_dir() {
-            Vec::new()
-        } else {
-            scan::sidecars(&path, &entries)
-        };
-        self.confirm = Some(Confirm {
-            path,
-            size,
-            sidecars,
-        });
-        cx.notify();
-    }
-
     fn do_trash(&mut self, cx: &mut Context<Self>) {
-        let Some(c) = self.confirm.take() else {
+        let (Some(trash), Some(engine)) =
+            (self.confirm.take(), self.bridge.read(cx).engine().cloned())
+        else {
             return;
         };
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
-            return;
-        };
-        let name = c
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut paths = vec![c.path];
-        paths.extend(c.sidecars);
         self.busy = true;
         cx.notify();
-        rt::call(
-            cx,
-            async move {
-                let moved = tokio::task::spawn_blocking(move || trash::to_trash(paths))
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r);
-                // The watcher notices too; scanning now makes the lists right at once.
-                engine.scan_models().await.ok();
-                moved
-            },
-            move |this, result, cx| {
-                this.busy = false;
-                this.notice = Some(match result {
-                    Ok(()) => format!("Moved {name} to the trash."),
-                    Err(e) => format!("Not deleted: {e}"),
-                });
-                this.reload(cx);
-            },
-        );
+        rt::call(cx, trash.run(engine), |this, said, cx| {
+            this.busy = false;
+            this.notice = Some(said.unwrap_or_else(|e| e));
+            this.reload(cx);
+        });
     }
 
     fn input_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -307,47 +258,6 @@ impl StoragePage {
         body.child(Self::label("Counts the files the model list shows. Folders Graft does not recognise are not counted."))
     }
 
-    fn render_confirm(&self, c: &Confirm, cx: &mut Context<Self>) -> Div {
-        let name = c
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let extra = match c.sidecars.len() {
-            0 => String::new(),
-            n => format!(" and its {n} sidecar file(s) (notes, Civitai info, preview)"),
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xs))
-            .p(theme::px_space(tk::Space::S))
-            .rounded(theme::px_radius(tk::Radius::Small))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Warn))
-            .child(div().type_role(tk::TypeRole::UiSmall).child(format!(
-                "Move {name} ({}){extra} to the trash? You can restore it from there.",
-                size_label(c.size)
-            )))
-            .child(
-                div()
-                    .flex()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .child(
-                        text_button("manage-trash-yes", "Move to Trash", true, !self.busy)
-                            .on_click(cx.listener(|this, _, _, cx| this.do_trash(cx))),
-                    )
-                    .child(
-                        text_button("manage-trash-no", "Cancel", false, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.confirm = None;
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-    }
-
     fn render_dups(&self, cx: &mut Context<Self>) -> Div {
         let wasted: u64 = self.dups.iter().map(DupGroup::wasted).sum();
         let mut body = div()
@@ -399,38 +309,48 @@ impl StoragePage {
                 );
             for (i, path) in group.files.iter().enumerate() {
                 let (reveal, trash) = (path.clone(), path.clone());
-                let asking = self.confirm.as_ref().is_some_and(|c| c.path == *path);
+                let asking = self.confirm.as_ref().filter(|c| c.path == *path);
                 card = card.child(
                     Self::path_text(path.display().to_string()).type_role(tk::TypeRole::Value),
                 );
-                card =
-                    card.child(if asking {
-                        self.render_confirm(self.confirm.as_ref().expect("asking"), cx)
-                    } else {
-                        div()
-                            .flex()
-                            .gap(theme::px_space(tk::Space::Xs))
-                            .child(
-                                text_button(
-                                    ("manage-reveal", g * 1000 + i),
-                                    "Show in folder",
-                                    false,
-                                    true,
-                                )
-                                .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&reveal))),
+                card = card.child(if let Some(trash) = asking {
+                    trash.ask(
+                        !self.busy,
+                        cx.listener(|this, _, _, cx| this.do_trash(cx)),
+                        cx.listener(|this, _, _, cx| {
+                            this.confirm = None;
+                            cx.notify();
+                        }),
+                    )
+                } else {
+                    div()
+                        .flex()
+                        .gap(theme::px_space(tk::Space::Xs))
+                        .child(
+                            text_button(
+                                ("manage-reveal", g * 1000 + i),
+                                "Show in folder",
+                                false,
+                                true,
                             )
-                            .child(
-                                text_button(
-                                    ("manage-trash", g * 1000 + i),
-                                    "Move to Trash...",
-                                    false,
-                                    !self.busy && self.confirm.is_none(),
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| this.ask_trash(trash.clone(), cx),
-                                )),
+                            .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&reveal))),
+                        )
+                        .child(
+                            text_button(
+                                ("manage-trash", g * 1000 + i),
+                                "Move to Trash...",
+                                false,
+                                !self.busy && self.confirm.is_none(),
                             )
-                    });
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    let entries = this.entries();
+                                    this.confirm = Some(Trash::new(trash.clone(), &entries));
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                });
             }
             body = body.child(card);
         }
@@ -523,7 +443,7 @@ impl Render for StoragePage {
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
             .child(if no_engine {
-                message(Icon::Stack, "No engine is attached.", tk::ColorRole::Faint)
+                message(Icon::Cube, "No engine is attached.", tk::ColorRole::Faint)
                     .into_any_element()
             } else {
                 div()

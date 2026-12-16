@@ -287,8 +287,7 @@ impl CanvasView {
             .unwrap_or(self.run_dock())
     }
 
-    /// How far above the canvas bottom the toast sits: over the widgets on the bottom edge, and above the model
-    /// downloads card when that card shows (small windows: the card covers the canvas bottom).
+    /// How far above the canvas bottom the toast sits: over the widgets on the bottom edge.
     pub(super) fn notice_lift(&self) -> Pixels {
         let base = px_space(Space::L);
         let Some(canvas) = self.canvas_bounds() else {
@@ -302,7 +301,7 @@ impl CanvasView {
         {
             lift = lift.max(canvas.bottom() - r.origin.y + px_space(Space::S));
         }
-        crate::models::toast_lift(canvas, lift)
+        lift
     }
 }
 

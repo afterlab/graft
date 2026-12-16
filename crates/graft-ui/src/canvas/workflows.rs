@@ -147,6 +147,11 @@ impl CanvasView {
         std::iter::once(&self.editor).chain(self.flows.parked.iter().flatten().map(|p| &p.editor)).map(Editor::doc)
     }
 
+    /// The number of every open workflow, the one on screen first.
+    pub(super) fn open_uids(&self) -> impl Iterator<Item = u64> + '_ {
+        std::iter::once(self.editor.uid()).chain(self.flows.parked.iter().flatten().map(|p| p.editor.uid()))
+    }
+
     /// The workflow whose engine document is `doc`.
     pub(super) fn uid_of_doc(&self, doc: &graft_core::DocId) -> Option<u64> {
         std::iter::once(&self.editor).chain(self.flows.parked.iter().flatten().map(|p| &p.editor)).find(|e| e.doc_id() == Some(doc)).map(Editor::uid)
@@ -320,7 +325,6 @@ impl CanvasView {
 
     /// A workflow that records plugins: the shell checks them (and offers to install what is missing).
     pub(super) fn check_plugins(doc: &GraphDoc, path: Option<&Path>, cx: &mut Context<Self>) {
-        crate::models::downloads::workflow_opened(doc, cx);
         if doc.requires.plugins.is_empty() {
             return;
         }

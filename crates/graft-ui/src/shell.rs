@@ -65,8 +65,8 @@ pub struct Shell {
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
     pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
-    /// Preferences, while open.
-    pub(crate) prefs: Option<Entity<crate::prefs::PrefsWindow>>,
+    /// The Preferences window, once it was opened.
+    pub(crate) prefs: Option<crate::prefs::Open>,
     /// Window > Plugins, while open.
     pub(crate) plugins_window: Option<Entity<crate::plugins::PluginsWindow>>,
     /// The missing-plugins prompt of a workflow just opened.
@@ -160,10 +160,12 @@ impl Shell {
             cx.subscribe_in(
                 panels.models(),
                 window,
-                |this, _, event: &ModelsEvent, window, cx| {
-                    if matches!(event, ModelsEvent::Closed) {
-                        this.focus_canvas(window, cx);
+                |this, _, event: &ModelsEvent, window, cx| match event {
+                    ModelsEvent::Closed => this.focus_canvas(window, cx),
+                    ModelsEvent::Unload(env, key, label) => {
+                        this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
                     }
+                    _ => {}
                 },
             ),
             cx.subscribe_in(
@@ -202,6 +204,15 @@ impl Shell {
                 false => this.focus_canvas(window, cx),
             }),
         );
+        // Preferences goes with the main window.
+        let main = window.window_handle().window_id();
+        subscriptions.push(cx.on_window_closed(move |cx, closed| {
+            if closed == main {
+                for other in cx.windows() {
+                    other.update(cx, |_, window, _| window.remove_window()).ok();
+                }
+            }
+        }));
         let shell_handle = cx.weak_entity();
         let menu_bar = cx.new(|cx| {
             crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx)
@@ -429,32 +440,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// Where the downloads card sits, from the window's right and bottom edges: in the canvas' corner, so it
-    /// covers no panel.
-    fn card_corner(&self, window: &Window, cx: &App) -> Point<Pixels> {
-        let (gap, edge) = (theme::px_space(tk::Space::S), theme::px_space(tk::Space::L));
-        let base = chrome::status_bar_height() + gap;
-        let card = theme::px_size(tk::Size::ModelsDetailWidth);
-        let area = self.area.read(cx);
-        let size = |region| match area.is_dock_open(region) {
-            true => area.dock_size(region).unwrap_or_default(),
-            false => Pixels::ZERO,
-        };
-        let (left, right) = (size(DockPlacement::Left), size(DockPlacement::Right));
-        let room = window.viewport_size().width - left - right;
-        // A canvas too narrow for the card: the window's corner.
-        if room < card + edge * 2.0 {
-            return point(edge, base);
-        }
-        point(right + edge, base + size(DockPlacement::Bottom))
-    }
-
     /// What covers the canvas: the start screen, with its notices over it.
-    pub(crate) fn over_canvas(&self, canvas: Bounds<Pixels>) -> Vec<AnyElement> {
+    pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
             .then(|| self.start.clone().into_any_element())
             .into_iter()
-            .chain(self.start_notice_toast(canvas))
+            .chain(self.start_notice_toast())
             .collect()
     }
 
@@ -470,7 +461,6 @@ impl Shell {
             || self.about_open
             || self.picker.is_some()
             || self.interface.is_some()
-            || self.prefs.is_some()
             || self.plugins_window.is_some()
             || self.plugin_prompt.is_some()
             || self.unsaved.is_some()
@@ -540,7 +530,6 @@ impl Render for Shell {
                 this.set_breakpoint(bp, window, cx)
             });
         }
-        crate::models::settle_needs(cx);
         let content = div()
             .flex_1()
             .min_h_0()
@@ -602,7 +591,7 @@ impl Render for Shell {
                 }))
             })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, Preferences, the Plugins
+                // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
                 // window, the interface dialog, else the About box.
                 if this.close_switcher(window, cx)
                     || this.unsaved_cancel(window, cx)
@@ -611,8 +600,6 @@ impl Render for Shell {
                     // closed the switcher, the question or the card
                 } else if this.picker.is_some() {
                     this.close_picker(window, cx);
-                } else if this.prefs.is_some() {
-                    this.close_prefs(window, cx);
                 } else if this.plugins_window.is_some() {
                     this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
@@ -781,7 +768,6 @@ impl Render for Shell {
                 })
             }))
             .children(self.interface.clone())
-            .children(self.prefs.clone())
             .children(self.plugins_window.clone())
             .children(self.plugin_prompt.clone())
             .children(self.about_open.then(|| {
@@ -794,13 +780,6 @@ impl Render for Shell {
                     .ok();
                 })
             }))
-            .children(crate::models::downloads_card(
-                &self.bridge,
-                self.picker.is_some()
-                    || self.shown_panel(DockPlacement::Right, cx) == Some(PanelKind::Models),
-                self.card_corner(window, cx),
-                cx,
-            ))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))

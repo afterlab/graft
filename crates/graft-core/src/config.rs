@@ -49,10 +49,10 @@ pub struct Config {
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
-    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Approvals).
+    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Agents and Approvals).
     #[serde(default)]
     pub approvals: crate::ApprovalsSection,
-    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents).
+    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents and Approvals).
     #[serde(default)]
     pub agents: crate::AgentsSection,
     /// Plugin folders, besides `<data>/plugins`, whose manifest Graft rebuilds in the folder itself: the one
@@ -73,6 +73,8 @@ pub struct MediaSection {
 }
 
 impl MediaSection {
+    pub(crate) const VARS: [&str; 2] = ["GRAFT_FFMPEG", "GRAFT_FFPROBE"];
+
     /// Fills the paths still unset with the ffmpeg and ffprobe the setup downloaded into `bin`
     /// (`<data>/bin`), when they are there.
     pub fn with_managed(&self, bin: &std::path::Path) -> MediaSection {
@@ -143,10 +145,19 @@ fn default_compile() -> String {
     "off".into()
 }
 
-/// The variables [`WorkersSection::worker_env`] sets, so a later change of the media programs keeps them.
-pub const WORKER_SETTING_VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
+/// Puts `vars` into the variables of new workers in place of those named `names`; the others stay.
+pub(crate) fn replace_vars(
+    live: &mut Vec<(String, String)>,
+    names: &[&str],
+    vars: Vec<(String, String)>,
+) {
+    live.retain(|(k, _)| !names.contains(&k.as_str()));
+    live.extend(vars);
+}
 
 impl WorkersSection {
+    pub(crate) const VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
+
     /// The variables a worker gets for the attention backend and torch.compile.
     pub fn worker_env(&self) -> Vec<(String, String)> {
         vec![
@@ -156,7 +167,7 @@ impl WorkersSection {
     }
 }
 
-/// `[preview]`: the step previews while a node samples (worker settings; used from the next start).
+/// `[preview]`: the step previews while a node samples.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PreviewSection {
@@ -166,6 +177,18 @@ pub struct PreviewSection {
     pub interval_ms: u32,
     /// The long side of a preview, in pixels.
     pub size: u32,
+}
+
+impl PreviewSection {
+    /// What every task is told about its previews.
+    pub fn spec(&self) -> graft_protocol::PreviewSpec {
+        graft_protocol::PreviewSpec {
+            enabled: true,
+            max_side: self.size.max(32),
+            min_interval_ms: self.interval_ms,
+            method: self.method.clone(),
+        }
+    }
 }
 
 impl Default for PreviewSection {

@@ -110,7 +110,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "A humanoid robot dances in a bright empty studio with a wooden floor and a plain white wall, its arms swinging out wide and up over its head. It has a white helmet with a round amber glass visor for a face, a grey metal chest, grey and orange metal arms with round joints and orange metal hands, and it wears black trousers and white shoes. Realistic film look, soft studio light on the polished metal, the camera stands still."
         }
       }
     },
@@ -199,7 +199,7 @@
           "from": "n_decode:video"
         },
         "filename_prefix": {
-          "value": "hunyuan-video15-t2v"
+          "value": "hunyuan-video15-v2v"
         },
         "format": {
           "value": "mp4"
@@ -212,7 +212,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "start_frame": {
@@ -293,7 +293,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\".",
+        "default": "A humanoid robot dances in a bright empty studio with a wooden floor and a plain white wall, its arms swinging out wide and up over its head. It has a white helmet with a round amber glass visor for a face, a grey metal chest, grey and orange metal arms with round joints and orange metal hands, and it wears black trousers and white shoes. Realistic film look, soft studio light on the polished metal, the camera stands still.",
         "widget": {
           "prompt": {}
         }

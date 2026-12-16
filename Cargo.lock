@@ -3881,6 +3881,7 @@ dependencies = [
  "graft-tokens",
  "graft-types",
  "image",
+ "jiff 1.1.1",
  "notify",
  "nvml-wrapper",
  "png",

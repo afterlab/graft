@@ -96,7 +96,13 @@
     "n_img": {
       "type": "graft.core@1.0/LoadImage",
       "title": "Reference picture",
-      "inputs": {}
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker.jpg"
+          }
+        }
+      }
     },
     "n_audio": {
       "type": "graft.media@1.0/LoadAudioClip",
@@ -107,6 +113,11 @@
         },
         "duration": {
           "value": 0
+        },
+        "file": {
+          "value": {
+            "path": "input/speech.wav"
+          }
         }
       }
     },

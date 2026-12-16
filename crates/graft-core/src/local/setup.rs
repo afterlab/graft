@@ -76,14 +76,11 @@ impl LocalEngine {
             let mut media = host_env;
             media.ffmpeg.get_or_insert(ffmpeg.clone());
             media.ffprobe.get_or_insert(ffprobe.clone());
-            let mut live = crate::util::lock(&live);
-            let kept: Vec<_> = live
-                .iter()
-                .filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str()))
-                .cloned()
-                .collect();
-            *live = media.worker_env(|var| std::env::var_os(var));
-            live.extend(kept);
+            crate::config::replace_vars(
+                &mut crate::util::lock(&live),
+                &crate::MediaSection::VARS,
+                media.worker_env(|var| std::env::var_os(var)),
+            );
             Ok((ffmpeg, ffprobe))
         })
     }

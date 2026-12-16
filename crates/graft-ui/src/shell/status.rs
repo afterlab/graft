@@ -1,6 +1,7 @@
 use super::*;
 use crate::chrome::status_note;
 use crate::frame;
+use crate::models::Status;
 use gpui_kit::component::tooltip::Tooltip;
 
 /// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
@@ -84,18 +85,55 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(RIGHT_PANELS.map(|k| self.panel_button(k, cx))))
+            .child(group().children(RIGHT_PANELS.map(|k| match k {
+                PanelKind::Models => self.models_button(cx),
+                _ => self.panel_button(k, cx),
+            })))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
     fn panel_button(&self, kind: PanelKind, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.panel_button_as(kind, kind.title(), cx)
+    }
+
+    fn panel_button_as(
+        &self,
+        kind: PanelKind,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let shown = kind.home().and_then(|r| self.shown_panel(r, cx)) == Some(kind);
-        let hint = frame::hint(kind.title(), kind.show_action().as_ref());
+        let hint = frame::hint(label, kind.show_action().as_ref());
         chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
-            .aria_label(kind.title())
+            .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
+    }
+
+    /// The Models button, with how many models the workflow on screen misses, or how far a download is.
+    fn models_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let status = crate::models::status(self.bridge.read(cx), cx);
+        let (said, label) = match status {
+            Status {
+                percent: Some(done),
+                ..
+            } => (format!("{done}%"), format!("Models: downloading, {done}%")),
+            Status { missing: 0, .. } => return self.panel_button(PanelKind::Models, cx),
+            Status { missing: 1, .. } => (
+                "1".to_owned(),
+                "Models: this workflow needs 1 that is not installed".to_owned(),
+            ),
+            Status { missing, .. } => (
+                missing.to_string(),
+                format!("Models: this workflow needs {missing} that are not installed"),
+            ),
+        };
+        self.panel_button_as(PanelKind::Models, &label, cx)
+            .w_auto()
+            .px(theme::px_space(tk::Space::Xs))
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(chrome::status_text(said).text_color(theme::color(tk::ColorRole::Foreground)))
     }
 
     /// The node running now (name, step, bar, ETA); a click pans the canvas to it. With nothing
@@ -276,7 +314,7 @@ impl Shell {
     }
 
     /// Approvals: a muted icon, or the icon and "2 approvals waiting" while requests wait; a click opens
-    /// Preferences > Approvals (Ask or Allow per kind, the remembered approvals).
+    /// Preferences > Agents and Approvals (Ask or Allow per kind, the remembered approvals).
     pub(super) fn approvals_badge(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let waiting = self.approvals.read(cx).waiting();
         let label = match waiting {

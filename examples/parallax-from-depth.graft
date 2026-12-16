@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000108",
   "meta": {
     "title": "Camera move over a still picture (2.5D parallax)",
-    "description": "Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The image path is a placeholder: pick a file on the Load image node. Needs a Depth Anything 3 model.safetensors.",
+    "description": "Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The picture is input/source.png; pick your own on the Load image node. Needs a Depth Anything 3 model.safetensors.",
     "tags": [
       "video",
       "parallax",

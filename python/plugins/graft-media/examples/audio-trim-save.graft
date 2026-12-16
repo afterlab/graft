@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a24",
   "meta": {
     "title": "Trim a sound and save it",
-    "description": "Loads an audio file, trims it, saves it as flac and previews it. The path is a placeholder: pick a file on the Load audio node.",
+    "description": "Loads an audio file, trims it, saves it as flac and previews it. The sound is input/speech.wav; pick your own on the Load audio node.",
     "tags": [
       "media",
       "audio",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/sound.wav"
+            "path": "input/speech.wav"
           }
         },
         "start": {

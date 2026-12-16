@@ -43,6 +43,8 @@ nvml-wrapper = "0.11"
 notify.workspace = true
 # Delete to the OS trash (Models > Storage, the Workflows tree).
 trash = "5"
+# The local day and time of finished runs in the Queue (gpui-kit and trash use the same version).
+jiff = "1"
 tracing.workspace = true
 # Media: pure-Rust audio decoding and the output device.
 symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }

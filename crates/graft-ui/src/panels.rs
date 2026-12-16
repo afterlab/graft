@@ -151,11 +151,15 @@ impl PanelSet {
             ModelsEvent::Download { plugin, model } => {
                 note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
             }
-            ModelsEvent::Picked(_) | ModelsEvent::Info(_) | ModelsEvent::Closed => {}
+            ModelsEvent::Picked(_)
+            | ModelsEvent::Info(_)
+            | ModelsEvent::Unload(..)
+            | ModelsEvent::Closed => {}
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
-        let queue = cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), cx));
+        let queue =
+            cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
         // Run events reach the canvas for its node hover cards.
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {
@@ -168,12 +172,14 @@ impl PanelSet {
         let workspace = cx.new(|cx| Workspace::new(graph.clone(), cx));
         let workflows = cx.new(|cx| WorkflowsPanel::new(bridge.clone(), graph.clone(), cx));
         let templates = cx.new(|cx| TemplatesPanel::new(bridge.clone(), graph.clone(), cx));
-        // The lists show where the workflow on screen is.
+        // The lists show where the workflow on screen is, and the Models panel what it needs.
         let (list, shipped) = (workflows.clone(), templates.clone());
         let follow = move |graph: &Entity<CanvasView>, cx: &mut App| {
             let (path, title) = graph.read(cx).current_file();
             list.update(cx, |panel, cx| panel.set_current(path.clone(), cx));
             shipped.update(cx, |panel, cx| panel.set_current(path, title, cx));
+            let (doc, _) = graph.read(cx).current_workflow();
+            crate::models::downloads::workflow_shown(doc, cx);
         };
         follow(&graph, cx);
         cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {

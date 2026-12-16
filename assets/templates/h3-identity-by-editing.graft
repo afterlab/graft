@@ -160,7 +160,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -562,7 +562,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false

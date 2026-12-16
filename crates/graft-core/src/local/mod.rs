@@ -81,7 +81,7 @@ pub struct LocalEngine {
     pub(crate) model_watch: Mutex<Option<Box<dyn Any + Send>>>,
     /// The download and model folders in use (the outputs folder in use is the runtime's).
     pub(crate) folders: Mutex<folders::Folders>,
-    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Approvals).
+    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Agents and Approvals).
     pub(crate) policy: Mutex<crate::ApprovalsSection>,
     /// Agents attached over MCP and the switch that lets them attach.
     pub(crate) agents: Arc<crate::AgentPresence>,
@@ -436,8 +436,7 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
     wc.settings.attention = config.workers.attention.clone();
     wc.settings.preview_method = config.preview.method.clone();
-    wc.preview_side = config.preview.size.max(32);
-    wc.preview_interval_ms = config.preview.interval_ms;
+    *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media
         .with_managed(&config.data_dir.join("bin"))

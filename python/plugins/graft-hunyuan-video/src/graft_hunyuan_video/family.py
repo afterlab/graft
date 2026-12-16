@@ -77,11 +77,12 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
-    """Bytes of one call: the video tokens plus about 1300 context tokens, 2048 wide, a dozen live copies in bf16."""
+    """Bytes of one call: the video tokens plus about 1300 context tokens, 2048 wide, 20 live copies in bf16 (19.5 at most
+    measured on the card, 480p and 720p, 49 and 121 frames)."""
     tokens = 1
     for d in shape[2:]:
         tokens *= int(d)
-    return int(rows * (tokens + 1300) * 2048 * 2 * 12)
+    return int(rows * (tokens + 1300) * 2048 * 2 * 20)
 
 
 SPEC = FamilySpec(

@@ -4,7 +4,7 @@
   "id": "0193d7a2-5c11-7e20-8b3a-6f2d9c4e1a07",
   "meta": {
     "title": "Scale a long clip in chunks",
-    "description": "Opens a clip lazily, cuts it into 96-frame chunks, scales the frames of each chunk to half size inside a Map, saves every chunk as it finishes and joins them with the source sound. Only one chunk is decoded at a time, and a stopped run carries on from the first unfinished chunk. The clip path is a placeholder: pick a file on the Load video clip node.",
+    "description": "Opens a clip lazily, cuts it into 96-frame chunks, scales the frames of each chunk to half size inside a Map, saves every chunk as it finishes and joins them with the source sound. Only one chunk is decoded at a time, and a stopped run carries on from the first unfinished chunk. The clip is input/driving.mp4; pick your own on the Load video clip node.",
     "tags": [
       "media",
       "video",
@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "mode": {

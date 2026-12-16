@@ -1,11 +1,13 @@
-//! Memory control in the app: VRAM and RAM in the status bar (live from the engine's `model_state`), the
-//! resident-model card that opens over them (tier, size, pin state and an unload button per model, and the
-//! results kept for the next run), and the Run menu's Free VRAM, Unload All Models and Clear Results. The engine's scheduler still swaps models by itself; these are
-//! the user's overrides.
+//! Memory in the app: VRAM, RAM and GPU use in the status bar (live from the engine's `model_state` and
+//! NVML), the read-only resource card that opens over them (a chart each for GPU, VRAM and RAM over the last
+//! ten minutes, and the models held), and the Run menu's Free VRAM, Unload All Models and Clear Results. The
+//! engine's scheduler still swaps models by itself; these are the user's overrides.
 
 mod actions;
 mod card;
+mod demo;
 mod gpu;
+mod history;
 mod status;
 
 use gpui_kit::*;
@@ -60,7 +62,11 @@ pub struct MemoryUi {
     pub(crate) unloading: HashSet<(String, String)>,
     /// The GPUs NVML reports, newest sample (empty: none, or no NVIDIA driver).
     pub(crate) gpu: Vec<gpu::Gpu>,
+    /// The last ten minutes of readings, one a second from app start.
+    pub(crate) history: history::History,
     gpu_polling: Cell<bool>,
+    /// Seconds the demo feed has run (see `demo`).
+    demo_tick: usize,
 }
 
 impl MemoryUi {
@@ -70,6 +76,14 @@ impl MemoryUi {
 }
 
 impl Shell {
+    /// The engine's memory picture (or the demo's, when it is on).
+    pub(crate) fn memory_state(&self, cx: &App) -> graft_engine::MemoryState {
+        match demo::mode() {
+            Some(d) => demo::state(d, self.memory.demo_tick),
+            None => self.bridge.read(cx).memory().cloned().unwrap_or_default(),
+        }
+    }
+
     /// The pointer entered or left the status-bar segment or the card.
     pub(crate) fn memory_hover(&mut self, which: Over, over: bool, cx: &mut Context<Self>) {
         let ui = &mut self.memory;

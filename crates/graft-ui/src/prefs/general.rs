@@ -1,163 +1,119 @@
-//! Preferences > General: the data and wildcards folders (shown, opened), the outputs folder, and the
-//! model folders (add, remove, reorder; the registry rescans at once).
+//! Preferences > General: the workflows, outputs, data and wildcards folders, what happens when a run finishes and after an
+//! edit, and update checks.
 
-use gpui_kit::component::input::Input;
+use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
-use graft_registry::ModelRoot;
+use graft_core::LocalEngine;
 use graft_tokens as tk;
-use graft_types::folder;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::ui::{group, heading, note, row, text_button, value};
-use super::{store, PrefsWindow};
-use crate::{folders, theme};
+use super::rows::{Row, section};
+use super::{Field, PrefsWindow};
+use crate::folders;
+use crate::notify::{self, settings as run};
 
-/// A folder Graft chooses itself: its path and Open Folder.
-fn shown_folder(label: &'static str, id: &'static str, path: Option<PathBuf>) -> Div {
-    let shown = path.as_ref().map_or_else(|| "no engine".into(), |d| d.display().to_string());
-    let open = text_button(id, "Open Folder", false, path.is_some()).on_click(move |_, _, cx| {
-        if let Some(d) = &path {
-            cx.open_with_system(d);
+type SetFolder = fn(&LocalEngine, Option<&Path>, &str) -> Result<PathBuf, String>;
+
+impl Field {
+    /// The row of a folder field.
+    fn folder_row(self) -> &'static str {
+        match self {
+            Field::Downloads => "download-folder",
+            Field::Workflows => "workflows-folder",
+            _ => "outputs-folder",
         }
-    });
-    row(label, div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(shown)).child(open))
-}
-
-/// The line under a folder field: what the last change said, why another folder is in use, what replaces the
-/// setting, else `usual`.
-pub(super) fn folder_note(said: &Option<(String, tk::ColorRole)>, problem: Option<String>, replaced: &Option<String>, usual: &str) -> Div {
-    let (text, ink) = said
-        .clone()
-        .or(problem.map(|p| (p, tk::ColorRole::Warn)))
-        .or(replaced.clone().map(|r| (r, tk::ColorRole::Faint)))
-        .unwrap_or_else(|| (usual.to_owned(), tk::ColorRole::Faint));
-    note(text, ink)
-}
-
-/// What a saved folder says, with what replaces it at the next start.
-pub(super) fn saved(text: &str, replaced: &Option<String>) -> (String, tk::ColorRole) {
-    match replaced {
-        Some(r) => (format!("{text} {r}"), tk::ColorRole::Warn),
-        None => (text.to_owned(), tk::ColorRole::Ok),
     }
 }
 
 impl PrefsWindow {
-    pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn general_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
         let engine = self.engine(cx);
-        let data_row = shown_folder("Data folder", "prefs-open-data", engine.as_ref().map(|e| e.config.data_dir.clone()));
+        let data = engine.as_ref().map(|e| e.config.data_dir.clone());
         // Wildcard banks are looked up in the configured folders, then here (created at start).
-        let wildcards_row = shown_folder("Wildcards folder", "prefs-open-wildcards", engine.as_ref().map(|e| e.config.wildcards_folder()));
-        let workflows_row = shown_folder("Workflows folder", "prefs-open-workflows", engine.as_ref().map(|e| e.workflows_folder()))
-            .child(text_button("prefs-workflows-choose", "Choose…", false, engine.is_some()).on_click(cx.listener(|this, _, _, cx| this.choose_workflows(cx))));
-        let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
-        let outputs_dir = engine.as_ref().map(|e| e.outputs_folder());
-        let outputs = row(
-            "Outputs folder",
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::S))
-                .child(div().flex_1().min_w_0().child(Input::new(&self.outputs)))
-                .child(text_button("prefs-outputs-choose", "Choose…", false, true).on_click(cx.listener(|this, _, _, cx| this.choose_outputs(cx))))
-                .child(text_button("prefs-outputs-save", "Save", true, true).on_click(cx.listener(|this, _, _, cx| this.save_outputs(cx))))
-                .child(text_button("prefs-outputs-open", "Open Folder", false, outputs_dir.is_some()).on_click(move |_, _, cx| {
-                    if let Some(d) = &outputs_dir {
-                        cx.open_with_system(d);
-                    }
-                })),
-        );
-        let problem = engine.as_ref().and_then(|e| e.folder_problems().outputs);
-        let outputs_note = folder_note(&self.outputs_said, problem, &self.overrides.outputs_dir, "Runs that start from now on save here. A project's workflows save in the project; a save node can have its own folder. Empty: Graft's own folder.");
-        let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
-        let count = folders.len();
-        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
-        if folders.is_empty() {
-            list = list.child(note("No model folders yet. A ComfyUI models folder works as it is.", tk::ColorRole::Muted));
-        }
-        for (i, root) in folders.iter().enumerate() {
-            let missing = !root.path.is_dir();
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(value(root.path.display().to_string()))
-                    .children(missing.then(|| note("not found", tk::ColorRole::Warn)))
-                    .child(text_button(("prefs-folder-up", i), "Up", false, i > 0).on_click(cx.listener(move |this, _, _, cx| this.move_folder(i, -1, cx))))
-                    .child(text_button(("prefs-folder-down", i), "Down", false, i + 1 < count).on_click(cx.listener(move |this, _, _, cx| this.move_folder(i, 1, cx))))
-                    .child(text_button(("prefs-folder-remove", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| this.remove_folder(i, cx)))),
-            );
-        }
-        let own = engine.as_ref().map(|e| e.download_folder().display().to_string()).unwrap_or_default();
-        let files = engine.as_ref().map(|e| e.models().list(&Default::default()).len()).unwrap_or(0);
-        let add = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_1().min_w_0().child(Input::new(&self.new_folder)))
-            .child(text_button("prefs-folder-browse", "Browse…", false, true).on_click(cx.listener(|this, _, _, cx| this.browse_folder(cx))))
-            .child(text_button("prefs-folder-add", "Add Folder", true, true).on_click(cx.listener(|this, _, _, cx| this.add_typed_folder(cx))));
-        let models_note = self.overrides.model_dirs.clone();
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(heading("General", ""))
-            .child(group("Folders").child(data_row).children(data_note).child(wildcards_row).child(workflows_row).child(outputs).child(outputs_note))
-            .child(
-                group("Model folders")
-                    .child(note(format!("Searched in order, then {own}. {files} files found."), tk::ColorRole::Faint))
-                    .child(list)
-                    .child(add)
-                    .children(models_note.map(|n| note(n, tk::ColorRole::Warn))),
-            )
+        let wildcards = engine.as_ref().map(|e| e.config.wildcards_folder());
+        let folders = [
+            self.folder_row(Field::Workflows, "Workflows folder", "Where new workflows are saved, and the first folder of the Workflows panel. Files in the folder before it stay there. Empty: Graft Workflows in your documents.", cx)
+                .words("workflow save location path directory documents"),
+            self.folder_row(Field::Outputs, "Outputs folder", "Where runs save. A project's workflows save in the project, and a save node can have its own folder. Empty: Graft's own folder.", cx)
+                .words("output folder save location path directory"),
+            self.shown_folder("data-folder", "Data folder", "Graft's environments, caches, logs and settings.", data, cx).words("cache logs location path directory"),
+            self.shown_folder("wildcards-folder", "Wildcards folder", "The word lists that __name__ in a prompt picks from.", wildcards, cx).words("prompt banks path directory"),
+        ];
+        let o = run::get();
+        let finish = [
+            self.row("run-sound", "Play a sound", "Once, when the whole queue is done. A run you cancel is silent.", cx)
+                .words("notification chime audio alert finished")
+                .button("Test", true, |_, _, _| notify::test_sound())
+                .switch(o.sound, |_, on, cx| set_run(cx, |o| o.sound = on)),
+            self.row("run-notification", "Show a desktop notification", "It says what was saved, or why the run failed.", cx)
+                .words("alert popup finished")
+                .button("Test", true, |_, _, _| notify::test_notification())
+                .switch(o.notification, |_, on, cx| set_run(cx, |o| o.notification = on)),
+            self.row("run-background", "Notify only in the background", "No notification while Graft is the window in front.", cx).words("focus alert").switch(o.only_in_background, |_, on, cx| set_run(cx, |o| o.only_in_background = on)),
+        ];
+        let runs = [
+            self.row("run-awake", "Keep the computer awake", "It does not go to sleep until the queue is done. The screen may still turn off.", cx).words("sleep suspend power").switch(o.keep_awake, |_, on, cx| {
+                set_run(cx, |o| o.keep_awake = on);
+                crate::awake::sync();
+            }),
+            self.row("run-on-change", "Run on change", "Queues the workflow on screen about a second after you stop editing it, once the last run is done.", cx)
+                .words("auto automatic queue live")
+                .switch(o.run_on_change, |_, on, cx| set_run(cx, |o| o.run_on_change = on)),
+        ];
+        let updates = [self
+            .row("updates", "Check for updates", "Looks at github.com in the background about every 12 hours. Help > Check for Updates asks at any time.", cx)
+            .words("new version release automatic")
+            .switch(self.net.check_updates, |this, on, cx| this.save_network("updates", cx, |n| n.check_updates = on))];
+        vec![section("Folders", folders), section("When a run finishes", finish), section("Runs", runs), section("Updates", updates)]
     }
 
-    fn save_outputs(&mut self, cx: &mut Context<Self>) {
-        let text = self.outputs.read(cx).value().to_string();
-        self.save_outputs_text(text, cx);
-    }
-
-    fn save_outputs_text(&mut self, text: String, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine(cx) else { return };
-        let file = self.user_file.clone();
-        crate::rt::call(cx, async move { folders::set_outputs(&engine, file.as_deref(), &text) }, |this, done, cx| {
-            this.outputs_said = Some(match done {
-                Ok(dir) => {
-                    this.refill.push((super::Field::Outputs, dir.display().to_string()));
-                    saved("Saved. Runs that start from now on save here.", &this.overrides.outputs_dir)
+    /// A folder Graft chooses itself: its path and Open Folder.
+    fn shown_folder(&self, id: &'static str, title: &'static str, about: &'static str, path: Option<PathBuf>, cx: &Context<Self>) -> Row {
+        let shown = path.as_ref().map_or_else(|| "no engine".into(), |d| d.display().to_string());
+        self.row(id, title, about, cx)
+            .button("Open Folder", path.is_some(), move |_, _, cx| {
+                if let Some(d) = &path {
+                    cx.open_with_system(d);
                 }
-                Err(e) => (e, tk::ColorRole::Error),
-            });
-            cx.notify();
-        });
+            })
+            .value(shown)
     }
 
-    fn choose_outputs(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, picked, cx| match picked {
-            Ok(path) => this.save_outputs_text(path.display().to_string(), cx),
-            Err(e) => this.outputs_said = Some((e, tk::ColorRole::Error)),
+    /// The workflows, outputs or download folder: typed or chosen, used at once.
+    pub(super) fn folder_row(&self, field: Field, title: &'static str, about: &'static str, cx: &Context<Self>) -> Row {
+        let engine = self.engine(cx);
+        let problem = engine.as_ref().map(|e| e.folder_problems()).and_then(|p| match field {
+            Field::Downloads => p.downloads,
+            Field::Workflows => None,
+            _ => p.outputs,
         });
+        let row = self.row(field.folder_row(), title, about, cx);
+        let row = match problem.filter(|_| !self.said.contains_key(field.folder_row())) {
+            Some(why) => row.note(why, tk::ColorRole::Warn),
+            None => row,
+        };
+        row.button("Choose…", engine.is_some(), move |this, _, cx| this.choose_folder(field, cx))
+            .button("Open Folder", engine.is_some(), move |this, _, cx| {
+                if let Some(dir) = this.folder_now(field, cx) {
+                    cx.open_with_system(&dir);
+                }
+            })
+            .field(&self.fields[&field])
     }
 
-    fn choose_workflows(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, picked, cx| {
-            let Some(engine) = this.engine(cx) else { return };
-            let set = |path: PathBuf| folders::set_workflows(&engine, this.user_file.as_deref(), &path.display().to_string());
-            match picked.and_then(set) {
-                Ok(dir) => this.say(format!("New workflows are saved in {}. The files in the folder before it stay there.", dir.display()), tk::ColorRole::Ok, cx),
-                Err(e) => this.say(e, tk::ColorRole::Error, cx),
-            }
-        });
+    fn folder_now(&self, field: Field, cx: &App) -> Option<PathBuf> {
+        let engine = self.engine(cx)?;
+        Some(match field {
+            Field::Downloads => engine.download_folder(),
+            Field::Workflows => engine.workflows_folder(),
+            _ => engine.outputs_folder(),
+        })
     }
 
-    fn browse_folder(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, picked, cx| match picked {
-            Ok(path) => this.add_folder(path, cx),
-            Err(e) => this.say(e, tk::ColorRole::Error, cx),
+    fn choose_folder(&mut self, field: Field, cx: &mut Context<Self>) {
+        self.pick_folder(cx, move |this, picked, cx| match picked {
+            Ok(path) => this.save_folder(field, path.display().to_string(), cx),
+            Err(e) => this.say(field.folder_row(), e, tk::ColorRole::Error, cx),
         });
     }
 
@@ -166,58 +122,42 @@ impl PrefsWindow {
         let picked = folders::pick(cx);
         cx.spawn(async move |this, cx| {
             let Some(picked) = picked.await.transpose() else { return };
-            this.update(cx, |this, cx| {
-                then(this, picked, cx);
-                cx.notify();
-            })
-            .ok();
+            this.update(cx, |this, cx| then(this, picked, cx)).ok();
         })
         .detach();
     }
 
-    fn add_typed_folder(&mut self, cx: &mut Context<Self>) {
-        match folder::typed(&self.new_folder.read(cx).value()) {
-            Some(path) => self.add_folder(path, cx),
-            None => self.say("Type or browse to a folder first.", tk::ColorRole::Warn, cx),
-        }
+    pub(super) fn save_folder(&mut self, field: Field, text: String, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine(cx) else { return };
+        let file = self.user_file.clone();
+        let (set, said): (SetFolder, _) = match field {
+            Field::Downloads => (folders::set_downloads, "Saved. Downloads that start from now on go here."),
+            Field::Workflows => (folders::set_workflows, "Saved. New workflows are saved here."),
+            _ => (folders::set_outputs, "Saved. Runs that start from now on save here."),
+        };
+        crate::rt::call(cx, async move { set(&engine, file.as_deref(), &text) }, move |this, done, cx| match done {
+            Ok(dir) => {
+                this.fill(field, dir.display().to_string());
+                this.say(field.folder_row(), said, tk::ColorRole::Ok, cx);
+            }
+            Err(e) => this.say(field.folder_row(), e, tk::ColorRole::Error, cx),
+        });
     }
 
-    fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if !path.is_dir() {
-            return self.say(format!("{} is not a folder", path.display()), tk::ColorRole::Error, cx);
+    /// The download folder can also be changed where a download starts.
+    pub(super) fn follow_folders(&mut self, cx: &mut Context<Self>) {
+        for field in [Field::Workflows, Field::Outputs, Field::Downloads] {
+            let Some(now) = self.folder_now(field, cx).map(|d| d.display().to_string()) else { return };
+            if self.saved.get(&field) != Some(&now) {
+                self.said.remove(field.folder_row());
+                self.fill(field, now);
+                cx.notify();
+            }
         }
-        let mut folders = self.engine(cx).map(|e| e.model_folders()).unwrap_or_default();
-        if folders.iter().any(|r| folder::same(&r.path, &path)) {
-            return self.say(format!("{} is already in the list", path.display()), tk::ColorRole::Warn, cx);
-        }
-        folders.push(ModelRoot { path, layout: Default::default(), read_only: true });
-        self.refill.push((super::Field::NewFolder, String::new()));
-        self.apply_folders(folders, cx);
     }
+}
 
-    fn remove_folder(&mut self, i: usize, cx: &mut Context<Self>) {
-        let mut folders = self.engine(cx).map(|e| e.model_folders()).unwrap_or_default();
-        if i < folders.len() {
-            folders.remove(i);
-            self.apply_folders(folders, cx);
-        }
-    }
-
-    fn move_folder(&mut self, i: usize, by: isize, cx: &mut Context<Self>) {
-        let mut folders = self.engine(cx).map(|e| e.model_folders()).unwrap_or_default();
-        let j = i as isize + by;
-        if i < folders.len() && j >= 0 && (j as usize) < folders.len() {
-            folders.swap(i, j as usize);
-            self.apply_folders(folders, cx);
-        }
-    }
-
-    /// The engine rescans the new list now; the config keeps it for the next start.
-    fn apply_folders(&mut self, folders: Vec<ModelRoot>, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine(cx) else { return self.say("No engine: nothing to rescan.", tk::ColorRole::Warn, cx) };
-        engine.set_model_folders(folders.clone());
-        let roots = toml::Value::Array(folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect());
-        let Some(roots) = store::item(&roots) else { return self.say("Could not write the model folder list.", tk::ColorRole::Error, cx) };
-        self.save_config(cx, "model folders (rescanning)", |doc| store::set(doc, "models", "roots", roots));
-    }
+fn set_run(cx: &mut Context<PrefsWindow>, change: impl FnOnce(&mut run::RunOptions)) {
+    run::update(change);
+    cx.notify();
 }

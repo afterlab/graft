@@ -8,7 +8,7 @@ Text nodes in the `text/llm` category. All of them run in the Python worker and 
 | Describe image | One description per picture (batch in, list of texts out), default preset captions in one paragraph. | A VL file that ships its vision tower (Qwen3-VL, Qwen2.5-VL, Qwen3.5) |
 | Caption (Florence-2) | Captions, object detection, region captions, OCR, phrase grounding. Boxes come out as text and as JSON in pixels. | A Florence-2 release (MIT): `model.safetensors`, with `config.json` and the tokenizer files beside it. No remote code is run. |
 | Tag image (WD tagger) | Booru-style tags, most likely first, with the rating; threshold per category, exclude list, trigger-word prefix. | The WD EVA02 large tagger v3 (Apache-2.0): `model.safetensors` with `selected_tags.csv` beside it. |
-| Save text | Writes `.txt` files. With Save image's `files` connected, each text goes beside its picture with the same name (`photo_00001.png` to `photo_00001.txt`), the caption sidecar that training tools read. With a `folder`, the texts go there under the pictures' names. Mode `overwrite` (only files Graft wrote) or `append` (a new line). | none |
+| Save text | Writes `.txt` files. With Save image's `files` connected, each text goes beside its picture with the same name (`photo_00001.png` to `photo_00001.txt`), the caption sidecar that training tools read. With a `folder`, the texts go there under the pictures' names. Mode `overwrite` (with a `folder`, only files Graft wrote) or `append` (a new line). | none |
 
 ## Presets
 

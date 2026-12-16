@@ -21,7 +21,7 @@ pub enum StartEvent {
     Open { graph: Arc<GraphDoc>, source: Option<PathBuf> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
-    /// "Connect an AI agent…": Preferences > Agents (the command and configurations to copy).
+    /// "Connect an AI agent…": Preferences > Agents and Approvals (the command and configurations to copy).
     ConnectAgent,
     /// The screen was closed without a choice.
     Dismissed,

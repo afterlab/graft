@@ -143,7 +143,7 @@ impl LocalEngine {
         lock(&self.folders).listed.clone()
     }
 
-    /// Replaces the listed model folders, rescans them and watches the new set. The Models dialog and pickers
+    /// Replaces the listed model folders, rescans them and watches the new set. The Models panel and pickers
     /// update through `ModelsChanged`.
     pub fn set_model_folders(&self, listed: Vec<ModelRoot>) {
         lock(&self.folders).listed = listed;

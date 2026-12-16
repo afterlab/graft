@@ -3,11 +3,15 @@
 //! overrides it: a variable in the environment or the development layer replaces a user setting at the
 //! next start.
 
-use std::path::{Path, PathBuf};
+use graft_core::config::Layers;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 use toml_edit::{DocumentMut, Item};
 
 pub fn user_file() -> Option<PathBuf> {
-    graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default()).user_file
+    Layers::discover(&std::env::current_dir().unwrap_or_default()).user_file
 }
 
 /// Reads the file (missing: empty), applies `change`, writes it back (temp file, then rename).
@@ -64,39 +68,43 @@ pub fn item(value: &toml::Value) -> Option<Item> {
     value.to_string().parse::<toml_edit::Value>().ok().map(Item::Value)
 }
 
-/// What replaces each setting the pages write, read once when Preferences opens (drawing reads no file).
-#[derive(Default)]
-pub struct Overrides {
-    pub data_dir: Option<String>,
-    pub outputs_dir: Option<String>,
-    pub model_dirs: Option<String>,
-    pub download_dir: Option<String>,
-}
+/// The settings something else can replace: the id of the row, the variable, the key in the config.
+const REPLACEABLE: [(&str, Option<&str>, &[&str]); 18] = [
+    ("data-folder", Some("GRAFT_DATA_DIR"), &["data_dir"]),
+    ("outputs-folder", Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]),
+    ("model-folders", Some("GRAFT_MODEL_DIRS"), &["models", "roots"]),
+    ("download-folder", None, &["models", "download_dir"]),
+    ("attention", None, &["workers", "attention"]),
+    ("compile", None, &["workers", "compile"]),
+    ("preview-method", None, &["preview", "method"]),
+    ("preview-interval", None, &["preview", "interval_ms"]),
+    ("preview-size", None, &["preview", "size"]),
+    ("ffmpeg", None, &["media", "ffmpeg"]),
+    ("ffprobe", None, &["media", "ffprobe"]),
+    ("agents-allow", None, &["agents", "allow_attach"]),
+    ("install_plugin", None, &["approvals", "install_plugin"]),
+    ("download", None, &["approvals", "download"]),
+    ("sync_environment", None, &["approvals", "sync_environment"]),
+    ("agent_actions", None, &["approvals", "agent_actions"]),
+    ("hf-mirror", Some("HF_ENDPOINT"), &[]),
+    ("pypi-mirror", Some("UV_DEFAULT_INDEX"), &[]),
+];
 
-impl Overrides {
-    pub fn read() -> Self {
-        Self {
-            data_dir: overridden(Some("GRAFT_DATA_DIR"), &["data_dir"]),
-            outputs_dir: overridden(Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]),
-            model_dirs: overridden(Some("GRAFT_MODEL_DIRS"), &["models", "roots"]),
-            download_dir: overridden(None, &["models", "download_dir"]),
+/// Why a setting saved here may not be the one used: the environment variable or the development config that
+/// replaces it, by the id of its row. Read once when Preferences opens (drawing reads no file).
+pub fn overrides(layers: &Layers) -> HashMap<&'static str, String> {
+    let dev = layers.dev_file.as_ref().and_then(|file| Some((file, std::fs::read_to_string(file).ok()?.parse::<toml::Table>().ok()?)));
+    let why = |var: Option<&str>, key: &[&str]| {
+        if let Some(var) = var.filter(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())) {
+            return Some(match var.starts_with("GRAFT_") {
+                true => format!("The environment variable {var} sets this and replaces it at the next start."),
+                false => format!("Python uses the environment variable {var} instead."),
+            });
         }
-    }
-}
-
-/// Why a setting saved here may not be the one used at the next start: the environment variable or the
-/// development config that replaces it (`None`: nothing does).
-fn overridden(env: Option<&str>, dev_key: &[&str]) -> Option<String> {
-    if let Some(var) = env.filter(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())) {
-        return Some(format!("The environment variable {var} sets this and replaces it at the next start."));
-    }
-    let layers = graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default());
-    let dev = layers.dev_file?;
-    let text = std::fs::read_to_string(&dev).ok()?;
-    let parsed = text.parse::<toml::Value>().ok()?;
-    let mut value = &parsed;
-    for key in dev_key {
-        value = value.get(key)?;
-    }
-    Some(format!("The development config {} sets this and replaces it at the next start.", dev.display()))
+        let (file, table) = dev.as_ref()?;
+        let (first, rest) = key.split_first()?;
+        rest.iter().try_fold(table.get(*first)?, |value, key| value.get(key))?;
+        Some(format!("The development config {} sets this and replaces it at the next start.", file.display()))
+    };
+    REPLACEABLE.into_iter().filter_map(|(row, var, key)| Some((row, why(var, key)?))).collect()
 }

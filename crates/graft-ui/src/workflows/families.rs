@@ -1,4 +1,4 @@
-//! The groups of the shipped workflows in the Workflows panel: one for each model family, one for what needs no
+//! The groups of the shipped workflows in the Templates panel: one for each model family, one for what needs no
 //! image or video model, and one for the technical tests. A workflow's group comes from the tags it carries:
 //! [`TECHNICAL`] first, then the first tag that names a group in [`FAMILIES`].
 
@@ -178,6 +178,53 @@ mod tests {
             .filter(|f| !named(&tags(f)).is_some_and(|g| g != OTHER && listed.contains(&g)))
             .collect();
         assert!(lost.is_empty(), "no tag names a group in {lost:?}");
+    }
+
+    /// The relative file paths anywhere in `value` (`{"path": "input/fox.jpg"}`).
+    fn paths(value: &serde_json::Value, found: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, value) in map {
+                    match value.as_str() {
+                        Some(path) if key == "path" => found.push(path.to_owned()),
+                        _ => paths(value, found),
+                    }
+                }
+            }
+            serde_json::Value::Array(list) => list.iter().for_each(|v| paths(v, found)),
+            _ => {}
+        }
+    }
+
+    /// Opening an example and pressing Run must not stop at a picture, clip or sound that was never shipped. An
+    /// example reads its files from its own folder, a template from the folder of the examples.
+    #[test]
+    fn every_file_a_shipped_workflow_names_is_shipped() {
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let (mut seen, mut lost) = (0, Vec::new());
+        for file in shipped() {
+            let doc: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            let dir = if file.components().any(|c| c.as_os_str() == "templates") {
+                &*examples
+            } else {
+                file.parent().unwrap()
+            };
+            let mut named = Vec::new();
+            paths(&doc["nodes"], &mut named);
+            seen += named.len();
+            lost.extend(
+                named
+                    .iter()
+                    .filter(|p| !dir.join(p).is_file())
+                    .map(|p| format!("{}: {p}", file.display())),
+            );
+        }
+        assert!(lost.is_empty(), "not shipped:\n{}", lost.join("\n"));
+        assert!(
+            seen > 60,
+            "only {seen} files found in the shipped workflows"
+        );
     }
 
     #[test]

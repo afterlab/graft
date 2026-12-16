@@ -16,7 +16,7 @@ pub(crate) const MAX_HELLO_FRAME: u32 = 4 * 1024;
 pub const AGENT_CLIENT: &str = "graft-mcp";
 
 /// What a refused agent is told.
-pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents to attach to this window\" in Preferences > Agents (MCP)";
+pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents\" in Preferences > Agents and Approvals";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
