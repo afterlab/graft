@@ -155,6 +155,27 @@ mod input_tests {
         }
         assert!(seen > 10, "only {seen} files found in the templates");
     }
+
+    /// What a template's settings show as their default is what its nodes hold: a prompt in the one and nothing in the
+    /// other starts a run without a prompt.
+    #[test]
+    fn the_defaults_of_a_template_are_the_values_of_its_nodes() {
+        let mut seen = 0;
+        for template in templates() {
+            for input in &template.graph.interface.inputs {
+                let Some(default) = &input.port.default else { continue };
+                for bind in &input.bind {
+                    let node = template.graph.nodes.iter().find(|(id, _)| id.to_string() == bind.node.to_string());
+                    let value = node.and_then(|(_, n)| n.inputs.iter().find(|(p, _)| p.to_string() == bind.port.to_string()));
+                    if let Some((_, Input::Const { value })) = value {
+                        assert_eq!(value, default, "{}: {bind}", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "only {seen} defaults found in the templates");
+    }
 }
 
 #[cfg(test)]

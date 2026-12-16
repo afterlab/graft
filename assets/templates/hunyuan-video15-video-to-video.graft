@@ -110,7 +110,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "Stop-motion clay animation: a clay figure of a young man with short dark hair, in a grey T-shirt, black trousers and white trainers, stands in a bright empty studio with a wooden floor and a plain white wall and dances, his arms swinging out wide and up over his head. His face, hair and clothes are modelled from coloured clay with soft fingerprints in the surface, warm studio light, the camera stands still."
+          "value": "A humanoid robot dances in a bright empty studio with a wooden floor and a plain white wall, its arms swinging out wide and up over its head. It has a white helmet with a round amber glass visor for a face, a grey metal chest, grey and orange metal arms with round joints and orange metal hands, and it wears black trousers and white shoes. Realistic film look, soft studio light on the polished metal, the camera stands still."
         }
       }
     },
@@ -293,7 +293,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\".",
+        "default": "A humanoid robot dances in a bright empty studio with a wooden floor and a plain white wall, its arms swinging out wide and up over its head. It has a white helmet with a round amber glass visor for a face, a grey metal chest, grey and orange metal arms with round joints and orange metal hands, and it wears black trousers and white shoes. Realistic film look, soft studio light on the polished metal, the camera stands still.",
         "widget": {
           "prompt": {}
         }
