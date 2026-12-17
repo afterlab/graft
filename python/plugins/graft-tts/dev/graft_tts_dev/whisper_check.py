@@ -49,6 +49,10 @@ def logic() -> None:
     check([c["text"] for c in wp.group_words(gappy, max_gap=1.0)] == ["a b", "c"], "word grouping at a pause")
     segs = wp.clean_segments([{"text": " One.", "timestamp": (0.0, 1.0)}, {"text": " Two.", "timestamp": (1.5, None)}], 5.0, 4.0)
     check([(c["start"], c["end"]) for c in segs] == [(5.0, 6.0), (6.5, 9.0)], "segment cleaning: offset and open end")
+    past = wp.clean_segments([{"text": " One.", "timestamp": (0.0, 1.0)}, {"text": " Two.", "timestamp": (2.0, 4.3)}], 5.0, 4.0)
+    check([(c["start"], c["end"]) for c in past] == [(5.0, 6.0), (7.0, 9.0)], "segment cleaning: no end past the block")
+    pieces = wp.block_edges(np.ones(wp.RATE * 300, dtype=np.float32), wp.WINDOW_SECONDS)
+    check(all(b - a <= 30 * wp.RATE for a, b in zip(pieces, pieces[1:])), f"segment windows: {len(pieces) - 1} pieces of at most 30 s")
 
 
 def tiny(folder: Path) -> None:

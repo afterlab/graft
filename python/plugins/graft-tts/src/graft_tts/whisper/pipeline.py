@@ -12,6 +12,7 @@ import torch
 
 RATE = 16000
 BLOCK_SECONDS = 120.0  # one pipeline call; blocks are cut at the quietest 50 ms near this length (a 5 minute clip is 3 blocks)
+WINDOW_SECONDS = 24.0  # segment timestamps: one window per clip piece, 14 to 30 s long (block_edges keeps the last under 1.25x)
 SENTENCE_END = tuple(".?!" + chr(0x2026) + chr(0x3002) + chr(0xFF1F) + chr(0xFF01))
 
 
@@ -105,14 +106,16 @@ def group_words(words: list[dict], max_chars: int = 84, max_gap: float = 1.0) ->
 
 
 def clean_segments(chunks: list[dict], offset: float, duration: float) -> list[dict]:
-    """Pipeline segment chunks -> cues (a missing end time is the next start, or the block's end)."""
+    """Pipeline segment chunks -> cues (a missing end time is the next start, or the block's end; no time past the block's end)."""
     segs = [c for c in chunks if c["timestamp"][0] is not None and str(c["text"]).strip()]
     cues = []
     for i, c in enumerate(segs):
         start, end = c["timestamp"]
         if end is None:
             end = segs[i + 1]["timestamp"][0] if i + 1 < len(segs) else duration
-        cues.append({"start": round(float(start) + offset, 3), "end": round(max(float(end), float(start)) + offset, 3), "text": str(c["text"]).strip()})
+        start = min(float(start), duration)
+        end = min(max(float(end), start), duration)
+        cues.append({"start": round(start + offset, 3), "end": round(end + offset, 3), "text": str(c["text"]).strip()})
     return cues
 
 
@@ -129,19 +132,31 @@ def transcribe(model: Any, folder: Path, wave: np.ndarray, *, device: torch.devi
     kwargs: dict[str, Any] = {"task": task, "num_beams": max(int(beams), 1)}
     if language and language.lower() != "auto":
         kwargs["language"] = language
+    step = max(int(batch_size), 1)
+    if timestamps != "word":
+        # Whisper's own segments come from one 30 s window at a time: the pipeline's chunk merge drops the segment times inside
+        # its chunks (a 5 minute clip came out as cues of over 100 s). Windows of at most 30 s are cut at quiet moments and
+        # decoded step at a time; the progress bar moves per group.
+        edges = block_edges(wave, WINDOW_SECONDS)
+        pieces = list(zip(edges, edges[1:]))
+        cues: list[dict] = []
+        for i in range(0, len(pieces), step):
+            cancel()
+            progress(i, len(pieces))
+            group = pieces[i:i + step]
+            outs = pipe([{"raw": wave[a:b], "sampling_rate": RATE} for a, b in group], batch_size=step, return_timestamps=True,
+                        generate_kwargs=kwargs)
+            for (a, b), out in zip(group, outs):
+                cues += clean_segments(out.get("chunks", []), a / RATE, (b - a) / RATE)
+        progress(len(pieces), len(pieces))
+        return cues
     edges = block_edges(wave)
     words: list[dict] = []
-    cues: list[dict] = []
     for i, (a, b) in enumerate(zip(edges, edges[1:])):
         cancel()
         progress(i, len(edges) - 1)
         block = {"raw": wave[a:b], "sampling_rate": RATE}
-        out = pipe(block, chunk_length_s=30, stride_length_s=5, batch_size=max(int(batch_size), 1),
-                   return_timestamps="word" if timestamps == "word" else True, generate_kwargs=kwargs)
-        offset, length = a / RATE, (b - a) / RATE
-        if timestamps == "word":
-            words += clean_words(out.get("chunks", []), offset, length)
-        else:
-            cues += clean_segments(out.get("chunks", []), offset, length)
+        out = pipe(block, chunk_length_s=30, stride_length_s=5, batch_size=step, return_timestamps="word", generate_kwargs=kwargs)
+        words += clean_words(out.get("chunks", []), a / RATE, (b - a) / RATE)
     progress(len(edges) - 1, len(edges) - 1)
-    return group_words(words, max_chars) if timestamps == "word" else cues
+    return group_words(words, max_chars)
