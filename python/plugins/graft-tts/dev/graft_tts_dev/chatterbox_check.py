@@ -1,8 +1,9 @@
 """CPU checks for the Chatterbox port.
 
-    python -m graft_tts_dev.chatterbox_check [--headers DIR] [--folder DIR] [--skip-models]
+    python -m graft_tts_dev.chatterbox_check [--perth DIR] [--headers DIR] [--folder DIR] [--skip-models]
 
-Always: Perth's real weights (watermark on and off, detector scores), the Kaldi filterbank, loudness and trim helpers, text rules.
+Always: the Kaldi filterbank, loudness and trim helpers, text rules.
+--perth: Perth's real weights from the perth-implicit model folder (watermark on and off, detector scores).
 Unless --skip-models: the three variants built with random weights (real layer layout) and run end to end on a synthetic reference
 (reference conditioning, T3 sampling of a few tokens, S3Gen decode, determinism per seed).
 --headers: a folder of safetensors header JSON files named `<file>.json` (ve.safetensors.json, t3_cfg.safetensors.json ...), the
@@ -47,8 +48,8 @@ def speechlike(seconds: float, sr: int, seed: int = 0) -> np.ndarray:
     return (0.3 * sig * gate / max(1e-6, np.abs(sig).max()) + 0.003 * rng.standard_normal(len(t))).astype(np.float32)
 
 
-def perth_checks() -> None:
-    w = PerthWatermarker()
+def perth_checks(folder: Path) -> None:
+    w = PerthWatermarker(folder)
     sr = 24000
     x = speechlike(6.0, sr)
     y = w.apply(x, sr)
@@ -149,12 +150,14 @@ def variant_run(variant: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--perth")
     ap.add_argument("--headers")
     ap.add_argument("--folder")
     ap.add_argument("--skip-models", action="store_true")
     a = ap.parse_args()
     dsp_checks()
-    perth_checks()
+    if a.perth:
+        perth_checks(Path(a.perth))
     if a.headers:
         hd = Path(a.headers)
         dry_loads(lambda n: read_header(next(hd.glob(f"*{n}.json"))))

@@ -1,7 +1,8 @@
 """Perth implicit watermarker (resemble-ai/Perth, MIT, LICENSE-perth at the pack root): the small network that adds an inaudible
 watermark to a magnitude spectrogram and the detector that reads it back. Re-written on torch's STFT (the upstream code needs
-torchaudio, librosa and scipy); the layer names match the checkpoint, `perth_net_implicit.safetensors` (encoder and decoder
-weights of the upstream `perth_net_250000.pth.tar`, step 250000, saved as safetensors)."""
+torchaudio, librosa and scipy); the layer names match upstream's checkpoint `perth_net_250000.pth.tar` (step 250000), the
+model folder `perth-implicit` of this pack. The checkpoint is read with torch's restricted unpickler (weights_only), so no
+pickled code runs; only the encoder and decoder tensors are kept."""
 
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
-from safetensors.torch import load_file
 from torch import nn
 
 from .audio import resample
@@ -18,7 +18,7 @@ from .audio import resample
 SAMPLE_RATE, N_FFT, HOP, WIN, HIDDEN, MAX_WMARK_FREQ = 32000, 2048, 320, 2048, 256, 2000
 STFT_MAGNITUDE_MIN = 1e-9
 SUBBAND = int(round((N_FFT // 2 + 1) * MAX_WMARK_FREQ / (SAMPLE_RATE / 2)))  # 128
-WEIGHTS = Path(__file__).with_name("perth_net_implicit.safetensors")
+CHECKPOINT = "perth_net_250000.pth.tar"
 
 
 class Conv(nn.Module):
@@ -106,9 +106,17 @@ class PerthWatermarker:
     """apply(wav, sr) returns the watermarked waveform; detect(wav, sr) returns the decoder's score (about 1 when watermarked,
     about 0 when not). Runs on the CPU: the network is small and works on a spectrogram."""
 
-    def __init__(self, weights: Path | None = None):
+    def __init__(self, weights: Path):
+        """`weights`: the model folder (holding `perth_net_250000.pth.tar`) or the checkpoint itself."""
         self.net = PerthNet()
-        state = load_file(str(weights or WEIGHTS))
+        path = weights / CHECKPOINT if weights.is_dir() else weights
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        state = checkpoint.get("model", checkpoint) if isinstance(checkpoint, dict) else checkpoint
+        if not isinstance(state, dict):
+            raise RuntimeError(f"{path.name} holds no Perth state dict")
+        own = self.net.state_dict()
+        # The training checkpoint also holds the upstream audio processor's buffers (ap.*), which this STFT does not use.
+        state = {k: v for k, v in state.items() if k in own}
         missing, unexpected = self.net.load_state_dict(state, strict=False)
         if [k for k in missing if k != "window"] or unexpected:
             raise RuntimeError(f"Perth weights do not match: missing {missing}, unexpected {unexpected}")

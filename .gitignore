@@ -12,8 +12,6 @@
 *.pth
 *.bin
 *.onnx
-# Except the Perth watermark network (resemble-ai/Perth, MIT, 37 MB): Chatterbox's default watermark path loads it from the pack.
-!/python/plugins/graft-tts/src/graft_tts/chatterbox/perth_net_implicit.safetensors
 
 # Stray run output and scratch outside .graft-dev/ (evidence lives outside the repo).
 /outputs/

@@ -48,6 +48,10 @@
       "title": "Chatterbox multilingual"
     },
     {
+      "id": "perth",
+      "title": "Perth watermark"
+    },
+    {
       "id": "qwen3_tts",
       "title": "Qwen3-TTS"
     }
@@ -67,6 +71,20 @@
           "widget": {
             "model": {
               "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "watermark_model",
+          "ty": "ModelDir<watermark>",
+          "label": "Watermark network",
+          "description": "Perth's watermark network (perth-implicit in Models), needed while watermark is on.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "watermark",
               "arch": null
             }
           },
@@ -487,6 +505,19 @@
         {
           "name": "audio",
           "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelDir<watermark>",
+          "label": "Watermark network",
+          "description": "Perth's watermark network (perth-implicit in Models).",
+          "widget": {
+            "model": {
+              "kind": "watermark",
+              "arch": null
+            }
+          },
           "constraints": {}
         }
       ],
@@ -1172,6 +1203,15 @@
       ]
     },
     {
+      "kind": "watermark",
+      "arch": "perth",
+      "description": "Perth implicit watermark folder (perth_net_250000.pth.tar)",
+      "folder": true,
+      "files": [
+        "perth_net_250000.pth.tar"
+      ]
+    },
+    {
       "kind": "tts",
       "arch": "kokoro",
       "description": "Kokoro-82M folder (config.json, kokoro-v1_0.pth, voices/)",
@@ -1805,6 +1845,36 @@
       }
     },
     {
+      "id": "perth-implicit",
+      "title": "Perth watermark network (Chatterbox)",
+      "kind": "watermark",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "hparams.yaml",
+          "size": 257,
+          "sha256": "c66e8f8ce5b09d100e719843a064d37a97c5aec13510824343bf4e096b3184db",
+          "url": "https://raw.githubusercontent.com/resemble-ai/Perth/ff1c8ac55a976971245cdd53c18d6131ca00d993/src/perth/perth_net/pretrained/implicit/hparams.yaml"
+        },
+        {
+          "path": "perth_net_250000.pth.tar",
+          "size": 37429684,
+          "sha256": "a15bce457ebc53ce5e6c9c3f11df78cf7ee2bf9cdab0a798902135b4c4027670",
+          "url": "https://raw.githubusercontent.com/resemble-ai/Perth/ff1c8ac55a976971245cdd53c18d6131ca00d993/src/perth/perth_net/pretrained/implicit/perth_net_250000.pth.tar"
+        }
+      ],
+      "description": "Resemble AI's Perth implicit watermarker (step 250000): Chatterbox speak adds its inaudible watermark with it, Perth watermark detect reads it back. Upstream's checkpoint, read without running pickled code.",
+      "arch": "perth",
+      "folder": true,
+      "required": true,
+      "license": {
+        "name": "mit",
+        "url": "https://github.com/resemble-ai/Perth/blob/ff1c8ac55a976971245cdd53c18d6131ca00d993/LICENSE"
+      }
+    },
+    {
       "id": "qwen3-tts-0.6b-base",
       "title": "Qwen3-TTS 0.6B Base (voice cloning)",
       "kind": "tts",
@@ -2120,6 +2190,6 @@
       }
     }
   ],
-  "manifest_hash": "2ad8bf830727a4a4ef0de3e00460399d5c7096c7067a3568c376ec4e1a444430",
-  "code_hash": "b92496ae50e4d77ac422b1fca687b6d62c71fe4161d383ab2bc01d333865d87a"
+  "manifest_hash": "a124092eaac5123a5c17d6179969a80e013484dfb41b408c9f33579aee4943a7",
+  "code_hash": "7e1f4ea894c9bbbcde0f42bc025c78e9279821e8f54e1295377ef5cbb26e78cb"
 }

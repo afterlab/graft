@@ -43,6 +43,7 @@ archs = [
     { id = "chatterbox", title = "Chatterbox" },
     { id = "chatterbox_turbo", title = "Chatterbox Turbo" },
     { id = "chatterbox_multilingual", title = "Chatterbox multilingual" },
+    { id = "perth", title = "Perth watermark" },
     { id = "qwen3_tts", title = "Qwen3-TTS" },
 ]
 
@@ -202,6 +203,20 @@ files = [
     { path = "s3gen.safetensors", size = 1056484620, sha256 = "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e" },
     { path = "t3_mtl23ls_v3.safetensors", size = 2143989928, sha256 = "5abca8321ede76f8e61f1cc0d19aea6c946b28871017ce8726f8a69203f05953" },
     { path = "ve.safetensors", size = 5695784, sha256 = "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c" },
+]
+
+[[tool.graft.models]]
+id = "perth-implicit"
+title = "Perth watermark network (Chatterbox)"
+description = "Resemble AI's Perth implicit watermarker (step 250000): Chatterbox speak adds its inaudible watermark with it, Perth watermark detect reads it back. Upstream's checkpoint, read without running pickled code."
+kind = "watermark"
+arch = "perth"
+folder = true
+required = true
+license = { name = "mit", url = "https://github.com/resemble-ai/Perth/blob/ff1c8ac55a976971245cdd53c18d6131ca00d993/LICENSE" }
+files = [
+    { path = "hparams.yaml", size = 257, sha256 = "c66e8f8ce5b09d100e719843a064d37a97c5aec13510824343bf4e096b3184db", url = "https://raw.githubusercontent.com/resemble-ai/Perth/ff1c8ac55a976971245cdd53c18d6131ca00d993/src/perth/perth_net/pretrained/implicit/hparams.yaml" },
+    { path = "perth_net_250000.pth.tar", size = 37429684, sha256 = "a15bce457ebc53ce5e6c9c3f11df78cf7ee2bf9cdab0a798902135b4c4027670", url = "https://raw.githubusercontent.com/resemble-ai/Perth/ff1c8ac55a976971245cdd53c18d6131ca00d993/src/perth/perth_net/pretrained/implicit/perth_net_250000.pth.tar" },
 ]
 
 [[tool.graft.models]]

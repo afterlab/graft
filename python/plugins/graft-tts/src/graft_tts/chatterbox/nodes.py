@@ -22,18 +22,30 @@ g.model_rule("tts", folder=True, arch="chatterbox_multilingual",
              files=["ve.safetensors", "t3_mtl23ls_v3.safetensors", "s3gen.safetensors", "grapheme_mtl_merged_expanded_v1.json"],
              description="Chatterbox multilingual V3 folder (ve, t3_mtl23ls_v3, s3gen, grapheme tokenizer)")
 
+# Perth's watermark network: upstream's checkpoint folder, the declared model `perth-implicit` (kind `watermark`).
+g.model_rule("watermark", folder=True, arch="perth", files=["perth_net_250000.pth.tar"],
+             description="Perth implicit watermark folder (perth_net_250000.pth.tar)")
+
 ARCH = {"english": "chatterbox", "turbo": "chatterbox_turbo", "multilingual": "chatterbox_multilingual"}
-_watermarker: PerthWatermarker | None = None
+PERTH_MISSING = ("the Perth watermark network is not installed: download \"Perth watermark network (Chatterbox)\" "
+                 "(graft.tts, perth-implicit) in Models and pick it in Watermark network")
+_watermarkers: dict[str, PerthWatermarker] = {}
 
 
-def _perth() -> PerthWatermarker:
-    global _watermarker
-    if _watermarker is None:
+def _perth(network) -> PerthWatermarker:
+    """The watermarker of the `watermark_model` folder, loaded once per folder; a clear error when it is not there."""
+    if network is None:
+        raise g.UserError(PERTH_MISSING + ", or turn watermark off")
+    folder = Path(network.path)
+    key = str(folder)
+    if key not in _watermarkers:
         try:
-            _watermarker = PerthWatermarker()
+            _watermarkers[key] = PerthWatermarker(folder)
         except FileNotFoundError:
-            raise g.UserError("the Perth watermark weights (perth_net_implicit.safetensors) are missing from the pack") from None
-    return _watermarker
+            raise g.UserError(f"{PERTH_MISSING} ({folder.name} has no perth_net_250000.pth.tar)") from None
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise g.ModelLoadError(f"the Perth watermark network in {folder.name} could not be read: {exc}") from exc
+    return _watermarkers[key]
 
 
 def _device(ctx: g.Context) -> torch.device:
@@ -54,6 +66,8 @@ def _device(ctx: g.Context) -> torch.device:
                 "Runs offline.",
     inputs=[
         In("model", "ModelDir<tts>", widget=g.w.model("tts")),
+        In("watermark_model", "ModelDir<watermark>", optional=True, label="Watermark network", widget=g.w.model("watermark"),
+           description="Perth's watermark network (perth-implicit in Models), needed while watermark is on."),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("reference", "Audio", optional=True, description="The voice to clone: a clean clip of 6 s or more (Turbo: over 5 s). Empty: built-in voice."),
         In("language", "String", default="en", choices=list(pipeline.LANGUAGES), description="Multilingual model only."),
@@ -77,11 +91,12 @@ def _device(ctx: g.Context) -> torch.device:
     device="gpu", models=["model"],
     cache="memory",
 )
-def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, language, exaggeration, cfg_weight, temperature, top_p, min_p, top_k,
+def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, watermark_model=None, language, exaggeration, cfg_weight, temperature, top_p, min_p, top_k,
                      repetition_penalty, pause, normalize_loudness, watermark, seed, residency: str = "auto") -> dict:
     if not str(text).strip():
         raise g.UserError("there is no text to speak")
     folder = Path(model.path)
+    perth = _perth(watermark_model) if watermark else None  # before the long run, so a missing network fails at once
     try:
         variant = pipeline.detect_variant(folder)
     except pipeline.ChatterboxError as exc:
@@ -107,8 +122,8 @@ def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, language, e
     except pipeline.ChatterboxError as exc:
         raise g.UserError(str(exc)) from None
     wav = samples.numpy()
-    if watermark:
-        wav = _perth().apply(wav, pipeline.SAMPLE_RATE)
+    if perth is not None:
+        wav = perth.apply(wav, pipeline.SAMPLE_RATE)
     ctx.log.info("%s: %.1f s of speech%s", variant, wav.shape[0] / pipeline.SAMPLE_RATE, ", watermarked" if watermark else "")
     out = torch.from_numpy(np.ascontiguousarray(wav, dtype=np.float32)).reshape(1, 1, -1)
     return {"audio": g.AudioValue(out, pipeline.SAMPLE_RATE)}
@@ -122,12 +137,16 @@ def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, language, e
     keywords=["watermark", "perth", "detect", "chatterbox", "synthetic speech"],
     description="Read Perth's watermark score of a clip (the detector Chatterbox's watermark is made for): about 1 when the clip carries "
                 "the watermark, about 0 when it does not. Speech only; heavy re-encoding or editing lowers the score.",
-    inputs=[In("audio", "Audio")],
+    inputs=[
+        In("audio", "Audio"),
+        In("model", "ModelDir<watermark>", label="Watermark network", widget=g.w.model("watermark"),
+           description="Perth's watermark network (perth-implicit in Models)."),
+    ],
     outputs=[Out("score", "Float"), Out("watermarked", "Bool")],
     device="cpu",
     cache="memory",
 )
-def perth_detect(ctx: g.Context, *, audio) -> dict:
+def perth_detect(ctx: g.Context, *, audio, model) -> dict:
     wave = audio.waveform[0].float().mean(dim=0).numpy()
-    score = _perth().detect(wave, int(audio.sample_rate))
+    score = _perth(model).detect(wave, int(audio.sample_rate))
     return {"score": score, "watermarked": score >= 0.5}
