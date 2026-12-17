@@ -293,6 +293,12 @@ pub(crate) fn static_tools() -> Vec<Tool> {
             true,
         ),
         tool(
+            "list_variables",
+            "The variables a Variable node can name (the user sets them in Preferences > Variables): name, whether it is a secret, whether it is set. Values are never given. A secret's output fits only the Key input of HTTP request and the key inputs of Upload to object storage, and is sent only to the sites the user allowed for it.",
+            object(json!({}), &[]),
+            true,
+        ),
+        tool(
             "list_declared_models",
             "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models.",
             object(json!({}), &[]),

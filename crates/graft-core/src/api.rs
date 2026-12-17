@@ -159,6 +159,8 @@ pub trait EngineApi: Send + Sync {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
+    /// The variables' names (Preferences > Variables), whether each is a secret and is set: never a value.
+    async fn list_variables(&self) -> Result<Vec<crate::VariableName>>;
     /// Raises an approval in the app and waits. Every engine first checks remembered approvals; a
     /// headless engine then checks the CLI grants of the job that raised it and otherwise denies with
     /// an explanation (policy in `approvals.rs`).

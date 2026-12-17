@@ -45,7 +45,7 @@ pub use plugins::*;
 pub use policy::RunConsent;
 pub(crate) use policy::headless_decision;
 pub use remembered::subject_hash;
-pub use variables::{VariableError, VariableInfo, Variables};
+pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
     CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,

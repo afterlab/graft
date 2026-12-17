@@ -34,6 +34,25 @@ pub struct VariableInfo {
     pub set: bool,
 }
 
+/// What agents see of a variable (MCP `list_variables`): its name, whether it is a secret and whether it is set;
+/// never a value, plain or secret.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct VariableName {
+    pub name: String,
+    pub secret: bool,
+    pub set: bool,
+}
+
+impl From<&VariableInfo> for VariableName {
+    fn from(v: &VariableInfo) -> Self {
+        Self {
+            name: v.name.clone(),
+            secret: v.secret,
+            set: v.set,
+        }
+    }
+}
+
 /// `variables.toml`: one table per variable.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 struct Entry {
@@ -70,7 +89,12 @@ pub struct MemorySecrets(Mutex<BTreeMap<String, String>>);
 
 impl SecretStore for MemorySecrets {
     fn get(&self, account: &str) -> Result<Option<String>, CredentialError> {
-        Ok(self.0.lock().unwrap_or_else(|e| e.into_inner()).get(account).cloned())
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(account)
+            .cloned())
     }
     fn set(&self, account: &str, secret: &str) -> Result<(), CredentialError> {
         self.0
@@ -80,7 +104,12 @@ impl SecretStore for MemorySecrets {
         Ok(())
     }
     fn delete(&self, account: &str) -> Result<bool, CredentialError> {
-        Ok(self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(account).is_some())
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(account)
+            .is_some())
     }
 }
 
@@ -92,7 +121,9 @@ pub enum VariableError {
     Keychain(#[from] CredentialError),
     #[error("{0}")]
     File(String),
-    #[error("a secret needs at least one \"Only send to\" site (the host it is for, such as api.example.com)")]
+    #[error(
+        "a secret needs at least one \"Only send to\" site (the host it is for, such as api.example.com)"
+    )]
     NoSite,
     #[error("{0} has no saved value yet: type its value")]
     NoValue(String),
@@ -173,7 +204,8 @@ impl Variables {
             secret: e.secret,
             value: (!e.secret).then(|| e.value.clone().unwrap_or_default()),
             send_to: e.send_to.clone(),
-            set: !e.secret || matches!(self.secrets.get(&account(name)), Ok(Some(v)) if !v.is_empty()),
+            set: !e.secret
+                || matches!(self.secrets.get(&account(name)), Ok(Some(v)) if !v.is_empty()),
         }
     }
 
@@ -301,10 +333,12 @@ pub fn names_in_graph(doc: &GraphDoc) -> Vec<String> {
             let ty = n.ty.to_string();
             ty.starts_with("graft.std@") && ty.ends_with("/Variable")
         })
-        .filter_map(|n| match n.inputs.get(&graft_types::PortName::new("name"))? {
-            graft_graph::Input::Const { value } => value.as_str().map(|s| s.trim().to_owned()),
-            _ => None,
-        })
+        .filter_map(
+            |n| match n.inputs.get(&graft_types::PortName::new("name"))? {
+                graft_graph::Input::Const { value } => value.as_str().map(|s| s.trim().to_owned()),
+                _ => None,
+            },
+        )
         .filter(|s| !s.is_empty())
         .collect();
     names.sort();
@@ -362,30 +396,56 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("graft-vars-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let secrets = Arc::new(MemorySecrets::default());
-        (Variables::new(dir.join("variables.toml"), secrets.clone()), secrets, dir)
+        (
+            Variables::new(dir.join("variables.toml"), secrets.clone()),
+            secrets,
+            dir,
+        )
     }
 
     #[test]
     fn plain_values_in_the_file_secrets_only_in_the_keychain() {
         let (v, secrets, dir) = store("split");
-        v.set_plain("ISEKAI_URL", "https://isekai.example.com").unwrap();
-        v.set_secret("ISEKAI_KEY", Some("isk_live_abcdef0123"), &["isekai.example.com".into()]).unwrap();
+        v.set_plain("ISEKAI_URL", "https://isekai.example.com")
+            .unwrap();
+        v.set_secret(
+            "ISEKAI_KEY",
+            Some("isk_live_abcdef0123"),
+            &["isekai.example.com".into()],
+        )
+        .unwrap();
         let file = std::fs::read_to_string(v.path()).unwrap();
         assert!(file.contains("https://isekai.example.com") && file.contains("ISEKAI_KEY"));
-        assert!(!file.contains("isk_live_abcdef0123"), "a secret value is in the file");
-        assert_eq!(secrets.get("variable:ISEKAI_KEY").unwrap().as_deref(), Some("isk_live_abcdef0123"));
+        assert!(
+            !file.contains("isk_live_abcdef0123"),
+            "a secret value is in the file"
+        );
+        assert_eq!(
+            secrets.get("variable:ISEKAI_KEY").unwrap().as_deref(),
+            Some("isk_live_abcdef0123")
+        );
         let list = v.list().unwrap();
         assert_eq!(list.len(), 2);
         let key = list.iter().find(|i| i.name == "ISEKAI_KEY").unwrap();
         assert!(key.secret && key.set && key.value.is_none());
         assert_eq!(key.send_to, vec!["isekai.example.com".to_owned()]);
         assert!(!serde_json::to_string(&list).unwrap().contains("isk_live"));
+        // What MCP's list_variables gives: names and kinds, no value at all.
+        let names: Vec<VariableName> = list.iter().map(VariableName::from).collect();
+        let shown = serde_json::to_string(&names).unwrap();
+        assert!(shown.contains("ISEKAI_URL") && shown.contains("ISEKAI_KEY"));
+        assert!(!shown.contains("isekai.example.com") && !shown.contains("isk_live"));
         // What the nodes see.
         assert_eq!(
             v.lookup("ISEKAI_URL").unwrap(),
-            Some(graft_publish::VarKind::Plain("https://isekai.example.com".into()))
+            Some(graft_publish::VarKind::Plain(
+                "https://isekai.example.com".into()
+            ))
         );
-        assert_eq!(v.secret_value("ISEKAI_KEY").unwrap().as_deref(), Some("isk_live_abcdef0123"));
+        assert_eq!(
+            v.secret_value("ISEKAI_KEY").unwrap().as_deref(),
+            Some("isk_live_abcdef0123")
+        );
         assert_eq!(v.lookup("NOPE").unwrap(), None);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -393,21 +453,39 @@ mod tests {
     #[test]
     fn replacing_sites_kind_and_deleting() {
         let (v, secrets, dir) = store("replace");
-        assert!(matches!(v.set_secret("K", Some("s3cret-value"), &[]), Err(VariableError::NoSite)));
-        assert!(matches!(v.set_secret("K", None, &["a.example".into()]), Err(VariableError::NoValue(_))));
-        v.set_secret("K", Some("s3cret-value"), &["a.example".into()]).unwrap();
+        assert!(matches!(
+            v.set_secret("K", Some("s3cret-value"), &[]),
+            Err(VariableError::NoSite)
+        ));
+        assert!(matches!(
+            v.set_secret("K", None, &["a.example".into()]),
+            Err(VariableError::NoValue(_))
+        ));
+        v.set_secret("K", Some("s3cret-value"), &["a.example".into()])
+            .unwrap();
         // New sites, same saved value.
-        v.set_secret("K", None, &["b.example".into(), " ".into()]).unwrap();
-        assert_eq!(v.get("K").unwrap().unwrap().send_to, vec!["b.example".to_owned()]);
-        assert_eq!(secrets.get("variable:K").unwrap().as_deref(), Some("s3cret-value"));
+        v.set_secret("K", None, &["b.example".into(), " ".into()])
+            .unwrap();
+        assert_eq!(
+            v.get("K").unwrap().unwrap().send_to,
+            vec!["b.example".to_owned()]
+        );
+        assert_eq!(
+            secrets.get("variable:K").unwrap().as_deref(),
+            Some("s3cret-value")
+        );
         // A secret made plain leaves the keychain.
         v.set_plain("K", "visible").unwrap();
         assert_eq!(secrets.get("variable:K").unwrap(), None);
-        v.set_secret("K", Some("again-secret"), &["b.example".into()]).unwrap();
+        v.set_secret("K", Some("again-secret"), &["b.example".into()])
+            .unwrap();
         assert!(v.delete("K").unwrap());
         assert!(!v.delete("K").unwrap());
         assert_eq!(secrets.get("variable:K").unwrap(), None);
-        assert!(matches!(v.set_plain("1BAD", "x"), Err(VariableError::Name(_))));
+        assert!(matches!(
+            v.set_plain("1BAD", "x"),
+            Err(VariableError::Name(_))
+        ));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -418,7 +496,10 @@ mod tests {
         v.set_secret("KEY", Some("value-1"), &["h".into()]).unwrap();
         secrets.delete("variable:KEY").unwrap();
         let names: Vec<String> = ["URL", "KEY", "OTHER"].map(String::from).to_vec();
-        assert_eq!(v.missing(&names).unwrap(), vec!["KEY".to_owned(), "OTHER".to_owned()]);
+        assert_eq!(
+            v.missing(&names).unwrap(),
+            vec!["KEY".to_owned(), "OTHER".to_owned()]
+        );
         assert!(!v.get("KEY").unwrap().unwrap().set);
         let doc = GraphDoc::load(
             &serde_json::json!({
@@ -433,7 +514,10 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        assert_eq!(names_in_graph(&doc), vec!["ISEKAI_KEY".to_owned(), "ISEKAI_URL".to_owned()]);
+        assert_eq!(
+            names_in_graph(&doc),
+            vec!["ISEKAI_KEY".to_owned(), "ISEKAI_URL".to_owned()]
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -443,7 +527,10 @@ mod tests {
         assert_eq!(
             parse_env(text),
             vec![
-                ("ISEKAI_URL".to_owned(), "https://isekai.example.com".to_owned()),
+                (
+                    "ISEKAI_URL".to_owned(),
+                    "https://isekai.example.com".to_owned()
+                ),
                 ("ISEKAI_KEY".to_owned(), "isk_1 #2".to_owned()),
                 ("R2_ACCESS_KEY".to_owned(), "abc".to_owned()),
                 ("EMPTY".to_owned(), String::new()),

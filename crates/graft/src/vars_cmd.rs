@@ -19,14 +19,19 @@ pub fn run(cmd: VarsCmd) -> CliResult {
         VarsCmd::List { json } => {
             let list = vars.list().map_err(err)?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&list).unwrap_or_default()
+                );
             } else if list.is_empty() {
                 println!("no variables (graft vars set NAME VALUE)");
             } else {
                 for v in list {
                     match (v.secret, v.set) {
                         (false, _) => println!("{}={}", v.name, v.value.unwrap_or_default()),
-                        (true, true) => println!("{} (secret, only to {})", v.name, v.send_to.join(", ")),
+                        (true, true) => {
+                            println!("{} (secret, only to {})", v.name, v.send_to.join(", "))
+                        }
                         (true, false) => println!("{} (secret, not set)", v.name),
                     }
                 }
@@ -56,7 +61,10 @@ pub fn run(cmd: VarsCmd) -> CliResult {
         }
         VarsCmd::Delete { name } => {
             if !vars.delete(&name).map_err(err)? {
-                return Err(CliError::new(exit::INVALID, format!("no variable named {name}")));
+                return Err(CliError::new(
+                    exit::INVALID,
+                    format!("no variable named {name}"),
+                ));
             }
             println!("{name} deleted");
         }
