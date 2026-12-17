@@ -25,6 +25,21 @@ the audio tools in the interface to match.
   text with a live re-render and a sine-wave audition.
 - Each family comes with a template, an example workflow and a family page in `docs/families`.
 
+### Changed
+
+- **Preferences on Windows** has the same title bar as the main window (logo, name, minimize, maximize and close).
+
+### Fixed
+
+- Windows: a menu name in the title bar is cut out of the window's drag area, so a click on it opens the menu (alpha.5.1
+  fixed this in the main window; a test now checks it).
+- A video A/B compare in Outputs keeps its controls on the bottom edge, like a single clip.
+- Node titles read "Save Video Clip" and "Save Audio Clip" (not "CLIP"), and the Mix, Mix List and Recombine switch reads
+  "Prevent clipping".
+- The welcome tour names the right menu: Edit > Add Node.
+- A picture in a wide Save node is decoded at the size it shows on screen, so it is no longer blurry when zoomed out.
+- A cancelled model download reads "Cancelled" in grey, not as a red error.
+
 ## [0.1.0-alpha.5] - 2026-12-17
 
 The Video release, in a new window: video models with sound, long-video and editing tools around them, and Preferences,
