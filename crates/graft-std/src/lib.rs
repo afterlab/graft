@@ -22,6 +22,8 @@ pub use fold::StdFolder;
 pub use manifest::memory::{FREE_VRAM, UNLOAD_MODEL};
 /// Entry id of the Pick node the engine runs itself (it reads the batch from its worker).
 pub use manifest::pick::PICK;
+/// Entry ids of the publishing nodes the app implements (`graft-publish`): they read variables and the network.
+pub use manifest::publish::{HTTP_REQUEST, OBJECT_UPLOAD, VARIABLE};
 pub use manifest::{flow_manifest, std_manifest};
 pub use nodes::node;
 pub use value::{HandleId, NodeError, RValue, RunFn, RustCtx, RustNode, WantFn};

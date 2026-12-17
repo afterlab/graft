@@ -62,11 +62,11 @@ impl Args<'_> {
         }
     }
 
-    pub(crate) fn opt_string(&self, name: &str) -> Result<Option<&str>, NodeError> {
+    pub fn opt_string(&self, name: &str) -> Result<Option<&str>, NodeError> {
         self.get(name).map(|_| self.string(name)).transpose()
     }
 
-    pub(crate) fn opt_file(&self, name: &str) -> Result<Option<&FileRef>, NodeError> {
+    pub fn opt_file(&self, name: &str) -> Result<Option<&FileRef>, NodeError> {
         match self.get(name) {
             None => Ok(None),
             Some(RValue::Const(ConstValue::File(f))) => Ok(Some(f)),
@@ -98,7 +98,7 @@ impl Args<'_> {
         items
     }
 
-    pub(crate) fn variadic_strings(&self, name: &str) -> Result<Vec<&str>, NodeError> {
+    pub fn variadic_strings(&self, name: &str) -> Result<Vec<&str>, NodeError> {
         self.variadic(name)
             .into_iter()
             .map(|(i, v)| match v {

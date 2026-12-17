@@ -4,6 +4,7 @@
 mod flow;
 pub(crate) mod memory;
 pub(crate) mod pick;
+pub(crate) mod publish;
 mod std_nodes;
 mod taxonomy;
 
@@ -17,12 +18,19 @@ static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
         .into_iter()
         .chain(memory::nodes())
         .chain(pick::nodes())
+        .chain(publish::nodes())
         .collect();
-    manifest(
+    let mut m = manifest(
         "graft.std",
-        "Primitives, text, wildcards, math, lists and memory control",
+        "Primitives, text, wildcards, math, lists, memory control and publishing",
         nodes,
-    )
+    );
+    m.opaque_types = vec![OpaqueTypeSpec {
+        kind: OpaqueKind::new(SECRET_KIND),
+        title: "Secret".to_owned(),
+        description: "A variable's secret, carried by name: its value is read from the system keychain only when a request is sent.".to_owned(),
+    }];
+    m
 });
 static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| {
     manifest(

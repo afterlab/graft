@@ -20,6 +20,7 @@ pub(super) const LABELS: &[(&str, &str)] = &[
     ("utils/path", "Paths"),
     ("utils/flow", "Flow"),
     ("utils/memory", "Memory"),
+    ("publish", "Publish and Web"),
 ];
 
 /// Search keywords: synonyms and the names other tools use for the node.
@@ -123,6 +124,22 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ("Loop", &["repeat", "for loop", "iterate"]),
     ("If", &["conditional", "branch", "if else"]),
     ("Retry", &["retry until", "attempts"]),
+    (
+        "Variable",
+        &["env", "environment variable", "secret", "api key", "token"],
+    ),
+    (
+        "HttpRequest",
+        &["http", "api", "upload", "post", "webhook", "rest", "fetch"],
+    ),
+    (
+        "JsonValue",
+        &["json", "parse json", "json path", "read json"],
+    ),
+    (
+        "UploadObjectStorage",
+        &["s3", "r2", "bucket", "upload", "minio", "seaweedfs"],
+    ),
 ];
 
 /// The label table of the nodes' categories (every path prefix of every category in `nodes`).
