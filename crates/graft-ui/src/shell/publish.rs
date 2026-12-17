@@ -228,7 +228,11 @@ mod tests {
             Root::new(view, window, cx)
         });
         cx.run_until_parked();
-        (shell.unwrap(), cx)
+        let shell = shell.unwrap();
+        // A machine without Python opens the setup dialog at start (CI is one): these tests are about the question.
+        let setup = shell.read_with(cx, |s, _| s.setup.clone());
+        setup.update(cx, |s, cx| s.close(cx));
+        (shell, cx)
     }
 
     /// A workflow with an HTTP request to a made-up site (nothing is ever sent: only the question is tested).
