@@ -7,7 +7,7 @@ The examples read their pictures and clips from `input/`: a drawn fox (`source.p
 person in full view (`character.jpg`), a person at a desk (`speaker.jpg`) and a short dance (`driving.mp4`). The people do
 not exist: the last four were generated with Graft (Z-Image Turbo, and Wan 2.2 I2V A14B for the dance, both Apache-2.0).
 `character-close.jpg` and `driving-close.mp4` are their upper halves, enlarged.
-`fox-walk.mp4`, a fox in the snow, comes from Wan 2.2 TI2V 5B (Apache-2.0), and `depth.mp4` is the depth map of the dance
+`fox-walk.mp4`, a fox in the snow, and `dog-bark.mp4`, a small dog barking (5 s, no sound), come from Wan 2.2 TI2V 5B (Apache-2.0), and `depth.mp4` is the depth map of the dance
 (Depth Anything 3 Small, Apache-2.0). The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0); the
 drum beat (`drums.flac`, 5 s) is computed from sine waves and noise.
 
