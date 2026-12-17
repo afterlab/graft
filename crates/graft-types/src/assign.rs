@@ -278,6 +278,14 @@ fn arch_var(
 /// `Float` (the earlier `Int` input then coerces; node typing re-checks every input against the
 /// final bindings, see [`crate::type_node`]).
 fn type_var(src: &Type, var: &VarName, env: &mut Bindings) -> Result<Coercion, Mismatch> {
+    // A Secret fits Secret inputs only: no type variable takes it (Preview value, Switch, Make list), so
+    // it never reaches a text, preview, save or prompt input through one.
+    if src.is_secret() {
+        return Err(kind(
+            format!("{var} (a Secret fits Secret inputs only)"),
+            src,
+        ));
+    }
     let bounds = env.type_bounds.get(var).cloned().unwrap_or_default();
     let allowed = |t: &Type| bounds.is_empty() || bounds.contains(t);
     if let Some(cur) = env.types.get(var).cloned() {
@@ -315,4 +323,31 @@ fn type_var(src: &Type, var: &VarName, env: &mut Bindings) -> Result<Coercion, M
         allowed,
         found: src.to_string(),
     })
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+
+    fn expr(s: &str) -> TypeExpr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_secret_fits_only_a_secret_input() {
+        let secret = Type::secret();
+        let env = Bindings::default();
+        assert_eq!(secret.to_string(), "Opaque<graft.secret>");
+        assert!(connectable(&secret, &expr("Opaque<graft.secret>"), &env).is_allowed());
+        for dst in ["String", "T", "List<T>", "File<*/*>", "Opaque<graft.other>"] {
+            assert!(
+                !connectable(&secret, &expr(dst), &env).is_allowed(),
+                "a Secret must not fit {dst}"
+            );
+        }
+        let list = Type::List(Box::new(Type::secret()));
+        assert!(!connectable(&list, &expr("List<T>"), &env).is_allowed());
+        assert!(!connectable(&list, &expr("T"), &env).is_allowed());
+        assert!(!connectable(&Type::String, &expr("Opaque<graft.secret>"), &env).is_allowed());
+    }
 }
