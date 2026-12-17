@@ -80,6 +80,9 @@ have said Run. A workflow you made or copied here never asks.
   <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will send to the address in variable API_URL, with Cancel and Run">
 </p>
 
+The question belongs to the window. `graft run` sends without asking, as it does for every side-effect node, and a run an agent starts over
+MCP asks first under "Agent actions" ([approvals](mcp.md#approvals)); both still send a secret only to its sites.
+
 This is separate from "Only send to": that decides where a secret may go whatever the workflow says; the question tells you
 where a workflow you did not write will send its pictures.
 

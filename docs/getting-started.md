@@ -67,6 +67,10 @@ file is in Graft's outputs folder (the folder button in Outputs opens it).
   <img src="images/sdxl-basic.jpg" alt="A small SDXL workflow after a run, with the picture inside the Save Image node">
 </p>
 
+The same steps make a sound: the Templates list also has speech, music, stem separation and sound for a video (for example
+**Kokoro text to speech** or **ACE-Step 1.5 song**). The result appears in the Save node and in **Outputs** with a waveform, and play, time and
+loop are on the bottom row of the viewer.
+
 When a workflow needs a model you do not have, the Models button in the status bar shows how many are missing, and the Models
 tab lists them.
 
@@ -110,6 +114,7 @@ General. A copy built from source does not update itself.
 
 - [The window](window.md): what is where.
 - [Models](models.md): what works, licences, where files go.
+- [Variables and secrets](variables.md): addresses and keys for the nodes that send a result to a web service or a bucket.
 - [Coming from ComfyUI](comfyui-to-graft.md): open your ComfyUI workflows.
 - [Workflows](workflows.md): batches, sharing, scripts.
 - [AI agents](mcp.md) and [plugins](plugins.md).
