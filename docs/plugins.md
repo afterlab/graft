@@ -175,7 +175,7 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 | `text()`, `prompt()` | String; `text` is one line, or several when the input is `multiline` or its text has line breaks or tabs; `prompt` is multiline with weight-syntax highlighting |
 | `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
 | `color(alpha=False)`, `curve(channels)` | String |
-| `folder()` | String, on an output node's `folder` input: where it saves, with a button for the folder dialog. Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder |
+| `folder()` | String, with a button for the folder dialog. On an output node's `folder` input: where it saves; Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder. On any other node: a folder the node reads; a relative one reaches the node as the full path inside the workflow's folder, like relative input files |
 | `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |
 | `file(*extensions)`, `text_file(*extensions)`, `video()`, `audio()` | `File<...>` pick / drop with previews |
 | `model(kind, arch=None)` | `ModelFile<kind>`: the registry's files of that kind (and arch), with badges |

@@ -60,7 +60,8 @@ def load_first_frame(path: Path) -> tuple[torch.Tensor, torch.Tensor]:
                 "pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a "
                 "seeded shuffle; start skips files and limit caps the count (0 = all).",
     inputs=[
-        In("folder", "String", default="", widget=g.w.text(), description="The folder to read."),
+        In("folder", "String", default="", widget=g.w.folder(),
+           description="The folder to read. A relative one is inside the workflow's folder."),
         In("glob", "String", default="*", description="File name pattern, for example *.png or portrait_*."),
         In("sort", "String", default="natural", choices=SORTS),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), description="Order for sort = random."),

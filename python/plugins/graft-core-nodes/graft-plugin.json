@@ -6633,9 +6633,9 @@
         {
           "name": "folder",
           "ty": "String",
-          "description": "The folder to read.",
+          "description": "The folder to read. A relative one is inside the workflow's folder.",
           "widget": {
-            "text": {}
+            "folder": {}
           },
           "constraints": {},
           "default": ""
@@ -23655,6 +23655,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "9c50dace9ea0b087bba8f86cc7a58a7da9310a8d505a85e13929c7bcd064a198",
-  "code_hash": "cb33623e7e008d061b62f589a61ad8a920fca2f678457bc7b889ea2902abfe9d"
+  "manifest_hash": "5577accf26d4b27e2f0a5aca2ad9729d053071053fc4c2d4472e18df97d8fcf2",
+  "code_hash": "5c26b3ba03411f51ffdb97e7bc6912eb7a224e3d1dd97b69f8e5a0df88fdeb8a"
 }

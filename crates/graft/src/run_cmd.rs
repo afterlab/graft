@@ -34,7 +34,7 @@ pub async fn run(args: RunArgs) -> CliResult {
         (Some(input), Some(spec)) => Some(batch::items(spec, input)?),
         _ => None,
     };
-    let request = RunRequest {
+    let mut request = RunRequest {
         source: GraphSource::Graph { graph },
         inputs: graph_io::inputs(&args.inputs)?,
         set: graph_io::sets(&args.sets)?,
@@ -57,6 +57,7 @@ pub async fn run(args: RunArgs) -> CliResult {
     }
     let mode = Mode::from_flags(args.attach, args.headless);
     let session = engine::open(mode, true, "graft run", config).await?;
+    graph_io::anchor_folders(&*session.api, &mut request, Path::new(&args.graph)).await;
     if let GraphSource::Graph { graph } = &request.source
         && let Err(e) = crate::plugin_git_cmd::run_check(&session.api, graph, &args.graph).await
     {

@@ -25,12 +25,15 @@ use super::values;
 use super::view::CanvasView;
 use super::wires;
 
-/// Every folder input shows the folder an empty one stands for: the outputs folder of the workflow's project,
-/// else the one of Preferences.
+/// Every folder an output node saves into shows the folder an empty one stands for: the outputs folder of the
+/// workflow's project, else the one of Preferences. A folder another node reads stands for none.
 pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_core::LocalEngine>, editor: &crate::editor::Editor) {
     let project = || graft_core::project::outputs_dir(editor.path()?.parent()?);
+    let doc = editor.doc();
+    let nodes = doc.scope_nodes(editor.scope());
+    let reads = |id: &str| nodes.and_then(|n| n.get(&NodeId::new(id))).and_then(|n| editor.instance_spec(&doc, n)).is_some_and(|s| !s.output_node);
     let mut folder: Option<SharedString> = None;
-    for row in graph.nodes.iter_mut().flat_map(|n| &mut n.inputs) {
+    for row in graph.nodes.iter_mut().filter(|n| !reads(&n.id)).flat_map(|n| &mut n.inputs) {
         if let Some(WidgetKind::Folder { usual }) = &mut row.widget {
             let shown = || project().or_else(|| Some(engine?.outputs_folder())).map_or_else(|| "Outputs folder".into(), |d| d.display().to_string().into());
             *usual = folder.get_or_insert_with(shown).clone();
