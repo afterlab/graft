@@ -446,12 +446,22 @@ impl Render for PrefsWindow {
                 Some(_) => cx.propagate(),
                 None => cx.emit(PrefsEvent::Quit),
             }))
-            .relative()
             .size_full()
+            .flex()
+            .flex_col()
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
-            .children(open)
+            // Windows: the title bar is ours (the same bar as the main window's).
+            .children(cfg!(target_os = "windows").then(|| crate::titlebar::window_title_bar(div().type_role(tk::TypeRole::Title).child("Preferences"))))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
+                    .children(open),
+            )
     }
 }

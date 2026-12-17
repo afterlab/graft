@@ -177,7 +177,7 @@ def demucs_stems(ctx: g.Context, *, audio, model, shifts, overlap, seed, residen
         *[In(name, AUDIO, optional=True) for name in DEMUCS_SOURCES],
         *[In(f"{name}_gain", "Float", label=f"{name.capitalize()} gain (dB)", default=0.0, min=-96.0, max=24.0, step=0.1)
           for name in DEMUCS_SOURCES],
-        In("prevent_clip", "Bool", default=True),
+        In("prevent_clip", "Bool", label="Prevent clipping", default=True),
     ],
     outputs=[Out("audio", AUDIO)],
     device="cpu",

@@ -12,6 +12,38 @@ use crate::icons::{Icon, icon};
 use crate::shell::Shell;
 use crate::theme::StyledExt;
 
+/// The title bar of a window on Windows, the same in the main window and in Preferences: our logo once, then
+/// `content` (the menus, or the window's name), with the minimize, maximize and close buttons at the far right.
+/// The empty bar is the drag area. Anything in `content` that takes a click must be `.occlude()` (the menu
+/// names are): otherwise Windows takes the press for a window move and the click never arrives.
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+pub(crate) fn window_title_bar(content: impl IntoElement) -> impl IntoElement {
+    gpui_kit::component::TitleBar::new()
+        .h(chrome::title_bar_height())
+        .pl(crate::theme::px_space(tk::Space::S))
+        .bg(crate::theme::color(tk::ColorRole::Chrome))
+        .border_color(crate::theme::color(tk::ColorRole::Divider))
+        .child(
+            div()
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(crate::theme::px_space(tk::Space::S))
+                .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
+                .child(content),
+        )
+}
+
+/// The window options that hand a window's title bar to `window_title_bar` (Windows).
+#[cfg(target_os = "windows")]
+pub(crate) fn own_title_bar(options: &mut WindowOptions, title: &str) {
+    options.titlebar = Some(TitlebarOptions {
+        title: Some(title.to_owned().into()),
+        ..gpui_kit::component::TitleBar::title_bar_options()
+    });
+    options.app_owns_titlebar_drag = true;
+}
+
 impl Shell {
     /// How many jobs the Run button started are still queued or running (a job the engine has not
     /// reported on yet counts, and so does a Run whose jobs the engine has not named yet).
@@ -94,20 +126,7 @@ impl Shell {
     /// at the far right): our logo once, then the menus.
     #[cfg(target_os = "windows")]
     pub(crate) fn render_menu_row(&self) -> impl IntoElement {
-        gpui_kit::component::TitleBar::new()
-            .h(chrome::title_bar_height())
-            .pl(crate::theme::px_space(tk::Space::S))
-            .bg(crate::theme::color(tk::ColorRole::Chrome))
-            .border_color(crate::theme::color(tk::ColorRole::Divider))
-            .child(
-                div()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(crate::theme::px_space(tk::Space::S))
-                    .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
-                    .child(self.menu_bar.clone()),
-            )
+        window_title_bar(self.menu_bar.clone())
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -125,5 +144,174 @@ impl Shell {
                     .items_center()
                     .child(self.menu_bar.clone()),
             )
+    }
+}
+
+/// What these tests prove, and what they cannot. Windows moves the window when a press lands where the window
+/// asks for a drag area (`WindowControlArea::Drag`, the empty part of the bar), and swallows the release, so a
+/// menu name there never opens. gpui's test platform has no public way to ask that hit test. What it does give
+/// is the same hit test through the bar's own press handling: gpui-component's `TitleBar` calls
+/// `start_window_move` on a press that drifts while the bar itself is hit, and the test platform's
+/// `start_window_move` panics. A press that drifts over a menu name (the way a hand clicks) must open the menu and
+/// never reach it; one that drifts beside the names must reach it. Both come from the same hit test (an
+/// `.occlude()` element hides the bar under it), so they show the names are cut out of the drag area. They do not
+/// show that Windows then delivers the press: that is the owner's check on a real Windows machine.
+#[cfg(test)]
+mod tests {
+    use super::window_title_bar;
+    use crate::bridge::EngineBridge;
+    use crate::canvas::CanvasOptions;
+    use crate::layout_store::LayoutStore;
+    use crate::menubar::MenuBar;
+    use crate::shell::Shell;
+    use gpui_kit::component::Root;
+    use gpui_kit::{
+        AppContext as _, Context, Entity, IntoElement, Modifiers, MouseButton, ParentElement as _,
+        Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point,
+        px,
+    };
+
+    struct Dir(std::path::PathBuf);
+
+    impl Dir {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("graft-titlebar-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("ui")).unwrap();
+            Dir(dir)
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn init(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+            crate::actions::install(cx);
+            crate::mounts::install(cx);
+        });
+    }
+
+    struct MenuRow(Entity<MenuBar>);
+
+    impl Render for MenuRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            window_title_bar(self.0.clone())
+        }
+    }
+
+    struct NameRow;
+
+    impl Render for NameRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            window_title_bar(div().w(px(200.)).child("Preferences"))
+        }
+    }
+
+    /// A window holding only the main window's menu bar inside `window_title_bar`, drawn once. The menu bar
+    /// is the shell's own (its menus, its actions), shown in this second window.
+    fn menu_window<'a>(
+        dir: &Dir,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<MenuBar>, &'a mut VisualTestContext) {
+        cx.executor().allow_parking();
+        init(cx);
+        let mut shell = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, events) = async_channel::unbounded();
+            let bridge = cx.new(|cx| EngineBridge::new(None, Some(events), cx));
+            let view = cx.new(|cx| {
+                Shell::new(
+                    bridge,
+                    LayoutStore::in_data_dir(&dir.0),
+                    CanvasOptions::default(),
+                    window,
+                    cx,
+                )
+            });
+            shell = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        let menu = shell.unwrap().read_with(cx, |s, _| s.menu_bar.clone());
+        let mut handle = None;
+        let (_, cx) = cx.cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| MenuRow(menu.clone()));
+            handle = Some(menu.clone());
+            Root::new(view, window, cx)
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        (handle.unwrap(), cx)
+    }
+
+    /// Press, move a pixel while pressed, release: the way a hand clicks.
+    fn click_with_drift(cx: &mut VisualTestContext, at: Point<Pixels>) {
+        let drift = point(at.x + px(1.), at.y);
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(drift, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(drift, MouseButton::Left, Modifiers::default());
+    }
+
+    /// Every name: a press with drift opens its menu, a second one closes it.
+    fn each_name_opens(bar: &Entity<MenuBar>, cx: &mut VisualTestContext) {
+        let names = bar.read_with(cx, |b, _| b.name_bounds());
+        assert_eq!(names.len(), 7, "File, Edit, View, Graph, Run, Window, Help");
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.size.width > px(10.), "menu {i} was not drawn");
+            click_with_drift(cx, name.center());
+            assert_eq!(
+                bar.read_with(cx, |b, _| b.opened()),
+                Some(i),
+                "menu {i} did not open"
+            );
+            click_with_drift(cx, name.center());
+            assert_eq!(
+                bar.read_with(cx, |b, _| b.opened()),
+                None,
+                "menu {i} did not close"
+            );
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_drifting_press_on_each_menu_name_opens_it(cx: &mut TestAppContext) {
+        let dir = Dir::new("names");
+        let (bar, cx) = menu_window(&dir, cx);
+        each_name_opens(&bar, cx);
+    }
+
+    /// The test platform's `start_window_move` is `unimplemented!()`: reaching it is the panic. This is the
+    /// control for the test above: the same press, beside the names, does reach it.
+    #[gpui_kit::test]
+    #[should_panic(expected = "not implemented")]
+    fn a_press_with_drift_beside_the_menu_names_moves_the_window(cx: &mut TestAppContext) {
+        let dir = Dir::new("beside");
+        let (bar, cx) = menu_window(&dir, cx);
+        let last = bar
+            .read_with(cx, |b, _| b.name_bounds())
+            .pop()
+            .expect("menu names");
+        click_with_drift(cx, point(last.right() + px(120.), last.center().y));
+    }
+
+    /// Preferences has no menus, only its name: the bar is the same function, so the empty bar beside the
+    /// name moves the window.
+    #[gpui_kit::test]
+    #[should_panic(expected = "not implemented")]
+    fn a_press_with_drift_on_the_preferences_bar_moves_the_window(cx: &mut TestAppContext) {
+        init(cx);
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| NameRow);
+            Root::new(view, window, cx)
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        click_with_drift(cx, point(px(400.), px(17.)));
     }
 }

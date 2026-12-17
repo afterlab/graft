@@ -3570,6 +3570,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -3649,6 +3650,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -7008,6 +7010,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "e0b11f1d03a782d3a20b9e8c7b332f67e8e87e22ec132757ff010ee2ef425407",
-  "code_hash": "f135c578a07c951332fd2429f87bdefe1b0a37232e19f1c7436a6fd919b6a38b"
+  "manifest_hash": "c0045a2d91f06dc613a9a900462a5cd85035ada90bea3c2aa90163a4c6266e89",
+  "code_hash": "701381b99c4ea96e96d93869cc869841b889be27b80df8114380fe6493b823a0"
 }

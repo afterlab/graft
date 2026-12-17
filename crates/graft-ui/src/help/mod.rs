@@ -110,7 +110,7 @@ pub(crate) fn publish_subgraph(
 const STEPS: [(&str, &str); 4] = [
     (
         "Add a node",
-        "Press Space or Shift+A on the canvas, or choose Graph > Add Node, to search every node. Drag from a socket to connect two nodes.",
+        "Press Space or Shift+A on the canvas, or choose Edit > Add Node, to search every node. Drag from a socket to connect two nodes.",
     ),
     (
         "Run the graph",

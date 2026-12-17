@@ -568,12 +568,14 @@ impl Render for CompareView {
         self.follow_opacity(window, cx);
         let mut controls = div()
             .w_full()
+            .flex_none()
             .flex()
             .flex_col()
             .gap(theme::rem_of(layout::gap()))
             .px(theme::rem_of(layout::gap()))
             .py(theme::rem_of(layout::gap()));
         let rows = self.rows();
+        let rows_total = layout::rows_height(&rows);
         if rows.is_empty() {
             return root.child(self.picture(cx));
         }
@@ -583,6 +585,26 @@ impl Render for CompareView {
             let built = if row == Row::Transport { built.children(extra.take()) } else { built };
             controls = controls.child(built);
         }
-        root.child(self.picture(cx)).child(controls)
+        let picture = self.picture(cx);
+        match (&self.body, self.layout.stage) {
+            // In the Outputs viewer a video pair fills the stage like a single clip: the picture centred in what
+            // the controls leave, the controls on the bottom edge.
+            (Body::Video(_), Some(stage)) => root
+                .h(theme::rem_of(stage + rows_total))
+                .child(
+                    div()
+                        .w_full()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .overflow_hidden()
+                        .bg(theme::color(tk::ColorRole::SurfaceSunken))
+                        .child(picture),
+                )
+                .child(controls),
+            _ => root.child(picture).child(controls),
+        }
     }
 }

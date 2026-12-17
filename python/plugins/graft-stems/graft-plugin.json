@@ -308,6 +308,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -544,6 +545,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "86ae5a3c17ec45b5e5eb646b1f9f1658b424e67488670bd2fb053d1c0d9cb49e",
-  "code_hash": "ee8743d04f145c5f445ead59772722ca571d61121c37ff4f2ba65b45a2608125"
+  "manifest_hash": "0a416388d601fcaf2aec0dff22f24f690dadb144c1728a81be27ac3662ba5679",
+  "code_hash": "662a52dbfdcd01d0e3c5d94f9313eeaec77f7ad5827b6f138d9a994da9b20c7a"
 }

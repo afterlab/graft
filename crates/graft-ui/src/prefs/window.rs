@@ -80,13 +80,17 @@ impl Shell {
             Some(place) => place.bounds(cx),
             None => Bounds::centered(None, size(theme::scaled(tk::prefs::WIDTH), theme::scaled(tk::prefs::HEIGHT)), cx),
         };
-        let options = WindowOptions {
+        #[allow(unused_mut)]
+        let mut options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(tk::prefs::MIN_WIDTH), px(tk::prefs::MIN_HEIGHT))),
             app_id: Some("graft".into()),
             titlebar: Some(TitlebarOptions { title: Some("Preferences".into()), ..Default::default() }),
             ..Default::default()
         };
+        // Windows: the same title bar as the main window (see `titlebar::window_title_bar`).
+        #[cfg(target_os = "windows")]
+        crate::titlebar::own_title_bar(&mut options, "Preferences");
         let (bridge, canvas) = (self.bridge.clone(), self.panels.graph().clone());
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             let layers = graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default());

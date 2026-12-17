@@ -35,6 +35,15 @@ pub struct DownloadItem {
     pub waiting: bool,
 }
 
+impl DownloadItem {
+    /// The user stopped it: not an error, so it is not shown in red.
+    pub fn cancelled(&self) -> bool {
+        self.progress
+            .as_ref()
+            .is_some_and(|p| matches!(p.state, DownloadState::Cancelled))
+    }
+}
+
 #[derive(Default)]
 pub struct DownloadBoard {
     pub items: Vec<DownloadItem>,
@@ -208,6 +217,7 @@ pub(super) fn item_row(ix: usize, item: &DownloadItem, actions: Actions) -> Div 
     };
     let state = match (&item.progress, item.waiting, item.failed, item.finished) {
         (_, true, _, _) => "Waiting".to_owned(),
+        (_, _, true, _) if item.cancelled() => "Cancelled".to_owned(),
         (_, _, true, _) => "Stopped".to_owned(),
         (_, _, _, true) => "Installed".to_owned(),
         (Some(p), ..) => match p.state {
@@ -239,7 +249,9 @@ pub(super) fn item_row(ix: usize, item: &DownloadItem, actions: Actions) -> Div 
     } else {
         String::new()
     };
-    let ink = if item.failed {
+    let ink = if item.cancelled() {
+        tk::ColorRole::Muted
+    } else if item.failed {
         tk::ColorRole::Error
     } else if item.finished {
         tk::ColorRole::Ok
@@ -324,7 +336,7 @@ pub(super) fn item_row(ix: usize, item: &DownloadItem, actions: Actions) -> Div 
         .children(item.message.clone().map(|m| {
             div()
                 .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(if item.failed {
+                .text_color(theme::color(if item.failed && !item.cancelled() {
                     tk::ColorRole::Error
                 } else {
                     tk::ColorRole::Faint
@@ -364,4 +376,42 @@ pub(crate) fn stamp_models(engine: &graft_core::LocalEngine, doc: &mut graft_gra
 
 pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<gpui_kit::MenuItem> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DownloadBoard;
+    use graft_registry::download::{DownloadProgress, DownloadState};
+
+    fn progress(state: DownloadState) -> DownloadProgress {
+        DownloadProgress {
+            plugin: "p".into(),
+            model: "m".into(),
+            title: "A model".into(),
+            state,
+            file: None,
+            file_index: 0,
+            files: 1,
+            done_bytes: 10,
+            total_bytes: 100,
+            bytes_per_sec: 0,
+            message: Some("cancelled".into()),
+        }
+    }
+
+    #[test]
+    fn a_cancelled_download_is_stopped_but_not_an_error() {
+        let mut board = DownloadBoard::default();
+        board.apply(&progress(DownloadState::Cancelled));
+        let item = &board.items[0];
+        assert!(
+            item.failed && item.cancelled(),
+            "it can be retried or dismissed, and it is shown as cancelled"
+        );
+        board.apply(&progress(DownloadState::Failed));
+        assert!(
+            !board.items[0].cancelled(),
+            "a failure still reads as an error"
+        );
+    }
 }
