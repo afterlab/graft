@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2b1-7c20-7d9b-a1e3-4f5a8b6c2d70",
   "meta": {
-    "title": "Stable Audio 3: music, inpaint, variation, continuation, sound effect and medium",
+    "title": "Stable Audio 3 music, inpaint, variation, continuation, sound effect and medium",
     "description": "A 10 s music clip with the small music model, then 4-8 s of it inpainted, a variation of it and a continuation to 16 s; one sound effect with the small sfx model; 30 s with the medium model. The batch proof graph of the Stable Audio 3 family.",
     "tags": [
       "stable_audio",

@@ -832,11 +832,50 @@ fn graphs() -> Vec<(String, GraphDoc)> {
     out
 }
 
+/// The audio families (alpha.6): files and model folders as their packs detect them.
+fn audio_files() -> Vec<ModelEntry> {
+    let files = [
+        "diffusion_model ace_step - z/diffusion_models/acestep-v15-turbo.safetensors",
+        "vae ace_step - z/vae/acestep-vae.safetensors",
+        "vae ace_flash - z/vae/ace-flash-decoder.safetensors",
+        "diffusion_model minimax_music3 - z/diffusion_models/minimax-music3-dit.safetensors",
+        "text_encoder minimax_music3 - z/text_encoders/minimax-music3-text-encoder.safetensors",
+        "vae minimax_music3 - z/vae/minimax-music3-vae.safetensors",
+        "diffusion_model stable_audio - z/diffusion_models/stable-audio-3-small-music.safetensors",
+        "vae stable_audio - z/vae/stable-audio-3-small-music-vae.safetensors",
+        "text_encoder - - z/text_encoders/t5gemma-b-b-ul2.safetensors",
+        "vae yue2 - z/vae/yue2-xcodec.safetensors",
+        "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
+        "stems demucs - z/stems/htdemucs_ft.safetensors",
+        "stems mel_band_roformer - z/stems/mel-band-roformer-vocals.safetensors",
+    ];
+    let folders = [
+        "diffusion_model ace_flash - z/music/ace-flash",
+        "llm ace_flash_lm - z/music/ace-flash-lm",
+        "text_encoder ace_step - z/text_encoders/qwen3-embedding-0.6b",
+        "music_model yue2 - z/music/yue2",
+        "g2p_model spacy_en - z/g2p_model/spacy-en-core-web-sm",
+        "stt whisper_stt - z/stt/whisper-large-v3-turbo",
+        "tts chatterbox - z/tts/chatterbox-english",
+        "tts kokoro - z/tts/kokoro-82m",
+        "tts qwen3_tts - z/tts/qwen3-tts-0.6b-base",
+        "watermark perth - z/watermark/perth-implicit",
+    ];
+    let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
+    for line in folders {
+        let mut e = given(line);
+        e.format = FileFormat::Folder;
+        all.push(e);
+    }
+    all
+}
+
 /// Every file there is at once.
 fn everything(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let mut models = vaes_and_encoders(rules);
     models.extend(others(rules));
     models.extend(video_files(rules));
+    models.extend(audio_files());
     models
 }
 

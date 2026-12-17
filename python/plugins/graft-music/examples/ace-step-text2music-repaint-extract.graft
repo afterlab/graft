@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a20",
   "meta": {
-    "title": "ACE-Step 1.5: text to music, repaint and extract vocals",
+    "title": "ACE-Step 1.5 text to music, repaint and extract vocals",
     "description": "A 30 s song from a structured caption and lyrics with the turbo model at 8 steps, then 10-20 s of it repainted, then the base model extracting the vocals of the song. The batch proof graph of the ACE-Step family.",
     "tags": [
       "ace_step",

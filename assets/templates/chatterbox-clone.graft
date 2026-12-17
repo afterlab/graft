@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a63",
   "meta": {
-    "title": "Chatterbox: speak in a cloned voice",
+    "title": "Chatterbox speak in a cloned voice",
     "description": "Load a clean reference clip (6 seconds or more), type a line, and Chatterbox speaks it in that voice. Perth's inaudible watermark is on by default (toggle it under advanced).",
     "tags": [
+      "chatterbox",
       "audio",
       "speech",
       "example"
@@ -30,7 +31,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "chatterbox"
+            "arch": "chatterbox",
+            "folder": true
+          }
+        },
+        "watermark_model": {
+          "value": {
+            "name": "*",
+            "kind": "watermark",
+            "arch": "perth",
+            "folder": true
           }
         },
         "text": {

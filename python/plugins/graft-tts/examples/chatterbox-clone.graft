@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a62",
   "meta": {
-    "title": "Chatterbox: clone a voice in three models",
+    "title": "Chatterbox clone a voice in three models",
     "description": "Kokoro speaks a 7 second reference line; Chatterbox English, Turbo (with a [chuckle] tag) and multilingual V3 (one French sentence) each speak new text in that voice. Every clip carries the Perth watermark; the third node shows the toggle.",
     "tags": [
+      "chatterbox",
       "audio",
       "speech",
       "example"
@@ -26,14 +27,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {
@@ -52,7 +55,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "chatterbox"
+            "arch": "chatterbox",
+            "folder": true
+          }
+        },
+        "watermark_model": {
+          "value": {
+            "name": "*",
+            "kind": "watermark",
+            "arch": "perth",
+            "folder": true
           }
         },
         "text": {
@@ -77,7 +89,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "chatterbox_turbo"
+            "arch": "chatterbox_turbo",
+            "folder": true
+          }
+        },
+        "watermark_model": {
+          "value": {
+            "name": "*",
+            "kind": "watermark",
+            "arch": "perth",
+            "folder": true
           }
         },
         "text": {
@@ -96,7 +117,8 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "chatterbox_multilingual"
+            "arch": "chatterbox_multilingual",
+            "folder": true
           }
         },
         "text": {
@@ -185,13 +207,13 @@
         "n_turbo": {
           "pos": [
             400,
-            0
+            225
           ]
         },
         "n_mtl": {
           "pos": [
             400,
-            300
+            750
           ]
         },
         "n_save_en": {

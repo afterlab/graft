@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a64",
   "meta": {
-    "title": "Qwen3-TTS: clone, custom voice and voice design",
+    "title": "Qwen3-TTS clone, custom voice and voice design",
     "description": "Kokoro speaks a 7 second reference line; Qwen3-TTS 0.6B Base clones that voice (with the transcript), the 1.7B CustomVoice model speaks as a built-in speaker with a style instruction, and the 1.7B VoiceDesign model invents a voice from a description.",
     "tags": [
+      "qwen3_tts",
       "audio",
       "speech",
       "example"
@@ -26,14 +27,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {
@@ -52,7 +55,8 @@
           "value": {
             "name": "*0.6b-base*",
             "kind": "tts",
-            "arch": "qwen3_tts"
+            "arch": "qwen3_tts",
+            "folder": true
           }
         },
         "text": {
@@ -77,7 +81,8 @@
           "value": {
             "name": "*1.7b-customvoice*",
             "kind": "tts",
-            "arch": "qwen3_tts"
+            "arch": "qwen3_tts",
+            "folder": true
           }
         },
         "text": {
@@ -102,7 +107,8 @@
           "value": {
             "name": "*1.7b-voicedesign*",
             "kind": "tts",
-            "arch": "qwen3_tts"
+            "arch": "qwen3_tts",
+            "folder": true
           }
         },
         "text": {
@@ -185,13 +191,13 @@
         "n_custom": {
           "pos": [
             400,
-            0
+            350
           ]
         },
         "n_design": {
           "pos": [
             400,
-            300
+            1000
           ]
         },
         "n_save_clone": {

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e5a1-9d4b-7f12-8c6e-5a2b7d9e1f43",
   "meta": {
-    "title": "MiniMax Music 3: a song from a caption and lyrics",
+    "title": "MiniMax Music 3 song from a caption and lyrics",
     "description": "A structured music caption and lyrics with section tags to a 30 s song with MiniMax Music 3 (reference recipe: code guidance 1.5, top-k 50; 30 flow steps per window, guidance 1.7), decoded at 44.1 kHz stereo and saved as FLAC. The synthesize node continues the generate node's random stream, so one seed fixes the whole song.",
     "tags": [
       "music",

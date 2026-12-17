@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1b30",
   "meta": {
-    "title": "ACE Music V1 Flash: streamed song with a score, then a re-render",
+    "title": "ACE Music V1 Flash streamed song with a score, then a re-render",
     "description": "A 60 s song from a caption and lyrics: the looped language model writes the plan, an ABC score and the music tokens; the DiT renders 30.72 s windows (0-256, then continuations from frame 0, 512 and 1024) while the tokens arrive and the preview plays them. The score is checked, and the song is rendered again from its tokens in one whole-song DiT pass with another seed. The batch proof graph of the ACE Flash family.",
     "tags": [
       "ace_flash",

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
   "meta": {
-    "title": "MMAudio: sound for a video",
+    "title": "MMAudio sound for eight SDXL stills",
     "description": "Eight SDXL stills at one frame per second become an 8 s clip; MMAudio writes a soundtrack for it from a text prompt and the result is saved as an MP4 with audio. Replace the stills with a Load video clip node to sound your own footage.",
     "tags": [
       "audio",

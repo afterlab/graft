@@ -6,6 +6,7 @@
     "title": "Kokoro text to speech",
     "description": "Type a line, pick a voice, hear it and save it. English voices, offline.",
     "tags": [
+      "kokoro",
       "audio",
       "speech",
       "starter"
@@ -26,14 +27,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {

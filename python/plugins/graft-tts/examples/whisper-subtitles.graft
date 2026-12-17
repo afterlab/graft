@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b01",
   "meta": {
-    "title": "Whisper: speech in, subtitle file out",
+    "title": "Whisper speech in, subtitle file out",
     "description": "Kokoro speaks two sentences, Whisper transcribes them with word timestamps, and the cues are saved as an SRT file next to the audio. The cues output feeds Add soft subtitles for a video.",
     "tags": [
+      "whisper",
       "audio",
       "speech",
       "subtitles",
@@ -27,14 +28,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {
@@ -56,7 +59,8 @@
           "value": {
             "name": "*",
             "kind": "stt",
-            "arch": "whisper_stt"
+            "arch": "whisper_stt",
+            "folder": true
           }
         },
         "audio": {
@@ -123,7 +127,7 @@
         "n_save": {
           "pos": [
             375,
-            300
+            475
           ]
         }
       }

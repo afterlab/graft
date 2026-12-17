@@ -27,7 +27,8 @@
           "value": {
             "name": "*",
             "kind": "music_model",
-            "arch": "yue2"
+            "arch": "yue2",
+            "folder": true
           }
         },
         "vae": {
