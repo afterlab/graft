@@ -54,7 +54,7 @@ and audio (3.000 s for the short clip). The same seed gives identical audio (dif
 upstream MMAudio applies to the DFN5B input. An empty prompt gives short bursts and then silence, so the prompt matters.
 
 The example's clip (`input/dog-bark.mp4`, a small dog barking, 640 x 352, 121 frames at 24 fps, made with Wan 2.2 TI2V 5B) with the 44.1 kHz model and
-the prompt "a small dog barking": 5.04 s of mono sound, 40 CLIP and 126 Synchformer frames, about 10 s for the node with the model load. The barks come
+the prompt "a small dog barking": 5.04 s of mono sound, 40 CLIP and 126 Synchformer frames, 10 to 15 s for the node with the model load. The barks come
 when the dog opens its mouth (at 1.9, 2.5, 3.7 and 4.7 s, within about 0.1 s of the frames), and it is quiet while the mouth is shut (1.5 to 1.8 s,
 3.3 to 3.6 s); one bark at 4.1 s comes about 0.25 s before the dog turns its head and barks. Against the official MMAudio code (hkchengrex/MMAudio
 974010a, its own `load_video` on the same file, same seed and start noise, float32 on the CPU): the port gives the official latent and audio exactly on
