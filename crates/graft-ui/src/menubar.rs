@@ -100,6 +100,18 @@ impl MenuBar {
         bar
     }
 
+    /// The menu that is open, by its position in the bar.
+    #[cfg(test)]
+    pub(crate) fn opened(&self) -> Option<usize> {
+        self.open.as_ref().map(|o| o.top)
+    }
+
+    /// Each menu name's bounds in the window, as last painted.
+    #[cfg(test)]
+    pub(crate) fn name_bounds(&self) -> Vec<Bounds<Pixels>> {
+        self.bounds.borrow().clone()
+    }
+
     /// The menus as they are now (File > Open Recent follows the recent list, the Run menu the jobs),
     /// with each row's enabled and checked state (`state`: read them from the shell).
     fn rebuild(&mut self, state: bool, cx: &App) {
@@ -536,6 +548,10 @@ impl Render for MenuBar {
                     .flex()
                     .items_center()
                     .cursor_pointer()
+                    // The name is content, not window chrome: on Windows the menu row is the title bar, whose empty
+                    // space is a drag area, and without this the press over a name was taken as a window move
+                    // (hover worked, the menu never opened).
+                    .occlude()
                     .type_role(TypeRole::Ui)
                     .text_color(theme::color(ColorRole::Foreground))
                     .child(
