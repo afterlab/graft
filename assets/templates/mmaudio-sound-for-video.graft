@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
   "meta": {
     "title": "MMAudio sound for a video",
-    "description": "Eight SDXL stills at one frame per second become an 8 s clip; MMAudio writes a soundtrack for it from a text prompt and the result is saved as an MP4 with audio. Replace the stills with a Load video clip node to sound your own footage.",
+    "description": "Eight SDXL stills at one frame per second become an 8 s clip; MMAudio writes a soundtrack for it from a text prompt and the result is saved as an MP4 with audio. Replace the stills with a Load video clip node to sound your own footage. Stills do not move: the small 16 kHz model often falls silent after about 4 s of a slideshow like this one, while the 44.1 kHz model and moving footage fill all 8 s.",
     "tags": [
       "audio",
       "video",
