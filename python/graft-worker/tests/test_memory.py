@@ -234,6 +234,39 @@ class FullCard:
         return torch.empty(*size, **kw)
 
 
+class DroppedModules(unittest.TestCase):
+    def test_a_module_moved_by_to_device_is_freed_when_dropped(self):
+        """`to_device` remembers the file tensors of a module (to bind them again in `to_host`); a module whose own top-level
+        tensors came from a file must still be freed, with its device copies, once nothing else holds it."""
+        import weakref
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "w.bin"
+            n = (offload.SMALL // 4) * 4
+            torch.arange(n, dtype=torch.float32).numpy().tofile(path)
+            import numpy as np
+
+            mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
+
+            class Top(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
+                    self.inner = torch.nn.Linear(4, 4)
+
+            m = Top()
+            files = offload.FileMap()
+            offload.to_device(torch, m, "cpu", files=files)
+            if not files.enabled:
+                self.skipTest("no file-backed tensors on this platform")
+            self.assertIn(m, offload._HOST)
+            alive = weakref.ref(m)
+            del m
+            gc.collect()
+            self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
+            self.assertEqual(len(offload._HOST), 0)
+
+
 class NothingFits(unittest.TestCase):
     def setUp(self):
         self.x = torch.randn(2, 256)

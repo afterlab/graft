@@ -323,12 +323,21 @@ def _fill_many(torch: Any, files: FileMap, jobs: list[tuple[_Source, Any, int, i
 
 
 class Ref:
-    """One parameter or buffer slot of a module."""
+    """One parameter or buffer slot of a module. It holds its module weakly: what `to_device` keeps for a module
+    (`_HOST`, keyed weakly by the module) must not keep the module, and the device copies it holds, alive once the
+    model manager has dropped it (a module with its own tensors at the top, such as ACE Flash's DiT, was never freed)."""
 
-    __slots__ = ("owner", "name", "param")
+    __slots__ = ("_owner", "name", "param")
 
     def __init__(self, owner: Any, name: str, param: bool) -> None:
-        self.owner, self.name, self.param = owner, name, param
+        self._owner, self.name, self.param = weakref.ref(owner), name, param
+
+    @property
+    def owner(self) -> Any:
+        owner = self._owner()
+        if owner is None:
+            raise ReferenceError(f"the module that held {self.name} is gone")
+        return owner
 
     def get(self) -> Any:
         return (self.owner._parameters if self.param else self.owner._buffers)[self.name]
