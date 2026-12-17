@@ -577,8 +577,11 @@ impl Render for CompareView {
         if rows.is_empty() {
             return root.child(self.picture(cx));
         }
+        let mut extra = self.row_extra.clone().map(|f| f(window, cx));
         for row in rows {
-            controls = controls.child(self.row(row, window, cx));
+            let built = self.row(row, window, cx);
+            let built = if row == Row::Transport { built.children(extra.take()) } else { built };
+            controls = controls.child(built);
         }
         root.child(self.picture(cx)).child(controls)
     }

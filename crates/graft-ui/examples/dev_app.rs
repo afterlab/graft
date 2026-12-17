@@ -23,6 +23,12 @@
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
+//! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
+//!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
+//!   `{"wait_ms": N}`, `{"running": "NODE"}`, `{"done": "NODE"}`,
+//!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
+//!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
+//!   "path", "mime"}]}}` (a `node_outputs` event). The job stays open at the end.
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
@@ -220,6 +226,129 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
             outputs: Vec::new(),
             error: None,
         });
+        loop {
+            std::thread::park();
+        }
+    });
+    rx
+}
+
+/// `--demo-script FILE`: the steps of a JSON run script (see the module docs) as engine events of one job.
+fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
+    use graft_engine::{JobId, NodeRunState, OutputKind, OutputRecord};
+    use serde_json::Value;
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| usage_error(&format!("--demo-script {}: {e}", path.display())));
+    let script: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| usage_error(&format!("--demo-script {}: {e}", path.display())));
+    let steps = script
+        .get("steps")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let (tx, rx) = async_channel::unbounded();
+    std::thread::spawn(move || {
+        let job = JobId::fresh();
+        let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
+        let text = |v: &Value, key: &str| {
+            v.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let number = |v: &Value, key: &str, default: f64| {
+            v.get(key).and_then(Value::as_f64).unwrap_or(default)
+        };
+        let state = |node: String, state: NodeRunState| RunEvent::NodeState {
+            job: job.clone(),
+            node,
+            state,
+        };
+        send(RunEvent::JobQueued {
+            job: job.clone(),
+            batch: None,
+        });
+        send(RunEvent::JobStarted { job: job.clone() });
+        for step in &steps {
+            if let Some(ms) = step.get("wait_ms").and_then(Value::as_u64) {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            if let Some(node) = step.get("running").and_then(Value::as_str) {
+                send(state(
+                    node.into(),
+                    NodeRunState::Running {
+                        step: 0,
+                        total: 1,
+                        activity: "generating".into(),
+                    },
+                ));
+            }
+            if let Some(node) = step.get("done").and_then(Value::as_str) {
+                send(state(node.into(), NodeRunState::Done { ms: 1000 }));
+            }
+            if let Some(s) = step.get("stream") {
+                let bytes = std::fs::read(text(s, "raw")).unwrap_or_default();
+                let (rate, channels) = (
+                    number(s, "rate", 44_100.0) as u32,
+                    number(s, "channels", 2.0) as u32,
+                );
+                let frame = 4 * channels as usize;
+                let chunk = (rate as f64 * number(s, "chunk_ms", 500.0) / 1000.0) as usize * frame;
+                let end = ((rate as f64 * number(s, "seconds", f64::MAX)) as usize)
+                    .saturating_mul(frame)
+                    .min(bytes.len());
+                for piece in bytes[..end - end % frame].chunks(chunk.max(frame)) {
+                    send(RunEvent::NodeAudio {
+                        job: job.clone(),
+                        node: text(s, "node"),
+                        port: text(s, "port"),
+                        sample_rate: rate,
+                        channels,
+                        pcm: piece.to_vec(),
+                    });
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        number(s, "every_ms", 250.0) as u64,
+                    ));
+                }
+            }
+            if let Some(o) = step.get("outputs") {
+                let node = text(o, "node");
+                let records = o
+                    .get("records")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let outputs = records
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| {
+                        let path = PathBuf::from(text(r, "path"));
+                        OutputRecord {
+                            job: job.clone(),
+                            node: node.clone(),
+                            port: text(r, "port"),
+                            index: i as u32,
+                            bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
+                            manifest: Default::default(),
+                            path,
+                            mime: text(r, "mime"),
+                            width: None,
+                            height: None,
+                            duration_ms: None,
+                            kind: OutputKind::Preview,
+                            meta: Default::default(),
+                            text: None,
+                        }
+                    })
+                    .collect();
+                send(RunEvent::NodeOutputs {
+                    job: job.clone(),
+                    node,
+                    outputs,
+                });
+            }
+        }
+        eprintln!("demo script: all steps sent");
         loop {
             std::thread::park();
         }
@@ -432,7 +561,12 @@ fn main() {
     });
     let events = (no_engine && has_flag("--demo-events"))
         .then(demo_feed)
-        .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed));
+        .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed))
+        .or_else(|| {
+            arg_value("--demo-script")
+                .filter(|_| no_engine)
+                .map(|p| demo_script_feed(PathBuf::from(p)))
+        });
     graft_ui::run_with(graft_ui::Launch {
         engine,
         open: all_values("--open")

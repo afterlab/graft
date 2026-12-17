@@ -248,6 +248,25 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 text(window, cx, &value, value_role, pen.font(value_role), pen.s(point(cx0 + sw + pad, y)), value_ink, false);
             });
         }
+        // Lyrics and ABC scores are tall fields: their first lines from the top, as many as the field holds
+        // (the live card draws the editor and the score; one centred line read as a broken field).
+        WidgetKind::Lyrics { .. } | WidgetKind::Abc => {
+            draw_field(window);
+            let raw = match &row.value {
+                Value::Text(t) => t.clone(),
+                _ => value.clone(),
+            };
+            let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
+            let per_line = ((node.width - 2.0 * tk::space(Space::M) - 2.0 * pad) / (font.size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
+            let room = ((b.size.height - 2.0 * pad) / rows::line()).floor().max(1.0) as usize;
+            let top = b.origin.y + pad + rows::line() / 2.0;
+            window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
+                for (n, line) in prompt::wrap(&raw, per_line).iter().take(room).enumerate() {
+                    let at = pen.s(point(node.pos.x + geo::row_inset() + pad, top + n as f32 * rows::line()));
+                    text(window, cx, &line.clone().into(), label_role, pen.font(label_role), at, value_ink, false);
+                }
+            });
+        }
         _ => {
             draw_field(window);
             // Files show their name only and models their name without the extension, both cut from the

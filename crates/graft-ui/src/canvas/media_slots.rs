@@ -373,6 +373,41 @@ impl CanvasView {
     }
 }
 
+/// Whether a wire of this type carries a sound (`Audio`, an audio file, or a list of them).
+fn carries_sound(ty: Option<&graft_types::Type>) -> bool {
+    match ty {
+        Some(graft_types::Type::Audio) => true,
+        Some(graft_types::Type::List(e)) => carries_sound(Some(e)),
+        Some(t) => port_mime(Some(t)).is_some_and(audio_family),
+        None => false,
+    }
+}
+
+/// For each node, the nodes upstream of it along wires that carry a sound, nearest first (ids).
+fn sound_sources(graph: &CanvasGraph) -> HashMap<usize, Vec<SharedString>> {
+    let mut into: HashMap<usize, Vec<usize>> = HashMap::new();
+    for w in &graph.wires {
+        let port = graph.nodes.get(w.from.0 as usize).and_then(|n| n.outputs.get(usize::from(w.from.1)));
+        if port.is_some_and(|p| carries_sound(p.ty.as_ref())) {
+            into.entry(w.to.0 as usize).or_default().push(w.from.0 as usize);
+        }
+    }
+    let mut out = HashMap::new();
+    for &start in into.keys() {
+        let (mut seen, mut queue, mut order) = (HashSet::from([start]), std::collections::VecDeque::from([start]), Vec::new());
+        while let Some(at) = queue.pop_front() {
+            for &up in into.get(&at).into_iter().flatten() {
+                if seen.insert(up) {
+                    order.push(graph.nodes[up].id.clone());
+                    queue.push_back(up);
+                }
+            }
+        }
+        out.insert(start, order);
+    }
+    out
+}
+
 /// Feeds every slot and sets the node heights; true when a node's height changed.
 fn feed_all(
     slots: &mut MediaSlots,
@@ -385,13 +420,9 @@ fn feed_all(
 ) -> bool {
     let mut changed = false;
     slots.by_ix.clear();
-    // The nodes wired straight into each node: an output node plays what its producer streams.
-    let mut feeders: HashMap<usize, Vec<SharedString>> = HashMap::new();
-    for w in &graph.wires {
-        if let Some(from) = graph.nodes.get(w.from.0 as usize) {
-            feeders.entry(w.to.0 as usize).or_default().push(from.id.clone());
-        }
-    }
+    // The nodes a sound reaches each node from: an output node plays what its producer streams, also
+    // behind an encoder (generate, then encode, then save).
+    let sources = sound_sources(graph);
     for (ix, node) in graph.nodes.iter_mut().enumerate() {
         let Some(spec) = node.media.clone() else { continue };
         let Some(slot) = slots.slots.get_mut(&node.id) else { continue };
@@ -400,7 +431,7 @@ fn feed_all(
             MediaSpec::Output | MediaSpec::AudioRange { .. } => {
                 let files = runs.files_any(&paths);
                 let own = runs.stream_any(&paths);
-                let fed = || feeders.get(&ix).into_iter().flatten().find_map(|id| {
+                let fed = || sources.get(&ix).into_iter().flatten().filter(|_| takes_sound(&node.outputs)).find_map(|id| {
                     let up: Vec<String> = prefixes.iter().map(|p| join(p, id)).collect();
                     runs.stream_any(&up)
                 });
@@ -465,8 +496,42 @@ fn renew(slot: &mut Slot, job: &JobId, paths: &[PathBuf], cx: &mut Context<Canva
     }
 }
 
+/// The file mime an output port declares (`File<video/*>`, also inside a list).
+fn port_mime(ty: Option<&graft_types::Type>) -> Option<&graft_types::Mime> {
+    match ty? {
+        graft_types::Type::File(m) => Some(m),
+        graft_types::Type::List(e) => port_mime(Some(e)),
+        _ => None,
+    }
+}
+
+/// Whether a record is a file of the kind its port declares. A job started somewhere else (an agent, the
+/// command line) shows on the workflow on screen, and its graph may use this node's id for another node:
+/// a Save video card then showed the sound another graph's save node wrote under the same id and port.
+fn fits(outputs: &[super::model::PortSpec], r: &OutputRecord) -> bool {
+    let declared = outputs.iter().find(|p| p.name.as_ref() == r.port).and_then(|p| port_mime(p.ty.as_ref()));
+    let mime = r.mime.split(';').next().unwrap_or("").trim();
+    mime == "application/octet-stream" || declared.is_none_or(|pattern| graft_types::Mime::new(mime).matches(pattern))
+}
+
+/// Whether a node can play a sound streamed into it: it declares no file output, or an audio one (a
+/// Save video card shows its clip, not the sound on its way to it).
+fn takes_sound(outputs: &[super::model::PortSpec]) -> bool {
+    let mut files = outputs.iter().filter_map(|p| port_mime(p.ty.as_ref())).peekable();
+    files.peek().is_none() || files.any(audio_family)
+}
+
+/// `audio/*`, `audio/flac`, ...: a sound file type.
+fn audio_family(m: &graft_types::Mime) -> bool {
+    m.as_str().split('/').next() == Some("audio")
+}
+
 fn feed_output(slot: &mut Slot, node: &CanvasNode, files: Option<&super::runinfo::NodeFiles>, cx: &mut Context<CanvasView>) {
     let Some(files) = files else { return };
+    // Files that are not this node's kind are another graph's: the card keeps what it shows.
+    if !files.records.iter().all(|r| fits(&node.outputs, r)) {
+        return;
+    }
     let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
     let fresh = !slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths);
     if fresh {
@@ -593,7 +658,62 @@ fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind,
 #[cfg(test)]
 mod tests {
     // By name: gpui's own `test` attribute comes with a glob import.
-    use super::{CanvasView, JobId, OutputRecord};
+    use super::{CanvasView, JobId, OutputRecord, fits, takes_sound};
+    use crate::canvas::model::{PortSpec, RowEdit};
+    use graft_tokens::{SocketRole, SocketShape};
+
+    fn port(name: &str, ty: &str) -> PortSpec {
+        let ty = ty.parse::<graft_types::TypeExpr>().ok().and_then(|t| match t {
+            graft_types::TypeExpr::Concrete(t) => Some(t),
+            _ => None,
+        });
+        PortSpec { name: name.to_owned().into(), label: name.to_owned().into(), role: SocketRole::Opaque, shape: SocketShape::Circle, optional: false, ty, edit: RowEdit::None }
+    }
+
+    fn file(port: &str, mime: &str) -> OutputRecord {
+        OutputRecord {
+            job: JobId("j".into()),
+            node: "n_save".into(),
+            port: port.into(),
+            index: 0,
+            path: "out.bin".into(),
+            mime: mime.into(),
+            bytes: 1,
+            width: None,
+            height: None,
+            duration_ms: None,
+            kind: OutputKind::Saved,
+            manifest: Default::default(),
+            meta: Default::default(),
+            text: None,
+        }
+    }
+
+    /// A Save video card shows clips only: a sound another graph saved under the same node id and port
+    /// is not its file, and a sound streamed on its way to the clip does not play in it.
+    #[test]
+    fn a_save_video_card_keeps_its_clip() {
+        let video = [port("file", "File<video/*>")];
+        assert!(fits(&video, &file("file", "video/mp4")));
+        assert!(!fits(&video, &file("file", "audio/wav")), "another graph's sound");
+        assert!(fits(&video, &file("file", "application/octet-stream")), "an unknown type is not refused");
+        assert!(fits(&[port("files", "List<File<image/*>>")], &file("files", "image/png")));
+        assert!(!takes_sound(&video));
+        assert!(takes_sound(&[port("file", "File<audio/*>")]));
+        assert!(takes_sound(&[]), "a preview node without outputs plays what is streamed into it");
+    }
+
+    /// A stream reaches a save node through an encoder (sound and audio files), not through other wires.
+    #[test]
+    fn a_sound_travels_along_sound_wires() {
+        let ty = |t: &str| port("x", t).ty;
+        assert!(super::carries_sound(ty("Audio").as_ref()));
+        assert!(super::carries_sound(ty("File<audio/*>").as_ref()));
+        assert!(super::carries_sound(ty("List<File<audio/flac>>").as_ref()));
+        assert!(!super::carries_sound(ty("File<video/*>").as_ref()));
+        assert!(!super::carries_sound(ty("Image").as_ref()));
+        assert!(!super::carries_sound(None));
+    }
     use crate::canvas::CanvasOptions;
     use gpui_kit::{AppContext as _, Context, TestAppContext};
     use graft_engine::{OutputKind, RunEvent};

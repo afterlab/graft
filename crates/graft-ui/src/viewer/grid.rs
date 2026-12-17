@@ -48,13 +48,17 @@ impl Render for Ghost {
     }
 }
 
+/// A clip's length on its thumbnail, `m:ss` to the nearest second: the same rounding as the "5.2 s"
+/// under the viewer (5.2 s is 0:05, 5.5 s is 0:06).
+fn clip_length(ms: u64) -> String {
+    let s = (ms + 500) / 1000;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
 /// The small mark on a clip's thumbnail: a play triangle and its length.
 fn play_mark(duration_ms: Option<u64>) -> Div {
     let pad = theme::px_space(tk::Space::Xs);
-    let length = duration_ms.map(|ms| {
-        let s = ms.div_ceil(1000);
-        format!("{}:{:02}", s / 60, s % 60)
-    });
+    let length = duration_ms.map(clip_length);
     div()
         .absolute()
         .left(pad)
@@ -101,7 +105,7 @@ impl OutputsPanel {
                     (true, _) => Icon::ErrorCircle,
                     (_, Group::Images) => Icon::Image,
                     (_, Group::Video) => Icon::Play,
-                    (_, Group::Audio) => Icon::Sliders,
+                    (_, Group::Audio) => Icon::Waveform,
                     (_, Group::Other) => Icon::List,
                 };
                 let extension = item.path.extension();
@@ -226,7 +230,17 @@ impl OutputsPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::columns;
+    use super::{clip_length, columns};
+
+    /// The thumbnail rounds a clip's length as the facts under the viewer do: 5.2 s is 0:05, not 0:06.
+    #[test]
+    fn a_clip_length_rounds_to_the_nearest_second() {
+        assert_eq!(clip_length(5_200), "0:05");
+        assert_eq!(clip_length(5_499), "0:05");
+        assert_eq!(clip_length(5_500), "0:06");
+        assert_eq!(clip_length(59_600), "1:00");
+        assert_eq!(clip_length(125_000), "2:05");
+    }
 
     #[test]
     fn the_columns_fill_the_width_evenly() {

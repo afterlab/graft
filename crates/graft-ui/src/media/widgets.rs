@@ -13,6 +13,19 @@ pub fn dock_width() -> f32 {
     tk::size(tk::Size::PanelMinWidth) + tk::space(tk::Space::Xxl)
 }
 
+/// An element a panel puts at the end of a player's control row (the Outputs viewer's "More actions"
+/// button), built at each paint; one `Rc` for the life of the panel, so setting it again changes nothing.
+pub type RowExtra = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// Whether two optional row extras are the same closure.
+pub(crate) fn same_extra(a: &Option<RowExtra>, b: &Option<RowExtra>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// `m:ss.t`, or `h:mm:ss` past an hour.
 pub(crate) fn timecode(t: f64) -> String {
     let t = t.max(0.0);

@@ -99,8 +99,11 @@ pub(super) fn rebuild(host: &mut MediaHost, cx: &mut Context<MediaHost>) {
             if let Some(source) = video_source(Some(&current)) {
                 player.update(cx, |p, cx| p.set_source(source, cx));
             }
-            let overlay = host.video_overlay.clone();
-            player.update(cx, |p, cx| p.set_overlay(overlay, cx));
+            let (overlay, extra) = (host.video_overlay.clone(), host.row_extra.clone());
+            player.update(cx, |p, cx| {
+                p.set_overlay(overlay, cx);
+                p.set_row_extra(extra, cx);
+            });
             host.body = Body::Video(player);
         }
         Family::Audio => {
@@ -108,7 +111,11 @@ pub(super) fn rebuild(host: &mut MediaHost, cx: &mut Context<MediaHost>) {
                 Body::Audio(p) => p.clone(),
                 _ => cx.new(|cx| AudioPlayer::new(size.audio(), cx)),
             };
-            player.update(cx, |p, cx| p.set_source(&current.path, cx));
+            let extra = host.row_extra.clone();
+            player.update(cx, |p, cx| {
+                p.set_source(&current.path, cx);
+                p.set_row_extra(extra, cx);
+            });
             host.body = Body::Audio(player);
         }
     }
