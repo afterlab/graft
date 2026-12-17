@@ -48,3 +48,13 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 CPU: encoder, FSQ, DiT and every sampler path equal to about 1e-6).
 
 Watermark: none upstream, none added.
+
+## Checked with the real files
+
+Turbo (8 steps), base (extract) and the 5 Hz language model, on a 24 GB card, offline:
+
+- A 30 s song, a 10 to 20 s repaint of it and a vocals extract take 12.7 s in one run (peak 15.8 GB on the card). The float32 port matches the official
+  pipeline's latents to a maximum difference of 5.3e-4; in bfloat16 both are at bfloat16 noise level.
+- Repaint keeps 0 to 10 s and 20 to 30 s sample-exact (only a 25 ms ramp at each join differs), with no step at the joins.
+- The XL models (4B, width 2560 over an encoder of 2048) were only loaded dry from their headers; they were not run.
+- The 30 s song ends at about 25 s and leaves silence to 30 s: the model's own ending (the official pipeline makes the same latents).

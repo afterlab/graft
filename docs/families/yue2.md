@@ -33,3 +33,10 @@ and edited. Code: `graft_music/yue2` in the music pack; sources and licences in 
 - The language model runs in bf16 on a GPU (about 7.3 GB of weights plus about 1 GB of key/value cache per guidance branch
   for a 6-minute song); the VAE always in fp32.
 - Watermark: none upstream, none added.
+
+## Checked with the real files
+
+- Licence: the code is Apache-2.0, the YuE2 weights and VAE are CC BY-NC 4.0 (non-commercial use only).
+- With the YuE repository's score (227 tokens) a song of 21.7 s ends where the model ends it (8 bars at 88 BPM); with no score it plans its own and runs
+  to `max_seconds` (30 s). Both are 48 kHz stereo, take 8 to 16 s on a 24 GB card (peak 7.8 GB) and have no silence or band gaps. The song from the given score is
+  a hot master (a true peak of +0.1 dBFS): listen for clipping. The scores the model wrote parse in the ABC viewer without errors.

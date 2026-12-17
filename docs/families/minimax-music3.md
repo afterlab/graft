@@ -37,3 +37,10 @@ The diffusers vocoder file (`vocoder/diffusion_pytorch_model.safetensors`) also 
 - Memory: the language models are 16.7 GB in bf16 (pruned) or 9.2 GB in int8, plus about 0.3 MB of key/value cache per
   token (5 minutes: about 4 GB); the DiT 4.9 GB in fp16. They are used one after the other.
 - Watermark: none upstream, none added.
+
+## Checked with the real files
+
+- The rvq depth decoder file of MiniMax's release is not needed: the text encoder file carries the local decoder (4 layers, 8 codebooks) and the tokenizer.
+- The output is 44,100 Hz stereo. A 30 s song takes 49 s on a 24 GB card (peak 16 GB; 750 frames, 178 prompt tokens), with the int8 (ConvRot) text encoder
+  and with the pruned bf16 one (same prompt, different codes). Offline; no clipped samples with int8, 13 samples at full scale with bf16.
+- The fp32 DiT was not run.

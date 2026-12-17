@@ -12,8 +12,8 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
-Graft is a free desktop app for making images and video with AI models on your own computer. You connect nodes into
-a workflow, press Run, and the result appears on the canvas.
+Graft is a free desktop app for making images, video, music and speech with AI models on your own computer. You connect
+nodes into a workflow, press Run, and the result appears on the canvas.
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window: a finished workflow that grades a photo of a mountain lake, with the result in its Save node and in the Outputs panel, above thumbnails of earlier pictures and a clip" width="100%">
@@ -47,17 +47,23 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> |
 | **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B |
 | **Talking people** | Wan 2.2 S2V 14B · HuMo 1.7B and 17B · InfiniteTalk |
+| **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign |
+| **Speech to text** | Whisper large-v3 turbo, with subtitles |
+| **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
+| **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
+| **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
 
 And around them:
 
 - **LoRA** in the common file formats, one or several at once.
 - **ControlNet** for SD 1.5, SDXL, Z-Image Turbo, Qwen-Image, Qwen-Image 2.1, FLUX.2 dev, Anima and MiniMax H3.
 - **Keep a face:** InstantID (SDXL) and PuLID (SDXL and FLUX.1 dev)<sup>NC</sup>.
+- **Sound tools:** waveforms with zoom and regions, A/B compare, a stems player, and a lyrics and ABC score editor.
 - **Select and cut out:** SAM 3, face and person detectors, BiRefNet background removal.
 - **Finish:** upscaling, face repair, and smoother video with RIFE or FILM.
 
 <sub><b>NC</b>: the model's licence is for non-commercial use. <b>R</b>: the licence has limits by region or company
-revenue; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Korea or the US.
+revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Korea or the US.
 [Models](docs/models.md) has the licence, the link and a first workflow for each.</sub>
 
 ## A look inside

@@ -81,6 +81,26 @@ LoRAs come with licences of their own.
 | [HuMo 1.7B and 17B](https://huggingface.co/bytedance-research/HuMo) | [1.7B](../examples/wan-humo-1.7b.graft), [17B](../examples/wan-humo-17b.graft) | Apache 2.0 |
 | [InfiniteTalk](https://huggingface.co/MeiGen-AI/InfiniteTalk) (one speaker) | [picture and speech](../assets/templates/wan21-infinitetalk-talking-video.graft) | Apache 2.0 |
 
+### Audio
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (82M, English voices) | [speech](../assets/templates/kokoro-speech.graft), [voices and blends](../python/plugins/graft-tts/examples/kokoro-voices.graft) | Apache 2.0 |
+| [Chatterbox](https://huggingface.co/ResembleAI/chatterbox), [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) and Chatterbox Multilingual (23 languages), with the Perth watermark and its detector | [clone a voice](../assets/templates/chatterbox-clone.graft), [all three models](../python/plugins/graft-tts/examples/chatterbox-clone.graft) | MIT |
+| Qwen3-TTS 12Hz: [0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base), [1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) and [1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | [clone a voice](../assets/templates/qwen3-tts-clone.graft), [all three modes](../python/plugins/graft-tts/examples/qwen3-tts-voices.graft) | Apache 2.0 |
+| [Whisper large-v3 turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (speech to text, word timestamps) | [subtitles](../assets/templates/whisper-subtitles.graft) | MIT |
+| [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (turbo and base, 5 Hz language model) | [a song](../assets/templates/ace-step-song.graft), [repaint and extract](../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | MIT |
+| [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License&lt;sup&gt;R&lt;/sup&gt;: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
+| [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence&lt;sup&gt;R&lt;/sup&gt;: read it before you use the music for work |
+| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (44.1 kHz stereo) | [a song](../assets/templates/minimax-music3-song.graft) | MiniMax-Music3 Community License&lt;sup&gt;R&lt;/sup&gt;: "MiniMax-Music3" shown in a commercial product; written permission above 20 million USD yearly revenue |
+| [YuE2](https://huggingface.co/m-a-p/YuE2-3B) | [a song from lyrics, with an ABC score](../assets/templates/yue2-song.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt; |
+| Stem separation: BS-RoFormer (ep 317), Mel-Band RoFormer ([safetensors copy](https://huggingface.co/Kijai/MelBandRoFormer_comfy)) and [Demucs](https://github.com/facebookresearch/demucs) htdemucs, htdemucs_ft and htdemucs_6s | [vocals](../assets/templates/stems-vocals.graft), [karaoke](../assets/templates/stems-demucs-karaoke.graft) | MIT for Demucs and Mel-Band RoFormer; the BS-RoFormer file states none |
+| [MMAudio](https://huggingface.co/hkchengrex/MMAudio) (sound for a video: small 16 kHz and large 44.1 kHz) | [sound for a video](../assets/templates/mmaudio-sound-for-video.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt;; its CLIP file (Apple DFN5B) is for research only |
+
+The checks listed under [Known limits](#known-limits) apply. Models of these families that ran only as far as loading their files,
+such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other Qwen3-TTS sizes, are on their
+[family page](families/) but not in this list.
+
 ### Helpers
 
 | What | Files | Workflows to start with |
@@ -104,6 +124,11 @@ LoRAs come with licences of their own.
 - InfiniteTalk tends to hold a smile in the pauses of the speech.
 - HunyuanVideo 1.5 turns small, distant lettering into scribble.
 - There is no inpainting for the Wan models and FLUX 3.
+- MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
+  model there, or a clip with movement. Its sound is mono.
+- Speech and music were measured and read from spectrograms against reference runs; how they sound varies with the voice,
+  the seed and the prompt. Chatterbox Turbo's `[chuckle]` is not always a clear laugh, and ACE-Step 1.5 can end a song early
+  with a few seconds of silence.
 
 The pages in [families](families/) have the files, settings and limits of each model.
 
