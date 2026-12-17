@@ -3710,6 +3710,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "container",
           "ty": "String",
           "constraints": {
@@ -5182,6 +5192,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -6981,6 +7001,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "53a7461a82023d05a233e223c348d0436af01dbac84339b129b5fecb45c4c724",
-  "code_hash": "4e49572cb6a9134bc22a05cf8c88b9019d81d05bd3139766a965f652b7a1ad5e"
+  "manifest_hash": "ecc6aa1e81af663acc9413c7badaa90753172563ae12c2cee16244c577037e6d",
+  "code_hash": "757f6ffa8284fdd2d2a46ed88303843a9fbb9718eca6896d60c05c838abfd1bd"
 }

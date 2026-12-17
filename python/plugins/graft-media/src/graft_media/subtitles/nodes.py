@@ -75,6 +75,7 @@ def _outputs(cues: list) -> dict:
     inputs=[
         In("cues", CUES_INPUT, description="Cues JSON, as from Whisper or Load subtitles (an SRT or WebVTT text works too)."),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="srt", choices=SUBTITLE_EXTENSIONS),
     ],
     outputs=[Out("file", "File<text/*>")],
@@ -82,7 +83,7 @@ def _outputs(cues: list) -> dict:
     cache="none",
     output_node=True,
 )
-def save_subtitles(ctx: g.Context, *, cues, filename_prefix, format) -> dict:
+def save_subtitles(ctx: g.Context, *, cues, filename_prefix, folder="", format) -> dict:
     items = _cues(cues)
     if not any(c["text"].strip() for c in items):
         raise g.UserError("subtitles: there is no text to save")
@@ -130,6 +131,7 @@ def mux_args(src_url: str, subs_url: str, out_url: str, container: str, language
         In("video", "File<video/*>"),
         In("cues", CUES_INPUT, description="Cues JSON, as from Whisper or Load subtitles (an SRT or WebVTT text works too)."),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("container", "String", default="auto", choices=["auto", *CONTAINERS]),
         In("language", "String", default="eng", description="Three-letter language code of the track (eng, deu, jpn...)."),
         In("title", "String", default="", advanced=True, description="Track name shown by players."),
@@ -139,7 +141,7 @@ def mux_args(src_url: str, subs_url: str, out_url: str, container: str, language
     cache="none",
     output_node=True,
 )
-def mux_subtitles(ctx: g.Context, *, video, cues, filename_prefix, container, language, title) -> dict:
+def mux_subtitles(ctx: g.Context, *, video, cues, filename_prefix, folder="", container, language, title) -> dict:
     items = _cues(cues)
     if not any(c["text"].strip() for c in items):
         raise g.UserError("subtitles: there is no text to add")
