@@ -229,6 +229,9 @@ fn lora_distance(lora: &ModelEntry, base: &Base) -> u8 {
 /// Replaces every open slot of `graph` (and its subgraphs) with an installed model that fits it. A slot
 /// nothing fits stays as written, so the run reports what it needs. Returns how many slots were filled.
 pub fn fill_open_slots(graph: &mut GraphDoc, models: &[ModelEntry]) -> usize {
+    // Every role of a file fills slots of its kind (a Stable Audio 3 checkpoint is its own autoencoder too).
+    let models: Vec<ModelEntry> = models.iter().flat_map(ModelEntry::roles).collect();
+    let models = &models[..];
     let mut used: Vec<PathBuf> = Vec::new();
     let mut filled = 0;
     let v_pred = graph.meta.tags.iter().any(|t| t == "v-pred");

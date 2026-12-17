@@ -277,9 +277,19 @@ impl ModelRegistry {
         let needle = q.query.as_ref().map(|s| s.to_lowercase());
         let arch = q.arch.as_ref().map(ArchId::new);
         let s = self.inner.state.read().expect("registry state");
+        // A query for a kind sees every role of a file (a checkpoint that holds its autoencoder is a VAE too);
+        // the full list has each file once.
+        let roles = |e: &ModelEntry| -> Vec<ModelEntry> {
+            if q.kind.is_some() {
+                e.roles().collect()
+            } else {
+                vec![e.clone()]
+            }
+        };
         let mut out: Vec<ModelEntry> = s
             .entries
             .values()
+            .flat_map(roles)
             .filter(|e| {
                 q.kind
                     .as_ref()
@@ -295,7 +305,6 @@ impl ModelRegistry {
                     .is_none_or(|n| e.name.to_lowercase().contains(n))
             })
             .filter(|e| q.folder.is_none_or(|f| e.is_folder() == f))
-            .cloned()
             .collect();
         out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
         out
@@ -313,18 +322,24 @@ impl ModelRegistry {
         if let Some(hash) = &model.sha256
             && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash))
         {
-            return Some((e.clone(), true));
+            // The role the reference asks for, when the file has it (a checkpoint referenced as its autoencoder).
+            let e = e
+                .roles()
+                .find(|r| r.detected.kind == model.kind)
+                .unwrap_or_else(|| e.clone());
+            return Some((e, true));
         }
         let e = s
             .entries
             .values()
+            .flat_map(ModelEntry::roles)
             .find(|e| e.name == model.name && e.detected.kind == model.kind)?;
         let same = match (&model.sha256, &e.sha256) {
             (Some(want), Some(have)) => want == have,
             // Not hashed yet (either side): the name is all there is to go on.
             _ => true,
         };
-        Some((e.clone(), same))
+        Some((e, same))
     }
 
     /// Hash now (used when a run needs a not-yet-hashed file). Only files of the index qualify, so
@@ -700,6 +715,235 @@ mod tests {
         assert_eq!(
             folders,
             want.map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&index);
+    }
+
+    /// Writes a safetensors file holding zero-filled F16 tensors of these names and shapes.
+    fn safetensors(path: &std::path::Path, tensors: &[(&str, &[u64])]) {
+        let mut header = serde_json::Map::new();
+        let mut at = 0u64;
+        for (name, shape) in tensors {
+            let bytes = shape.iter().product::<u64>() * 2;
+            header.insert(
+                (*name).to_owned(),
+                serde_json::json!({"dtype": "F16", "shape": shape, "data_offsets": [at, at + bytes]}),
+            );
+            at += bytes;
+        }
+        let text = serde_json::Value::Object(header).to_string();
+        let mut out = (text.len() as u64).to_le_bytes().to_vec();
+        out.extend_from_slice(text.as_bytes());
+        out.resize(out.len() + at as usize, 0);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, out).unwrap();
+    }
+
+    /// A registry over `root` with the rules of these plugins' manifests, scanned.
+    fn scanned(root: &std::path::Path, plugins: &[&str]) -> (ModelRegistry, std::path::PathBuf) {
+        let index = root.with_extension("index.json");
+        let reg = ModelRegistry::open(
+            vec![ModelRoot {
+                path: root.to_path_buf(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            index.clone(),
+        )
+        .unwrap();
+        let mut rules = Vec::new();
+        for p in plugins {
+            let manifest = crate::read_manifest(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../python/plugins")
+                    .join(p),
+            )
+            .unwrap();
+            rules.extend(manifest.model_rules.iter().map(|spec| PluginModelRule {
+                plugin: manifest.name.clone(),
+                spec: spec.clone(),
+            }));
+        }
+        reg.set_plugin_rules(rules);
+        reg.scan().unwrap();
+        (reg, index)
+    }
+
+    fn query(kind: &str, arch: &str, folder: bool) -> ModelQuery {
+        ModelQuery {
+            kind: Some(kind.into()),
+            arch: Some(arch.into()),
+            folder: Some(folder),
+            ..ModelQuery::default()
+        }
+    }
+
+    /// The music and stems packs' files as their releases ship them: the ACE Music V1 Flash repo (`dit/` and `lm/`
+    /// below a top-level config.json), a Stable Audio 3 checkpoint (DiT and its SAME autoencoder in one file) and the
+    /// Demucs v4 pickles. Each fills the slot its loader has.
+    #[test]
+    fn the_music_and_stems_pack_files_fill_their_slots() {
+        let root =
+            std::env::temp_dir().join(format!("graft-registry-music-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |f: &str, body: &[u8]| {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, body).unwrap();
+        };
+        let flash = "music/ace-music-v1-flash";
+        for f in [
+            "config.json",
+            "dit/config.json",
+            "dit/tokenizer/tokenizer.json",
+            "lm/tokenizer.json",
+            "lm/config.json",
+        ] {
+            put(&format!("{flash}/{f}"), b"{}");
+        }
+        safetensors(
+            &root.join(format!("{flash}/dit/weights.safetensors")),
+            &[
+                ("model.embeddings.ace_music_token_embed.weight", &[32768, 1]),
+                ("lyrics_encoder.embed_tokens.weight", &[4, 1]),
+            ],
+        );
+        safetensors(
+            &root.join(format!("{flash}/lm/model.safetensors")),
+            &[("model.language_model.embed_tokens.weight", &[280845, 1])],
+        );
+        safetensors(
+            &root.join(format!("{flash}/lm/loop/weights.safetensors")),
+            &[("loop.weight", &[1])],
+        );
+        safetensors(
+            &root.join(format!("{flash}/decoder/weights.safetensors")),
+            &[
+                ("bottleneck_block.conv1.weight", &[1, 128]),
+                ("output_conv.weight", &[2, 7, 7, 1]),
+                ("decoder_stream.0.transposed_conv.weight", &[1, 4, 4, 1]),
+            ],
+        );
+        safetensors(
+            &root.join("music/stable_audio_3_small_music.safetensors"),
+            &[
+                ("model.model.transformer.rotary_pos_emb.inv_freq", &[16]),
+                ("model.model.transformer.memory_tokens", &[4, 8]),
+                (
+                    "model.model.transformer.layers.0.to_scale_shift_gate",
+                    &[48],
+                ),
+                (
+                    "model.model.transformer.layers.0.to_local_embed.0.weight",
+                    &[8, 4],
+                ),
+                ("pretransform.model.bottleneck.running_std", &[1]),
+                (
+                    "pretransform.model.encoder.layers.0.transformers.0.self_attn.to_qkv.weight",
+                    &[12, 4],
+                ),
+                (
+                    "pretransform.model.decoder.layers.3.transformers.0.self_attn.to_qkv.weight",
+                    &[12, 4],
+                ),
+            ],
+        );
+        put("stems/htdemucs/955717e8-8726e21a.th", b"x");
+        for f in [
+            "f7e0c4bc-ba3fe64a.th",
+            "d12395a8-e57c48e6.th",
+            "92cfc3b6-ef3bcb9c.th",
+            "04573f0d-f3cf25b2.th",
+        ] {
+            put(&format!("stems/htdemucs_ft/{f}"), b"x");
+        }
+        let (reg, index) = scanned(&root, &["graft-music", "graft-stems"]);
+        let names = |q: &ModelQuery| {
+            reg.list(q)
+                .into_iter()
+                .filter(|e| e.detected.unsupported.is_none())
+                .map(|e| e.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&query("diffusion_model", "ace_flash", true)),
+            [format!("{flash}/dit")]
+        );
+        assert_eq!(
+            names(&query("llm", "ace_flash_lm", true)),
+            [format!("{flash}/lm")]
+        );
+        assert_eq!(
+            names(&query("vae", "ace_flash", false)),
+            [format!("{flash}/decoder/weights.safetensors")]
+        );
+        let sa3 = "music/stable_audio_3_small_music.safetensors";
+        assert_eq!(
+            names(&query("diffusion_model", "stable_audio", false)),
+            [sa3]
+        );
+        let vae = reg.list(&query("vae", "stable_audio", false));
+        assert_eq!(
+            vae.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            [sa3]
+        );
+        assert_eq!(vae[0].detected.capabilities, ["encoder"]);
+        // The full list has the file once, as its DiT.
+        let all = reg.list(&ModelQuery::default());
+        assert_eq!(all.iter().filter(|e| e.name == sa3).count(), 1);
+        assert_eq!(names(&query("stems", "demucs", false)).len(), 5);
+        // A reference to the checkpoint as its autoencoder resolves to that role, by name and by hash.
+        let as_vae = graft_types::ModelRef {
+            sha256: None,
+            name: sa3.into(),
+            kind: graft_types::ModelKind::new("vae"),
+            arch: None,
+            size: None,
+            folder: false,
+            sources: Vec::new(),
+        };
+        assert_eq!(
+            reg.resolve(&as_vae)
+                .map(|e| e.detected.kind.as_str().to_owned())
+                .as_deref(),
+            Some("vae")
+        );
+        // Open slots of the example graphs' loaders take them.
+        let mut doc: graft_graph::GraphDoc = serde_json::from_value(serde_json::json!({
+            "format": "graft.graph", "version": 1, "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a21",
+            "nodes": {
+                "dit": {"type": "graft.music@1.0/LoadStableAudio3", "inputs": {"model": {"value": {"name": "*small*music*", "kind": "diffusion_model", "arch": "stable_audio"}}}},
+                "vae": {"type": "graft.music@1.0/LoadStableAudio3VAE", "inputs": {"vae": {"value": {"name": "*small*music*", "kind": "vae", "arch": "stable_audio"}}}},
+                "flash": {"type": "graft.music@1.0/LoadAceFlash", "inputs": {"model": {"value": {"name": "*", "kind": "diffusion_model", "arch": "ace_flash", "folder": true}}}},
+                "lm": {"type": "graft.music@1.0/LoadAceFlashLM", "inputs": {"lm": {"value": {"name": "*", "kind": "llm", "arch": "ace_flash_lm", "folder": true}}}},
+                "demucs": {"type": "graft.stems@1.0/DemucsStems", "inputs": {"model": {"value": {"name": "*htdemucs_ft*", "kind": "stems", "arch": "demucs"}}}}
+            }
+        }))
+        .unwrap();
+        let models = reg.list(&ModelQuery::default());
+        assert_eq!(crate::fill_open_slots(&mut doc, &models), 5);
+        let picked = |node: &str, port: &str| match doc.nodes[&graft_types::NodeId::new(node)]
+            .inputs[&graft_types::PortName::new(port)]
+            .clone()
+        {
+            graft_graph::Input::Const { value } => (
+                value["name"].as_str().unwrap().to_owned(),
+                value["kind"].as_str().unwrap().to_owned(),
+            ),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(picked("vae", "vae"), (sa3.to_owned(), "vae".to_owned()));
+        assert_eq!(
+            picked("dit", "model"),
+            (sa3.to_owned(), "diffusion_model".to_owned())
+        );
+        assert_eq!(picked("flash", "model").0, format!("{flash}/dit"));
+        assert_eq!(picked("lm", "lm").0, format!("{flash}/lm"));
+        assert!(
+            picked("demucs", "model")
+                .0
+                .starts_with("stems/htdemucs_ft/")
         );
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&index);

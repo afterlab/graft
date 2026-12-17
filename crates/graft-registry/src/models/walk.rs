@@ -6,7 +6,8 @@
 //! weights file at any depth: a Hugging Face or diffusers-style repo. A folder without such a config is one
 //! too when a plugin's folder rule finds its marker files in it (Chatterbox, spaCy, Perth) or when it is
 //! where a declared folder model installs ([`FolderMarks`]). It is listed as a whole (its files are still
-//! listed one by one too); a sub-model folder inside one (`text_encoder/`) is part of it.
+//! listed one by one too); a sub-model folder inside one (`text_encoder/`) is part of it, unless a plugin's
+//! folder rule marks it: then it is listed too (ACE Music V1 Flash ships `dit/` and `lm/` in one repo).
 
 use super::{FileFormat, ModelRoot};
 use std::{
@@ -248,7 +249,14 @@ fn walk(
                 continue;
             }
             let mut model = in_model;
-            if !in_model && let Some(files) = model_folder_files(&path, &rel, marks) {
+            // Inside a model folder only a folder a plugin's rule marks is a model of its own: a repo that ships its
+            // parts as folders (ACE Music V1 Flash: `dit/`, `lm/` beside a top-level config.json).
+            let found = if in_model {
+                marks.claim(&path, &rel)
+            } else {
+                model_folder_files(&path, &rel, marks)
+            };
+            if let Some(files) = found {
                 let (size, mtime_ns) = folder_stamp(&files);
                 out.push(Candidate {
                     root,
@@ -408,6 +416,51 @@ mod tests {
                 .filter(|c| c.format == FileFormat::Folder)
                 .count(),
             1
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// ACE Music V1 Flash as its repo ships it: a top-level config.json over `dit/`, `lm/` and `decoder/`. The repo is a
+    /// model folder; the parts a rule marks are model folders too, a sub-folder no rule marks (`decoder/`) is not.
+    #[test]
+    fn a_folder_a_rule_marks_inside_a_model_folder_is_listed_too() {
+        let root = tree(
+            "subparts",
+            &[
+                "music/flash/config.json",
+                "music/flash/dit/config.json",
+                "music/flash/dit/tokenizer/tokenizer.json",
+                "music/flash/dit/weights.safetensors",
+                "music/flash/lm/tokenizer.json",
+                "music/flash/lm/loop/weights.safetensors",
+                "music/flash/lm/model.safetensors",
+                "music/flash/decoder/config.json",
+                "music/flash/decoder/weights.safetensors",
+                "music/hf/config.json",
+                "music/hf/text_encoder/config.json",
+                "music/hf/text_encoder/model.safetensors",
+            ],
+        );
+        let marks = FolderMarks {
+            files: vec![
+                vec!["config.json".into(), "tokenizer/tokenizer.json".into()],
+                vec!["tokenizer.json".into(), "loop/weights.safetensors".into()],
+            ],
+            ..FolderMarks::default()
+        };
+        assert_eq!(
+            folders(&root, &marks),
+            [
+                "music/flash",
+                "music/flash/dit",
+                "music/flash/lm",
+                "music/hf"
+            ]
+        );
+        // Without the rules only the repos are.
+        assert_eq!(
+            folders(&root, &FolderMarks::default()),
+            ["music/flash", "music/hf"]
         );
         let _ = fs::remove_dir_all(&root);
     }

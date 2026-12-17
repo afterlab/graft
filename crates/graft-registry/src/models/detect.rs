@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 16;
+pub(crate) const DETECT_VERSION: u32 = 17;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -62,14 +62,32 @@ pub(crate) fn detect_with(
     let mut d = match builtin {
         Some(d) if d.unsupported.is_none() => d,
         // A LoRA rule names the modules a LoRA trains, which the model itself has too: it only applies to adapter files.
-        other => plugin_rules
-            .iter()
-            .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
-            .find_map(|r| r.apply(h))
-            .or(other)
-            .unwrap_or_else(|| unrecognised(h, hint)),
+        other => {
+            let found: Vec<Detected> = plugin_rules
+                .iter()
+                .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
+                .filter_map(|r| r.apply(h))
+                .collect();
+            let mut found = found.into_iter();
+            match found.next() {
+                // The first rule names the file; rules of other kinds that match too are its other roles (a
+                // checkpoint that holds its autoencoder), one per kind.
+                Some(mut d) => {
+                    for o in found {
+                        if o.kind != d.kind && !d.also.iter().any(|a| a.kind == o.kind) {
+                            d.also.push(o);
+                        }
+                    }
+                    d
+                }
+                None => other.unwrap_or_else(|| unrecognised(h, hint)),
+            }
+        }
     };
     d.dtype = h.dominant_dtype();
+    for o in &mut d.also {
+        o.dtype = d.dtype.clone();
+    }
     flux_lineage(&mut d, hint);
     wan_lineage(&mut d, hint);
     vae_lineage(&mut d, hint);
@@ -94,6 +112,13 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
             let d = Detected::new(kind.as_str(), rule);
             match (kind.as_str(), hint.subtype.as_deref()) {
                 ("detector" | "sam" | "upscale" | "annotator", _) => d,
+                // The Demucs v4 releases (htdemucs, the four htdemucs_ft files, htdemucs_6s) are pickles named by their signature,
+                // read by the stems pack with an allow-listed unpickler.
+                ("stems", _) if hint.name.as_deref().is_some_and(is_demucs_release) => Detected::new(
+                    "stems",
+                    "pickle in a stems folder named as a Demucs v4 release (<8 hex>-<8 hex>.th; never parsed here, read with an allow-listed unpickler)",
+                )
+                .arch("demucs"),
                 // SD 1.x full T2I-Adapters (the releases are pickles only), read weights-only by the control plugin
                 ("controlnet", Some("t2i_adapter")) => Detected::new(
                     "controlnet",
@@ -152,6 +177,15 @@ fn is_eva02_clip(name: &str) -> bool {
 fn is_instantid(name: &str) -> bool {
     let name = name.replace(['-', '_', ' '], "");
     name.starts_with("ipadapter.") || name.contains("instantid")
+}
+
+/// A Demucs v4 release by the lower-cased file name: `<signature>-<checksum>.th`, eight hex digits each
+/// (`955717e8-8726e21a.th` is htdemucs, `f7e0c4bc-ba3fe64a.th` the drums model of htdemucs_ft).
+fn is_demucs_release(name: &str) -> bool {
+    let hex8 = |s: &str| s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    name.strip_suffix(".th")
+        .and_then(|stem| stem.split_once('-'))
+        .is_some_and(|(sig, sum)| hex8(sig) && hex8(sum))
 }
 
 /// Whether the tensor names are an adapter's (LoRA, LoKr, LoHa or weight differences).
@@ -517,6 +551,47 @@ mod pickle_tests {
                 .unsupported
                 .is_some()
         );
+    }
+
+    /// The Demucs v4 releases in a stems folder (a release's own folder below it, as `htdemucs_ft/` holds its four
+    /// files) are Demucs checkpoints; a pickle of another name there, or a release outside stems, is not.
+    #[test]
+    fn demucs_releases_in_a_stems_folder_are_demucs() {
+        for path in [
+            "stems/955717e8-8726e21a.th",
+            "stems/htdemucs/955717e8-8726e21a.th",
+            "stems/htdemucs_ft/f7e0c4bc-ba3fe64a.th",
+            "stems/htdemucs_6s/5c90dfd2-34c22ccb.th",
+        ] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert_eq!(d.kind.as_str(), "stems", "{path}");
+            assert_eq!(
+                d.arch.as_ref().map(|a| a.as_str()),
+                Some("demucs"),
+                "{path}"
+            );
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        for path in [
+            "stems/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+            "stems/htdemucs/model.th",
+            "upscale/955717e8-8726e21a.th",
+        ] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert!(
+                d.arch.as_ref().is_none_or(|a| a.as_str() != "demucs"),
+                "{path}"
+            );
+        }
+        assert_eq!(FileFormat::from_extension("th"), Some(FileFormat::Pickle));
     }
 
     fn entry(path: &str) -> ModelEntry {
