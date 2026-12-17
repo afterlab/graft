@@ -69,7 +69,9 @@ impl Shell {
             return false;
         };
         let (doc, title) = self.panels.graph().read(cx).current_workflow();
-        let sites = engine.publish_trust().before_run(&doc);
+        let vars = engine.variables();
+        let plain = move |name: &str| vars.get(name).ok().flatten().and_then(|v| v.value);
+        let sites = engine.publish_trust().before_run(&doc, &plain);
         if sites.is_empty() {
             return false;
         }
@@ -105,7 +107,9 @@ impl Shell {
             return;
         };
         if let Some(engine) = self.bridge.read(cx).engine() {
-            engine.publish_trust().allow(&ask.doc);
+            let vars = engine.variables();
+            let plain = move |name: &str| vars.get(name).ok().flatten().and_then(|v| v.value);
+            engine.publish_trust().allow(&ask.doc, &plain);
         }
         self.focus_canvas(window, cx);
         match ask.resume {
@@ -275,7 +279,7 @@ mod tests {
         assert!(asking(cx).is_none());
         // Allowed once: no question again (a batch, a later run, another picture of it).
         let doc = shell.read_with(cx, |s, cx| s.panels.graph().read(cx).current_workflow().0);
-        engine.publish_trust().allow(&doc);
+        engine.publish_trust().allow(&doc, &|_| None);
         assert!(!gate(cx) && !gate(cx));
 
         // A workflow made on this machine never asks, and is remembered as made here.
@@ -292,6 +296,62 @@ mod tests {
         );
         assert!(!gate(cx));
         assert!(asking(cx).is_none());
+    }
+
+    /// A workflow from a file that is saved here before its first run still asks, and the question names the host
+    /// of the address variable it reads (not only the variable's name).
+    #[gpui_kit::test]
+    fn a_foreign_workflow_saved_before_its_first_run_still_asks_with_the_host(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = Dir::new("saved");
+        let engine = LocalEngine::start(
+            Config {
+                data_dir: dir.0.join("data"),
+                outputs_dir: dir.0.join("out"),
+                ..Config::defaults()
+            },
+            true,
+        )
+        .unwrap();
+        engine
+            .variables()
+            .set_plain("UP_URL", "https://files.example.net:9000/media?x=1")
+            .unwrap();
+        let (shell, cx) = shell(&dir.0, engine, cx);
+        let path = dir.0.join("theirs.graft");
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "format": "graft.graph", "version": 1, "id": "0193c6a8-0000-7000-8000-000000000004",
+                "nodes": {
+                    "n1": {"type": "graft.std@1.0/Variable", "inputs": {"name": {"value": "UP_URL"}}},
+                    "n2": {"type": "graft.std@1.0/HttpRequest", "inputs": {"url": {"from": "n1:text"}}}
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        shell.update(cx, |s, cx| {
+            s.graph_do(cx, |c, cx| {
+                c.open_workflow_path(path.clone(), cx);
+            })
+        });
+        cx.run_until_parked();
+        // Saved on this machine before it ever ran.
+        shell.update(cx, |s, cx| s.graph_do(cx, |c, cx| c.save_workflow(cx)));
+        cx.run_until_parked();
+        assert!(
+            shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)),
+            "saving made it ours"
+        );
+        let sites = shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()));
+        assert_eq!(
+            sites,
+            Some(vec![
+                "files.example.net:9000 (from variable UP_URL)".to_owned()
+            ])
+        );
     }
 
     /// What the rows editor saves: the rows text is the node's `fields` input as it was, and the wired values the

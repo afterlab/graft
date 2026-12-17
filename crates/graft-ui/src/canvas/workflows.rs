@@ -612,7 +612,7 @@ impl CanvasView {
         editor.with(|s| s.mark_saved(path.clone()));
         // Saved here: it is this machine's own workflow now.
         if let Some(engine) = &self.engine {
-            engine.publish_trust().made_here(&editor.doc().id);
+            engine.publish_trust().saved(&editor.doc().id);
         }
         self.keep_preview(uid, cx);
         self.flows.last_dir = path.parent().map(Path::to_path_buf);
