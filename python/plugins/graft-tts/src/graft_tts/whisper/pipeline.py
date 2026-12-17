@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 RATE = 16000
-BLOCK_SECONDS = 600.0  # one pipeline call; blocks are cut at the quietest 50 ms near this length
+BLOCK_SECONDS = 120.0  # one pipeline call; blocks are cut at the quietest 50 ms near this length (a 5 minute clip is 3 blocks)
 SENTENCE_END = tuple(".?!" + chr(0x2026) + chr(0x3002) + chr(0xFF1F) + chr(0xFF01))
 
 
