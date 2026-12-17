@@ -117,6 +117,7 @@ impl MediaHost {
         match &self.body {
             Body::Video(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
             Body::Audio(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
+            Body::Compare(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             _ => {}
         }
     }
@@ -156,7 +157,8 @@ impl MediaHost {
             Body::Video(p) => p.update(cx, |p, cx| p.set_layout(PlayerLayout { stage: Some(stage), ..player }, cx)),
             Body::Compare(v) => {
                 let rows = v.read(cx).rows_height();
-                let player = PlayerLayout { max_height: (height - rows).max(48.0), ..player };
+                let stage = (height - rows).max(48.0);
+                let player = PlayerLayout { max_height: stage, stage: Some(stage), ..player };
                 v.update(cx, |v, cx| v.set_layout(player, cx));
             }
             Body::Audio(p) => p.update(cx, |p, cx| p.set_layout({
@@ -257,6 +259,8 @@ impl MediaHost {
         self.sources.clear();
         self.dock_fit = None;
         let view = body::compare_view(&mut self.body, self.size, cx);
+        let extra = self.row_extra.clone();
+        view.update(cx, |v, cx| v.set_row_extra(extra, cx));
         match media {
             CompareMedia::Image => view.update(cx, |v, cx| v.set_images(a, b, mode, cx)),
             CompareMedia::Video => match (body::video_source(a.first()), body::video_source(b.first())) {

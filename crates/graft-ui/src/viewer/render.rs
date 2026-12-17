@@ -299,7 +299,13 @@ impl OutputsPanel {
         let item = self.selected(self.a)?;
         let id = item.id;
         let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio) && !item.viewable();
-        if player && self.mode == ViewMode::Single && self.b.is_none() && item.problem.is_none() {
+        // A player (or a pair of players) carries the menu button at the end of its own control row.
+        let same_b = self.selected(self.b).is_some_and(|b| b.media() == item.media() && !b.viewable());
+        let shown = match self.b {
+            None => self.mode == ViewMode::Single,
+            Some(_) => same_b && self.mode.needs_b(),
+        };
+        if player && shown && item.problem.is_none() {
             return None;
         }
         let mut row = div()

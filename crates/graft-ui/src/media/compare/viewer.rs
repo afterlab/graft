@@ -60,6 +60,8 @@ pub struct CompareView {
     /// The picture box (wipe pointer maths) and the bar under it (opacity, video position).
     pub(super) picture_bounds: ScrubBounds,
     pub(super) bar_bounds: ScrubBounds,
+    /// Controls a host adds at the end of the transport row (the Outputs viewer's menu button).
+    pub(super) row_extra: Option<crate::media::RowExtra>,
     events: async_channel::Sender<Loaded>,
     _aspect_watch: Option<Subscription>,
     _listen: Task<()>,
@@ -95,6 +97,7 @@ impl CompareView {
             generation: 0,
             picture_bounds: ScrubBounds::default(),
             bar_bounds: ScrubBounds::default(),
+            row_extra: None,
             events,
             _aspect_watch: None,
             _listen: listen,
@@ -163,6 +166,8 @@ impl CompareView {
             p.set_pair(a, b, cx);
             p
         });
+        let extra = self.row_extra.clone();
+        player.update(cx, |p, cx| p.set_row_extra(extra, cx));
         player.update(cx, |p, cx| p.set_visible(self.active(), cx));
         self.body = Body::Audio(player);
         cx.notify();
@@ -173,11 +178,22 @@ impl CompareView {
         AudioLayout {
             width: self.layout.width,
             wave_height: (self.layout.max_height / 2.0)
+                .min(self.layout.max_height - super::super::audio::audio_transport_height())
                 .max(graft_tokens::size(graft_tokens::Size::NodeControl)),
             zoom: self.layout.zoom,
             fill: self.layout.fill,
-            stage: None,
+            // In the Outputs viewer the pair fills the stage as a single sound does.
+            stage: self.layout.stage,
         }
+    }
+
+    /// Controls added at the end of the transport row (the audio player's, or the clip pair's).
+    pub fn set_row_extra(&mut self, extra: Option<crate::media::RowExtra>, cx: &mut Context<Self>) {
+        self.row_extra = extra.clone();
+        if let Body::Audio(player) = &self.body {
+            player.update(cx, |p, cx| p.set_row_extra(extra, cx));
+        }
+        cx.notify();
     }
 
     /// Set the mode from outside (a `SetInput` on the node's `mode` input): no event.
@@ -262,6 +278,7 @@ impl CompareView {
             pair.set_layout(
                 PlayerLayout {
                     fill: None,
+                    stage: None,
                     ..layout
                 },
                 cx,
