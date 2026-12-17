@@ -463,10 +463,20 @@ const ZOOM_PERCENT_MIN: f32 = 260.0;
 /// What a zoom button multiplies the zoom by.
 const ZOOM_STEP: f32 = 1.25;
 
+/// The local date of `time` as `2026-12-17`, as the Queue reads its times (a file made at 01:12 local
+/// time is from that day, whatever the date in UTC).
+fn local_date(time: std::time::SystemTime) -> String {
+    date_in(time, &jiff::tz::TimeZone::system())
+}
+
+fn date_in(time: std::time::SystemTime, zone: &jiff::tz::TimeZone) -> String {
+    jiff::Timestamp::try_from(time).map_or_else(|_| graft_types::fs_util::date_label(time), |t| t.to_zoned_datetime(zone.clone()).strftime("%Y-%m-%d").to_string())
+}
+
 /// The facts of an output the box shows under its name: size, file size, date, seed and length.
 fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
     let mut facts = vec![item.dims_label(), size_label(item.bytes)];
-    facts.extend(item.modified.map(graft_types::fs_util::date_label));
+    facts.extend(item.modified.map(local_date));
     if let Some(manifest) = item.manifest() {
         let mut seeds: Vec<u64> = manifest.seeds.values().copied().collect();
         seeds.sort_unstable();
@@ -622,8 +632,17 @@ impl OutputsPanel {
 }
 #[cfg(test)]
 mod tests {
-    use super::facts_of;
+    use super::{date_in, facts_of};
     use crate::viewer::item;
+
+    /// Dates are the local day: 2026-12-16 23:12 UTC is the 17th seven hours east of Greenwich.
+    #[test]
+    fn the_date_is_the_local_day() {
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_797_462_720);
+        let east = jiff::tz::TimeZone::fixed(jiff::tz::offset(7));
+        assert_eq!(date_in(time, &jiff::tz::TimeZone::UTC), "2026-12-16");
+        assert_eq!(date_in(time, &east), "2026-12-17");
+    }
 
     #[test]
     fn the_box_lists_size_date_and_length_of_the_output() {
