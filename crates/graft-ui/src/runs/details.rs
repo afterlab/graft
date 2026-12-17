@@ -217,6 +217,13 @@ impl QueuePanel {
             text_button("error-node", "Show on Canvas", false, true)
                 .on_click(cx.listener(move |this, _, _, cx| this.reveal(&id, &path, cx)))
         });
+        // "ISEKAI_KEY is not set": the way to Preferences > Variables with that name ready to add.
+        let add = graft_core::variables::not_set_name(&text).map(|name| {
+            let name = name.to_owned();
+            text_button("error-add-variable", format!("Add {name} in Preferences…"), false, true).on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(crate::actions::AddVariable { name: name.clone() }), cx)
+            })
+        });
         let copy =
             icon_text_button("error-copy", Icon::Copy, "Copy", true).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
@@ -246,6 +253,7 @@ impl QueuePanel {
                     .flex_wrap()
                     .gap(px_space(Space::Xs))
                     .children(place)
+                    .children(add)
                     .child(copy),
             )
     }

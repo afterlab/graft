@@ -665,6 +665,10 @@ impl Render for Shell {
             .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
                 this.show_prefs(a.page, w, cx)
             }))
+            .on_action(cx.listener(|this, a: &actions::AddVariable, w, cx| {
+                crate::prefs::variables::ask_to_add(&a.name);
+                this.show_prefs(crate::prefs::Page::Variables, w, cx);
+            }))
             .on_action(cx.listener(|_, _: &actions::OpenDocumentation, _, cx| {
                 cx.open_url(crate::about::DOCUMENTATION)
             }))
