@@ -279,7 +279,10 @@ impl<'b, 'a> Level<'b, 'a> {
             let link = typing.and_then(|ty| ty.links.get(&port));
             let mapped = matches!(link, Some(Ok(Coercion::ImplicitMap)));
             let (pi, ki) = match &v {
-                FIn::Const(value) => self.constant(t.input_type(i, &port), value, &mut models),
+                FIn::Const(value) => {
+                    let value = read_folder(self.cx, &n.spec, &port, value);
+                    self.constant(t.input_type(i, &port), value.as_ref(), &mut models)
+                }
                 other => {
                     let (pi, ki, c) = self.translate(other, mapped);
                     ok &= c;
@@ -640,6 +643,30 @@ impl<'b, 'a> Level<'b, 'a> {
                 }
             }
         }
+    }
+}
+
+/// A folder a node reads (a `folder` widget on a node that saves nothing): a relative one is inside the
+/// document's input folder, as relative input files are, never the worker's current directory. The plan
+/// and the key carry the full path, so one workflow in two folders reads (and caches) two folders. An
+/// output node's folder is where it saves; the engine resolves that one against the outputs folder.
+fn read_folder<'v>(
+    cx: &Ctx<'_>,
+    spec: &NodeSpec,
+    port: &PortName,
+    v: &'v Value,
+) -> std::borrow::Cow<'v, Value> {
+    let reads = !spec.output_node
+        && spec
+            .input_port(port)
+            .is_some_and(|p| matches!(p.widget, Some(WidgetHint::Folder {})));
+    match v
+        .as_str()
+        .filter(|_| reads)
+        .and_then(|text| cx.opts.files.folder_of(text))
+    {
+        Some(dir) => std::borrow::Cow::Owned(Value::String(dir.to_string_lossy().into_owned())),
+        None => std::borrow::Cow::Borrowed(v),
     }
 }
 
