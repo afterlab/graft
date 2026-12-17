@@ -154,7 +154,26 @@ pub enum Type {
     ModelDir(ModelKind),
 }
 
+/// The opaque kind of a Secret value (a variable's name, resolved from the system keychain only at the moment
+/// a request is sent): `Opaque<graft.secret>`. It fits Secret inputs only, never a type variable, so a
+/// secret cannot reach a text, preview, save or prompt input.
+pub const SECRET_KIND: &str = "graft.secret";
+
 impl Type {
+    /// The Secret type (`Opaque<graft.secret>`).
+    pub fn secret() -> Type {
+        Type::Opaque(OpaqueKind::new(SECRET_KIND))
+    }
+
+    /// A Secret, or a list of Secrets.
+    pub fn is_secret(&self) -> bool {
+        match self {
+            Type::Opaque(k) => k.as_str() == SECRET_KIND,
+            Type::List(t) => t.is_secret(),
+            _ => false,
+        }
+    }
+
     pub fn arch(&self) -> Option<&ArchId> {
         self.arch_parts().map(|(_, a)| a)
     }

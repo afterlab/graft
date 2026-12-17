@@ -169,6 +169,8 @@ fn the_plus_row_adds_up_to_the_maximum(cx: &mut TestAppContext) {
             assert!(label.starts_with("Add "), "{ty}: {label}");
             let before = stage.doc();
             let row = stage.row("n_node", Side::Input, &format!("{}.{n}", port.name));
+            // A tall card (HTTP request) has its list below the window's edge.
+            stage.show(row);
             let line = stage.line(row);
             stage.click(line);
             assert!(inputs(&stage).get(format!("{}.{n}", port.name)).is_some(), "{ty}: a click on the + row adds part {n}");

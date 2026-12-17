@@ -160,6 +160,9 @@ impl EngineApi for SwitchEngine {
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>> {
         self.engine().list_recipes().await
     }
+    async fn list_variables(&self) -> Result<Vec<graft_core::VariableName>> {
+        self.engine().list_variables().await
+    }
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.engine().request_approval(req).await
     }

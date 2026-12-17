@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 432 nodes in 14 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (70), `graft.mmaudio` (1), `graft.music` (31), `graft.std` (39), `graft.stems` (3), `graft.tts` (5), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 436 nodes in 14 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (70), `graft.mmaudio` (1), `graft.music` (31), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -24,6 +24,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Text and Prompts](#text-and-prompts)
 - [Preview and Compare](#preview-and-compare)
 - [Sweep](#sweep)
+- [Publish and Web](#publish-and-web)
 - [Utilities](#utilities)
 
 ## Loaders
@@ -855,6 +856,17 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | XY sweep: LoRA strength | `graft.utils@1.0/XYLora` | One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-family checkpoints. Sweep values are numbers separated by commas. |
 | XY sweep: seed | `graft.utils@1.0/XYSeed` | One image per seed (x) and CFG scale (y) in a labelled grid. Sweep values are numbers separated by commas. |
 | XY sweep: steps | `graft.utils@1.0/XYSteps` | One image per step count (x) and CFG scale (y) in a labelled grid. Sweep values are numbers separated by commas. |
+
+## Publish and Web
+
+### 
+
+| Node | Type | What it does |
+|---|---|---|
+| HTTP request | `graft.std@1.0/HttpRequest` | Sends one request to a web API: a file as a form (one request per file, in order), JSON or text. Sign-in with a Bearer key, a key in a header of your choice, or a user and password; the key is a Secret from a Variable. Redirects are not followed. Pictures go without their metadata (the workflow and prompt Graft writes into them) unless Strip metadata is off. Retried only when no connection was made or the server says too many requests (429, waiting as long as it asks); never after a timeout. |
+| JSON value | `graft.std@1.0/JsonValue` | Reads one value out of JSON text by its path: data.0.url is the url of the first item of data. Text comes out as it is, anything else as JSON; found is false when the path leads nowhere. |
+| Upload to object storage | `graft.std@1.0/UploadObjectStorage` | Puts a file into an S3-compatible bucket (Cloudflare R2, AWS S3, SeaweedFS, MinIO …) with one signed PUT (AWS Signature V4, path-style address, up to 5 GB, streamed). No ACL header is sent. An object of the same name is kept and the new one gets -2, -3 … unless Replace is on. Pictures go without their metadata unless Strip metadata is off. |
+| Variable | `graft.std@1.0/Variable` | A value from Preferences > Variables, by its NAME. A plain variable gives its text on Text; a secret gives a Secret on Secret, which fits only the Secret inputs of HTTP request and Upload to object storage. Only the name is kept in the workflow, its files and its records; a secret's value is read from the system keychain at the moment a request is sent, and only to the sites its "Only send to" names. See [Variables and secrets](variables.md). |
 
 ## Utilities
 

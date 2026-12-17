@@ -99,6 +99,18 @@ impl<'a> Stage<'a> {
         self.screen(|n| geometry::socket_anchor(n, s.side, s.index as usize), s.node)
     }
 
+    /// Moves the view so a row is in its middle (a tall card's lower rows can be out of view).
+    pub fn show(&mut self, s: Socket) {
+        let at = self.view.read_with(self.cx, |v, _| {
+            let graph = v.shared.graph.borrow();
+            geometry::row_rect(&graph.nodes[s.node as usize], s.side, s.index as usize).map(|r| r.center())
+        });
+        if let Some(at) = at {
+            let zoom = self.view.read_with(self.cx, |v, _| v.viewport.zoom);
+            self.look([at.x, at.y], zoom);
+        }
+    }
+
     /// The middle of a row's label line.
     pub fn line(&self, s: Socket) -> Point<Pixels> {
         self.screen(|n| geometry::row_rect(n, s.side, s.index as usize).unwrap().center(), s.node)

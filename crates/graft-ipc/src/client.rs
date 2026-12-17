@@ -418,6 +418,9 @@ impl EngineApi for IpcEngine {
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>> {
         self.rpc(ApiCall::ListRecipes).await
     }
+    async fn list_variables(&self) -> Result<Vec<graft_core::VariableName>> {
+        self.rpc(ApiCall::ListVariables).await
+    }
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.rpc(ApiCall::RequestApproval { req }).await
     }
