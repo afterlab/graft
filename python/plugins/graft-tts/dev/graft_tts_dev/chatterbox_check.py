@@ -70,6 +70,9 @@ def dsp_checks() -> None:
     fb = cba.kaldi_fbank(torch.from_numpy(0.3 * np.sin(2 * np.pi * 440 * t).astype(np.float32)), 80)
     check(tuple(fb.shape) == (1 + (2 * sr - 400) // 160, 80) and bool(torch.isfinite(fb).all()), f"kaldi fbank: {tuple(fb.shape)}, finite")
     check(int(fb.mean(0).argmax()) < 40, "kaldi fbank: a 440 Hz tone sits in the lower half of the mel bands")
+    # A wave on the GPU (the speaker encoder of embed_ref): the window and mel banks are made on its device; meta stands in for CUDA.
+    on_meta = cba.kaldi_fbank(torch.zeros(2 * sr, device="meta"), 80)
+    check(on_meta.device.type == "meta" and tuple(on_meta.shape) == tuple(fb.shape), "kaldi fbank: window and mel banks on the wave's device")
     mel = cba.mel_filters(16000, 400, 40, 0, 8000)
     check(tuple(mel.shape) == (40, 201) and float(mel.sum()) > 0, "mel filters: 40 x 201")
     a = p.punc_norm("hello ... world", "english")
