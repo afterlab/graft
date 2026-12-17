@@ -19,8 +19,10 @@ for a downstream node of a cached run) applies it too.
 
 from __future__ import annotations
 
+import threading
 import weakref
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 
 from graft.decl import In
 
@@ -54,6 +56,34 @@ def with_residency(descriptor: dict[str, Any], residency: Any) -> dict[str, Any]
     if name != "auto":
         out[PORT] = name
     return out
+
+
+@dataclass(frozen=True)
+class HeldCache:
+    key: str
+    label: str
+    size: Callable[[], int]
+    release: Callable[[], None]
+
+
+_HELD: dict[str, HeldCache] = {}
+_HELD_LOCK = threading.Lock()
+
+
+def hold_cache(key: str, label: str, size: Callable[[], int], release: Callable[[], None]) -> None:
+    """Declare host memory a plugin keeps between calls outside any model (parsed files and the like).
+
+    `size()` is the bytes held now; `release()` drops all of it (the next call rebuilds what it needs). The worker lists
+    the cache with its models while it holds anything, so the memory card counts it, and releases it on Unload All Models,
+    Unload Model for its key and Free VRAM. Registering a key again replaces it."""
+    with _HELD_LOCK:
+        _HELD[key] = HeldCache(key, label, size, release)
+
+
+def held_caches() -> list[HeldCache]:
+    """The worker's: every cache plugins declared with `hold_cache`."""
+    with _HELD_LOCK:
+        return list(_HELD.values())
 
 
 # module -> the device it computes on, for every module under a streamed model (the worker's streamer keeps it)

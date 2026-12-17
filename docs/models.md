@@ -214,7 +214,8 @@ search over it, has these groups; one with nothing in it does not show:
   recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
   in the status bar counts them.
 - **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
-- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results.
+- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results. Parsed LoRA files the worker keeps for the next run are listed
+  there too ("Parsed LoRA files") while it holds them; Unload All Models and Free VRAM drop them.
 - **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
   after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
   a right click has the same actions.

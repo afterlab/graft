@@ -246,6 +246,9 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   picks from the free memory) and unpins on exit. `ctx.models.fits(workspace, *entries)` says whether a call fits;
   switch to a tiled path when it does not.
 - Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
+- Host memory you keep between calls outside any model (parsed files and the like) is declared with
+  `graft.memory.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
+  memory card counts it, and calls `release()` on Unload All Models, Unload Model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
 
 ## Environments

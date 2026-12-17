@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import torch
+from graft.memory import hold_cache
 
 from graft_core.loras.mapping import MappingReport, Planned, plan_file
 from graft_core.loras.targets import TargetIndex
@@ -72,3 +73,19 @@ def read_lora(path: str | Path, identity: str) -> LoraFile:
         while len(_files) > MAX_FILES:
             _files.popitem(last=False)
     return loaded
+
+
+def held_bytes() -> int:
+    """Host memory the parsed files hold (their tensors, in the stored dtype)."""
+    with _lock:
+        return sum(t.numel() * t.element_size() for f in _files.values() for t in f.tensors.values())
+
+
+def release_files() -> None:
+    """Forget every parsed file (the next LoRA use reads its file again). Models a LoRA is already applied to keep their own copies."""
+    with _lock:
+        _files.clear()
+
+
+# The worker lists the cache with its models (the memory card counts it) and drops it on Unload All Models and Free VRAM.
+hold_cache("loras.files", "Parsed LoRA files", held_bytes, release_files)

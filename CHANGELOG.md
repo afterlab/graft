@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Unload All Models and Free VRAM release the parsed LoRA files the worker kept (they stayed, 1.4 GB for one large LoRA), and the
+  memory card lists them while they are held.
+
 ## [0.1.0-alpha.6] - 2026-12-15
 
 The Audio and music release: music generation, stem separation, sound for video, speech synthesis and transcription, with
