@@ -846,6 +846,7 @@ fn audio_files() -> Vec<ModelEntry> {
         "text_encoder - - z/text_encoders/t5gemma-b-b-ul2.safetensors",
         "vae yue2 - z/vae/yue2-xcodec.safetensors",
         "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
+        "mmaudio mmaudio_44k - z/mmaudio/mmaudio-large-44k-v2.safetensors",
         "stems demucs - z/stems/htdemucs_ft.safetensors",
         "stems mel_band_roformer - z/stems/mel-band-roformer-vocals.safetensors",
     ];
