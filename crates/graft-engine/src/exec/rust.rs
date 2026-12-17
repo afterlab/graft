@@ -11,6 +11,78 @@ use graft_std::{HandleId, NodeError, RValue, RustCtx};
 use graft_types::PortName;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// A `File` input as a host node reads it: a path relative to the document's folder made absolute, and a
+/// file a worker wrote (an inline `{path, sha256}` descriptor) as a plain `File` constant. Only on ports that
+/// declare a `File` type, so routing nodes (`T`) keep passing worker values on untouched.
+fn host_file(v: Value, input_dir: Option<&std::path::Path>) -> Value {
+    use graft_types::{ConstValue, FileRef};
+    let id = v.id;
+    match v.v {
+        Val::Const(ConstValue::File(f)) => {
+            let path = match input_dir {
+                Some(dir) => f.resolve_in(dir).to_string_lossy().into_owned(),
+                None => f.path.clone(),
+            };
+            Value {
+                v: Val::Const(ConstValue::File(FileRef { path, ..f })),
+                id,
+            }
+        }
+        Val::Const(ConstValue::List(items)) => Value {
+            v: Val::List(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        host_file(
+                            Value {
+                                v: Val::Const(c),
+                                id: sub_ident(&id, "item", i as u64),
+                            },
+                            input_dir,
+                        )
+                    })
+                    .collect(),
+            ),
+            id,
+        },
+        Val::List(items) => Value {
+            v: Val::List(items.into_iter().map(|i| host_file(i, input_dir)).collect()),
+            id,
+        },
+        Val::Worker { ref desc, .. } => match &desc.repr {
+            graft_protocol::ValueRepr::Inline { value }
+                if matches!(desc.ty, graft_types::Type::File(_)) =>
+            {
+                match serde_json::from_value::<FileRef>(value.clone()) {
+                    Ok(f) => Value {
+                        v: Val::Const(ConstValue::File(f)),
+                        id,
+                    },
+                    Err(_) => v,
+                }
+            }
+            _ => v,
+        },
+        _ => v,
+    }
+}
+
+fn is_file_port(spec: &graft_types::NodeSpec, port: &PortName) -> bool {
+    fn file(t: &graft_types::Type) -> bool {
+        match t {
+            graft_types::Type::File(_) => true,
+            graft_types::Type::List(e) => file(e),
+            _ => false,
+        }
+    }
+    spec.inputs
+        .iter()
+        .find(|p| p.name.base() == port.base())
+        .and_then(|p| p.ty.concrete())
+        .is_some_and(file)
+}
+
 fn to_rvalue(v: &Value, table: &mut Vec<Value>) -> RValue {
     match &v.v {
         Val::Const(c) => RValue::from_const(c),
@@ -102,9 +174,18 @@ pub(crate) async fn run(
         }
     }
     let mut table = Vec::new();
+    let input_dir = job.input_dir.clone();
     let rin: BTreeMap<PortName, RValue> = inputs
-        .iter()
-        .map(|(p, v)| (p.clone(), to_rvalue(v, &mut table)))
+        .into_iter()
+        .map(|(p, v)| {
+            let v = if is_file_port(&n.spec, &p) {
+                host_file(v, input_dir.as_deref())
+            } else {
+                v
+            };
+            let r = to_rvalue(&v, &mut table);
+            (p, r)
+        })
         .collect();
     let (job2, path2, handles) = (job.clone(), path.to_owned(), table.clone());
     let res = tokio::task::spawn_blocking(move || {
@@ -112,9 +193,21 @@ pub(crate) async fn run(
         let cancelled = move || st.cancel.is_set();
         let describe = move |h: HandleId| handles.get(h.0 as usize).and_then(value_meta);
         let temp = job2.temp_dir();
+        let (job3, path3) = (job2.clone(), path2.clone());
+        let activity = move |what: &str| {
+            job3.set_node(
+                &path3,
+                NodeRunState::Running {
+                    step: 0,
+                    total: 1,
+                    activity: what.to_owned(),
+                },
+            )
+        };
         let mut ctx = RustCtx::new(&path2, &job2.banks, &cancelled);
         ctx.temp_dir = Some(&temp);
         ctx.describe = Some(&describe);
+        ctx.activity = Some(&activity);
         node.run(&ctx, rin)
     })
     .await
