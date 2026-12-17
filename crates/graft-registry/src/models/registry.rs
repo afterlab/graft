@@ -128,6 +128,18 @@ impl ModelRegistry {
                 s.declared.clone(),
             )
         };
+        let marks = walk::FolderMarks {
+            names: declared
+                .iter()
+                .filter(|d| d.model.folder)
+                .map(|d| d.name.clone())
+                .collect(),
+            files: rules
+                .iter()
+                .filter(|r| r.spec.folder && !r.spec.files.is_empty())
+                .map(|r| r.spec.files.clone())
+                .collect(),
+        };
         let found = walk::collect(
             &roots,
             &declared
@@ -135,6 +147,7 @@ impl ModelRegistry {
                 .filter(|d| !d.model.folder)
                 .map(|d| d.name.clone())
                 .collect(),
+            &marks,
         );
         let mut report = ScanReport {
             files: found.len(),
@@ -530,5 +543,165 @@ impl ModelTypes for ModelRegistry {
     }
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         self.declared_for(model).map(|d| d.as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ModelQuery, ModelRoot, RootLayout};
+
+    /// A plugin's folder rule claims a folder that has no config.json, under a kind folder of another
+    /// kind: the spaCy English pipeline a speech pack declares as `g2p_model`, kept in `tts/`.
+    #[test]
+    fn a_folder_rule_without_a_config_lists_the_folder_with_its_kind() {
+        let root = std::env::temp_dir().join(format!("graft-registry-rule-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for f in [
+            "tts/en_core_web_sm/meta.json",
+            "tts/en_core_web_sm/config.cfg",
+            "tts/en_core_web_sm/tagger/model",
+        ] {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, b"{}").unwrap();
+        }
+        let index = root.with_extension("index.json");
+        let reg = ModelRegistry::open(
+            vec![ModelRoot {
+                path: root.clone(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            index.clone(),
+        )
+        .unwrap();
+        let spec: graft_types::ModelRuleSpec = serde_json::from_value(serde_json::json!({
+            "kind": "g2p_model", "arch": "spacy_en", "folder": true,
+            "files": ["meta.json", "config.cfg", "tagger/model"], "tensors": []
+        }))
+        .unwrap();
+        reg.set_plugin_rules(vec![PluginModelRule {
+            plugin: serde_json::from_value(serde_json::json!("graft.tts")).unwrap(),
+            spec,
+        }]);
+        reg.scan().unwrap();
+        let found = reg.list(&ModelQuery {
+            kind: Some("g2p_model".into()),
+            arch: Some("spacy_en".into()),
+            folder: Some(true),
+            ..ModelQuery::default()
+        });
+        assert_eq!(
+            found.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["tts/en_core_web_sm"]
+        );
+        assert!(found[0].detected.unsupported.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&index);
+    }
+
+    /// The speech pack's own rules on the folders its models come in: spaCy, Chatterbox and Perth have no
+    /// config.json; Florence-2 has Whisper's four files but its config says florence2, so it is no Whisper.
+    #[test]
+    fn the_speech_pack_rules_find_their_folders_and_no_florence_whisper() {
+        let root =
+            std::env::temp_dir().join(format!("graft-registry-speech-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // A safetensors file gets a readable (empty) header, so its folder is no unfinished download.
+        let put = |f: &str, body: &str| {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            if f.ends_with(".safetensors") {
+                let mut bytes = 2u64.to_le_bytes().to_vec();
+                bytes.extend_from_slice(b"{}");
+                std::fs::write(&p, bytes).unwrap();
+            } else {
+                std::fs::write(&p, body).unwrap();
+            }
+        };
+        for f in ["meta.json", "config.cfg", "tagger/model"] {
+            put(&format!("tts/en_core_web_sm/{f}"), "{}");
+        }
+        for f in [
+            "ve.safetensors",
+            "t3_cfg.safetensors",
+            "s3gen.safetensors",
+            "tokenizer.json",
+        ] {
+            put(&format!("tts/chatterbox/{f}"), "{}");
+        }
+        put("tts/perth-implicit/perth_net_250000.pth.tar", "x");
+        put("tts/perth-implicit/hparams.yaml", "x");
+        for (dir, model_type) in [
+            ("stt/whisper-large-v3-turbo", "whisper"),
+            ("shared-te/Florence-2-large", "florence2"),
+        ] {
+            put(
+                &format!("{dir}/config.json"),
+                &format!("{{\"model_type\": \"{model_type}\"}}"),
+            );
+            for f in [
+                "model.safetensors",
+                "preprocessor_config.json",
+                "tokenizer.json",
+            ] {
+                put(&format!("{dir}/{f}"), "{}");
+            }
+        }
+        let manifest = crate::read_manifest(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../python/plugins/graft-tts"),
+        )
+        .unwrap();
+        let index = root.with_extension("index.json");
+        let reg = ModelRegistry::open(
+            vec![ModelRoot {
+                path: root.clone(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            index.clone(),
+        )
+        .unwrap();
+        reg.set_plugin_rules(
+            manifest
+                .model_rules
+                .iter()
+                .map(|spec| PluginModelRule {
+                    plugin: manifest.name.clone(),
+                    spec: spec.clone(),
+                })
+                .collect(),
+        );
+        reg.scan().unwrap();
+        let folders: Vec<(String, String, String)> = reg
+            .list(&ModelQuery {
+                folder: Some(true),
+                ..ModelQuery::default()
+            })
+            .into_iter()
+            .filter(|e| e.detected.unsupported.is_none())
+            .map(|e| {
+                let arch = e
+                    .detected
+                    .arch
+                    .map(|a| a.as_str().to_owned())
+                    .unwrap_or_default();
+                (e.name, e.detected.kind.as_str().to_owned(), arch)
+            })
+            .collect();
+        let want = [
+            ("stt/whisper-large-v3-turbo", "stt", "whisper_stt"),
+            ("tts/chatterbox", "tts", "chatterbox"),
+            ("tts/en_core_web_sm", "g2p_model", "spacy_en"),
+            ("tts/perth-implicit", "watermark", "perth"),
+        ];
+        assert_eq!(
+            folders,
+            want.map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&index);
     }
 }
