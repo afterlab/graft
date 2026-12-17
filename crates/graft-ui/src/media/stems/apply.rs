@@ -46,6 +46,34 @@ fn free_id(doc: &GraphDoc, scope: &Scope, taken: &mut Vec<NodeId>, base: &str) -
     unreachable!("an unbounded range always yields a free id")
 }
 
+/// Vertical room for one Gain node and the gap under it.
+const GAIN_PITCH: f32 = 250.0;
+/// Vertical room for the list and mix nodes (the mix node is the taller).
+const MIX_ROOM: f32 = 450.0;
+
+/// The top-left where the applied nodes fit without lying on `existing` (x, y, width, height of
+/// each node on the canvas): `at` when that is clear, else the nearest place under it that is.
+/// `step` is the column step and `width` a node's width.
+pub fn clear_origin(existing: &[[f32; 4]], at: [f32; 2], mix: &[StemMix], step: f32, width: f32) -> [f32; 2] {
+    let changed = mix.iter().filter(|m| m.gain_db.abs() > UNITY_DB).count();
+    let columns = if changed == 0 { 2.0 } else { 3.0 };
+    let (w, h) = (step * (columns - 1.0) + width, (changed as f32 * GAIN_PITCH).max(MIX_ROOM));
+    let gap = step - width;
+    let hits = |y: f32| {
+        existing
+            .iter()
+            .filter(|r| r[0] < at[0] + w + gap && at[0] - gap < r[0] + r[2] && r[1] < y + h && y < r[1] + r[3] + gap)
+            .map(|r| r[1] + r[3] + gap)
+            .fold(None, |acc: Option<f32>, bottom| Some(acc.map_or(bottom, |a| a.max(bottom))))
+    };
+    let mut y = at[1];
+    // Each hit moves the block under the lowest node it lies on; the loop ends when none is left.
+    while let Some(bottom) = hits(y) {
+        y = bottom;
+    }
+    [at[0], y]
+}
+
 /// The ops that apply `mix` for the stems node `from`: the new nodes start at `at` and run to the right,
 /// `step` apart. `Err` says why nothing can be applied.
 pub fn apply_ops(
@@ -69,7 +97,8 @@ pub fn apply_ops(
     } else {
         (at[0], at[0] + step)
     };
-    for (row, m) in mix.iter().enumerate() {
+    let mut row = 0;
+    for m in mix {
         let source = OutPortRef {
             node: from.clone(),
             port: PortName::new(m.port.as_str()),
@@ -93,10 +122,11 @@ pub fn apply_ops(
                     },
                 ),
             ]),
-            pos: Some([gain_x, at[1] + row as f32 * step * 0.6]),
+            pos: Some([gain_x, at[1] + row as f32 * GAIN_PITCH]),
             title: None,
             props: BTreeMap::new(),
         });
+        row += 1;
         heard.push(OutPortRef {
             node: id,
             port: PortName::new("audio"),
@@ -220,5 +250,42 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// The stems view's Apply puts its new nodes where no node of the graph lies, at the sizes the
+    /// canvas shows them: the example's own nodes sit right of the stems node, where Apply used to land.
+    #[test]
+    fn apply_places_its_nodes_clear_of_existing_ones() {
+        use crate::canvas::{geometry, project::project};
+        use crate::editor::{Catalog, Editor};
+        use graft_graph::Transaction;
+        use std::collections::{HashMap, HashSet};
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let packs: Vec<_> = std::fs::read_dir(root.join("python/plugins")).unwrap().flatten().map(|p| p.path()).collect();
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let doc = serde_json::from_str(&std::fs::read_to_string(root.join("python/plugins/graft-stems/examples/stems-vocals.graft")).unwrap()).unwrap();
+        let mut editor = Editor::new(doc, std::sync::Arc::new(catalog));
+        let shown = |editor: &Editor| project(editor, &HashSet::new(), &HashMap::new(), &[]);
+        let graph = shown(&editor);
+        let sep = graph.nodes.iter().find(|n| n.id.as_ref() == "n_sep").unwrap();
+        let ports: Vec<String> = sep.outputs.iter().map(|p| p.name.to_string()).take(3).collect();
+        assert!(ports.len() >= 2, "{ports:?}");
+        let mix: Vec<StemMix> = ports.iter().enumerate().map(|(i, p)| StemMix { port: p.as_str().into(), gain_db: if i == 0 { 0.0 } else { -3.0 * i as f64 } }).collect();
+        let (step, width) = (sep.width + 48.0, sep.width);
+        let existing: Vec<[f32; 4]> = graph.nodes.iter().map(geometry::node_bounds).map(|b| [b.origin.x, b.origin.y, b.size.width, b.size.height]).collect();
+        let at = clear_origin(&existing, [sep.pos.x + step, sep.pos.y], &mix, step, width);
+        assert!(at[1] > sep.pos.y, "the example has nodes right of the stems node, so the block must drop: {at:?}");
+        let ops = apply_ops(&editor.doc(), &Scope::Root, &NodeId::new("n_sep"), &mix, at, step, &mix_types().unwrap()).unwrap();
+        editor.apply(Transaction { ops, label: None, coalesce: None }).unwrap();
+        let graph = shown(&editor);
+        let gains = mix.iter().filter(|m| m.gain_db != 0.0).count();
+        assert_eq!(graph.nodes.len(), existing.len() + gains + 2, "the gains, a list and a mix were added");
+        for (i, a) in graph.nodes.iter().enumerate() {
+            for b in &graph.nodes[i + 1..] {
+                assert!(!geometry::node_bounds(a).intersects(&geometry::node_bounds(b)), "{} lies on {}", a.id, b.id);
+            }
+        }
     }
 }

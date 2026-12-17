@@ -7,7 +7,7 @@
 mod apply;
 mod placed;
 
-pub use apply::{apply_ops, mix_types};
+pub use apply::{apply_ops, clear_origin, mix_types};
 pub use placed::placed_clips;
 
 /// Lowest and highest lane gain (dB); the Gain node's own range is wider.
