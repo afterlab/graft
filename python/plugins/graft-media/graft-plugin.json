@@ -1062,6 +1062,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "compare": {
+          "a": "a",
+          "b": "b",
+          "media": "audio"
+        }
+      },
       "keywords": [
         "ab audio",
         "before after audio",
@@ -7001,6 +7008,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "ecc6aa1e81af663acc9413c7badaa90753172563ae12c2cee16244c577037e6d",
-  "code_hash": "757f6ffa8284fdd2d2a46ed88303843a9fbb9718eca6896d60c05c838abfd1bd"
+  "manifest_hash": "e0b11f1d03a782d3a20b9e8c7b332f67e8e87e22ec132757ff010ee2ef425407",
+  "code_hash": "f135c578a07c951332fd2429f87bdefe1b0a37232e19f1c7436a6fd919b6a38b"
 }
