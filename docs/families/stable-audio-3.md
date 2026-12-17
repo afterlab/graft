@@ -34,7 +34,16 @@ Example: `python/plugins/graft-music/examples/stable-audio-3-proof.graft`; templ
 
 ## Limits
 
-- Attention is plain SDPA. The README says medium needs Flash Attention 2; whether the output matches is recorded by the batch run.
+- Attention is plain SDPA. The release says medium needs Flash Attention 2; on a real run the medium model shows no artefacts in the spectrogram with
+  SDPA, but its output was not compared with Flash Attention 2.
 - No multi-region inpaint, no streaming; a text-to-audio run passes an all-zero local condition (what ComfyUI does; diffusers omits
   it, which differs only by the local embedder's biases).
 - The decoded audio is not spliced with the source after inpaint or continue (the model reproduces the kept part from the latent).
+
+## Checked with the real files
+
+Distilled small music, small sfx and medium (8 steps, no guidance), offline: the six records of the example (music, inpaint, variation, continuation,
+sound effect and a 30 s medium pad) run in 5.4 s on a second run (peak 7.2 GB on the card). Dry loads of the real checkpoints find every tensor (small music
+and small sfx 685, medium and medium base 997, none missing or unexpected); the base variants were only loaded dry. The same seed twice gives identical
+audio, a decode of 323 frames shows no seam at 11.85 s and 23.70 s, and the all-zero local condition gives music, not noise or silence. Inpaint keeps the
+unmasked part (about 19.5 dB against the source through the autoencoder).

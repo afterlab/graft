@@ -30,3 +30,10 @@ model folder, kind `tts`) and `spacy_en` (the text front end, kind `g2p_model`).
 - A word outside misaki's gold and silver lexicons gets misaki's own out-of-vocabulary rules; what they cannot spell shows as `❓`
   in the phoneme output.
 - Voice cloning is not part of Kokoro (see the Chatterbox and Qwen3-TTS nodes).
+
+## Checked
+
+Run with the shipped example on the real files, offline: the blend `af_heart:0.7,af_bella:0.3` makes 7.5 s of 24 kHz mono audio with a 0.6 s gap
+between the two lines, and `af_heart` and `bm_george` each read the same text; the phonemes read sensibly (American and British forms) with no `❓`.
+`bm_george` itself is band-limited at about 10 kHz (`af_heart` reaches 12 kHz with the same code). The spaCy folder has no `config.json`; Graft lists it
+from its marker files.

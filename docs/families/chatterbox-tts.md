@@ -43,3 +43,11 @@ so no pickled code runs.
 - Resampling and mel filters come from Graft's own dsp module (windowed sinc instead of soxr), so output differs from upstream's
   numbers by small amounts, not by quality.
 - No voice conversion (upstream's `vc.py`) and no Nano checkpoint.
+
+## Checked
+
+English, Turbo and multilingual (French) ran with a cloned reference voice, offline; all three give
+24 kHz mono audio whose length matches the text, and Whisper reads the English and French text back. The Perth detector scores 1.0 on the English and Turbo
+clips with the watermark on and about 0 (0.00005) on the French clip made with it off. Turbo accepts the `[chuckle]` tag (it reaches the model as a
+token), but the laugh is not always clear in the sound. Speed per second of audio after loading: Turbo about 92 speech tokens per second, English 53,
+multilingual 36 (25 tokens make one second).
