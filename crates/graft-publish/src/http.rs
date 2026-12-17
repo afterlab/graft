@@ -524,8 +524,8 @@ pub fn server_message(a: &Answer) -> String {
     cut
 }
 
-/// The node's outputs for an answer or a failure.
-pub struct Result_ {
+/// What the node gives for an answer or a failure.
+pub struct Response {
     pub ok: bool,
     pub status: i64,
     pub text: String,
@@ -537,7 +537,7 @@ pub fn perform(
     req: &Request<'_>,
     env: &Env<'_>,
     stop_on_error: bool,
-) -> Result<Result_, NodeError> {
+) -> Result<Response, NodeError> {
     let hidden = redactions(&req.auth);
     let outcome = match send(req, env) {
         Ok(o) => o,
@@ -552,7 +552,7 @@ pub fn perform(
             if stop_on_error {
                 return Err(NodeError::Invalid(m));
             }
-            Ok(Result_ {
+            Ok(Response {
                 ok: false,
                 status: 0,
                 text: m,
@@ -605,7 +605,7 @@ pub fn perform(
                 }
                 _ => None,
             };
-            Ok(Result_ {
+            Ok(Response {
                 ok,
                 status: i64::from(a.status),
                 text,
@@ -628,7 +628,7 @@ pub(crate) fn secret_name<'a>(a: &'a Args<'_>, port: &str) -> Result<Option<&'a 
     }
 }
 
-pub(crate) fn outputs(r: Result_) -> BTreeMap<PortName, RValue> {
+pub(crate) fn outputs(r: Response) -> BTreeMap<PortName, RValue> {
     let mut o = BTreeMap::new();
     o.insert(PortName::new("ok"), RValue::Const(ConstValue::Bool(r.ok)));
     o.insert(
