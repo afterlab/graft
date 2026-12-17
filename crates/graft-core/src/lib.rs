@@ -25,6 +25,7 @@ pub mod remembered;
 pub mod save_folders;
 pub mod sources;
 mod util;
+pub mod variables;
 
 pub use agents::AgentPresence;
 pub(crate) use agents::AgentsSection;
@@ -44,6 +45,7 @@ pub use plugins::*;
 pub use policy::RunConsent;
 pub(crate) use policy::headless_decision;
 pub use remembered::subject_hash;
+pub use variables::{VariableError, VariableInfo, Variables};
 
 pub use graft_engine::{
     CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
