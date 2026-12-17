@@ -536,6 +536,10 @@ impl Render for MenuBar {
                     .flex()
                     .items_center()
                     .cursor_pointer()
+                    // The name is content, not window chrome: on Windows the menu row is the title bar, whose empty
+                    // space is a drag area, and without this the press over a name was taken as a window move
+                    // (hover worked, the menu never opened).
+                    .occlude()
                     .type_role(TypeRole::Ui)
                     .text_color(theme::color(ColorRole::Foreground))
                     .child(

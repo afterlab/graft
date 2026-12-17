@@ -5,6 +5,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5.1] - 2026-12-17
+
+A fix for Windows.
+
+### Fixed
+
+- **Menus on Windows.** In 0.1.0-alpha.5 the menus showed their hover colour but did not open: the new title bar took a
+  click on a menu name as the start of a window move. The menu names now take the click; the logo and the empty part of
+  the bar still move the window, and a double click there still maximizes it.
+
 ## [0.1.0-alpha.5] - 2026-12-17
 
 The Video release, in a new window: video models with sound, long-video and editing tools around them, and Preferences,
@@ -484,7 +494,9 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...HEAD
+[0.1.0-alpha.5.1]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5...v0.1.0-alpha.5.1
+[0.1.0-alpha.5]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
