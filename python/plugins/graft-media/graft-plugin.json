@@ -3570,6 +3570,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -3649,6 +3650,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
