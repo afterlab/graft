@@ -50,11 +50,31 @@ _PLAIN = {
 }
 
 
+def _numpy() -> dict[tuple[str, str], object]:
+    """NumPy scalars and their dtypes, which the released htdemucs and htdemucs_ft files hold in their arguments (a value
+    rebuilt from its bytes; nothing is called but the scalar constructor)."""
+    import numpy as np
+
+    scalar = np.core.multiarray.scalar if hasattr(np, "core") else np._core.multiarray.scalar
+    return {("numpy.core.multiarray", "scalar"): scalar, ("numpy._core.multiarray", "scalar"): scalar, ("numpy", "dtype"): np.dtype}
+
+
+def _latin1(text: str, encoding: str = "latin1") -> bytes:
+    """Protocol 2 pickles store bytes (a NumPy scalar's value) as `_codecs.encode(text, "latin1")`: only that encoding."""
+    if encoding not in ("latin1", "latin-1"):
+        raise UnsafeCheckpoint(f"the checkpoint asks for _codecs.encode with {encoding!r}")
+    return text.encode("latin1")
+
+
 class _Unpickler(pickle.Unpickler):
     def find_class(self, module: str, name: str):
         key = (module, name)
         if key in _PLAIN:
             return _PLAIN[key]
+        if key == ("_codecs", "encode"):
+            return _latin1
+        if module.startswith("numpy") and key in _numpy():
+            return _numpy()[key]
         classes = _classes()
         if key in classes:
             return classes[key]

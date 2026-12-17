@@ -94,7 +94,11 @@ def demucs() -> None:
     HTDemucs.__module__ = "demucs.htdemucs"
     try:
         args, kwargs = model._init_args_kwargs
-        pkg = {"klass": HTDemucs, "args": args, "kwargs": kwargs, "state": model.state_dict(), "training_args": {}}
+        import numpy as np
+
+        # the released htdemucs and htdemucs_ft files hold NumPy scalars (stored through _codecs.encode in protocol 2)
+        pkg = {"klass": HTDemucs, "args": args, "kwargs": kwargs, "state": model.state_dict(),
+               "training_args": {"lr": np.float64(3e-4), "seed": np.int64(42)}}
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "f7e0c4bc-aaaaaaaa.th"
             torch.save(pkg, path)
@@ -115,10 +119,23 @@ def demucs() -> None:
                 check(True, "safe loader: an unexpected global (os.system) is refused")
             else:
                 check(False, "safe loader accepted os.system")
+            import codecs
+
+            class Rot13:
+                def __reduce__(self):
+                    return (codecs.encode, ("abc", "rot13"))
+
+            torch.save({"klass": Rot13()}, bad)
+            try:
+                states.load_package(bad)
+            except states.UnsafeCheckpoint:
+                check(True, "safe loader: _codecs.encode only decodes latin1 bytes")
+            else:
+                check(False, "safe loader ran _codecs.encode with another codec")
     finally:
         HTDemucs.__module__ = old
     with torch.no_grad():
-        check(torch.equal(loaded(x), y), "safe loader: weights and arguments round trip")
+        check(torch.equal(loaded(x), y), "safe loader: weights and arguments round trip (NumPy scalars in the package)")
     dev = torch.device("cpu")
     mix = torch.randn(1, 2, 8000 * 3)
     a = apply.apply_model([loaded], None, mix, shifts=1, seed=1, device=dev, cancel=lambda: None)
