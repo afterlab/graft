@@ -28,9 +28,10 @@ def sequence(base: SequenceConfig, duration: float) -> SequenceConfig:
 
 
 def pick_frames(frames: torch.Tensor, fps: float, rate: float, count: int) -> torch.Tensor:
-    """`count` frames at `rate` per second from a clip at `fps`: the source frame at or before each output time."""
+    """`count` frames at `rate` per second from a clip at `fps`: for each output time the first source frame at or after it, as
+    the reference reads a video file (mmaudio/data/av_utils.py read_frames); past the clip's last frame, the last frame."""
     last = frames.shape[0] - 1
-    idx = [min(last, int(math.floor(i * fps / rate + 1e-6))) for i in range(count)]
+    idx = [min(last, int(math.ceil(i * fps / rate - 1e-6))) for i in range(count)]
     return frames[idx]
 
 
