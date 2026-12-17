@@ -66,6 +66,54 @@ fn upload_graph(path: &str) -> GraphDoc {
     }))
 }
 
+/// A test pack with one Rust node that gives a list of files (no built-in Rust node does), so a list can
+/// feed HTTP request the way Save image's files do.
+fn test_manifest() -> PluginManifest {
+    serde_json::from_value(json!({
+        "manifest_version": 1, "name": "graft.test", "version": "0.1.0", "title": "Test nodes", "license": "",
+        "sdk": ">=0.1, <0.2", "environment": null, "manifest_hash": "test", "code_hash": "",
+        "nodes": [{"id": "Files", "version": "1.0", "title": "Files", "category": "test",
+            "inputs": [{"name": "paths", "ty": "String"}], "outputs": [{"name": "files", "ty": "List<File<*/*>>"}],
+            "implementations": [{"worker": "rust", "entry": "test.files"}], "pure": false, "resources": {"device": "cpu"}}]
+    }))
+    .unwrap()
+}
+
+fn files(
+    _: &graft_std::RustCtx<'_>,
+    a: &graft_std::Args<'_>,
+) -> Result<BTreeMap<PortName, graft_std::RValue>, graft_std::NodeError> {
+    let list = a
+        .opt_string("paths")?
+        .unwrap_or("")
+        .split('|')
+        .map(|p| {
+            graft_std::RValue::Const(ConstValue::File(FileRef {
+                path: p.to_owned(),
+                sha256: None,
+            }))
+        })
+        .collect();
+    Ok(BTreeMap::from([(
+        PortName::new("files"),
+        graft_std::RValue::List(list),
+    )]))
+}
+
+static TEST_NODES: std::sync::LazyLock<graft_std::RustNode> =
+    std::sync::LazyLock::new(|| graft_std::RustNode {
+        spec: test_manifest().nodes[0].clone(),
+        run: files,
+        want: None,
+    });
+
+/// One store for the whole test binary: the nodes read the installed one, and tests run in parallel.
+static VARS: std::sync::LazyLock<Arc<MemoryVariables>> = std::sync::LazyLock::new(|| {
+    let vars = Arc::new(MemoryVariables::default());
+    graft_publish::install(vars.clone());
+    vars
+});
+
 struct Engine {
     rt: Runtime,
     registry: Arc<NodeRegistry>,
@@ -87,7 +135,11 @@ impl Engine {
         ));
         let registry = Arc::new(
             NodeRegistry::load(
-                vec![graft_std::std_manifest(), graft_std::flow_manifest()],
+                vec![
+                    graft_std::std_manifest(),
+                    graft_std::flow_manifest(),
+                    test_manifest(),
+                ],
                 &[],
             )
             .unwrap(),
@@ -98,7 +150,9 @@ impl Engine {
             Arc::new(ModelRegistry::open(Vec::new(), dir.join("models.json")).unwrap()),
             Arc::new(WorkerPool::new(workers, envs)),
         );
-        rt.set_rust_nodes(graft_publish::node);
+        rt.set_rust_nodes(|e| {
+            graft_publish::node(e).or_else(|| (e == "test.files").then(|| &*TEST_NODES))
+        });
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
         Self {
@@ -167,10 +221,9 @@ async fn a_secret_reaches_the_server_and_nothing_else() {
         // A server that puts the key it was given into its error.
         _ => Reply::json(401, &format!(r#"{{"error": "invalid API key {KEY}"}}"#)),
     });
-    let vars = Arc::new(MemoryVariables::default());
+    let vars = &*VARS;
     vars.set_plain("ISEKAI_URL", &server.url());
     vars.set_secret("ISEKAI_KEY", KEY, &["127.0.0.1"]);
-    graft_publish::install(vars.clone());
 
     let dir = std::env::temp_dir().join(format!("graft-publish-engine-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -255,6 +308,65 @@ async fn a_secret_reaches_the_server_and_nothing_else() {
     let mut files = Vec::new();
     files_holding(&dir, KEY, &mut files);
     assert!(files.is_empty(), "the key is in {files:?}");
+    engine.rt.shutdown().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A list of files sends one request per file, in the list's order.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_of_files_sends_one_request_each_in_order() {
+    let server = Server::start(|_, n| {
+        // The first answer comes late: the second request still waits for it.
+        let r = Reply::json(201, &format!(r#"{{"deviationId": "dv_{n}"}}"#));
+        if n == 0 {
+            r.delayed(std::time::Duration::from_millis(300))
+        } else {
+            r
+        }
+    });
+    VARS.set_secret("LIST_KEY", "list-key-0123456789", &["127.0.0.1"]);
+    let dir = std::env::temp_dir().join(format!("graft-publish-list-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("inputs")).unwrap();
+    for (name, pic) in [
+        ("one.png", pictures::png()),
+        ("two.jpg", pictures::jpeg()),
+        ("three.webp", pictures::webp()),
+    ] {
+        std::fs::write(dir.join("inputs").join(name), pic).unwrap();
+    }
+    let engine = Engine::new(&dir);
+    let paths = ["one.png", "two.jpg", "three.webp"]
+        .map(|n| dir.join("inputs").join(n).to_string_lossy().into_owned())
+        .join("|");
+    let graph = doc(json!({
+        "n_key": {"type": "graft.std@1.0/Variable", "inputs": {"name": {"value": "LIST_KEY"}}},
+        "n_files": {"type": "graft.test@1.0/Files", "inputs": {"paths": {"value": paths}}},
+        "n_send": {"type": "graft.std@1.0/HttpRequest", "inputs": {
+            "url": {"value": server.url()},
+            "auth": {"value": "bearer"},
+            "key": {"from": "n_key:secret"},
+            "file": {"from": "n_files:files"},
+            "fields": {"value": "[]"},
+        }},
+    }));
+    let snap = engine.run(&graph).await;
+    assert!(snap.error.is_none(), "{:?}", snap.error);
+    let names: Vec<String> = server
+        .requests()
+        .iter()
+        .map(|r| {
+            let body = String::from_utf8_lossy(&r.body);
+            body.split("filename=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(names, ["one.png", "two.jpg", "three.webp"]);
     engine.rt.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
