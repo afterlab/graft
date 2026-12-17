@@ -93,6 +93,23 @@ fn every_save_node_has_a_folder_that_shows_where_it_saves() {
 }
 
 #[test]
+fn a_folder_a_node_reads_stands_for_no_outputs_folder() {
+    use super::model::WidgetKind;
+    use graft_types::WidgetHint;
+    let catalog = catalog();
+    let folder = |s: &NodeSpec| s.inputs.iter().find(|p| matches!(p.widget, Some(WidgetHint::Folder {}))).map(|p| p.name.clone());
+    let reads: Vec<_> = catalog.entries().iter().filter(|e| !e.spec.output_node).filter_map(|e| Some((e.ty.clone(), folder(&e.spec)?))).collect();
+    assert!(reads.iter().any(|(ty, _)| ty.to_string().ends_with("/LoadImagesFromFolder")), "Load images from folder has no folder input");
+    for (ty, port) in reads {
+        let editor = Editor::new(one(&ty, serde_json::json!({})), catalog.clone());
+        let mut graph = super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+        super::commit::show_save_folder(&mut graph, None, &editor);
+        let row = graph.nodes[0].inputs.iter().find(|r| r.port.name.as_ref() == port.as_str()).unwrap();
+        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.is_empty()), "{ty}");
+    }
+}
+
+#[test]
 fn disconnecting_leaves_the_empty_part_in_place() {
     let catalog = catalog();
     for (ty, _, port) in variadics(&catalog) {
