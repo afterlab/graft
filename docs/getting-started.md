@@ -64,7 +64,7 @@ The nodes show their progress. The picture appears in the Save Image node and in
 file is in Graft's outputs folder (the folder button in Outputs opens it).
 
 <p align="center">
-  <img src="images/sdxl-basic.jpg" alt="A small SDXL workflow after a run, with the picture inside the Save Image node">
+  <img src="images/sdxl-basic.jpg" alt="A small SDXL workflow after a run, with the picture inside the Save Image node and in the Outputs panel on the right">
 </p>
 
 The same steps make a sound: the Templates list also has speech, music, stem separation and sound for a video (for example
