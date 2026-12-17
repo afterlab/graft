@@ -1,0 +1,105 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b01",
+  "meta": {
+    "title": "Send a picture to an API",
+    "description": "Sends a picture to any web API as a form (a file, a title, tags and a yes/no field) with a key from Preferences > Variables, then shows the answer. Set API_URL (https://api.example.com) and API_KEY (a secret whose Only send to is api.example.com) there first.",
+    "tags": [
+      "publish",
+      "api",
+      "starter"
+    ]
+  },
+  "nodes": {
+    "n_url": {
+      "type": "graft.std@1.0/Variable",
+      "title": "API address",
+      "inputs": {
+        "name": {
+          "value": "API_URL"
+        }
+      }
+    },
+    "n_key": {
+      "type": "graft.std@1.0/Variable",
+      "title": "API key",
+      "inputs": {
+        "name": {
+          "value": "API_KEY"
+        }
+      }
+    },
+    "n_send": {
+      "type": "graft.std@1.0/HttpRequest",
+      "title": "Send the picture",
+      "inputs": {
+        "url": {
+          "from": "n_url:text"
+        },
+        "path": {
+          "value": "/upload"
+        },
+        "method": {
+          "value": "POST"
+        },
+        "auth": {
+          "value": "bearer"
+        },
+        "key": {
+          "from": "n_key:secret"
+        },
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        },
+        "fields": {
+          "value": "[{\"name\":\"title\",\"value\":\"A fox on a walk\",\"kind\":\"text\"},{\"name\":\"tags\",\"value\":\"fox, example\",\"kind\":\"list\"},{\"name\":\"isPublic\",\"value\":\"no\",\"kind\":\"yes-no\"}]"
+        },
+        "body": {
+          "value": "form"
+        }
+      }
+    },
+    "n_answer": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "The answer",
+      "inputs": {
+        "text": {
+          "from": "n_send:text"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_url": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_key": {
+          "pos": [
+            0,
+            260
+          ]
+        },
+        "n_send": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_answer": {
+          "pos": [
+            800,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
