@@ -78,15 +78,19 @@ impl CanvasView {
     /// The rows editor saved: the fields text becomes one edit, and the wired value inputs the rows use are added
     /// in the same undo step.
     pub fn apply_fields(&mut self, target: &InputTarget, text: String, cx: &mut Context<Self>) {
-        let Some(key) = self.key_of(target) else { return };
-        let have = self.shared.graph.borrow().nodes[key.0 as usize]
-            .inputs
-            .iter()
-            .filter(|r| r.port.name.as_ref() == "values" || r.port.name.starts_with("values."))
-            .count();
-        let need = wired_numbers(&text).last().map_or(0, |n| *n as usize + 1);
+        if self.key_of(target).is_none() {
+            return;
+        }
         let scope = self.editor.scope().clone();
         let id = NodeId::new(target.node.as_ref());
+        // The wired value inputs the node stores now (the empty one a list input shows is not stored).
+        let have = self
+            .editor
+            .doc()
+            .scope_nodes(&scope)
+            .and_then(|nodes| nodes.get(&id).map(|n| n.inputs.keys().filter(|k| k.base() == "values" && k.variadic_index().is_some()).count()))
+            .unwrap_or(0);
+        let need = wired_numbers(&text).last().map_or(0, |n| *n as usize + 1);
         let to = InPortRef { node: id.clone(), port: PortName::new(target.port.as_ref()) };
         let mut ops = vec![EditOp::SetInput { scope: scope.clone(), to, value: serde_json::Value::String(text) }];
         for _ in have..need {

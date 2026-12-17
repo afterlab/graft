@@ -36,7 +36,7 @@ pub(super) fn looks_secret(name: &str) -> bool {
 }
 
 /// What the form says it stands for.
-const NAME_HINT: &str = "ISEKAI_KEY";
+const NAME_HINT: &str = "API_KEY";
 const SITES_HINT: &str = "api.example.com";
 
 /// What an import did.
@@ -167,7 +167,7 @@ impl PrefsWindow {
         let (edit_name, delete_name) = (v.name.clone(), v.name.clone());
         let confirming = self.var_confirm.as_deref() == Some(v.name.as_str());
         let row = self.row(format!("var-{}", v.name), v.name.clone(), about, cx).words("variable env").note(state, ink);
-        let row = if confirming { row.note(format!("Click Delete again to remove {}.", v.name), tk::ColorRole::Warn) } else { row };
+        let row = if confirming { row.note(format!("Click Confirm to remove {}.", v.name), tk::ColorRole::Warn) } else { row };
         let (v1, v2) = (view.clone(), view);
         row.control(move |_, _| {
             let (view, name) = (v1.clone(), edit_name.clone());
@@ -175,8 +175,8 @@ impl PrefsWindow {
         })
         .control(move |_, _| {
             let (view, name) = (v2.clone(), delete_name.clone());
-            let label = if confirming { "Delete" } else { "Delete" };
-            Button::new(("var-delete", i)).label(label).accessibility_label(format!("Delete {name}")).outline().small().on_click(move |_, _, cx| view.update(cx, |this, cx| this.delete_variable(&name, cx))).into_any_element()
+            let (label, said) = if confirming { ("Confirm", format!("Confirm: delete {name}")) } else { ("Delete", format!("Delete {name}")) };
+            Button::new(("var-delete", i)).label(label).accessibility_label(said).outline().small().on_click(move |_, _, cx| view.update(cx, |this, cx| this.delete_variable(&name, cx))).into_any_element()
         })
     }
 

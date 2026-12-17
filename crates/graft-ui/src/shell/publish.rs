@@ -158,3 +158,194 @@ impl Shell {
         Some(modal("publish-ask", 1.8, body))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Resume;
+    use crate::bridge::EngineBridge;
+    use crate::canvas::CanvasOptions;
+    use crate::layout_store::LayoutStore;
+    use crate::shell::Shell;
+    use gpui_kit::component::Root;
+    use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+    use graft_core::{Config, LocalEngine};
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("graft-publish-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("ui")).unwrap();
+            Dir(dir)
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn shell<'a>(
+        dir: &Path,
+        engine: Arc<LocalEngine>,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<Shell>, &'a mut VisualTestContext) {
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+            crate::actions::install(cx);
+            crate::mounts::install(cx);
+        });
+        let mut shell = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, events) = async_channel::unbounded();
+            let bridge = cx.new(|cx| EngineBridge::new(Some(engine), Some(events), cx));
+            let view = cx.new(|cx| {
+                Shell::new(
+                    bridge,
+                    LayoutStore::in_data_dir(dir),
+                    CanvasOptions::default(),
+                    window,
+                    cx,
+                )
+            });
+            shell = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        cx.run_until_parked();
+        (shell.unwrap(), cx)
+    }
+
+    /// A workflow with an HTTP request to a made-up site (nothing is ever sent: only the question is tested).
+    fn workflow(id: &str, url: &str) -> String {
+        serde_json::json!({
+            "format": "graft.graph", "version": 1, "id": id,
+            "nodes": {"n1": {"type": "graft.std@1.0/HttpRequest", "inputs": {"url": {"value": url}}}}
+        })
+        .to_string()
+    }
+
+    #[gpui_kit::test]
+    fn a_workflow_from_a_file_asks_once_and_one_made_here_never(cx: &mut TestAppContext) {
+        let dir = Dir::new("ask");
+        let engine = LocalEngine::start(
+            Config {
+                data_dir: dir.0.join("data"),
+                outputs_dir: dir.0.join("out"),
+                ..Config::defaults()
+            },
+            true,
+        )
+        .unwrap();
+        let (shell, cx) = shell(&dir.0, engine.clone(), cx);
+        let open = |cx: &mut VisualTestContext, name: &str, text: String| {
+            let path = dir.0.join(name);
+            std::fs::write(&path, text).unwrap();
+            shell.update(cx, |s, cx| {
+                s.graph_do(cx, |c, cx| {
+                    c.open_workflow_path(path, cx);
+                })
+            });
+            cx.run_until_parked();
+        };
+        let gate =
+            |cx: &mut VisualTestContext| shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx));
+        let asking = |cx: &mut VisualTestContext| {
+            shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()))
+        };
+
+        // Someone else's workflow (a file this machine never saved): asked about, with the site.
+        open(
+            cx,
+            "theirs.graft",
+            workflow(
+                "0193c6a8-0000-7000-8000-000000000001",
+                "https://api.example.com/upload",
+            ),
+        );
+        assert!(gate(cx), "no question for a workflow from outside");
+        assert_eq!(asking(cx), Some(vec!["api.example.com".to_owned()]));
+        shell.update_in(cx, |s, window, cx| s.publish_cancel(window, cx));
+        assert!(asking(cx).is_none());
+        // Allowed once: no question again (a batch, a later run, another picture of it).
+        let doc = shell.read_with(cx, |s, cx| s.panels.graph().read(cx).current_workflow().0);
+        engine.publish_trust().allow(&doc);
+        assert!(!gate(cx) && !gate(cx));
+
+        // A workflow made on this machine never asks, and is remembered as made here.
+        engine
+            .publish_trust()
+            .made_here("0193c6a8-0000-7000-8000-000000000002");
+        open(
+            cx,
+            "mine.graft",
+            workflow(
+                "0193c6a8-0000-7000-8000-000000000002",
+                "https://api.example.com/upload",
+            ),
+        );
+        assert!(!gate(cx));
+        assert!(asking(cx).is_none());
+    }
+
+    /// What the rows editor saves: the rows text is the node's `fields` input as it was, and the wired values the
+    /// rows name get their inputs on the node in the same step.
+    #[gpui_kit::test]
+    fn saved_rows_set_the_fields_and_add_the_wired_value_inputs(cx: &mut TestAppContext) {
+        let dir = Dir::new("rows");
+        let engine = LocalEngine::start(
+            Config {
+                data_dir: dir.0.join("data"),
+                outputs_dir: dir.0.join("out"),
+                ..Config::defaults()
+            },
+            true,
+        )
+        .unwrap();
+        let (shell, cx) = shell(&dir.0, engine, cx);
+        let path = dir.0.join("rows.graft");
+        std::fs::write(
+            &path,
+            workflow(
+                "0193c6a8-0000-7000-8000-000000000003",
+                "https://api.example.com",
+            ),
+        )
+        .unwrap();
+        shell.update(cx, |s, cx| {
+            s.graph_do(cx, |c, cx| {
+                c.open_workflow_path(path, cx);
+            })
+        });
+        cx.run_until_parked();
+        let rows = r#"[{"name":"title","value":"{0}","kind":"text"},{"name":"tags","value":"{1}","kind":"list"},{"name":"on","value":"yes","kind":"yes-no"}]"#;
+        let target = crate::canvas::InputTarget {
+            node: "n1".into(),
+            port: "fields".into(),
+        };
+        shell.update(cx, |s, cx| {
+            s.graph_do(cx, |c, cx| c.apply_fields(&target, rows.to_owned(), cx))
+        });
+        cx.run_until_parked();
+        let doc = shell.read_with(cx, |s, cx| s.panels.graph().read(cx).active_graph());
+        let inputs = &doc.nodes.values().next().unwrap().inputs;
+        assert_eq!(
+            inputs.get(&graft_types::PortName::new("fields")),
+            Some(&graft_graph::Input::Const {
+                value: serde_json::Value::String(rows.to_owned())
+            })
+        );
+        assert!(
+            inputs.contains_key(&graft_types::PortName::new("values.0"))
+                && inputs.contains_key(&graft_types::PortName::new("values.1")),
+            "{inputs:?}"
+        );
+        assert!(!inputs.contains_key(&graft_types::PortName::new("values.2")));
+    }
+}

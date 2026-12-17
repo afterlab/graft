@@ -119,10 +119,10 @@ impl PublishTrust {
                 f.allowed.remove(&k);
             }
         }
-        if let Ok(text) = serde_json::to_vec_pretty(&f) {
-            if let Err(e) = graft_types::fs_util::write_atomic(&self.path, &text) {
-                tracing::warn!("could not save {}: {e}", self.path.display());
-            }
+        if let Ok(text) = serde_json::to_vec_pretty(&f)
+            && let Err(e) = graft_types::fs_util::write_atomic(&self.path, &text)
+        {
+            tracing::warn!("could not save {}: {e}", self.path.display());
         }
     }
 
@@ -157,7 +157,7 @@ impl PublishTrust {
             return Vec::new();
         }
         let f = self.read();
-        if !f.foreign.iter().any(|i| *i == doc.id) {
+        if !f.foreign.contains(&doc.id) {
             return Vec::new();
         }
         let allowed = f.allowed.get(&doc.id);
@@ -173,7 +173,7 @@ impl PublishTrust {
         let ask = self.to_ask(doc);
         if ask.is_empty() && !sites_of(doc).is_empty() {
             let f = self.read();
-            if !f.foreign.iter().any(|i| *i == doc.id) {
+            if !f.foreign.contains(&doc.id) {
                 self.made_here(&doc.id);
             }
         }
