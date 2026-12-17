@@ -173,11 +173,15 @@ impl Render for MediaHost {
         let width = self.width();
         let mut root = div()
             .id("media-host")
+            .debug_selector(|| "media-host".into())
             .flex_none()
             .w(theme::rem_of(width))
             .flex()
             .flex_col()
             .child(self.body_element(width, cx));
+        if let Some(stage) = self.dock_stage() {
+            root = root.h(theme::rem_of(stage + self.strip_height()));
+        }
         if let Some(strip) = self.strip(cx) {
             root = root.child(strip);
         }

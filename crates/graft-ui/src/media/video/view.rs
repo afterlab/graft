@@ -214,7 +214,7 @@ impl VideoPlayer {
             )
     }
 
-    fn buttons(&self, cx: &mut Context<Self>) -> Div {
+    fn buttons(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let playing = matches!(self.state, PlayerState::Playing | PlayerState::Queued);
         let (glyph, ink) = if playing {
             (Icon::Pause, tk::ColorRole::OnAccent)
@@ -228,6 +228,7 @@ impl VideoPlayer {
             .shown_index()
             .filter(|_| roomy)
             .map_or_else(String::new, |i| format!("#{i}"));
+        let extra = self.extra.clone().map(|f| f(window, cx));
         div()
             .w_full()
             .flex()
@@ -292,6 +293,7 @@ impl VideoPlayer {
                         p.set_looping(looping, cx);
                     })),
             )
+            .children(extra)
     }
 }
 
@@ -299,23 +301,41 @@ impl Render for VideoPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window);
         let width = self.layout.width;
-        div()
+        let controls = div()
+            .debug_selector(|| "video-controls".into())
+            .w_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(theme::rem_space(tk::Space::Xs))
+            .px(theme::rem_space(tk::Space::Xs))
+            .py(theme::rem_space(tk::Space::Xs))
+            .child(self.scrub_bar(cx))
+            .child(self.buttons(window, cx));
+        let picture = self.picture(width, cx).debug_selector(|| "video-frame".into());
+        let root = div()
             .flex_none()
             .w(theme::rem_of(width))
             .flex()
             .flex_col()
-            .bg(theme::color(tk::ColorRole::SurfaceSunken))
-            .child(self.picture(width, cx))
-            .child(
+            .bg(theme::color(tk::ColorRole::SurfaceSunken));
+        match self.layout.stage {
+            // In a panel: the picture centred on black in what the transport leaves, the transport on the bottom edge.
+            Some(height) => root.h(theme::rem_of(height)).child(
                 div()
+                    .debug_selector(|| "video-picture".into())
                     .w_full()
+                    .flex_1()
+                    .min_h_0()
                     .flex()
-                    .flex_col()
-                    .gap(theme::rem_space(tk::Space::Xs))
-                    .px(theme::rem_space(tk::Space::Xs))
-                    .py(theme::rem_space(tk::Space::Xs))
-                    .child(self.scrub_bar(cx))
-                    .child(self.buttons(cx)),
-            )
+                    .items_center()
+                    .justify_center()
+                    .overflow_hidden()
+                    .bg(theme::color(tk::ColorRole::CanvasBlack))
+                    .child(picture),
+            ),
+            None => root.child(picture),
+        }
+        .child(controls)
     }
 }

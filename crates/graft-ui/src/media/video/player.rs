@@ -69,6 +69,8 @@ pub struct VideoPlayer {
     pub(super) layout: PlayerLayout,
     pub(super) scrub_bounds: crate::media::widgets::ScrubBounds,
     pub(super) overlay: Option<PictureOverlay>,
+    /// Put at the end of the button row (a panel's own button).
+    pub(super) extra: Option<crate::media::RowExtra>,
     /// The picture's bounds from the last paint and the pointer over it, for the overlay.
     pub(super) picture_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(super) hover: Option<Point<Pixels>>,
@@ -116,6 +118,7 @@ impl VideoPlayer {
             layout,
             scrub_bounds: Default::default(),
             overlay: None,
+            extra: None,
             picture_bounds: Rc::new(Cell::new(Bounds::default())),
             hover: None,
             device_width: (layout.width * layout.zoom).round().max(1.0) as u32,
@@ -155,6 +158,14 @@ impl VideoPlayer {
         if !same {
             self.overlay = overlay;
             self.hover = None;
+            cx.notify();
+        }
+    }
+
+    /// An element for the end of the button row (`None` removes it).
+    pub fn set_row_extra(&mut self, extra: Option<crate::media::RowExtra>, cx: &mut Context<Self>) {
+        if !crate::media::widgets::same_extra(&self.extra, &extra) {
+            self.extra = extra;
             cx.notify();
         }
     }

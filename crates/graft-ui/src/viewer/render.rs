@@ -29,6 +29,28 @@ const COMPACT_PANEL_WIDTHS: f32 = 2.2;
 /// How far from the divider a double click still counts as on it.
 const DIVIDER_GRAB: f32 = 6.0;
 
+/// The "More actions" button at the end of a clip's or sound's control row in the viewer (for every
+/// other output it sits in the row under the view). One closure for the life of the panel.
+pub(super) fn more_in_player(panel: WeakEntity<OutputsPanel>) -> crate::media::RowExtra {
+    std::rc::Rc::new(move |_, _| {
+        let panel = panel.clone();
+        crate::media::widgets::button("output-more", false)
+            .child(crate::icons::icon_rem(Icon::MoreVertical, tk::Size::IconSmall, tk::ColorRole::Muted))
+            .aria_label("More actions")
+            .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
+            .on_click(move |e: &ClickEvent, window, cx| {
+                panel
+                    .update(cx, |this, cx| {
+                        if let Some(id) = this.a {
+                            popup::open(this.menu(id, cx), e.position(), window, cx);
+                        }
+                    })
+                    .ok();
+            })
+            .into_any_element()
+    })
+}
+
 impl OutputsPanel {
     /// The region header: Show in Folder, and the "..." menu with what is about the whole list.
     pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
@@ -271,10 +293,15 @@ impl OutputsPanel {
         cx.notify();
     }
 
-    /// The row under the view: the zoom controls of a picture, and the output's menu.
+    /// The row under the view: the zoom controls of a picture, and the output's menu. A single clip or
+    /// sound has none: its menu sits at the end of the player's control row.
     fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
+        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio) && !item.viewable();
+        if player && self.mode == ViewMode::Single && self.b.is_none() && item.problem.is_none() {
+            return None;
+        }
         let mut row = div()
             .w_full()
             .flex_none()

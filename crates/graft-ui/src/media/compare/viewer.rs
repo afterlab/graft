@@ -176,6 +176,7 @@ impl CompareView {
                 .max(graft_tokens::size(graft_tokens::Size::NodeControl)),
             zoom: self.layout.zoom,
             fill: self.layout.fill,
+            stage: None,
         }
     }
 
