@@ -17,6 +17,7 @@ use graft_graph::{EditOp, Input, Transaction};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, FileKind, MediaSpec, Value, WidgetKind};
 use super::runinfo::{AudioStream, RunLog};
 use super::rows;
@@ -317,15 +318,18 @@ impl CanvasView {
         if [&types.gain, &types.list, &types.mix].iter().any(|t| catalog.resolve(t).is_none()) {
             return self.notice("The mix needs the Gain and Mix audio list nodes (graft.media) and Make list (graft.std)");
         }
-        let (id, at, step) = {
+        let (id, at, step, width, existing) = {
             let graph = self.shared.graph.borrow();
             let Some(node) = graph.nodes.get(ix as usize) else { return };
             let gap = graft_tokens::space(graft_tokens::Space::L) * 2.0;
-            (graft_types::NodeId::new(node.id.as_ref()), [node.pos.x + node.width + gap, node.pos.y], node.width + gap)
+            let existing: Vec<[f32; 4]> = graph.nodes.iter().map(geometry::node_bounds).map(|b| [b.origin.x, b.origin.y, b.size.width, b.size.height]).collect();
+            (graft_types::NodeId::new(node.id.as_ref()), [node.pos.x + node.width + gap, node.pos.y], node.width + gap, node.width, existing)
         };
+        // The new nodes go clear of the ones already there, not on top of them.
+        let at = self.placed(stems::clear_origin(&existing, at, mix, step, width));
         let doc = self.editor.doc();
         let scope = self.editor.scope().clone();
-        match stems::apply_ops(&doc, &scope, &id, mix, [self.placed(at)[0], self.placed(at)[1]], step, &types) {
+        match stems::apply_ops(&doc, &scope, &id, mix, at, step, &types) {
             Ok(ops) => {
                 self.log(format_args!("apply stems {id}: {} stems", mix.len()));
                 self.transact(Transaction { ops, label: Some("Apply stem mix".into()), coalesce: None }, cx);
