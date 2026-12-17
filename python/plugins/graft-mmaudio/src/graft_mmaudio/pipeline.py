@@ -7,7 +7,6 @@ per second squashed to 384 px, the Synchformer sees 25 frames per second with th
 from __future__ import annotations
 
 import dataclasses
-import math
 from collections.abc import Callable
 
 import torch
@@ -27,16 +26,32 @@ def sequence(base: SequenceConfig, duration: float) -> SequenceConfig:
     return dataclasses.replace(base, duration=float(duration))
 
 
+def pick_indices(n: int, fps: float, rate: float, count: int) -> list[int]:
+    """For each of `count` output times at `rate` per second, the first of `n` source frames (frame j at j / fps s) at or after it,
+    as the reference reads a video file (mmaudio/data/av_utils.py read_frames); past the clip's last frame, the last frame.
+    The output times are summed in steps of 1 / rate in float64 as the reference does, so where a sum lands just past a frame's
+    time (at 1 s, 2 s, ... of a 24 fps clip read at 25 per second) the next frame is taken, as there."""
+    last, idx, t, j = n - 1, [], 0.0, 0
+    step = 1.0 / rate
+    for _ in range(count):
+        while j < last and j / fps < t:
+            j += 1
+        idx.append(j)
+        t += step
+    return idx
+
+
 def pick_frames(frames: torch.Tensor, fps: float, rate: float, count: int) -> torch.Tensor:
-    """`count` frames at `rate` per second from a clip at `fps`: for each output time the first source frame at or after it, as
-    the reference reads a video file (mmaudio/data/av_utils.py read_frames); past the clip's last frame, the last frame."""
-    last = frames.shape[0] - 1
-    idx = [min(last, int(math.ceil(i * fps / rate - 1e-6))) for i in range(count)]
-    return frames[idx]
+    """`count` frames at `rate` per second from a clip at `fps` (`pick_indices`)."""
+    return frames[pick_indices(frames.shape[0], fps, rate, count)]
 
 
 def _resize(x: torch.Tensor, size: tuple[int, int]) -> torch.Tensor:
-    return F.interpolate(x, size=size, mode="bicubic", align_corners=False, antialias=True).clamp_(0.0, 1.0)
+    """Bicubic with antialias on 8-bit frames, as the reference resizes the uint8 frames it reads (torchvision's Resize on a uint8
+    tensor; torch's uint8 kernel runs on the CPU): the same frames give the same pixels. Float frames are rounded to 8 bits first."""
+    u = (x.detach().to("cpu", torch.float32).clamp(0.0, 1.0) * 255.0).round_().to(torch.uint8).contiguous(memory_format=torch.channels_last)
+    y = F.interpolate(u, size=size, mode="bicubic", align_corners=False, antialias=True)
+    return (y.float() / 255.0).contiguous().to(x.device)
 
 
 def clip_input(frames: torch.Tensor, fps: float, seq: SequenceConfig) -> torch.Tensor:
@@ -48,15 +63,25 @@ def clip_input(frames: torch.Tensor, fps: float, seq: SequenceConfig) -> torch.T
     return (x - mean) / std
 
 
+def sync_size(h: int, w: int) -> tuple[int, int]:
+    """The short side to 224 and the long side to int(224 * long / short), as torchvision's Resize(224) the reference uses."""
+    if h <= w:
+        return SYNC_SIZE, int(SYNC_SIZE * w / h)
+    return int(SYNC_SIZE * h / w), SYNC_SIZE
+
+
+def sync_crop(h: int, w: int) -> tuple[int, int]:
+    """Top and left of the 224 x 224 centre crop, rounded as torchvision's CenterCrop (round half to even: 640 x 352 resized
+    to 407 x 224 is cropped from column 92, not 91)."""
+    return int(round((h - SYNC_SIZE) / 2.0)), int(round((w - SYNC_SIZE) / 2.0))
+
+
 def sync_input(frames: torch.Tensor, fps: float, seq: SequenceConfig) -> torch.Tensor:
     """[T, 3, 224, 224] frames in -1..1: `duration * 25` frames at 25 fps, short side to 224, centre crop."""
     count = int(seq.duration * seq.sync_frame_rate)
     x = pick_frames(frames, fps, seq.sync_frame_rate, count).permute(0, 3, 1, 2).float()
-    h, w = x.shape[-2:]
-    scale = SYNC_SIZE / min(h, w)
-    x = _resize(x, (max(SYNC_SIZE, round(h * scale)), max(SYNC_SIZE, round(w * scale))))
-    h, w = x.shape[-2:]
-    top, left = (h - SYNC_SIZE) // 2, (w - SYNC_SIZE) // 2
+    x = _resize(x, sync_size(*x.shape[-2:]))
+    top, left = sync_crop(*x.shape[-2:])
     x = x[..., top : top + SYNC_SIZE, left : left + SYNC_SIZE]
     return (x - 0.5) / 0.5
 
