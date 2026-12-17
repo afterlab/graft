@@ -91,7 +91,13 @@ def run(tmp: Path) -> None:
     cx, sx = pl.clip_input(fr, 4.0, clip_seq), pl.sync_input(fr, 4.0, clip_seq)
     check(tuple(cx.shape) == (20, 3, 384, 384) and tuple(sx.shape) == (62, 3, 224, 224), "frame preparation shapes (20 CLIP frames, 62 sync frames)")
     check(float(sx.min()) >= -1.0 and float(sx.max()) <= 1.0 and bool(torch.isfinite(cx).all()), "frame values in range")
-    check(pl.pick_frames(torch.arange(10.0).view(10, 1, 1, 1), 4.0, 8.0, 6).flatten().tolist() == [0, 0, 1, 1, 2, 2], "frames picked by time (8 per second from 4 fps)")
+    # the reference's read_frames: for each output time the first source frame at or after it
+    check(pl.pick_frames(torch.arange(10.0).view(10, 1, 1, 1), 4.0, 8.0, 6).flatten().tolist() == [0, 1, 1, 2, 2, 3], "frames picked by time (8 per second from 4 fps)")
+    p25 = pl.pick_frames(torch.arange(121.0).view(121, 1, 1, 1), 24.0, 25.0, 126).flatten().tolist()
+    want = [min(120, -(-k * 24 // 25)) for k in range(126)]  # ceil(k * 24 / 25) in integers
+    check(p25 == want and p25[:3] == [0, 1, 2] and p25[25] == 24 and p25[-1] == 120, "25 per second from a 24 fps clip: first frame at or after each time")
+    check(pl.pick_frames(torch.arange(8.0).view(8, 1, 1, 1), 1.0, 25.0, 30).flatten().tolist() == [0] + [1] * 25 + [2] * 4,
+          "stills at 1 fps: a still shows from its own time on")
 
     # tiny flow transformers: both layouts through detect, build, load and a seeded sample
     for mode, v2 in (("16k", False), ("44k", True)):
