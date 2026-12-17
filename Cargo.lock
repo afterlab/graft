@@ -3691,6 +3691,7 @@ dependencies = [
  "graft-engine",
  "graft-graph",
  "graft-protocol",
+ "graft-publish",
  "graft-registry",
  "graft-std",
  "graft-types",
@@ -3803,6 +3804,26 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "graft-publish"
+version = "0.1.0-alpha.5"
+dependencies = [
+ "graft-compile",
+ "graft-engine",
+ "graft-graph",
+ "graft-protocol",
+ "graft-registry",
+ "graft-std",
+ "graft-types",
+ "graft-workers",
+ "image",
+ "png",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "ureq",
 ]
 
 [[package]]

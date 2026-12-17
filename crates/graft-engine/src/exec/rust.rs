@@ -213,11 +213,19 @@ pub(crate) async fn run(
     .await
     .map_err(|e| Fail::error(path, "internal", format!("Rust node panicked: {e}")))?;
     match res {
+        // A never-cached node's constant outputs are identified by their content (a Variable's text, an
+        // answer), not by its run: the same value is the same input downstream in every run, so the effects
+        // ledger recognises an upload that already succeeded.
         Ok(outs) => Ok(outs
             .into_iter()
-            .map(|(p, r)| {
-                let id = sub_ident(&ident, p.as_str(), 0);
-                (p, from_rvalue(r, &table, id))
+            .map(|(p, r)| match r {
+                RValue::Const(c) if n.spec.cache == graft_types::CachePolicy::None => {
+                    (p, Value::constant(c))
+                }
+                r => {
+                    let id = sub_ident(&ident, p.as_str(), 0);
+                    (p, from_rvalue(r, &table, id))
+                }
             })
             .collect()),
         Err(NodeError::Cancelled) => Err(Fail::Cancelled),
