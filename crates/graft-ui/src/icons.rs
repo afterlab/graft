@@ -83,6 +83,7 @@ icons! {
     Star => "star",
     Frame => "browser",
     Shield => "shield",
+    Waveform => "waveform",
 }
 
 impl Icon {
