@@ -53,10 +53,10 @@ mod tests {
         );
         assert_eq!(lookup(&doc, "data.0.n").map(as_text).as_deref(), Some("2"));
         assert_eq!(lookup(&doc, "ok").map(as_text).as_deref(), Some("true"));
-        assert_eq!(
-            lookup(&doc, "data.0").map(as_text).as_deref(),
-            Some(r#"{"n":2,"url":"https://x/1.png"}"#)
-        );
+        // Objects come out as JSON (key order follows serde_json's features, so compare values).
+        let item: serde_json::Value =
+            serde_json::from_str(&lookup(&doc, "data.0").map(as_text).unwrap()).unwrap();
+        assert_eq!(item, json!({"url": "https://x/1.png", "n": 2}));
         assert_eq!(
             lookup(&doc, "deviationId").map(as_text).as_deref(),
             Some("d1")
@@ -64,6 +64,6 @@ mod tests {
         assert!(lookup(&doc, "data.1.url").is_none());
         assert!(lookup(&doc, "data.x").is_none());
         assert!(lookup(&doc, "missing").is_none());
-        assert_eq!(lookup(&doc, "").map(as_text), Some(doc.to_string()));
+        assert_eq!(lookup(&doc, ""), Some(&doc));
     }
 }
