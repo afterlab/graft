@@ -61,7 +61,7 @@ pub(crate) fn nodes() -> Vec<Value> {
         vec![text(
             "name",
             "",
-            json!({"const_only": true, "widget": {"text": {}}, "description": "The variable's NAME, as in Preferences > Variables (ISEKAI_URL, ISEKAI_KEY)."}),
+            json!({"const_only": true, "widget": {"variable": {}}, "description": "The variable's NAME, as in Preferences > Variables (ISEKAI_URL, ISEKAI_KEY)."}),
         )],
         vec![
             with(output("text", "String"), json!({"label": "Text"})),
@@ -128,7 +128,7 @@ pub(crate) fn nodes() -> Vec<Value> {
             text(
                 "fields",
                 "[]",
-                json!({"constraints": {"multiline": true}, "description": "The rows: [{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]. kind text, yes-no (true / false) or list (\"a, b, c\" becomes [\"a\",\"b\",\"c\"]). A value {0} takes the wired value 0."}),
+                json!({"widget": {"fields": {}}, "description": "The rows: [{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]. kind text, yes-no (true / false) or list (\"a, b, c\" becomes [\"a\",\"b\",\"c\"]). A value {0} takes the wired value 0."}),
             ),
             with(
                 input("values", "String"),

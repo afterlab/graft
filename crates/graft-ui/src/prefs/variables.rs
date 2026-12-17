@@ -345,7 +345,7 @@ pub(super) fn field_hints() -> [(Field, &'static str); 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{ask_to_add, import_env, sites_of, take_asked};
     use graft_core::variables::{MemorySecrets, Variables};
     use std::sync::Arc;
 

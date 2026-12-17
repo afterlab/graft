@@ -35,15 +35,24 @@ pub struct PublishTrust {
 pub fn sites_of(doc: &GraphDoc) -> Vec<String> {
     let all = |sub: Option<&graft_graph::Subgraph>| -> Vec<(String, graft_graph::Node)> {
         match sub {
-            None => doc.nodes.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
-            Some(s) => s.nodes.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+            None => doc
+                .nodes
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+            Some(s) => s
+                .nodes
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
         }
     };
     let mut scopes = vec![all(None)];
     scopes.extend(doc.subgraphs.values().map(|s| all(Some(s))));
     let mut out = BTreeSet::new();
     for nodes in scopes {
-        let by_id: BTreeMap<&str, &graft_graph::Node> = nodes.iter().map(|(k, v)| (k.as_str(), v)).collect();
+        let by_id: BTreeMap<&str, &graft_graph::Node> =
+            nodes.iter().map(|(k, v)| (k.as_str(), v)).collect();
         for (_, node) in &nodes {
             let ty = node.ty.to_string();
             let port = if ty.ends_with("/HttpRequest") {
@@ -56,10 +65,15 @@ pub fn sites_of(doc: &GraphDoc) -> Vec<String> {
             out.insert(match node.inputs.get(&graft_types::PortName::new(port)) {
                 Some(Input::Const { value }) => host_of(value.as_str().unwrap_or("")),
                 Some(Input::Link { from }) => match by_id.get(from.node.to_string().as_str()) {
-                    Some(src) if src.ty.to_string().ends_with("/Variable") => match src.inputs.get(&graft_types::PortName::new("name")) {
-                        Some(Input::Const { value }) => format!("the address in variable {}", value.as_str().unwrap_or("?").trim()),
-                        _ => "an address chosen while it runs".to_owned(),
-                    },
+                    Some(src) if src.ty.to_string().ends_with("/Variable") => {
+                        match src.inputs.get(&graft_types::PortName::new("name")) {
+                            Some(Input::Const { value }) => format!(
+                                "the address in variable {}",
+                                value.as_str().unwrap_or("?").trim()
+                            ),
+                            _ => "an address chosen while it runs".to_owned(),
+                        }
+                    }
                     _ => "an address chosen while it runs".to_owned(),
                 },
                 None => host_of(""),
@@ -82,11 +96,16 @@ fn host_of(address: &str) -> String {
 
 impl PublishTrust {
     pub fn new(data_dir: &Path) -> Self {
-        Self { path: data_dir.join("publish-trust.json") }
+        Self {
+            path: data_dir.join("publish-trust.json"),
+        }
     }
 
     fn read(&self) -> File {
-        std::fs::read_to_string(&self.path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
     }
 
     fn write(&self, mut f: File) {
@@ -133,19 +152,41 @@ impl PublishTrust {
     /// The sites to ask about before running `doc`: none for a workflow made here, one without such nodes,
     /// or one whose sites were all allowed already.
     pub fn to_ask(&self, doc: &GraphDoc) -> Vec<String> {
+        let sites = sites_of(doc);
+        if sites.is_empty() {
+            return Vec::new();
+        }
         let f = self.read();
         if !f.foreign.iter().any(|i| *i == doc.id) {
             return Vec::new();
         }
-        let sites = sites_of(doc);
         let allowed = f.allowed.get(&doc.id);
-        sites.into_iter().filter(|s| !allowed.is_some_and(|a| a.contains(s))).collect()
+        sites
+            .into_iter()
+            .filter(|s| !allowed.is_some_and(|a| a.contains(s)))
+            .collect()
+    }
+
+    /// Before a Run from the window: the sites to ask about. A workflow nobody opened from outside is made here, so
+    /// it is remembered as such (a picture it makes and is opened from later never asks).
+    pub fn before_run(&self, doc: &GraphDoc) -> Vec<String> {
+        let ask = self.to_ask(doc);
+        if ask.is_empty() && !sites_of(doc).is_empty() {
+            let f = self.read();
+            if !f.foreign.iter().any(|i| *i == doc.id) {
+                self.made_here(&doc.id);
+            }
+        }
+        ask
     }
 
     /// The owner said Run: these sites of this workflow are allowed from now on.
     pub fn allow(&self, doc: &GraphDoc) {
         let mut f = self.read();
-        f.allowed.entry(doc.id.clone()).or_default().extend(sites_of(doc));
+        f.allowed
+            .entry(doc.id.clone())
+            .or_default()
+            .extend(sites_of(doc));
         self.write(f);
     }
 }
@@ -178,7 +219,13 @@ mod tests {
         let d = doc("wf-1", "https://api.example.com/up");
         t.opened(&d.id);
         let ask = t.to_ask(&d);
-        assert_eq!(ask, vec!["api.example.com".to_owned(), "the address in variable API_URL".to_owned()]);
+        assert_eq!(
+            ask,
+            vec![
+                "api.example.com".to_owned(),
+                "the address in variable API_URL".to_owned()
+            ]
+        );
         t.allow(&d);
         assert!(t.to_ask(&d).is_empty(), "asked twice");
         // Opened again (a picture, a batch, a later run): still allowed.

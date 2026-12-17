@@ -58,6 +58,7 @@ impl CanvasView {
             RowAct::Remove(s) => self.remove_at(s, window, cx),
             RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
             RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
+            RowAct::EditFields(key) => self.request_fields(key, cx),
             RowAct::Refresh => cx.notify(),
         }
     }
@@ -199,7 +200,7 @@ impl CanvasView {
         }
     }
 
-    fn node_title(&self, id: &str) -> SharedString {
+    pub(super) fn node_title(&self, id: &str) -> SharedString {
         let graph = self.shared.graph.borrow();
         graph.find(id).map(|ix| graph.nodes[ix as usize].title.clone()).unwrap_or_default()
     }

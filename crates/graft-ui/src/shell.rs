@@ -31,6 +31,7 @@ mod focus_tests;
 #[cfg(test)]
 mod layout_tests;
 mod picker;
+pub(crate) mod publish;
 mod status;
 #[cfg(test)]
 mod tab_tests;
@@ -94,6 +95,13 @@ pub struct Shell {
     /// Outputs has not been shown yet: it opens by itself at the first output.
     pub(crate) outputs_waiting: bool,
     _picker_subscription: Option<Subscription>,
+    /// The rows editor of an HTTP request's fields, while it is open.
+    pub(crate) fields_editor: Option<Entity<crate::fields_editor::FieldsEditor>>,
+    _fields_subscription: Option<Subscription>,
+    /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
+    pub(crate) publish_ask: Option<publish::PublishAsk>,
+    /// The question was just opened: the next draw gives it the keyboard.
+    publish_focus: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -196,6 +204,12 @@ impl Shell {
             }),
         ];
         let mut subscriptions = subscriptions;
+        // Back from Preferences: the Variable nodes' list and chips read the saved variables again.
+        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.graph_do(cx, |c, cx| c.refresh_variables(cx));
+            }
+        }));
         // What had the keyboard is gone (a field of a card of another graph, a closed screen): it goes back to
         // the canvas, so shortcuts work without a click first. Under an open dialog it stays with the window.
         subscriptions.push(
@@ -266,6 +280,10 @@ impl Shell {
             picker: None,
             bottom_waiting: None,
             _picker_subscription: None,
+            fields_editor: None,
+            _fields_subscription: None,
+            publish_ask: None,
+            publish_focus: false,
             _subscriptions: subscriptions,
         };
         // The floating Run widget lives in the canvas, which places it in its dock.
@@ -464,6 +482,8 @@ impl Shell {
             || self.plugins_window.is_some()
             || self.plugin_prompt.is_some()
             || self.unsaved.is_some()
+            || self.fields_editor.is_some()
+            || self.publish_ask.is_some()
             || self.switcher.is_some()
             || self.setup.read(cx).is_open()
     }
@@ -524,6 +544,9 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.publish_focus) {
+            window.focus(&self.focus, cx);
+        }
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
             cx.defer_in(window, move |this, window, cx| {
@@ -595,6 +618,8 @@ impl Render for Shell {
                 // window, the interface dialog, else the About box.
                 if this.close_switcher(window, cx)
                     || this.unsaved_cancel(window, cx)
+                    || this.publish_cancel(window, cx)
+                    || this.close_fields_editor(window, cx)
                     || this.memory_close(cx)
                 {
                     // closed the switcher, the question or the card
@@ -788,6 +813,8 @@ impl Render for Shell {
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))
             .children(self.unsaved_dialog(cx))
+            .children(self.fields_editor.clone())
+            .children(self.publish_dialog(cx))
             .children(crate::popup::overlay(cx))
     }
 }

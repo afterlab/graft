@@ -103,6 +103,9 @@ impl Shell {
                 window,
                 cx,
             ),
+            CanvasEvent::EditFields { target, node, text } => {
+                self.open_fields_editor(target.clone(), node.clone(), text.clone(), window, cx)
+            }
             CanvasEvent::ModelInfo { model } => self.show_model_info(model, window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self
                 .bridge

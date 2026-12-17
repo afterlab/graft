@@ -30,6 +30,7 @@ mod diagnostics;
 mod display;
 mod docops;
 mod editor;
+mod fields_editor;
 mod file_dialog;
 mod folders;
 mod frame;

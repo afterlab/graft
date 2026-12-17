@@ -220,8 +220,17 @@ impl QueuePanel {
         // "ISEKAI_KEY is not set": the way to Preferences > Variables with that name ready to add.
         let add = graft_core::variables::not_set_name(&text).map(|name| {
             let name = name.to_owned();
-            text_button("error-add-variable", format!("Add {name} in Preferences…"), false, true).on_click(move |_, window, cx| {
-                window.dispatch_action(Box::new(crate::actions::AddVariable { name: name.clone() }), cx)
+            text_button(
+                "error-add-variable",
+                format!("Add {name} in Preferences…"),
+                false,
+                true,
+            )
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(
+                    Box::new(crate::actions::AddVariable { name: name.clone() }),
+                    cx,
+                )
             })
         });
         let copy =
