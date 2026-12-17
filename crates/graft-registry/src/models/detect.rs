@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 17;
+pub(crate) const DETECT_VERSION: u32 = 18;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -119,6 +119,14 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     "pickle in a stems folder named as a Demucs v4 release (<8 hex>-<8 hex>.th; never parsed here, read with an allow-listed unpickler)",
                 )
                 .arch("demucs"),
+                // The MMAudio flow transformers are released as pickles only (`mmaudio_small_16k.pth`, `mmaudio_large_44k_v2.pth`),
+                // read weights-only by the mmaudio pack; the name says the mode. Their companions in the same folder (audio VAE,
+                // vocoder, Synchformer, CLIP) stay unsupported, so the picker offers only the flow transformers.
+                ("mmaudio", _) if hint.name.as_deref().and_then(mmaudio_release_arch).is_some() => Detected::new(
+                    "mmaudio",
+                    "pickle in an mmaudio folder named as an MMAudio flow transformer release (mmaudio_<size>_<16k|44k>[_v2].pth; never parsed here, read weights-only)",
+                )
+                .arch(hint.name.as_deref().and_then(mmaudio_release_arch).unwrap_or_default()),
                 // SD 1.x full T2I-Adapters (the releases are pickles only), read weights-only by the control plugin
                 ("controlnet", Some("t2i_adapter")) => Detected::new(
                     "controlnet",
@@ -145,7 +153,7 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     return d;
                 }
                 _ => d.unsupported(
-                    "pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision nor an InstantID adapter in identity (never parsed)",
+                    "pickle file outside the detector, SAM, upscale, annotator and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Demucs v4 release in stems nor an MMAudio flow transformer in mmaudio (never parsed)",
                 ),
             }
         }
@@ -186,6 +194,21 @@ fn is_demucs_release(name: &str) -> bool {
     name.strip_suffix(".th")
         .and_then(|stem| stem.split_once('-'))
         .is_some_and(|(sig, sum)| hex8(sig) && hex8(sum))
+}
+
+/// The arch of an MMAudio flow transformer release by the lower-cased file name: `mmaudio_<size>_16k.pth` is
+/// `mmaudio_16k`, `mmaudio_<size>_44k[_v2].pth` is `mmaudio_44k`. The companions (`v1-16.pth`, `best_netG.pt`, ...) are neither.
+fn mmaudio_release_arch(name: &str) -> Option<&'static str> {
+    let stem = name
+        .strip_suffix(".pth")
+        .or_else(|| name.strip_suffix(".pt"))?;
+    let mut parts = stem.strip_prefix("mmaudio_")?.split('_');
+    let _size = parts.next().filter(|s| !s.is_empty())?;
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some("16k"), None | Some("v2"), None) => Some("mmaudio_16k"),
+        (Some("44k"), None | Some("v2"), None) => Some("mmaudio_44k"),
+        _ => None,
+    }
 }
 
 /// Whether the tensor names are an adapter's (LoRA, LoKr, LoHa or weight differences).
@@ -592,6 +615,47 @@ mod pickle_tests {
             );
         }
         assert_eq!(FileFormat::from_extension("th"), Some(FileFormat::Pickle));
+    }
+
+    /// The MMAudio flow transformer releases in an mmaudio folder take their arch from the name; the companion pickles
+    /// next to them (audio VAE, vocoder, Synchformer, CLIP) and a release outside mmaudio stay unsupported.
+    #[test]
+    fn mmaudio_releases_in_an_mmaudio_folder_are_mmaudio() {
+        for (path, arch) in [
+            ("mmaudio/mmaudio_small_16k.pth", "mmaudio_16k"),
+            ("mmaudio/mmaudio_small_44k.pth", "mmaudio_44k"),
+            ("mmaudio/mmaudio_medium_44k.pth", "mmaudio_44k"),
+            ("mmaudio/mmaudio_large_44k_v2.pth", "mmaudio_44k"),
+        ] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert_eq!(d.kind.as_str(), "mmaudio", "{path}");
+            assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some(arch), "{path}");
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        for path in [
+            "mmaudio/v1-16.pth",
+            "mmaudio/v1-44.pth",
+            "mmaudio/best_netG.pt",
+            "mmaudio/synchformer_state_dict.pth",
+            "mmaudio/open_clip_pytorch_model.bin",
+            "mmaudio/bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt",
+            "mmaudio/mmaudio_small_32k.pth",
+            "upscale/mmaudio_small_16k.pth",
+        ] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert!(
+                d.arch.is_none() && (d.kind.as_str() != "mmaudio" || d.unsupported.is_some()),
+                "{path}: {d:?}"
+            );
+        }
     }
 
     fn entry(path: &str) -> ModelEntry {
