@@ -42,6 +42,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("whisper", "Whisper"),
     ("yue2", "YuE2"),
     ("zimage", "Z-Image"),
+    ("publish", "Publishing"),
     ("image", TOOLS),
     ("video", TOOLS),
     ("media", TOOLS),
@@ -162,7 +163,9 @@ mod tests {
                     .strip_prefix(*name)
                     .is_some_and(|r| r.starts_with(' '))
             };
-            if ![TOOLS, TECHNICAL_TESTS, OTHER].contains(&group) && !names.iter().any(starts) {
+            if ![TOOLS, TECHNICAL_TESTS, OTHER, "Publishing"].contains(&group)
+                && !names.iter().any(starts)
+            {
                 wrong.push(format!("{title:?} does not start with one of {names:?}"));
             }
             if ["img2img", "fp8", "safetensors", "Q4_"]

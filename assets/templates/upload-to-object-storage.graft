@@ -1,0 +1,118 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b02",
+  "meta": {
+    "title": "Upload to object storage",
+    "description": "Puts a picture into an S3-compatible bucket (Cloudflare R2, AWS S3, SeaweedFS, MinIO) with a signed request. Set S3_ENDPOINT (https://s3.example.com), S3_ACCESS_KEY and S3_SECRET_KEY in Preferences > Variables first; the two keys are secrets whose Only send to is the endpoint's host.",
+    "tags": [
+      "publish",
+      "storage",
+      "s3",
+      "starter"
+    ]
+  },
+  "nodes": {
+    "n_ep": {
+      "type": "graft.std@1.0/Variable",
+      "title": "Endpoint",
+      "inputs": {
+        "name": {
+          "value": "S3_ENDPOINT"
+        }
+      }
+    },
+    "n_ak": {
+      "type": "graft.std@1.0/Variable",
+      "title": "Access key",
+      "inputs": {
+        "name": {
+          "value": "S3_ACCESS_KEY"
+        }
+      }
+    },
+    "n_sk": {
+      "type": "graft.std@1.0/Variable",
+      "title": "Secret key",
+      "inputs": {
+        "name": {
+          "value": "S3_SECRET_KEY"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.std@1.0/UploadObjectStorage",
+      "title": "Upload the picture",
+      "inputs": {
+        "endpoint": {
+          "from": "n_ep:text"
+        },
+        "region": {
+          "value": "auto"
+        },
+        "bucket": {
+          "value": "my-bucket"
+        },
+        "access_key": {
+          "from": "n_ak:secret"
+        },
+        "secret_key": {
+          "from": "n_sk:secret"
+        },
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        },
+        "name": {
+          "value": "{date}/{filename}"
+        }
+      }
+    },
+    "n_addr": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Where it is",
+      "inputs": {
+        "text": {
+          "from": "n_up:address"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ep": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_ak": {
+          "pos": [
+            0,
+            260
+          ]
+        },
+        "n_sk": {
+          "pos": [
+            0,
+            520
+          ]
+        },
+        "n_up": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_addr": {
+          "pos": [
+            800,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

@@ -227,6 +227,11 @@ impl LocalEngine {
         crate::Variables::for_config(&self.config)
     }
 
+    /// Which workflows from someone else may contact their sites (asked once before the first run).
+    pub fn publish_trust(&self) -> crate::PublishTrust {
+        crate::PublishTrust::new(&self.config.data_dir)
+    }
+
     /// The state of every planned worker environment (Ready, Missing, Outdated, Disabled, …).
     pub fn environments(&self) -> Vec<EnvInfo> {
         self.runtime.workers.envs.status()

@@ -157,6 +157,11 @@ pub enum WidgetKind {
     Lyrics { max_chars: Option<u32>, max_tokens: Option<u32> },
     /// A music caption form whose value is the composed caption text.
     Caption,
+    /// The name of a saved variable (Preferences > Variables): a field, a list of the saved names with whether each is a
+    /// secret, and the way to add one that is not saved yet.
+    Variable,
+    /// HTTP request's fields: the rows as JSON text, shown as a summary with the button that opens the rows editor.
+    Fields,
     /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
     /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
     /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
@@ -189,6 +194,8 @@ impl WidgetKind {
             WidgetKind::Lyrics { .. } => "lyrics",
             WidgetKind::Caption => "caption",
             WidgetKind::Rows { .. } => "rows",
+            WidgetKind::Variable => "variable",
+            WidgetKind::Fields => "fields",
         }
     }
 }

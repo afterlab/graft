@@ -469,6 +469,7 @@ impl CanvasView {
             Ok(doc) => {
                 self.flows.last_dir = path.parent().map(Path::to_path_buf);
                 cx.emit(CanvasEvent::PathUsed { path: path.clone(), title: doc.meta.title.clone() });
+                self.flag_outside(&doc);
                 self.open_workflow(doc, Some(path), cx);
                 true
             }
@@ -609,6 +610,10 @@ impl CanvasView {
             return self.write_uid(uid, path, cx);
         }
         editor.with(|s| s.mark_saved(path.clone()));
+        // Saved here: it is this machine's own workflow now.
+        if let Some(engine) = &self.engine {
+            engine.publish_trust().made_here(&editor.doc().id);
+        }
         self.keep_preview(uid, cx);
         self.flows.last_dir = path.parent().map(Path::to_path_buf);
         self.log(format_args!("saved {}", path.display()));

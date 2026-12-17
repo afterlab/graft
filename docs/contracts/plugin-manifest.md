@@ -101,6 +101,7 @@ increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: t
 `pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
 `bbox {image_port, single}` and `points {image_port}` (on `String`: boxes or points in 0..1 drawn over the image
 `image_port` holds), `crop {image_port}` (on the `x` input of a node with `x`, `y`, `width`, `height` Int inputs),
+`variable {}` (on the `String` input `name` of the Variable node: a field with the list of the variables saved in Preferences > Variables and a chip that says whether the name is a secret), `fields {}` (on a `String` of JSON rows `[{"name", "value", "kind"}]`, HTTP request's fields: a summary and a rows editor; the stored text stays that JSON),
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,

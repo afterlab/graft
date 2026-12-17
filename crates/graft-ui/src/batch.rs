@@ -59,7 +59,7 @@ impl Shell {
 
     /// Run: queue the workflow on screen its Run count of times.
     pub(crate) fn run_graph(&mut self, cx: &mut Context<Self>) {
-        if !self.can_run(cx) {
+        if !self.can_run(cx) || self.publish_gate(crate::shell::publish::Resume::Run, cx) {
             return;
         }
         let count = self.run_count(cx);
@@ -76,6 +76,9 @@ impl Shell {
     pub(crate) fn run_to_selected(&mut self, cx: &mut Context<Self>) {
         if self.bridge.read(cx).engine().is_none() {
             self.tell("No engine is attached.", cx);
+            return;
+        }
+        if self.publish_gate(crate::shell::publish::Resume::RunToHere, cx) {
             return;
         }
         let targets = self.panels.graph().read(cx).run_targets();
@@ -95,7 +98,10 @@ impl Shell {
 
     /// Run > Run Until Cancelled: one run now, the next whenever the last one ends.
     pub(crate) fn run_until_cancelled(&mut self, cx: &mut Context<Self>) {
-        if self.until.is_some() || !self.can_run(cx) {
+        if self.until.is_some()
+            || !self.can_run(cx)
+            || self.publish_gate(crate::shell::publish::Resume::UntilCancelled, cx)
+        {
             return;
         }
         let uid = self.panels.graph().read(cx).active_uid();

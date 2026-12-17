@@ -84,6 +84,7 @@ again says so and has the button for it.
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
 | Plugins | What is installed, reloading |
 | Agents and Approvals | [Connecting an AI agent](mcp.md), what asks before it happens |
+| Variables | Addresses and keys the [publishing nodes](variables.md) read: plain values, secrets in the system keychain with the sites each may be sent to, a `.env` file to paste or import |
 | Network | Working offline, mirrors, the addresses Graft connects to |
 | Keyboard Shortcuts | Every shortcut, each can be changed |
 

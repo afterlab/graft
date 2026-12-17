@@ -22,6 +22,7 @@ pub mod kit;
 pub mod lyrics;
 pub(crate) mod number;
 pub mod pose;
+pub mod publish;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
@@ -123,6 +124,8 @@ pub enum RowAct {
     SocketMenu(Socket),
     /// Type the number of a slider or of a repeat-rows cell.
     EditNumber(number::Spot),
+    /// Open the rows editor of an HTTP request's fields.
+    EditFields(Key),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -145,6 +148,9 @@ pub struct RowActions {
     pub prompt: Rc<crate::canvas::prompt::Sources>,
     /// The number being typed, and where Tab stops.
     pub(crate) numbers: Rc<number::Numbers>,
+    /// The variables saved in Preferences > Variables (names, whether secret, whether set), as last read: what the
+    /// Variable node's list and chip show.
+    pub variables: Rc<RefCell<Vec<graft_core::VariableName>>>,
 }
 
 /// Everything one row's control needs.
@@ -173,9 +179,10 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Points { .. }
         | WidgetKind::Crop { .. }
         | WidgetKind::File { .. }
+        | WidgetKind::Variable
         | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields => false,
     }
 }
 
@@ -200,7 +207,7 @@ pub fn tall_text(kind: &WidgetKind, value: &Value) -> bool {
 
 /// Whether a row's text needs the field that keeps every character.
 fn wants_area(kind: &WidgetKind, value: &Value) -> bool {
-    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. });
+    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Variable);
     tall_text(kind, value) || (one_line && matches!(value, Value::Text(t) if has_breaks(t)))
 }
 
@@ -264,7 +271,7 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
         (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
-        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
+        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Variable) => {
             Value::Text(s.read(cx).value())
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {

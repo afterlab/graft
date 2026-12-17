@@ -3897,6 +3897,7 @@ dependencies = [
  "graft-core",
  "graft-engine",
  "graft-graph",
+ "graft-publish",
  "graft-registry",
  "graft-std",
  "graft-tokens",

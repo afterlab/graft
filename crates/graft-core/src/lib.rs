@@ -21,6 +21,7 @@ pub mod plugin_roots;
 pub mod plugins;
 pub mod policy;
 pub mod project;
+pub mod publish_trust;
 pub mod remembered;
 pub mod save_folders;
 pub mod sources;
@@ -44,6 +45,7 @@ pub(crate) use plugin_roots::builtin_pack_roots;
 pub use plugins::*;
 pub use policy::RunConsent;
 pub(crate) use policy::headless_decision;
+pub use publish_trust::PublishTrust;
 pub use remembered::subject_hash;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 

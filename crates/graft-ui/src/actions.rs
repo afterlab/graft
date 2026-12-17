@@ -164,6 +164,13 @@ pub struct ShowPreferences {
     pub page: crate::prefs::Page,
 }
 
+/// "ISEKAI_KEY is not set" (a run's error): opens Preferences > Variables with that NAME ready to add.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct AddVariable {
+    pub name: String,
+}
+
 /// View > Minimap Position > a corner: where the minimap and its controls box sit.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
