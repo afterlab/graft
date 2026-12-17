@@ -1921,7 +1921,9 @@
               "bound": "ace_flash"
             }
           },
-          "bind": null
+          "bind": {
+            "from_model_file": "model"
+          }
         }
       ],
       "implementations": [
@@ -2022,7 +2024,9 @@
               "bound": "ace_flash"
             }
           },
-          "bind": null
+          "bind": {
+            "from_model_file": "decoder"
+          }
         }
       ],
       "implementations": [
@@ -4695,6 +4699,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "2ad9363a2dd12bf588304c5b96da59d24bcff2c0e3a2e86d8057b267959d74f7",
-  "code_hash": "2f8e34c7a9210ea49aea570c746e16fbdce14689c44503b97a407d032abfb486"
+  "manifest_hash": "5a4b659708eef60b6147eb1c778738ca67ad3ba7c5f461351b015c1f2dd82b18",
+  "code_hash": "7a6d4b387b32bd67a2636284d7057723140bdcd3d95bfb32dc5b046fd4d6a0d1"
 }

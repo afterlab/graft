@@ -135,6 +135,24 @@
         }
       }
     },
+    "n_score_report": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Score check",
+      "inputs": {
+        "text": {
+          "from": "n_score:report"
+        }
+      }
+    },
+    "n_score_abc": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Score (ABC)",
+      "inputs": {
+        "text": {
+          "from": "n_score:score"
+        }
+      }
+    },
     "n_render": {
       "type": "graft.music@1.0/AceFlashRender",
       "title": "Render again (whole song)",
@@ -286,6 +304,18 @@
           "pos": [
             1500.0,
             225
+          ]
+        },
+        "n_score_report": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_score_abc": {
+          "pos": [
+            1500.0,
+            800
           ]
         }
       }
