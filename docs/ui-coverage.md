@@ -38,6 +38,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft plugin remove` | Window > Plugins… > Remove on an installed plugin. |
 | `graft plugin gc` | Window > Plugins… > Remove unused versions…. |
 | `graft plugin reload` | Window > Reload Plugins (Ctrl+Shift+R); Preferences > Plugins > Reload. |
+| `graft vars list`, `set`, `delete` | Preferences > Variables: NAME, value, Secret and Only send to, paste or import a `.env` file; a saved secret is never shown again, only replaced. |
 
 ## MCP tools
 
@@ -68,5 +69,6 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `install_plugin` | Window > Plugins… > Add from git, then Install. |
 | `sync_plugins` | The missing-plugins prompt's Install. |
 | `list_models` | The Models panel (Ctrl+5) and the model picker of a loader node. |
+| `list_variables` | Preferences > Variables, and the name picker of the Variable node (names only, as for agents). |
 | `list_declared_models` | The Models panel: Available to download. |
 | `download_models` | The Models panel > Download. |
