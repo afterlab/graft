@@ -3,8 +3,10 @@
 //! a loop cannot trap the walk.
 //!
 //! A model folder is a folder (not a root) with a `config.json` or `model_index.json` and at least one
-//! weights file at any depth: a Hugging Face or diffusers-style repo. It is listed as a whole (its files
-//! are still listed one by one too); a sub-model folder inside one (`text_encoder/`) is part of it.
+//! weights file at any depth: a Hugging Face or diffusers-style repo. A folder without such a config is one
+//! too when a plugin's folder rule finds its marker files in it (Chatterbox, spaCy, Perth) or when it is
+//! where a declared folder model installs ([`FolderMarks`]). It is listed as a whole (its files are still
+//! listed one by one too); a sub-model folder inside one (`text_encoder/`) is part of it.
 
 use super::{FileFormat, ModelRoot};
 use std::{
@@ -87,6 +89,53 @@ pub(crate) fn is_model_folder(dir: &Path) -> bool {
     dir.join("config.json").is_file() || dir.join("model_index.json").is_file()
 }
 
+/// What else makes a folder a model folder, beside a config with weights: the install name of a
+/// declared folder model (`<kind>/<plugin>/<id>`, where a download puts it), or the marker files of a
+/// plugin's folder rule. Such a folder needs no weights file by extension (spaCy's `tagger/model`,
+/// Perth's `.pth.tar`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FolderMarks {
+    /// Install names of the declared folder models.
+    pub names: HashSet<String>,
+    /// Per folder rule: the files that must all be present (`*` matches within one path part).
+    pub files: Vec<Vec<String>>,
+}
+
+impl FolderMarks {
+    /// The files of `dir` when its name or a rule's marker files make it a model folder.
+    fn claim(&self, dir: &Path, rel: &Path) -> Option<Vec<FolderFile>> {
+        let named = self.names.contains(&slash_name(rel));
+        // Cheap first: every literal marker of a rule is a file here (a rule of patterns only marks nothing).
+        let maybe: Vec<&Vec<String>> = self
+            .files
+            .iter()
+            .filter(|pats| {
+                let mut literal = pats.iter().filter(|p| !p.contains('*')).peekable();
+                literal.peek().is_some() && literal.all(|p| dir.join(p).is_file())
+            })
+            .collect();
+        if !named && maybe.is_empty() {
+            return None;
+        }
+        let files = folder_files(dir)?;
+        let marked = maybe.iter().any(|pats| {
+            pats.iter()
+                .all(|p| files.iter().any(|f| graft_types::glob_match(p, &f.rel)))
+        });
+        (named || marked).then_some(files)
+    }
+}
+
+/// The files of `dir` when it is a model folder: a config with a weights file, or marked ([`FolderMarks`]).
+fn model_folder_files(dir: &Path, rel: &Path, marks: &FolderMarks) -> Option<Vec<FolderFile>> {
+    if is_model_folder(dir)
+        && let Some(files) = folder_files(dir).filter(|f| f.iter().any(|f| is_weights(&f.rel)))
+    {
+        return Some(files);
+    }
+    marks.claim(dir, rel)
+}
+
 /// Every non-hidden file below `dir`, sorted by relative path; `None` when the tree is too large.
 pub fn folder_files(dir: &Path) -> Option<Vec<FolderFile>> {
     fn go(
@@ -142,7 +191,12 @@ pub fn folder_files(dir: &Path) -> Option<Vec<FolderFile>> {
 
 /// Every model file and folder under `roots`. `declared`: the install names (`<kind>/<plugin>/<file>`) of
 /// the models plugins declare, indexed whatever their extension (a downloaded config or tokenizer file).
-pub fn collect(roots: &[ModelRoot], declared: &HashSet<String>) -> Vec<Candidate> {
+/// `marks`: what makes a folder without a config a model folder.
+pub(crate) fn collect(
+    roots: &[ModelRoot],
+    declared: &HashSet<String>,
+    marks: &FolderMarks,
+) -> Vec<Candidate> {
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         let mut seen = HashSet::new();
@@ -156,6 +210,7 @@ pub fn collect(roots: &[ModelRoot], declared: &HashSet<String>) -> Vec<Candidate
             0,
             false,
             declared,
+            marks,
             &mut seen,
             &mut out,
         );
@@ -172,6 +227,7 @@ fn walk(
     depth: usize,
     in_model: bool,
     declared: &HashSet<String>,
+    marks: &FolderMarks,
     seen: &mut HashSet<PathBuf>,
     out: &mut Vec<Candidate>,
 ) {
@@ -192,11 +248,7 @@ fn walk(
                 continue;
             }
             let mut model = in_model;
-            if !in_model
-                && is_model_folder(&path)
-                && let Some(files) =
-                    folder_files(&path).filter(|f| f.iter().any(|f| is_weights(&f.rel)))
-            {
+            if !in_model && let Some(files) = model_folder_files(&path, &rel, marks) {
                 let (size, mtime_ns) = folder_stamp(&files);
                 out.push(Candidate {
                     root,
@@ -209,7 +261,17 @@ fn walk(
                 });
                 model = true;
             }
-            walk(&path, &rel, root, depth + 1, model, declared, seen, out);
+            walk(
+                &path,
+                &rel,
+                root,
+                depth + 1,
+                model,
+                declared,
+                marks,
+                seen,
+                out,
+            );
         } else if meta.is_file() {
             let format = path
                 .extension()
@@ -243,4 +305,125 @@ pub(crate) fn is_weights(rel: &str) -> bool {
         .and_then(|e| e.to_str())
         .and_then(FileFormat::from_extension)
         .is_some_and(|f| !matches!(f, FileFormat::Cube))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::RootLayout;
+
+    /// A fresh folder under the temp dir with these files (relative paths, `/` separators).
+    fn tree(name: &str, files: &[&str]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("graft-walk-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for f in files {
+            let p = root.join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        root
+    }
+
+    fn folders(root: &Path, marks: &FolderMarks) -> Vec<String> {
+        let roots = [ModelRoot {
+            path: root.to_path_buf(),
+            layout: RootLayout::Comfy,
+            read_only: true,
+        }];
+        collect(&roots, &HashSet::new(), marks)
+            .into_iter()
+            .filter(|c| c.format == FileFormat::Folder)
+            .map(|c| c.name())
+            .collect()
+    }
+
+    #[test]
+    fn a_folder_without_a_config_is_a_model_folder_when_a_rule_finds_its_markers() {
+        let root = tree(
+            "markers",
+            &[
+                "tts/en_core_web_sm/meta.json",
+                "tts/en_core_web_sm/config.cfg",
+                "tts/en_core_web_sm/tagger/model",
+                "tts/chatterbox/ve.safetensors",
+                "tts/chatterbox/t3_cfg.safetensors",
+                "tts/notes/meta.json",
+                "tts/voices/a.pt",
+            ],
+        );
+        let marks = FolderMarks {
+            files: vec![
+                vec![
+                    "meta.json".into(),
+                    "config.cfg".into(),
+                    "tagger/model".into(),
+                ],
+                vec!["ve.safetensors".into(), "t3_*.safetensors".into()],
+                // Patterns only: marks nothing (it would list every folder of the tree).
+                vec!["*.pt".into()],
+            ],
+            ..FolderMarks::default()
+        };
+        assert_eq!(
+            folders(&root, &marks),
+            ["tts/chatterbox", "tts/en_core_web_sm"]
+        );
+        // Without the rules neither is one (no config.json).
+        assert!(folders(&root, &FolderMarks::default()).is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_declared_folder_model_is_a_model_folder_where_it_installs() {
+        let root = tree(
+            "declared",
+            &[
+                "watermark/graft.tts/perth-implicit/perth_net_250000.pth.tar",
+                "watermark/graft.tts/perth-implicit/hparams.yaml",
+                "watermark/other/hparams.yaml",
+            ],
+        );
+        let marks = FolderMarks {
+            names: ["watermark/graft.tts/perth-implicit".to_owned()].into(),
+            ..FolderMarks::default()
+        };
+        let found = collect(
+            &[ModelRoot {
+                path: root.clone(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            &HashSet::new(),
+            &marks,
+        );
+        let folder = found
+            .iter()
+            .find(|c| c.format == FileFormat::Folder)
+            .expect("the declared folder");
+        assert_eq!(folder.name(), "watermark/graft.tts/perth-implicit");
+        assert_eq!(folder.files.len(), 2);
+        assert_eq!(
+            found
+                .iter()
+                .filter(|c| c.format == FileFormat::Folder)
+                .count(),
+            1
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_config_folder_still_needs_a_weights_file() {
+        let root = tree(
+            "config",
+            &[
+                "repo/config.json",
+                "repo/readme.md",
+                "hf/config.json",
+                "hf/model.safetensors",
+            ],
+        );
+        assert_eq!(folders(&root, &FolderMarks::default()), ["hf"]);
+        let _ = fs::remove_dir_all(&root);
+    }
 }

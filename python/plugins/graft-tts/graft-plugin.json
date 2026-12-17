@@ -1253,6 +1253,9 @@
       "arch": "whisper_stt",
       "description": "Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)",
       "folder": true,
+      "config": {
+        "model_type": "whisper"
+      },
       "files": [
         "config.json",
         "model.safetensors",
@@ -2191,5 +2194,5 @@
     }
   ],
   "manifest_hash": "a124092eaac5123a5c17d6179969a80e013484dfb41b408c9f33579aee4943a7",
-  "code_hash": "7e1f4ea894c9bbbcde0f42bc025c78e9279821e8f54e1295377ef5cbb26e78cb"
+  "code_hash": "b0197ad1f616dde0bd2ddedf171b360d8541684b498d5596c7d870f1374169ec"
 }
