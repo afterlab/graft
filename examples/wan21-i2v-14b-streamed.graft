@@ -3,8 +3,8 @@
   "version": 1,
   "id": "b92a6c1d-bd3f-4cdd-ba40-99f50601c549",
   "meta": {
-    "title": "Wan 2.1 I2V 14B, streamed",
-    "description": "Wan 2.1 I2V 14B (any file: the scaled fp8 release works) with a 10 GB VRAM budget, so most of the 14B model streams block by block: input/source.png as the first frame of a 33-frame clip at 832x480 with its CLIP ViT-H features, 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 16 fps. The run log gives the streaming plan.",
+    "title": "Wan 2.1 image to video for small cards",
+    "description": "Wan 2.1 I2V 14B (any file: the scaled fp8 release works) with a 10 GB VRAM budget, so most of the 14B model streams block by block: input/fox.jpg as the first frame of a 33-frame clip at 832x480 with its CLIP ViT-H features, 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 16 fps. The run log gives the streaming plan.",
     "tags": [
       "wan",
       "video",
@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.i2v14b"
           }
         },
         "expert": {
@@ -62,7 +62,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -81,7 +81,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+          "value": "The red fox stays where it is and stands still on its four legs in the snow. It slowly turns its head to the side, looks around, pricks up its ears and turns back to the camera; its fur moves in the wind and a few snowflakes fall. The snow covered pine trees behind stay still. Wildlife documentary, steady camera, soft daylight."
         }
       }
     },
@@ -103,7 +103,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/fox.jpg"
           }
         }
       }
@@ -126,7 +126,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "width": {

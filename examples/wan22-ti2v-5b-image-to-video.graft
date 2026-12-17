@@ -3,8 +3,8 @@
   "version": 1,
   "id": "c0a6f4bd-f805-42be-8f50-3d7529adc970",
   "meta": {
-    "title": "Wan 2.2 TI2V 5B image to video",
-    "description": "Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/source.png becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps.",
+    "title": "Wan 2.2 TI2V 5B image to video, 2 seconds",
+    "description": "Wan 2.2 TI2V 5B (any file: the Q8_0 GGUF works): input/fox.jpg becomes latent frame 0 of a 41-frame clip at 1280x704 on the 48-channel Wan 2.2 latent (11 latent frames), kept clean while the rest is generated; 20 UniPC steps at CFG 5 (shift 5); saved as mp4 at 24 fps.",
     "tags": [
       "wan",
       "video",
@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan22"
+            "arch": "wan22.ti2v5b"
           }
         },
         "expert": {
@@ -78,7 +78,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+          "value": "The red fox stays where it is and stands still on its four legs in the snow. It slowly turns its head to the side, looks around, pricks up its ears and turns back to the camera; its fur moves in the wind and a few snowflakes fall. The snow covered pine trees behind stay still. Wildlife documentary, steady camera, soft daylight."
         }
       }
     },
@@ -100,7 +100,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/fox.jpg"
           }
         }
       }

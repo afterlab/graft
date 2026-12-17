@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae.registry import vae_for
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.fun import camera as cam
 from graft_core.families.wan.fun import loaders
 from graft_core.families.wan.fun.network import KEY, MASK
@@ -33,15 +34,7 @@ BOUNDARY = 0.9  # A14B expert hand-off (wan_civitai_i2v.yaml)
 MOVES = list(cam.MOVES)
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
 
-_PREFIXES = ["", "model.diffusion_model.", "diffusion_model."]
-RULES = [g.model_rule("diffusion_model", arch=arch, prefixes=_PREFIXES, description=f"Wan 2.2 Fun {what}",
-                      tensors=[{"name": "patch_embedding.weight", "shape": [None, in_dim, 1, 2, 2]}, *extra,
-                               {"name": "head.modulation", "shape": [1, 2, None]}])
-         for arch, in_dim, what, extra in (
-             ("wan21", 52, "Control A14B", [{"name": "ref_conv.weight", "shape": [None, 16, 2, 2]}]),
-             ("wan22", 148, "Control 5B", [{"name": "ref_conv.weight", "shape": [None, 48, 2, 2]}]),
-             ("wan21", 36, "Control-Camera A14B", [{"name": "control_adapter.conv.weight", "shape": [None, None, 2, 2]}]),
-             ("wan22", 100, "Control-Camera 5B", [{"name": "control_adapter.conv.weight", "shape": [None, None, 2, 2]}]))]
+RULES = R.FUN
 
 
 def sampling_block(size: str) -> dict:

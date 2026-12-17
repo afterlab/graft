@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a0d-9c21-6b0f1a2d3c0d",
   "meta": {
-    "title": "FLUX.1 Redux image variation",
+    "title": "FLUX.1 dev Redux, variations of a picture",
     "description": "FLUX.1 dev with the Redux style model: a picture goes through SigLIP and Redux and its 729 tokens join the (empty) prompt, so FLUX draws a variation of it. 20 Euler steps, distilled guidance 3.5, strength 1.0 (try 0.5 for a looser variation, or attn_bias).",
     "tags": [
       "flux",
@@ -109,8 +109,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*siglip*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "siglip"
           }
         },
         "dtype": {
@@ -124,7 +125,8 @@
         "file": {
           "value": {
             "name": "*redux*",
-            "kind": "style_model"
+            "kind": "style_model",
+            "arch": "flux1"
           }
         }
       }

@@ -181,6 +181,13 @@ class w:
         return {"audio": {}}
 
     @staticmethod
+    def folder() -> dict[str, Any]:
+        """On a `String` input of an output node: the folder it saves into, with a button that opens the folder
+        dialog. The engine makes it and gives it as `ctx.sink()["output_dir"]` (empty: the outputs folder; a relative
+        one is inside that), so the node never reads the input itself."""
+        return {"folder": {}}
+
+    @staticmethod
     def text_file(*extensions: str) -> dict[str, Any]:
         """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
         return {"text_file": {"extensions": list(extensions)}}

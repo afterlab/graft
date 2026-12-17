@@ -1,7 +1,7 @@
 # Textual-inversion embeddings
 
 Put embedding files in the `embeddings` model folder (any model folder's `embeddings/`, sub-folders allowed). They show up as kind
-`embedding` in the Models window.
+`embedding` in the Models panel.
 
 - Formats: A1111 `.pt` (`string_to_param`), diffusers `.bin` (`{token: tensor}`) and `.safetensors` (`emb_params`; SDXL files hold
   `clip_l` and `clip_g`). Pickle files load in safe mode (tensors only).

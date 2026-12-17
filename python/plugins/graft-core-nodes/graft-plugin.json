@@ -1644,7 +1644,7 @@
       "version": "1.0",
       "title": "Compile model",
       "category": "sampling/advanced",
-      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "description": "Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Pictures can differ slightly from uncompiled ones at the same seed: each step rounds a little differently, and few-step (turbo) models turn that into visible changes in small and background details. Compiled runs repeat exactly. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "model",
@@ -1861,7 +1861,7 @@
       "version": "1.0",
       "title": "Conditioning set area",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -1982,7 +1982,7 @@
       "version": "1.0",
       "title": "Conditioning set area (percent)",
       "category": "conditioning",
-      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -2103,7 +2103,7 @@
       "version": "1.0",
       "title": "Conditioning set mask",
       "category": "conditioning",
-      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's bounding box only (more detail for small regions); default lets it see the whole picture.",
+      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the mask's bounding box only on other models (more detail for small regions); default lets it see the whole picture.",
       "inputs": [
         {
           "name": "conditioning",
@@ -2858,7 +2858,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -5603,7 +5603,7 @@
         {
           "name": "fast_decode",
           "ty": "Bool",
-          "description": "Static KV cache with a CUDA-graph decode step, and plain bf16 matmuls for few-token steps of quantised weights. Faster on a card; falls back by itself when the setup refuses it.",
+          "description": "Replay the one-token decode step as a CUDA graph: the same text as without it and fewer kernel launches per token, which helps small models on long outputs; capturing costs 10-20 s on the first call. Falls back by itself when the setup refuses it.",
           "advanced": true,
           "widget": {
             "toggle": {}
@@ -5808,6 +5808,7 @@
         {
           "name": "method",
           "ty": "String",
+          "description": "bilinear and bislerp soften fine detail more than bicubic: with SDXL give the second pass a denoise of 0.6 or more after them, or it can leave horizontal streaks in textures (bicubic is clean at 0.5).",
           "constraints": {
             "choices": [
               "nearest",
@@ -7171,7 +7172,7 @@
       "version": "1.0",
       "title": "Load MiniMax H3 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
       "inputs": [
         {
           "name": "file",
@@ -10385,7 +10386,7 @@
         {
           "name": "image",
           "ty": "Image",
-          "description": "A picture reference (encoded at a 2048 short edge, whatever the canvas).",
+          "description": "A picture reference.",
           "optional": true,
           "constraints": {}
         },
@@ -11233,7 +11234,7 @@
       "version": "1.0",
       "title": "Qwen-Image-Layered decode",
       "category": "latent/vae",
-      "description": "Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB.",
+      "description": "Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB.",
       "inputs": [
         {
           "name": "vae",
@@ -12242,6 +12243,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -12430,7 +12441,7 @@
       "version": "1.0",
       "title": "Save text",
       "category": "text/io",
-      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file; append adds the text as a new line.",
+      "description": "Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file (in a folder set here, only one Graft wrote); append adds the text as a new line.",
       "inputs": [
         {
           "name": "texts",
@@ -12462,6 +12473,16 @@
           "description": "Name and optional sub-folders for texts without images.",
           "constraints": {},
           "default": "graft_text"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "mode",
@@ -12516,7 +12537,7 @@
       "version": "1.0",
       "title": "SCAIL-2 animate",
       "category": "conditioning/video",
-      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames from OpenPose (DWPose) or another pose render of the driving clip). Masks tie the character to the motion: character_mask marks the character on the reference picture (drawn blue on white, white = its background shows), or wire reference_mask, a colour-coded picture (white background shows, black does not, one colour per character); driving_mask is the colour-coded clip of where each character moves (default: the drawn pose in blue on black). replace: put the character into the driving clip instead (replacement mode; the pose video is then the driving clip itself and driving_mask the region to replace). Sides are multiples of 32.",
+      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose (DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion into the picture (pose_video is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
       "inputs": [
         {
           "name": "positive",
@@ -12545,7 +12566,7 @@
         {
           "name": "pose_video",
           "ty": "Image",
-          "description": "One picture per frame; fewer than length: the last one is held.",
+          "description": "The driving clip's frames (with driving_person) or pose pictures of it, one per frame; fewer than length: the last one is held.",
           "constraints": {}
         },
         {
@@ -12569,6 +12590,13 @@
           "constraints": {}
         },
         {
+          "name": "driving_person",
+          "ty": "Mask",
+          "description": "The person on each frame of the driving clip (from Remove background on its frames), when pose_video is the clip itself.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
           "name": "reference_mask",
           "ty": "Image",
           "description": "Colour-coded reference mask (overrides character_mask).",
@@ -12579,7 +12607,7 @@
         {
           "name": "driving_mask",
           "ty": "Image",
-          "description": "Colour-coded driving mask frames (default: the pose in blue).",
+          "description": "Colour-coded driving mask frames (overrides driving_person; default: the pose in blue).",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -12631,7 +12659,7 @@
         {
           "name": "pose_start",
           "ty": "Int",
-          "description": "First frame of pose_video and driving_mask for this segment (long clips: previous pose_start + length - overlap).",
+          "description": "First frame of pose_video and its masks for this segment (long clips: previous pose_start + length - overlap).",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -12642,7 +12670,7 @@
         {
           "name": "replace",
           "ty": "Bool",
-          "description": "Replacement mode.",
+          "description": "Put the character into the driving clip, in place of its person.",
           "constraints": {},
           "default": false
         },
@@ -13374,7 +13402,7 @@
       "version": "1.0",
       "title": "Step cache",
       "category": "sampling/advanced",
-      "description": "Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the accumulated input change stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.03 to 0.08); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped.",
+      "description": "Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped.",
       "inputs": [
         {
           "name": "model",
@@ -14361,7 +14389,7 @@
       "version": "1.0",
       "title": "Text encode with keyframes (MiniMax H3 FL2VA)",
       "category": "conditioning/text-encode",
-      "description": "Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound.",
+      "description": "Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (cover-cropped when its shape differs), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound.",
       "inputs": [
         {
           "name": "clip",
@@ -14500,6 +14528,22 @@
             "prompt": {}
           },
           "default": ""
+        },
+        {
+          "name": "picture_size",
+          "ty": "String",
+          "description": "The size picture references are encoded at. match clip shrinks them to the clip's pixel area (never enlarges); release uses a 2048 short edge as MiniMax does: more detail for clips at 768 and up, slower, and on small clips the picture can take over the first frames.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "match clip",
+              "release (2048)"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "match clip"
         }
       ],
       "outputs": [
@@ -17415,7 +17459,7 @@
       "version": "1.0",
       "title": "Wan animate preprocess",
       "category": "conditioning/video",
-      "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
+      "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at no more than fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
       "inputs": [
         {
           "name": "video",
@@ -17464,7 +17508,7 @@
         {
           "name": "fps",
           "ty": "Float",
-          "description": "Frame rate the clip is resampled to (0 keeps it); the model runs at 30.",
+          "description": "The clip is brought down to this frame rate (a slower clip, or 0, keeps its own); the model was trained at 30.",
           "constraints": {
             "min": 0.0,
             "max": 240.0
@@ -17573,7 +17617,7 @@
       "version": "1.0",
       "title": "Wan animate to video",
       "category": "conditioning/video",
-      "description": "Wan 2.2 Animate conditioning for one segment of length frames at 30 fps: the reference character (letterboxed to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip). Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
+      "description": "Wan 2.2 Animate conditioning for one segment of length frames: the reference character (fitted to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
       "inputs": [
         {
           "name": "positive",
@@ -19986,7 +20030,49 @@
       ],
       "tensors": [
         {
-          "name": "blocks.0.self_attn.*"
+          "name": "blocks.0.self_attn.q_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (original names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.k_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (original names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.v_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (original names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.self_attn.output_proj.*"
         }
       ],
       "description": "Anima LoRA (original names)"
@@ -19996,7 +20082,37 @@
       "arch": "anima",
       "tensors": [
         {
-          "name": "lora_unet_blocks_0_self_attn_*"
+          "name": "lora_unet_blocks_0_self_attn_q_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (kohya names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_k_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (kohya names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_v_proj.*"
+        }
+      ],
+      "description": "Anima LoRA (kohya names)"
+    },
+    {
+      "kind": "lora",
+      "arch": "anima",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_self_attn_output_proj.*"
         }
       ],
       "description": "Anima LoRA (kohya names)"
@@ -20588,7 +20704,7 @@
     },
     {
       "kind": "diffusion_model",
-      "arch": "wan21",
+      "arch": "wan21.animate",
       "prefixes": [
         "",
         "model.diffusion_model.",
@@ -20599,6 +20715,546 @@
           "name": "patch_embedding.weight",
           "shape": [
             null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "pose_patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "motion_encoder.dec.direction.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "face_adapter.fuser_blocks.0.linear2.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Animate DiT (character animation)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.animate2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "blocks.0.block.self_attn.q.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.block.cross_attn.k_img.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Animate-2 DiT (in-context motion transfer)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.s2v",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "casual_audio_encoder.weights",
+          "shape": [
+            1,
+            null,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "audio_injector.injector.0.q.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "frame_packer.proj.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "Wan 2.2 S2V DiT (speech to video)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21.infinitetalk",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "audio_proj.proj1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "audio_proj.proj1_vf.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.q_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.audio_cross_attn.kv_linear.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.1 I2V 14B with the InfiniteTalk audio branch"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "humo17b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            5120,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "audio_proj.audio_proj_glob_1.layer.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan HuMo 17B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "humo1_7b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            1536,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "audio_proj.audio_proj_glob_1.layer.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan HuMo 1.7B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "scail2",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding_pose.weight",
+          "shape": [
+            null,
+            20,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "patch_embedding_mask.weight",
+          "shape": [
+            null,
+            null,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "SCAIL-2 (Wan 2.1 14B)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "vace1_3b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            1536,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "vace_patch_embedding.weight",
+          "shape": [
+            null,
+            96,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.1 VACE 1.3B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "vace14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            5120,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "vace_patch_embedding.weight",
+          "shape": [
+            null,
+            96,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.1 VACE 14B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "fun_control_a14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            52,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "ref_conv.weight",
+          "shape": [
+            null,
+            16,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control A14B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22",
+      "subtype": "fun_control5b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            148,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "ref_conv.weight",
+          "shape": [
+            null,
+            48,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control 5B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "fun_camera_a14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "control_adapter.conv.weight",
+          "shape": [
+            null,
+            null,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control-Camera A14B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22",
+      "subtype": "fun_camera5b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            100,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "control_adapter.conv.weight",
+          "shape": [
+            null,
+            null,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Wan 2.2 Fun Control-Camera 5B"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "t2v1_3b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            1536,
             16,
             1,
             2,
@@ -20628,11 +21284,169 @@
           ]
         }
       ],
-      "description": "Wan 2.1 / 2.2 A14B text-to-video DiT"
+      "description": "Wan 2.1 T2V 1.3B DiT"
     },
     {
       "kind": "diffusion_model",
       "arch": "wan21",
+      "subtype": "t2v14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            5120,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.1 T2V 14B / 2.2 T2V A14B DiT"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "flf2v14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "img_emb.emb_pos",
+          "shape": [
+            1,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_emb.proj.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.1 FLF2V 14B DiT"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "i2v14b",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            36,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "img_emb.proj.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "head.modulation",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        },
+        {
+          "name": "time_projection.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "text_embedding.0.weight",
+          "shape": [
+            null,
+            4096
+          ]
+        }
+      ],
+      "description": "Wan 2.1 I2V 14B DiT"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan21",
+      "subtype": "a14b_i2v",
       "prefixes": [
         "",
         "model.diffusion_model.",
@@ -20672,11 +21486,12 @@
           ]
         }
       ],
-      "description": "Wan 2.1 / 2.2 A14B image-to-video DiT"
+      "description": "Wan 2.2 I2V A14B DiT"
     },
     {
       "kind": "diffusion_model",
       "arch": "wan22",
+      "subtype": "ti2v5b",
       "prefixes": [
         "",
         "model.diffusion_model.",
@@ -20721,6 +21536,7 @@
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan1_3b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model."
@@ -20734,11 +21550,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 1536)"
+      "description": "Wan LoRA (1.3B, width 1536)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan1_3b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model.",
@@ -20753,11 +21570,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 1536)"
+      "description": "Wan LoRA (1.3B, width 1536)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan1_3b",
       "tensors": [
         {
           "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
@@ -20767,11 +21585,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 1536)"
+      "description": "Wan LoRA (1.3B, width 1536)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan1_3b",
       "prefixes": [
         "transformer.",
         "diffusion_model."
@@ -20785,11 +21604,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 1536)"
+      "description": "Wan LoRA (1.3B, width 1536)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan14b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model."
@@ -20803,11 +21623,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 5120)"
+      "description": "Wan LoRA (14B, width 5120)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan14b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model.",
@@ -20822,11 +21643,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 5120)"
+      "description": "Wan LoRA (14B, width 5120)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan14b",
       "tensors": [
         {
           "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
@@ -20836,11 +21658,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 5120)"
+      "description": "Wan LoRA (14B, width 5120)"
     },
     {
       "kind": "lora",
       "arch": "wan21",
+      "subtype": "wan14b",
       "prefixes": [
         "transformer.",
         "diffusion_model."
@@ -20854,11 +21677,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 5120)"
+      "description": "Wan LoRA (14B, width 5120)"
     },
     {
       "kind": "lora",
       "arch": "wan22",
+      "subtype": "wan5b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model."
@@ -20872,11 +21696,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 3072)"
+      "description": "Wan LoRA (5B, width 3072)"
     },
     {
       "kind": "lora",
       "arch": "wan22",
+      "subtype": "wan5b",
       "prefixes": [
         "diffusion_model.",
         "model.diffusion_model.",
@@ -20891,11 +21716,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 3072)"
+      "description": "Wan LoRA (5B, width 3072)"
     },
     {
       "kind": "lora",
       "arch": "wan22",
+      "subtype": "wan5b",
       "tensors": [
         {
           "name": "lora_unet_blocks_0_self_attn_q.lora_down.weight",
@@ -20905,11 +21731,12 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 3072)"
+      "description": "Wan LoRA (5B, width 3072)"
     },
     {
       "kind": "lora",
       "arch": "wan22",
+      "subtype": "wan5b",
       "prefixes": [
         "transformer.",
         "diffusion_model."
@@ -20923,7 +21750,7 @@
           ]
         }
       ],
-      "description": "Wan LoRA (width 3072)"
+      "description": "Wan LoRA (5B, width 3072)"
     },
     {
       "kind": "diffusion_model",
@@ -21096,134 +21923,70 @@
       "description": "Z-Image LoRA (kohya, fused qkv)"
     },
     {
-      "kind": "diffusion_model",
-      "arch": "wan21.animate",
+      "kind": "audio_encoder",
+      "subtype": "wav2vec2_large",
       "prefixes": [
         "",
-        "model.diffusion_model.",
-        "diffusion_model."
+        "wav2vec2."
       ],
       "tensors": [
         {
-          "name": "pose_patch_embedding.weight",
+          "name": "feature_extractor.conv_layers.0.conv.weight",
           "shape": [
             null,
-            16,
             1,
-            2,
-            2
+            null
           ]
         },
         {
-          "name": "motion_encoder.dec.direction.weight",
+          "name": "encoder.layers.0.attention.q_proj.weight",
           "shape": [
             null,
             null
           ]
         },
         {
-          "name": "face_adapter.fuser_blocks.0.linear2.weight",
+          "name": "feature_projection.projection.weight",
           "shape": [
-            null,
+            1024,
             null
-          ]
-        },
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            36,
-            1,
-            2,
-            2
           ]
         }
       ],
-      "description": "Wan 2.2 Animate DiT (character animation)"
+      "description": "wav2vec2 large speech encoder"
     },
     {
-      "kind": "diffusion_model",
-      "arch": "wan21.animate2",
+      "kind": "audio_encoder",
+      "subtype": "wav2vec2_base",
       "prefixes": [
         "",
-        "model.diffusion_model.",
-        "diffusion_model."
+        "wav2vec2."
       ],
       "tensors": [
         {
-          "name": "blocks.0.block.self_attn.q.weight",
+          "name": "feature_extractor.conv_layers.0.conv.weight",
           "shape": [
             null,
-            null
-          ]
-        },
-        {
-          "name": "blocks.0.block.cross_attn.k_img.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            36,
             1,
-            2,
-            2
+            null
+          ]
+        },
+        {
+          "name": "encoder.layers.0.attention.q_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "feature_projection.projection.weight",
+          "shape": [
+            768,
+            null
           ]
         }
       ],
-      "description": "Wan 2.2 Animate-2 DiT (in-context motion transfer)"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan21.s2v",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "casual_audio_encoder.weights",
-          "shape": [
-            1,
-            null,
-            1,
-            1
-          ]
-        },
-        {
-          "name": "audio_injector.injector.0.q.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "frame_packer.proj.weight",
-          "shape": [
-            null,
-            16,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            16,
-            1,
-            2,
-            2
-          ]
-        }
-      ],
-      "description": "Wan 2.2 S2V DiT (speech to video)"
+      "description": "wav2vec2 base speech encoder"
     },
     {
       "kind": "audio_encoder",
@@ -21259,160 +22022,45 @@
       "description": "wav2vec2 speech encoder"
     },
     {
-      "kind": "diffusion_model",
-      "arch": "wan21",
+      "kind": "audio_encoder",
+      "arch": "whisper",
+      "subtype": "whisper_large",
       "prefixes": [
         "",
-        "model.diffusion_model.",
-        "diffusion_model."
+        "model."
       ],
       "tensors": [
         {
-          "name": "patch_embedding.weight",
+          "name": "encoder.conv1.weight",
           "shape": [
             null,
-            52,
-            1,
-            2,
-            2
+            null,
+            3
           ]
         },
         {
-          "name": "ref_conv.weight",
+          "name": "encoder.conv2.weight",
           "shape": [
             null,
-            16,
-            2,
-            2
+            null,
+            3
           ]
         },
         {
-          "name": "head.modulation",
+          "name": "encoder.embed_positions.weight",
           "shape": [
-            1,
-            2,
+            null,
+            1280
+          ]
+        },
+        {
+          "name": "encoder.layer_norm.weight",
+          "shape": [
             null
           ]
         }
       ],
-      "description": "Wan 2.2 Fun Control A14B"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan22",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            148,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "ref_conv.weight",
-          "shape": [
-            null,
-            48,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "head.modulation",
-          "shape": [
-            1,
-            2,
-            null
-          ]
-        }
-      ],
-      "description": "Wan 2.2 Fun Control 5B"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan21",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            36,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "control_adapter.conv.weight",
-          "shape": [
-            null,
-            null,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "head.modulation",
-          "shape": [
-            1,
-            2,
-            null
-          ]
-        }
-      ],
-      "description": "Wan 2.2 Fun Control-Camera A14B"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan22",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            100,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "control_adapter.conv.weight",
-          "shape": [
-            null,
-            null,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "head.modulation",
-          "shape": [
-            1,
-            2,
-            null
-          ]
-        }
-      ],
-      "description": "Wan 2.2 Fun Control-Camera 5B"
+      "description": "Whisper large encoder (HuMo audio)"
     },
     {
       "kind": "audio_encoder",
@@ -21452,7 +22100,7 @@
           ]
         }
       ],
-      "description": "Whisper encoder (HuMo audio)"
+      "description": "Whisper encoder"
     },
     {
       "kind": "model_patch",
@@ -21491,96 +22139,6 @@
         }
       ],
       "description": "InfiniteTalk / MultiTalk audio branch (Wan 2.1 I2V 14B)"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan21.infinitetalk",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "audio_proj.proj1.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "audio_proj.proj1_vf.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "blocks.0.audio_cross_attn.q_linear.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "blocks.0.audio_cross_attn.kv_linear.weight",
-          "shape": [
-            null,
-            null
-          ]
-        },
-        {
-          "name": "patch_embedding.weight",
-          "shape": [
-            null,
-            36,
-            1,
-            2,
-            2
-          ]
-        }
-      ],
-      "description": "Wan 2.1 I2V 14B with the InfiniteTalk audio branch"
-    },
-    {
-      "kind": "diffusion_model",
-      "arch": "wan21",
-      "prefixes": [
-        "",
-        "model.diffusion_model.",
-        "diffusion_model."
-      ],
-      "tensors": [
-        {
-          "name": "patch_embedding_pose.weight",
-          "shape": [
-            null,
-            20,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "patch_embedding_mask.weight",
-          "shape": [
-            null,
-            null,
-            1,
-            2,
-            2
-          ]
-        },
-        {
-          "name": "head.modulation",
-          "shape": [
-            1,
-            2,
-            null
-          ]
-        }
-      ],
-      "description": "SCAIL-2 (Wan 2.1 14B)"
     },
     {
       "kind": "model_patch",
@@ -21720,6 +22278,48 @@
         }
       ],
       "description": "Anima ControlNet-LLLite"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "florence2",
+      "tensors": [
+        {
+          "name": "image_projection"
+        },
+        {
+          "name": "vision_tower.blocks.0.0.channel_block.channel_attn.fn.qkv.weight"
+        },
+        {
+          "name": "language_model.model.decoder.layers.0.self_attn.k_proj.weight"
+        }
+      ],
+      "description": "Florence-2 (DaViT vision tower and BART text decoder)"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "wd_tagger",
+      "tensors": [
+        {
+          "name": "patch_embed.proj.weight",
+          "shape": [
+            1024,
+            3,
+            14,
+            14
+          ]
+        },
+        {
+          "name": "blocks.0.mlp.fc1_g.weight"
+        },
+        {
+          "name": "head.weight",
+          "shape": [
+            null,
+            1024
+          ]
+        }
+      ],
+      "description": "WD EVA02 large tagger (tag classifier)"
     },
     {
       "kind": "text_encoder",
@@ -23055,6 +23655,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "ae270e5711cebf198a62893a56c175d4cd94273a2135f1408267c6237b8dd052",
-  "code_hash": "5243228397e5aebb6db1d38410b9d2c18e3fd5c8b7e912e93e4131067f8353ab"
+  "manifest_hash": "9c50dace9ea0b087bba8f86cc7a58a7da9310a8d505a85e13929c7bcd064a198",
+  "code_hash": "cb33623e7e008d061b62f589a61ad8a920fca2f678457bc7b889ea2902abfe9d"
 }

@@ -13,6 +13,7 @@ import torch
 from torch import nn
 
 from graft_core.families.wan import inspect as wi
+from graft_core.families.wan.network import STORED, float32_regions
 from graft_core.families.wan.scail.network import ScailConfig, ScailModel
 
 LOADER = "graft_core.wan_scail_dit"
@@ -31,12 +32,12 @@ class ScailInfo:
     config: ScailConfig
 
 
-def detect(header: dict[str, Any], *, gguf: bool = False) -> ScailInfo:
+def detect(header: dict[str, Any], *, gguf: bool = False, meta: dict[str, Any] | None = None) -> ScailInfo:
     prefix = wi.find_prefix(header)
     extra = {wi.network_name(k, prefix): v for k, v in header.items() if wi.network_name(k, prefix).startswith(EXTRA)}
     if "patch_embedding_pose.weight" not in extra or "patch_embedding_mask.weight" not in extra:
         raise NotScail("not a SCAIL-2 network (no patch_embedding_pose / patch_embedding_mask)")
-    base = wi.detect({k: v for k, v in header.items() if not wi.network_name(k, prefix).startswith(EXTRA)}, gguf=gguf)
+    base = wi.detect({k: v for k, v in header.items() if not wi.network_name(k, prefix).startswith(EXTRA)}, gguf=gguf, meta=meta)
     cfg = base.config
     mask_dim = int(tuple(getattr(extra["patch_embedding_mask.weight"], "shape", extra["patch_embedding_mask.weight"]))[1])
     if cfg.img_dim is None or cfg.out_dim != 16 or cfg.in_dim != cfg.out_dim + 4:
@@ -48,8 +49,8 @@ def detect(header: dict[str, Any], *, gguf: bool = False) -> ScailInfo:
 def inspect(path: str | Path) -> ScailInfo:
     from graft_core.loading.state_dict import is_gguf, read_header
 
-    header, _ = read_header(path)
-    return detect(header, gguf=is_gguf(Path(path)))
+    header, meta = read_header(path)
+    return detect(header, gguf=is_gguf(Path(path)), meta=meta)
 
 
 def convert(state: dict[str, Any], info: ScailInfo) -> dict[str, Any]:
@@ -66,7 +67,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     model = empty_module(lambda: ScailModel(info.config))
     prefix = info.base.prefix
     state = convert(read_quant_state(path, prefixes=[prefix] if prefix else None), info)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

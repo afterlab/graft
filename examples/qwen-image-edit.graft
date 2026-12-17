@@ -3,7 +3,7 @@
   "version": 1,
   "id": "ec83eb63-c67c-4d2f-a5c0-27ba88d1bc34",
   "meta": {
-    "title": "Qwen-Image-Edit 2511, edit a picture",
+    "title": "Qwen-Image-Edit edit a picture, 20 steps",
     "description": "Qwen-Image-Edit 2511 (a Q4_K_M GGUF) edits input/source.png by instruction (the batch sets it to the SDXL basic example's cabin): the text encoder reads the picture, the VAE encodes it as the reference, the output keeps its aspect at about 1 MP; 20 steps, true CFG 4, the transformer at a 12 GB VRAM budget (fixed seed 42). Look for the scene kept and the change applied.",
     "tags": [
       "qwen-image",
@@ -25,7 +25,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "diffusion_model",
             "arch": "qwen_image"
           }
@@ -45,7 +45,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {

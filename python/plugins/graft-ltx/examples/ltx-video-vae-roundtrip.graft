@@ -4,7 +4,7 @@
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f60",
   "meta": {
     "title": "LTX-2.5 video VAE round trip and latent upscale",
-    "description": "Encodes a clip with the LTX-2.5 video VAE and decodes it again, then upscales the latent 2x in space and decodes that too: a check of the VAE and the upscaler alone, no diffusion model. The clip path is a placeholder: pick a file on the Load video node. Swap the VAE file for the diffusion-decoder one to compare decoders.",
+    "description": "Encodes a clip with the LTX-2.5 video VAE and decodes it again, then upscales the latent 2x in space and decodes that too: a check of the VAE and the upscaler alone, no diffusion model. The clip is input/driving.mp4; pick your own on the Load video node. Swap the VAE file for the diffusion-decoder one to compare decoders.",
     "tags": [
       "ltx",
       "vae",
@@ -25,7 +25,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "frame_count": {
@@ -94,7 +94,8 @@
         "upscaler": {
           "value": {
             "name": "*spatial*",
-            "kind": "latent_upscaler"
+            "kind": "latent_upscaler",
+            "arch": "ltx2"
           }
         },
         "vae": {

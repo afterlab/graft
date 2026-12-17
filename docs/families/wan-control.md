@@ -24,7 +24,8 @@ nodes.
   anticlockwise, static), or two at once, reached at the end of the clip at speed 1, as a trajectory (JSON rows of fx fy
   cx cy 0 0 and a 3 x 4 world-to-camera matrix, the layout VideoX-Fun's camera nodes pass; hand-written trajectories
   work too). The network turns it into Plücker rays one latent frame at a time.
-- Defaults (VideoX-Fun's Wan 2.2 Fun examples): Euler at shift 5, guidance 6, 40-50 steps; 24 fps (5B), 16 fps (A14B);
+- Defaults (VideoX-Fun's Wan 2.2 Fun examples): Euler at shift 5, guidance 6, 40-50 steps; the template uses guidance 4,
+  because 6 burns bright colours when the prompt alone sets the look; 24 fps (5B), 16 fps (A14B);
   sides multiples of 32 (5B) or 16 (A14B).
 - Not supported: Fun InP files (first / last frame: use Wan image to video, FLF2V), LoRAs on Fun files (Load LoRA's Wan
   index does not read them yet).
@@ -36,11 +37,12 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
 
 - **Load SCAIL-2 model** (`LoadScail`): fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as
   stored. The DPO and relight LoRAs load with **Load LoRA**.
-- **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_video` (pose pictures of the driving
-  clip, e.g. **OpenPose (DWPose)** on its frames, or SCAIL-2's own pose renders), `clip_vision` (CLIP ViT-H),
-  `character_mask` (the character on the reference picture: drawn blue on white) or `reference_mask` (a colour-coded
-  picture), `driving_mask` (colour-coded frames; default: the drawn pose in blue on black), `replace` (replacement mode:
-  the pose video is the driving clip itself and the driving mask the region to replace).
+- **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_video` with `driving_person` (the
+  driving clip's own frames and the person on each of them, from **Remove background**: SCAIL-2's recommended way), or
+  `pose_video` alone (pose pictures of the clip, e.g. **OpenPose (DWPose)** on its frames, or SCAIL-2's own pose renders),
+  `clip_vision` (CLIP ViT-H), `character_mask` (the character on the reference picture, from Remove background), and
+  `replace` (the character takes the place of the person in the driving clip and keeps its background; needs
+  `driving_person`). Colour-coded pictures can be wired instead of the two masks: `reference_mask` and `driving_mask`.
 - Mask colours (SCAIL-2's README): black = the background there must not show, white = it shows, a colour (red, green,
   blue, yellow, magenta, cyan) = a character; the same colour in both masks ties a character to a motion.
 - Defaults (SCAIL-2's generate.py): UniPC at shift 3, guidance 5, 40 steps, empty negative prompt, 16 fps; sides
@@ -51,8 +53,9 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
   previous segment's decoded frames as `history` (its last `overlap` frames, 4n+1, stay clean at the start) and
   `pose_start` = the previous segment's pose_start + length - overlap; **Trim video** drops the first `overlap` frames of
   each later segment and **Concat videos** joins them (`examples/wan21-scail2-long.graft`).
-- Limits: the default driving mask is the drawn pose (DWPose colours), not SCAIL-2's own 3D pose renders; a
-  pose render made elsewhere can be wired as `pose_video`.
+- Limits: a DWPose drawing is not SCAIL-2's own 3D pose render and follows faces less well than the driving clip itself;
+  a pose render made elsewhere can be wired as `pose_video`. A small face that moves fast can lose its features for some
+  frames: let the person fill the frame.
 
 ## Wan VACE (ali-vilab/VACE and VideoX-Fun, Apache-2.0)
 
@@ -77,8 +80,8 @@ hints are added to every second (1.3B) or fifth (14B, A14B) network block.
 
 ## Templates and examples
 
-Templates: Wan 2.2 Fun Control 5B video to video (`wan22-fun-control`), SCAIL-2 character animation (`scail2-animate`),
-Wan VACE reference and control (`wan-vace`).
+Templates: Wan 2.2 Fun Control video to video (`wan22-fun-control`), Wan 2.1 SCAIL-2 character animation (`scail2-animate`),
+Wan 2.1 VACE reference and motion to video (`wan-vace`).
 Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one still), `examples/wan21-scail2-animate.graft`,
 `examples/wan21-scail2-long.graft` (61 frames in two segments), `examples/wan21-vace-1.3b.graft` (a still as reference and
 its depth video as control), `examples/wan22-fun-vace-a14b.graft` (a character picture moving as a pose video shows).

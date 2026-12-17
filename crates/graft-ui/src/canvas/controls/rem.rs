@@ -2,23 +2,25 @@
 //! z is exactly the zoom-1 control scaled by z. Text entry inside number, seed and text fields is
 //! gpui-kit's `Input` with its paddings and height overridden in rems.
 
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{RowCtx, WidgetState, focused, id, stepped};
-use crate::canvas::model::{SeedMode, Value, WidgetKind, format_step, slider_frac};
+use super::{RowCtx, WidgetState, focused, has_breaks, id, stepped, tall_text};
+use super::number::{Spot, slider_value};
+use crate::canvas::model::{SeedMode, Value, WidgetKind, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
 
 pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
-        WidgetKind::Slider { min, max, step } => slider(&row, *min, *max, *step).into_any_element(),
+        WidgetKind::Slider { min, max, .. } => slider(&row, *min, *max, window, cx).into_any_element(),
         WidgetKind::Toggle => toggle(&row).into_any_element(),
-        WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
-        WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text => text_like(&row, window, cx).into_any_element(),
+        WidgetKind::Select { .. } => select_trigger(&row).into_any_element(),
+        WidgetKind::Text { .. } if tall_text(row.kind, row.value) => super::rich::text_area(&row, window, cx),
+        WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text { .. } => text_like(&row, window, cx).into_any_element(),
         WidgetKind::Abc => super::abc::control(&row, window, cx),
         WidgetKind::Lyrics { .. } => super::lyrics::control(&row, window, cx),
         WidgetKind::Caption => super::caption::control(&row, window, cx),
@@ -42,8 +44,10 @@ pub(super) fn field(is_focused: bool) -> Div {
         .overflow_hidden()
 }
 
-fn slider(row: &RowCtx, min: f64, max: f64, step: f64) -> impl IntoElement {
-    let frac = slider_frac(row.value.as_f64(), min, max);
+fn slider(row: &RowCtx, min: f64, max: f64, window: &Window, cx: &mut App) -> impl IntoElement {
+    // While its number is typed the track shows what it would become.
+    let value = row.actions.numbers.draft(Spot::slider(row.key), cx).unwrap_or_else(|| row.value.as_f64());
+    let frac = slider_frac(value, min, max);
     let (key, down, tracks) = (row.key, row.actions.slider_down.clone(), row.actions.tracks.clone());
     let handle = rem_size(Size::SliderHandle);
     let track = div()
@@ -80,13 +84,7 @@ fn slider(row: &RowCtx, min: f64, max: f64, step: f64) -> impl IntoElement {
             down(key, e.position, window, cx);
             cx.stop_propagation();
         });
-    let value = div()
-        .w(rem_size(Size::NodeSliderValue))
-        .flex_none()
-        .flex()
-        .justify_end()
-        .type_role_rem(TypeRole::Value)
-        .child(SharedString::from(format_step(row.value.as_f64(), step)));
+    let value = slider_value(row, window, cx);
     div().flex_1().min_w_0().flex().items_center().gap(rem_space(Space::Xs)).child(track).child(value)
 }
 
@@ -121,20 +119,17 @@ fn toggle(row: &RowCtx) -> impl IntoElement {
         .on_click(move |_, window, cx| set(key, Value::Bool(!on), window, cx))
 }
 
-fn select_trigger(row: &RowCtx, options: &[SharedString]) -> impl IntoElement {
-    let current = match row.value {
-        Value::Choice(i) => *i,
-        _ => 0,
-    };
+fn select_trigger(row: &RowCtx) -> impl IntoElement {
+    let chosen = matches!(row.value, Value::Choice(_));
     let (key, open) = (row.key, row.actions.open_menu.clone());
-    let label = options.get(current).cloned().unwrap_or_default();
+    let label = row.value.display(Some(row.kind));
     field(row.actions.menu_open.get() == Some(key))
         .id(id("select", key))
         .px(rem_space(Space::Xs))
         .gap(rem_space(Space::Xs))
         .cursor_pointer()
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
-        .child(div().flex_1().min_w_0().truncate().type_role_rem(TypeRole::Value).child(label))
+        .child(div().flex_1().min_w_0().truncate().type_role_rem(TypeRole::Value).when(!chosen, |d| d.text_color(theme::color(ColorRole::Muted))).child(label))
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
         .on_click(move |_, window, cx| open(key, window, cx))
 }
@@ -217,12 +212,45 @@ pub(super) fn rem_input(state: &Entity<InputState>, role: TypeRole) -> Input {
         .line_height(theme::rem_of(f.line_height))
 }
 
+/// One control line of a text whose line breaks and tabs must survive typing (a path, a colour).
+pub(super) fn rem_line(state: &Entity<TextareaState>, role: TypeRole) -> Textarea {
+    let f = tk::font(role);
+    Textarea::new(state)
+        .appearance(false)
+        .bordered(false)
+        .size_full()
+        .px(rem_space(Space::Xs))
+        .py(theme::rem_of((tk::size(Size::NodeControl) - f.line_height).max(0.0) / 2.0))
+        .font_family(f.family)
+        .text_size(theme::rem_of(f.size))
+        .line_height(theme::rem_of(f.line_height))
+}
+
+/// A paste of several lines into a one-line text: the field would drop the line breaks, so the new
+/// text is set as a whole and the row turns into a field that shows them. Anything else (one line,
+/// with or without a line break at its end) is left to the field.
+fn paste_lines(row: &RowCtx, state: &Entity<InputState>) -> impl Fn(&ClipboardItem, &mut Window, &mut App) -> bool + 'static {
+    let (key, set, state) = (row.key, row.actions.set.clone(), state.clone());
+    move |item, window, cx| {
+        let Some(pasted) = item.text().filter(|t| has_breaks(t.trim_end_matches(['\n', '\r']))) else { return false };
+        let (text, at) = {
+            let s = state.read(cx);
+            (s.value(), s.selected_range())
+        };
+        let next = format!("{}{pasted}{}", &text[..at.start], &text[at.end..]);
+        set(key, Value::Text(next.into()), window, cx);
+        true
+    }
+}
+
 pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let Some(WidgetState::Input(state)) = row.state.clone() else {
-        return field(false).into_any_element();
-    };
-    let is_focused = focused(&WidgetState::Input(state.clone()), window, cx);
+    let is_focused = row.state.as_ref().is_some_and(|s| focused(s, window, cx));
     let frame = field(is_focused);
+    let state = match row.state.clone() {
+        Some(WidgetState::Input(state)) => state,
+        Some(WidgetState::Area(state)) => return frame.child(div().flex_1().min_w_0().h_full().child(rem_line(&state, TypeRole::Ui))).into_any_element(),
+        _ => return frame.into_any_element(),
+    };
     match row.kind {
         WidgetKind::Number { .. } => frame
             .child(step_button(row, Icon::Minus, -1.0))
@@ -235,6 +263,7 @@ pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl
             .child(mode_button(row))
             .child(randomize_button(row))
             .into_any_element(),
+        WidgetKind::Text { .. } => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui).on_paste(paste_lines(row, &state)))).into_any_element(),
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),
     }
 }

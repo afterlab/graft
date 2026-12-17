@@ -1,13 +1,14 @@
 //! Preferences > Appearance: the interface scale and the high-contrast colours. Both apply at once
 //! and are kept in `<data dir>/ui/appearance.json` (read at start-up, before the first window).
 
+use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
 use graft_tokens as tk;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use super::PrefsWindow;
-use super::ui::{group, heading, note, row, segment, switch, text_button};
+use super::rows::{choice, section};
 use crate::theme;
 
 /// The scales offered, as fractions of the design size.
@@ -94,7 +95,12 @@ impl PrefsWindow {
         )
     }
 
-    fn change_appearance(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Appearance)) {
+    fn change_appearance(
+        &mut self,
+        row: &'static str,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut Appearance),
+    ) {
         let dir = self.data_dir(cx);
         let mut a = load(&dir);
         f(&mut a);
@@ -102,48 +108,59 @@ impl PrefsWindow {
         a.set_live();
         theme::apply(cx);
         cx.refresh_windows();
-        match save(&dir, &a) {
-            Ok(()) => self.say("Saved.", tk::ColorRole::Ok, cx),
-            Err(e) => self.say(
+        if let Err(e) = save(&dir, &a) {
+            self.say(
+                row,
                 format!("Applied, but could not be saved: {e}"),
                 tk::ColorRole::Warn,
                 cx,
-            ),
+            );
         }
     }
 
-    pub(super) fn appearance_page(&mut self, cx: &mut Context<Self>) -> Div {
-        let now = Appearance {
-            scale: theme::ui_scale(),
-            high_contrast: tk::high_contrast(),
-        };
-        let mut sizes = div()
-            .flex()
-            .flex_wrap()
-            .gap(theme::px_space(tk::Space::Xxs));
-        for (i, (s, name)) in SCALES.into_iter().enumerate() {
-            let active = (now.scale - s).abs() < 0.005;
-            sizes = sizes.child(segment(("prefs-scale", i), name, active).on_click(
-                cx.listener(move |this, _, _, cx| this.change_appearance(cx, |a| a.scale = s)),
-            ));
-        }
-        let contrast = switch("prefs-contrast", now.high_contrast, "High contrast colours")
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.change_appearance(cx, |a| a.high_contrast = !a.high_contrast)
-            }));
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(heading("Appearance", "Size and colour of the interface. The node canvas keeps its own zoom."))
-            .child(group("Interface size").child(row("Scale", sizes)))
-            .child(group("Colour").child(contrast).child(note("Black surfaces, white text, brighter borders and accent.", tk::ColorRole::Faint)))
-            .child(
-                group("Screen readers").child(note(
-                    "Menus, dialogs, settings, sidebars and buttons are exposed to screen readers (AT-SPI on Linux, UI Automation on Windows, VoiceOver on macOS). The node canvas is drawn, not described: use the keyboard to move between nodes.",
-                    tk::ColorRole::Muted,
-                )),
+    pub(super) fn appearance_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+        let (scale, contrast) = (theme::ui_scale(), tk::high_contrast());
+        let same = |s: f32| (scale - s).abs() < 0.005;
+        let scales = SCALES.into_iter().map(|(s, name)| choice(name, same(s)));
+        let size = self
+            .row(
+                "scale",
+                "Interface size",
+                "The size of text and controls. The node canvas keeps its own zoom.",
+                cx,
             )
-            .child(div().flex().child(text_button("prefs-appearance-reset", "Reset to Defaults", false, now != Appearance::default()).on_click(cx.listener(|this, _, _, cx| this.change_appearance(cx, |a| *a = Appearance::default())))))
+            .words("scale zoom font text bigger smaller dpi percent")
+            .dropdown(scales.collect(), |this, i, cx| {
+                this.change_appearance("scale", cx, |a| a.scale = SCALES[i].0)
+            })
+            .reset(!same(1.0), |this, cx| {
+                this.change_appearance("scale", cx, |a| a.scale = 1.0)
+            });
+        let colours = self
+            .row(
+                "contrast",
+                "High contrast",
+                "Black surfaces, white text, brighter borders and accent.",
+                cx,
+            )
+            .words("colour color theme dark accessibility")
+            .switch(contrast, |this, on, cx| {
+                this.change_appearance("contrast", cx, |a| a.high_contrast = on)
+            })
+            .reset(contrast, |this, cx| {
+                this.change_appearance("contrast", cx, |a| a.high_contrast = false)
+            });
+        let readers = self
+            .row(
+                "screen-readers",
+                "Screen readers",
+                "Menus, dialogs, settings, sidebars and buttons are exposed to them (AT-SPI on Linux, UI Automation on Windows, VoiceOver on macOS). The node canvas is drawn, not described: use the keyboard to move between nodes.",
+                cx,
+            )
+            .words("accessibility voiceover orca nvda narrator");
+        vec![
+            section("Interface", [size, colours]),
+            section("Accessibility", [readers]),
+        ]
     }
 }

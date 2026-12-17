@@ -225,10 +225,9 @@ class TalkSelfAttention(SelfAttention):
 
     def forward(self, x: torch.Tensor, freqs: tuple[torch.Tensor, torch.Tensor], dtype: torch.dtype,  # type: ignore[override]
                 state: TalkState | None = None) -> tuple[torch.Tensor, list[torch.Tensor | None] | None]:
-        q = self.norm_q(_lin(self.q, x, dtype)).to(dtype).unflatten(-1, (self.heads, -1))
-        k = self.norm_k(_lin(self.k, x, dtype)).to(dtype).unflatten(-1, (self.heads, -1))
+        q = apply_rope(self.norm_q(_lin(self.q, x, dtype)).unflatten(-1, (self.heads, -1)), freqs, dtype)
+        k = apply_rope(self.norm_k(_lin(self.k, x, dtype)).unflatten(-1, (self.heads, -1)), freqs, dtype)
         v = _lin(self.v, x, dtype).to(dtype).unflatten(-1, (self.heads, -1))
-        q, k = apply_rope(q, freqs), apply_rope(k, freqs)
         out = attention(q, k, v, layout="bshd").flatten(2)
         maps = None
         if state is not None and state.maps_needed:

@@ -423,25 +423,6 @@ impl CompareView {
         Self::caption(Row::Mismatch, vec![(text, tk::ColorRole::Warn)])
     }
 
-    fn opacity_row(&self, cx: &mut Context<Self>) -> Div {
-        let value = format!("B {:.0}%", self.opacity * 100.0);
-        div()
-            .w_full()
-            .h(theme::rem_of(Row::Opacity.height()))
-            .flex()
-            .items_center()
-            .gap(theme::rem_space(tk::Space::S))
-            .child(label("Opacity", tk::ColorRole::Muted).flex_none())
-            .child(div().flex_1().child(self.bar(
-                "opacity",
-                self.opacity,
-                Drag::Onion,
-                &self.bar_bounds,
-                cx,
-            )))
-            .child(label(value, tk::ColorRole::Foreground).flex_none())
-    }
-
     fn scrub_row(&self, cx: &mut Context<Self>) -> Div {
         let Body::Video(pair) = &self.body else {
             return div();
@@ -541,13 +522,13 @@ impl CompareView {
             )
     }
 
-    fn row(&self, row: Row, cx: &mut Context<Self>) -> Div {
+    fn row(&self, row: Row, window: &Window, cx: &mut Context<Self>) -> Div {
         match row {
             Row::Modes => self.mode_row(cx),
             Row::Batch => self.batch_row(cx),
             Row::Gain => self.gain_row(cx),
             Row::Stats => self.stats_row(),
-            Row::Opacity => self.opacity_row(cx),
+            Row::Opacity => self.opacity_row(window, cx),
             Row::Mismatch => self.mismatch_row(),
             Row::Scrub => self.scrub_row(cx),
             Row::Transport => self.transport_row(cx),
@@ -572,6 +553,7 @@ impl Render for CompareView {
             return root.child(player.clone());
         }
         if !self.active() {
+            self.typing.close();
             // Hidden, culled or coarse: the same box, nothing inside (and no textures held); a
             // compare at compact detail shows its pictures without the controls.
             let root = root.h(theme::rem_of(self.preferred_height(width)));
@@ -583,6 +565,7 @@ impl Render for CompareView {
         }
         // The players are not children of this view: it advances them.
         self.sync_video(window, cx);
+        self.follow_opacity(window, cx);
         let mut controls = div()
             .w_full()
             .flex()
@@ -595,7 +578,7 @@ impl Render for CompareView {
             return root.child(self.picture(cx));
         }
         for row in rows {
-            controls = controls.child(self.row(row, cx));
+            controls = controls.child(self.row(row, window, cx));
         }
         root.child(self.picture(cx)).child(controls)
     }

@@ -20,6 +20,12 @@ def require_frames(video: g.VideoValue, name: str = "video") -> torch.Tensor:
     return f
 
 
+def cpu_frames(video: g.VideoValue, name: str = "video") -> torch.Tensor:
+    """The frames in RAM, where the edits that combine clips run: a clip fresh from a VAE is still on the card, a loaded one
+    is not."""
+    return require_frames(video, name).cpu()
+
+
 def to_float(frames: torch.Tensor) -> torch.Tensor:
     return frames.float() / 255.0 if frames.dtype == torch.uint8 else frames.float()
 
@@ -74,7 +80,7 @@ def reverse_audio(audio: g.AudioValue | None) -> g.AudioValue | None:
 
 
 def _match_audio(a: g.AudioValue, rate: int, channels: int) -> torch.Tensor:
-    w = a.waveform.float()
+    w = a.waveform.float().cpu()
     if a.sample_rate != rate:
         n = max(1, int(round(w.shape[-1] * rate / a.sample_rate)))
         w = F.interpolate(w.reshape(-1, 1, w.shape[-1]), size=n, mode="linear", align_corners=False).reshape(*w.shape[:-1], n)
@@ -177,12 +183,12 @@ def concat(videos: list[g.VideoValue], crossfade: int, fit: str) -> g.VideoValue
     """Join clips at the first clip's size and rate. `crossfade` frames of each join are a linear dissolve (clipped
     to half of the shorter neighbour so a clip never vanishes)."""
     base = videos[0]
-    bf = require_frames(base, "video 1")
+    bf = require_frames(base, "video 1")  # shape only
     h, w, c = bf.shape[1], bf.shape[2], min(3, bf.shape[3])
     fps = float(base.fps)
     clips = []
     for i, v in enumerate(videos):
-        f = require_frames(v, f"video {i + 1}")[..., :c]
+        f = cpu_frames(v, f"video {i + 1}")[..., :c]
         f = retime_frames(f, float(v.fps), fps)
         clips.append(resize_frames(f, h, w, fit))
     dtype = common_dtype(*clips)
@@ -208,7 +214,7 @@ def concat(videos: list[g.VideoValue], crossfade: int, fit: str) -> g.VideoValue
 # ---- speed ----
 
 def change_speed(video: g.VideoValue, factor: float, smooth: bool, audio: str) -> g.VideoValue:
-    f = require_frames(video)
+    f = cpu_frames(video)
     n = int(f.shape[0])
     if factor <= 0:
         raise g.UserError("speed must be above 0")
@@ -293,12 +299,12 @@ def blend_pixels(base: torch.Tensor, top: torch.Tensor, alpha: torch.Tensor, mod
 def overlay(base: g.VideoValue, top: torch.Tensor, mask: torch.Tensor | None, *, x: int, y: int, scale: float, opacity: float,
             start: int, loop: bool, mode: str) -> g.VideoValue:
     """Composite `top` [T, h, w, 3] (and `mask` [T, h, w], 1 = opaque) onto the base frames from frame `start`."""
-    bf = require_frames(base, "base video")
+    bf = cpu_frames(base, "base video")
     n, H, W, _ = bf.shape
     if scale <= 0:
         raise g.UserError("overlay scale must be above 0")
-    t = to_float(top[..., :3])
-    m = None if mask is None else mask.float()
+    t = to_float(top[..., :3].cpu())
+    m = None if mask is None else mask.float().cpu()
     if abs(scale - 1.0) > 1e-4:
         nh, nw = max(1, round(t.shape[1] * scale)), max(1, round(t.shape[2] * scale))
         t = F.interpolate(t.permute(0, 3, 1, 2), size=(nh, nw), mode="bilinear", antialias=True, align_corners=False).permute(0, 2, 3, 1)

@@ -8,7 +8,7 @@ Text nodes in the `text/llm` category. All of them run in the Python worker and 
 | Describe image | One description per picture (batch in, list of texts out), default preset captions in one paragraph. | A VL file that ships its vision tower (Qwen3-VL, Qwen2.5-VL, Qwen3.5) |
 | Caption (Florence-2) | Captions, object detection, region captions, OCR, phrase grounding. Boxes come out as text and as JSON in pixels. | A Florence-2 release (MIT): `model.safetensors`, with `config.json` and the tokenizer files beside it. No remote code is run. |
 | Tag image (WD tagger) | Booru-style tags, most likely first, with the rating; threshold per category, exclude list, trigger-word prefix. | The WD EVA02 large tagger v3 (Apache-2.0): `model.safetensors` with `selected_tags.csv` beside it. |
-| Save text | Writes `.txt` files. With Save image's `files` connected, each text goes beside its picture with the same name (`photo_00001.png` to `photo_00001.txt`), the caption sidecar that training tools read. Mode `overwrite` or `append` (a new line). | none |
+| Save text | Writes `.txt` files. With Save image's `files` connected, each text goes beside its picture with the same name (`photo_00001.png` to `photo_00001.txt`), the caption sidecar that training tools read. With a `folder`, the texts go there under the pictures' names. Mode `overwrite` (with a `folder`, only files Graft wrote) or `append` (a new line). | none |
 
 ## Presets
 
@@ -26,8 +26,12 @@ Anything you set on the node (system, max tokens, temperature, top p, top k, gre
 
 ## Fast decoding
 
-`fast_decode` turns on a static KV cache with a CUDA-graph decode step (`torch.compile`, reduce-overhead) and, for quantised weights,
-plain bf16 matmuls for the few-token decode steps. It falls back to the normal path by itself when the setup refuses it (for example an
-allocator setting the graph capture does not accept). Pictures keep the normal cache.
+On a card, generation keeps a static KV cache sized for the prompt and the new tokens. `fast_decode` replays the one-token decode
+step as a CUDA graph (`torch.compile` with the `cudagraphs` backend: the eager step's own kernels, so the text is the same as without
+it); it saves kernel launches per token, which helps small models on long outputs, and its capture costs 10-20 s on the first
+call (a 9B model already decodes at about the same speed without it). It falls back to the normal path
+by itself when the setup refuses it (for example an allocator setting the graph capture does not accept). Pictures keep the dynamic
+cache and run eagerly. Grouped w4a8 / w6a8 weights are decoded to int8 when the model is loaded for a card, so decoding runs on the
+int8 matmul instead of unpacking the weights at every token.
 
 Examples: `examples/image-captions.graft`, `examples/prompt-enhancer-qwen-image-21.graft`.

@@ -896,7 +896,17 @@
       "type": "object",
       "properties": {
         "from": {
-          "type": "string"
+          "description": "What feeds it inside the subgraph; absent while nothing is wired to it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
           "type": "string"
@@ -907,8 +917,7 @@
       },
       "required": [
         "name",
-        "type",
-        "from"
+        "type"
       ]
     },
     "Viewport": {
@@ -1372,6 +1381,19 @@
           "additionalProperties": false,
           "required": [
             "structured_caption"
+          ]
+        },
+        {
+          "description": "On a `String` port of an output node: the folder it saves into, a path field with a button that opens\nthe folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes\nthe folder and hands it to the node as `output_dir`.",
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "folder"
           ]
         },
         {

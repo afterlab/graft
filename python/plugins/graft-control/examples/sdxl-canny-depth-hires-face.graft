@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c01",
   "meta": {
-    "title": "SDXL canny + depth, hires fix, face detail",
+    "title": "SDXL canny and depth ControlNet, hires fix and face detail",
     "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
@@ -59,7 +59,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/portrait.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -115,8 +115,9 @@
         },
         "model": {
           "value": {
-            "name": "*depth*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_v2"
           }
         },
         "resolution": {
@@ -603,7 +604,7 @@
         "n_neg": {
           "pos": [
             450,
-            325
+            475
           ]
         },
         "n_cn_canny": {
@@ -615,7 +616,7 @@
         "n_cn_depth": {
           "pos": [
             825,
-            325
+            500
           ]
         },
         "n_latent": {
@@ -639,7 +640,7 @@
         "n_hires": {
           "pos": [
             1575,
-            325
+            375
           ]
         },
         "n_dec": {
@@ -663,13 +664,13 @@
         "n_prev_canny": {
           "pos": [
             450,
-            0
+            300
           ]
         },
         "n_prev_depth": {
           "pos": [
             450,
-            525
+            725
           ]
         }
       },

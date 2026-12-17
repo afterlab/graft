@@ -48,6 +48,7 @@ pub struct CompareView {
     pub(super) wipe: f32,
     /// Opacity of B over A in the onion skin.
     pub(super) opacity: f32,
+    pub(super) typing: super::opacity::OpacityField,
     pub(super) gain: Gain,
     pub(super) drag: Option<Drag>,
     visible: bool,
@@ -83,6 +84,7 @@ impl CompareView {
             mode_bar: true,
             wipe: 0.5,
             opacity: 0.5,
+            typing: super::opacity::OpacityField::new(cx),
             gain: Gain::X4,
             drag: None,
             visible: true,

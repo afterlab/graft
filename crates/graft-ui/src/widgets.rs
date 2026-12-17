@@ -41,13 +41,11 @@ pub fn progress_bar(fraction: f32, ink: tk::ColorRole) -> Div {
     )
 }
 
-/// A bold section title with a hairline under it.
+/// A bold section title. The space around it separates the sections, there is no line.
 pub fn section_title(text: impl Into<SharedString>) -> Div {
     div()
         .w_full()
         .pb(theme::px_space(tk::Space::Xxs))
-        .border_b_1()
-        .border_color(theme::color(tk::ColorRole::Border))
         .type_role(tk::TypeRole::UiSmallStrong)
         .text_color(theme::color(tk::ColorRole::Foreground))
         .child(text.into())

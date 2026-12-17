@@ -51,9 +51,12 @@ from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable
 
+from graft.memory import mark_streamed
+
 log = logging.getLogger("graft.models")
 
 SMALL = 64 << 10  # tensors under this stay resident
+STACK_SHARE = 0.05  # a stack with a smaller part of the module's bytes is not split into blocks
 _ALIGN = 512  # byte alignment of tensors inside a packed block
 _PIECE = 16 << 20  # read granularity of the thread pool
 _CHUNK = 32 << 20  # pinned chunk of the whole-module loader
@@ -393,7 +396,9 @@ def _digest(torch: Any, t: Any) -> Any:
 def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) -> tuple[int, int]:
     """Copy each source's bytes into its flat uint8 destination. To CUDA: through a ring of pinned chunks, the thread
     pool reading chunk n + 1.. while chunk n is copied on a copy stream (the current stream waits for it at the end);
-    on the CPU: straight in. Returns (bytes read from files, bytes copied from CPU tensors)."""
+    on the CPU: straight in. The copy stream first waits for the current stream: the destinations were allocated on it,
+    so their memory may still be in use by its queued work (a buffer freed a moment ago, its kernels not yet run), and
+    a copy that does not wait is overwritten by them. Returns (bytes read from files, bytes copied from CPU tensors)."""
     if not items:
         return 0, 0
     if items[0][1].device.type != "cuda":
@@ -405,6 +410,7 @@ def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) 
             _STAGER["events"] = [None] * _CHUNKS
             _STAGER["stream"] = torch.cuda.Stream()
         ring, events, stream = _STAGER["ring"], _STAGER["events"], _STAGER["stream"]
+        stream.wait_stream(torch.cuda.current_stream(items[0][1].device))  # the destinations' memory is free there
         pending: deque = deque()
         counts = [0, 0]
         slot = 0
@@ -446,9 +452,11 @@ class Held:
 
 def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: FileMap, *, digests: bool = True) -> tuple[list[Held], dict[str, int]]:
     """Put CPU tensors on `device` (small ones directly, the rest by `staged_copy`), bind them, and return what was
-    held (with digests unless `digests` is False), plus byte counts (`file`, `copied`, `small`)."""
+    held (with digests unless `digests` is False), plus byte counts (`file`, `copied`, `small`). All or nothing: when the
+    device runs out of memory the module still has its CPU tensors, not device buffers nothing was copied into."""
     seen: dict[int, Any] = {}
     held: list[Held] = []
+    bound: list[tuple[Ref, int]] = []
     big: list[tuple[_Source, Any]] = []
     stats = {"file": 0, "copied": 0, "small": 0}
     for ref, ident, t in refs:
@@ -462,10 +470,12 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
                 seen[ident] = torch.empty(t.shape, dtype=t.dtype, device=device)
                 big.append((_Source(t, files), _flat(torch, seen[ident])))
             held.append(Held(ref, t, seen[ident], None))
-        ref.bind(seen[ident])
+        bound.append((ref, ident))
     stats["file"], stats["copied"] = staged_copy(torch, files, big)
     for h in held if digests else ():
         h.digest = _digest(torch, h.dev)
+    for ref, ident in bound:
+        ref.bind(seen[ident])
     return held, stats
 
 
@@ -500,8 +510,13 @@ def to_device(torch: Any, module: Any, device: Any, *, files: FileMap | None = N
     files = files or FileMap()
     held, stats = place(torch, tensor_refs(module), device, files, digests=False)
     keep = [h for h in held if _nbytes(h.cpu) >= SMALL and files.locate(h.cpu) is not None]
-    for h in keep:
-        h.digest = _digest(torch, h.dev)  # anonymous CPU copies are dropped with `held`, as `module.to(device)` would
+    try:
+        for h in keep:
+            h.digest = _digest(torch, h.dev)  # anonymous CPU copies are dropped with `held`, as `module.to(device)` would
+    except BaseException:  # out of memory: back as it was
+        for h in held:
+            h.ref.bind(h.cpu)
+        raise
     if keep:
         _HOST[module] = keep
     else:
@@ -568,30 +583,48 @@ def plan(sizes: list[int], scratch: int, rest: int, available: int, depth: int =
     return sorted(resident), min(slots, n - len(resident))
 
 
+def _called(torch: Any, module: Any) -> list[Any]:
+    """The modules under `module` whose forward runs when it is used: itself, or, without a forward of its own (a list, a
+    holder of one or two encoders), those of its children."""
+    if type(module).forward is torch.nn.Module.forward:
+        return [b for c in module.children() for b in _called(torch, c)]
+    return [module]
+
+
 def _find_blocks(torch: Any, module: Any) -> list[Any]:
     """The children of the large module stacks (each holding at least 5 % of the bytes, none nested in another), in
-    registration order; else the direct children that hold tensors; else the module itself."""
+    registration order; else the direct children that hold tensors (of the encoder itself when `module` only holds one);
+    else the module itself."""
     nn = torch.nn
     size = lambda m: sum(_nbytes(t) for _r, _i, t in tensor_refs(m) if not t.is_meta)  # noqa: E731
     total = size(module) or 1
     stacks = [(name, m, size(m)) for name, m in module.named_modules() if isinstance(m, (nn.ModuleList, nn.Sequential)) and len(m) >= 2]
     chosen: list[tuple[str, Any]] = []
     for name, m, b in sorted(stacks, key=lambda s: -s[2]):
-        if b < 0.05 * total:
+        if b < STACK_SHARE * total:
             break
         if not any(not c or not name or name.startswith(c + ".") or c.startswith(name + ".") for c, _m in chosen):
             chosen.append((name, m))
     if chosen:
         order = {name: i for i, (name, _m) in enumerate(module.named_modules())}
-        return [blk for _name, m in sorted(chosen, key=lambda c: order[c[0]]) for blk in m]
-    kids = [c for c in module.children() if tensor_refs(c)]
-    return kids if len(kids) >= 2 else [module]
+        return [blk for _name, m in sorted(chosen, key=lambda c: order[c[0]]) for item in m for blk in _called(torch, item)]
+    used = [m for m in _called(torch, module) if tensor_refs(m)]
+    if len(used) == 1:
+        used = [m for c in used[0].children() for m in _called(torch, c) if tensor_refs(m)]
+        if len(used) < 2:
+            used = [m for m in _called(torch, module) if tensor_refs(m)]
+    return used or [module]
 
 
 def _scratch(torch: Any, block: Any) -> int:
-    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype)."""
+    """The largest dense weight one layer of `block` materialises per call (cast or dequantised to its compute dtype), or
+    what the layer reports itself (`scratch_bytes()`: a GGUF layer adds its decode's temporaries)."""
     best = 0
     for m in block.modules():
+        own = getattr(m, "scratch_bytes", None)
+        if callable(own):
+            best = max(best, int(own()))
+            continue
         dt = getattr(m, "compute_dtype", None)
         if isinstance(dt, torch.dtype) and hasattr(m, "in_features") and hasattr(m, "out_features"):
             best = max(best, int(m.in_features) * int(m.out_features) * torch.empty((), dtype=dt).element_size())
@@ -643,7 +676,11 @@ class BlockStreamer:
         rest = self._split()
         self.slot_bytes = max((b.nbytes for b in self.blocks), default=0)
         self.rest_size = sum(self._size(t) for _r, _i, t in rest if not t.is_meta)
-        self._rest, _ = place(torch, rest, self.device, self.files)
+        try:
+            self._rest, _ = place(torch, rest, self.device, self.files)
+        except BaseException:
+            self.files.close()
+            raise
         real = sum(b.nbytes for b in self.blocks) or 1
         self.scratch = int(max((b.scratch for b in self.blocks), default=0) * sum(b.size for b in self.blocks) / real)
         self.dev_slots: list[Any] = []
@@ -662,7 +699,29 @@ class BlockStreamer:
             b.handles.append(b.module.register_forward_hook(lambda _m, _a, _o, b=b: self._leave(b)))
         self.available: int | None = None
         self._planned: tuple[frozenset, int] | None = None
-        self.replan(available)
+        try:
+            self.replan(available)
+        except BaseException:
+            self._abandon()
+            raise
+        mark_streamed(module, self.device)
+
+    def _abandon(self) -> None:
+        """The card ran out of memory before anything ran: the module gets its CPU tensors back and the card its memory.
+        Nothing was written there, so no copy is compared or brought back (that would need memory of the card again)."""
+        for b in self.blocks:
+            for h in b.handles:
+                h.remove()
+            b.handles.clear()
+            self._unbind(b)
+            b.dev, b.digests, b.resident = None, None, False
+        for h in self._rest:
+            h.ref.bind(h.cpu)
+        self._rest = []
+        self._free_slots()
+        if self._worker is not None:
+            self._worker.shutdown(wait=True)
+        self.files.close()
 
     # -- layout --
 
@@ -744,8 +803,9 @@ class BlockStreamer:
             self.stats["file_bytes"] += got
             self.stats["copied_bytes"] += copied
             for b in promote:
-                self._bind(b, b.dev)
                 b.digests = self._digests(b)
+            for b in promote:  # only now: out of memory above leaves the blocks on their CPU tensors
+                self._bind(b, b.dev)
                 b.resident = True
             self._order = [b.index for b in self.blocks if not b.resident]
             self._pos = {i: k for k, i in enumerate(self._order)}
@@ -910,7 +970,8 @@ class BlockStreamer:
     # -- handle --
 
     def remove(self) -> bool:
-        """Take the hooks off and put every tensor back on the CPU; patches written on the device are kept (copied)."""
+        """Take the hooks off and put every tensor back on the CPU; patches written on the device are kept (copied). What was
+        added to the module while it streamed (a vision tower) leaves the device too."""
         with self._lock:
             self._drain()
             for b in self.blocks:
@@ -922,6 +983,8 @@ class BlockStreamer:
             self._free_slots()
             release(self._t, self._rest, self.files)
             self._rest = []
+            mark_streamed(self.module, None)
+            to_host(self._t, self.module, files=self.files)
             if self._worker is not None:
                 self._worker.shutdown(wait=True)
             self.files.close()

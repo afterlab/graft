@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c83",
   "meta": {
     "title": "MiniMax H3 reference to video with sound",
-    "description": "MiniMax H3 Ref2VA (its own transformer file): an ordered list of references from MiniMax H3 reference nodes, here a picture (Picture 1) and a voice clip (Audio 1); chain more reference nodes for up to 9 pictures, 3 videos (with their sound) and 3 audio clips, and refer to them by their labels in the prompt. Video with stereo 32 kHz sound, 8 steps at CFG 1 (4 with the Ref2V turbo LoRA).",
+    "description": "MiniMax H3 Ref2VA (its own transformer file): an ordered list of references from MiniMax H3 reference nodes, here a picture (Picture 1) and a voice clip (Audio 1); chain more reference nodes for up to 9 pictures, 3 videos (with their sound) and 3 audio clips, and refer to them by their labels in the prompt. Video with stereo 32 kHz sound, 20 steps at CFG 1 (4 with the Ref2V turbo LoRA).",
     "tags": [
       "h3",
       "video",
@@ -190,13 +190,13 @@
           "from": "n_r2:references"
         },
         "text": {
-          "value": "Picture 1 stands by a sunlit window and speaks to the camera in the voice of Audio 1, small natural head movements, the camera slowly pushes in. Clear close-up speech, quiet room tone."
+          "value": "The character from <Picture 1> stands by a sunlit window, looks at the camera and says in a voice that follows the timbre of <Audio 1>: \"Good morning. The snow came early this year, so I am staying in.\" Small natural head movements, the camera slowly pushes in. Quiet room tone."
         }
       }
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -211,7 +211,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -319,7 +319,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "Picture 1 stands by a sunlit window and speaks to the camera in the voice of Audio 1, small natural head movements, the camera slowly pushes in. Clear close-up speech, quiet room tone.",
+        "default": "The character from <Picture 1> stands by a sunlit window, looks at the camera and says in a voice that follows the timbre of <Audio 1>: \"Good morning. The snow came early this year, so I am staying in.\" Small natural head movements, the camera slowly pushes in. Quiet room tone.",
         "widget": {
           "prompt": {}
         }
@@ -448,7 +448,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false

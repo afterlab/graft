@@ -76,11 +76,10 @@ class LtxAdapter:
 
     def __init__(self, network: torch.nn.Module, device: torch.device, *, dtype: torch.dtype = torch.bfloat16,
                  descriptor: dict | None = None):
-        from graft_core.loras.side_inputs import side_inputs
+        from graft_ltx.lora import reference_scale
 
         self.network, self.device, self.dtype = network, device, dtype
-        scales = [int(s.get("reference_downscale_factor", 1)) for s in side_inputs(descriptor or {}) if s.get("reference_downscale_factor")]
-        self.reference_scale = scales[-1] if scales else 1
+        self.reference_scale = reference_scale(descriptor)
         self.text_width = int(network.config.cross_attention_dim)
         self._context: dict[int, tuple[torch.Tensor, torch.Tensor, Any]] = {}
         self._noise: dict[tuple, torch.Tensor] = {}
@@ -153,7 +152,11 @@ class LtxAdapter:
                 cmask[:, :n] = torch.maximum(cmask[:, :n], torch.full_like(cmask[:, :n], strength))
                 continue
             if kind == "reference":
-                scale = int(guide.get("scale") or self.reference_scale)
+                scale = int(guide.get("scale") or 1)
+                want = self.reference_scale
+                if want is not None and scale != want:
+                    raise g.UserError(f"this IC-LoRA takes its control video at 1/{want} of the clip's size and the guide is at 1/{scale}: wire "
+                                      f"the model with the LoRA into LTX frame guides, or set Downscale there to {want}")
                 c = net.rope.prepare_video_coords(nb, gf, gh, gw, dev, fps=fps)
                 if scale != 1:
                     c[:, 1:] = c[:, 1:] * scale

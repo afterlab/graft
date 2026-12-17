@@ -1,5 +1,5 @@
 //! Run and batches. Run (the Run widget, Run > Run, Ctrl+Enter) queues the workflow on screen as many
-//! times as its Run count says (1 to 100, kept in its document) in one request; the engine gives every
+//! times as its Run count says (1 to 9999, kept in its document) in one request; the engine gives every
 //! run its own random seeds and advances increment seeds by one per run. Run Until Cancelled queues one
 //! run, then the next each time the last one finishes, until Cancel Run or a run that fails. The jobs of
 //! one Run (or one Run Until Cancelled) are a batch: the Queue groups them, the status bar says "run i
@@ -31,6 +31,16 @@ pub(crate) struct Until {
 }
 
 impl Until {
+    #[cfg(test)]
+    pub(crate) fn of(uid: u64) -> Self {
+        Until {
+            uid,
+            batch: 0,
+            runs: 1,
+            job: None,
+        }
+    }
+
     pub(crate) fn runs(&self) -> u32 {
         self.runs
     }
@@ -45,19 +55,6 @@ impl Shell {
     pub(crate) fn set_run_count(&mut self, count: u32, cx: &mut Context<Self>) {
         self.graph_do(cx, |c, cx| c.set_run_count(count, cx));
         cx.notify();
-    }
-
-    /// The Run widget's count under the wheel: one up or down.
-    pub(crate) fn step_run_count(&mut self, up: bool, cx: &mut Context<Self>) {
-        let n = self.run_count(cx);
-        self.set_run_count(
-            if up {
-                n.saturating_add(1)
-            } else {
-                n.saturating_sub(1).max(1)
-            },
-            cx,
-        );
     }
 
     /// Run: queue the workflow on screen its Run count of times.
@@ -146,6 +143,19 @@ impl Shell {
                 self.until = None;
                 self.tell("Run Until Cancelled stopped: its workflow was closed.", cx);
             }
+        }
+    }
+
+    /// Run Until Cancelled runs a workflow as it is in its tab: with the tab closed, the run that is going now is
+    /// the last one, and the user is told at once.
+    pub(crate) fn end_until_closed(&mut self, cx: &mut Context<Self>) {
+        let Some(until) = &self.until else { return };
+        if self.panels.graph().read(cx).tab_of(until.uid).is_none() {
+            self.until = None;
+            self.tell(
+                "Run Until Cancelled ends with the run that is going now: its workflow was closed.",
+                cx,
+            );
         }
     }
 

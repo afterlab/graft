@@ -31,11 +31,18 @@ def latent(frames: torch.Tensor, temporal: int = 4) -> torch.Tensor:
     return padded.reshape(t, temporal * 7, h, w).permute(1, 0, 2, 3).contiguous()
 
 
-def from_mask(mask: torch.Tensor, colour: tuple[float, float, float] = BLUE) -> torch.Tensor:
-    """A reference mask picture `[H, W, 3]` from a Graft mask `[H, W]`: the character in `colour`, the rest white (its
-    background shows)."""
+def from_mask(mask: torch.Tensor, colour: tuple[float, float, float] = BLUE, *, shows: bool = True) -> torch.Tensor:
+    """A colour-coded picture `[..., H, W, 3]` from a Graft mask `[..., H, W]`: the person in `colour`, the rest white
+    when the background there `shows` in the result, else black. SCAIL-2 animates with the reference's background
+    (reference white, driving black) and replaces in the driving clip's (reference black, driving white)."""
     m = (mask.float() > 0.5).unsqueeze(-1)
-    return torch.where(m, torch.tensor(colour), torch.ones(3))
+    return torch.where(m, torch.tensor(colour), torch.full((3,), float(shows)))
+
+
+def cut_out(picture: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """The reference picture `[H, W, 3]` black where its colour-coded mask is black: SCAIL-2's replacement references show
+    the character alone, and a background left in the picture takes the place of the driving clip's."""
+    return picture * (mask.amax(dim=-1, keepdim=True) > 0.5).to(picture)
 
 
 def from_pose(frames: torch.Tensor, colour: tuple[float, float, float] = BLUE, threshold: float = 0.1) -> torch.Tensor:

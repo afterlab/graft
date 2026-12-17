@@ -52,12 +52,13 @@ Sizes: 848x480 (480p), 1280x720 (720p); lengths 4n+1 (121 frames is the release'
 - The glyph encoder's added colour and font tokens are not installed; quoted plain text encodes as the release does.
 - Super-resolution: no upstream code is open-licensed, so the stage follows the report and the files' layout. Four
   readings the layout leaves open live in `sr.Conventions` (channel order of the 98-channel input, how the noise mixes,
-  resize-then-refine in the upsamplers, the 720p upsampler's activation); they are unconfirmed until a real-weight run.
+  resize-then-refine in the upsamplers, the 720p upsampler's activation). They are checked with the released 720p weights; the
+  1080p stage only on its layout. Small lettering can turn into scribble in the 720p pass; keep text large in the frame.
 - LoRA: the network's module names, the ComfyUI forms (`img_attn.qkv`, `img_mlp.0` ...), the release's split
   `img_attn_q/k/v` and the diffusers / PEFT names (`transformer_blocks.N.attn.to_q`, `add_q_proj`, `ff.net.0.proj`,
   `norm_out.linear` ...), split projections landing in their rows of the fused ones. The model picker may label
   diffusers-named files as another family's LoRA; they still apply.
 - Watermark: the diffusers pipelines this pack follows apply none; Graft adds none.
-- Examples: `examples/hunyuan-video15-t2v.graft`, `examples/hunyuan-video15-i2v.graft` (pick a start image),
+- Examples: `examples/hunyuan-video15-t2v.graft`, `examples/hunyuan-video15-i2v.graft` (starts from a shipped picture),
   `examples/hunyuan-video15-t2v-sr.graft` (480p, then 720p super-resolution). Templates: text to video, image to video,
   text to video with 720p super-resolution.

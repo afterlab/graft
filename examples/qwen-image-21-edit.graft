@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000214",
   "meta": {
-    "title": "Qwen-Image 2.1 Turbo, edit with three condition images",
+    "title": "Qwen-Image 2.1 edit with three pictures",
     "description": "Qwen-Image 2.1 Turbo makes two transparent product pictures (an apple and a mug, decoded with alpha), then edits the example picture with both: three condition images at about 1024x1024 each, composited over white for the Qwen3-VL-8B encoder and encoded with alpha by the VAE, 8 saved sigmas without guidance (fixed seeds).",
     "tags": [
       "qwen-image-2.1",
@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "qwen_image21"
           }
@@ -397,7 +397,7 @@
         "n_seed_a": {
           "pos": [
             350,
-            400
+            575
           ]
         },
         "n_s_a": {
@@ -415,19 +415,19 @@
         "n_pos_b": {
           "pos": [
             350,
-            600
+            725
           ]
         },
         "n_lat_b": {
           "pos": [
             350,
-            850
+            950
           ]
         },
         "n_seed_b": {
           "pos": [
             350,
-            1000
+            1275
           ]
         },
         "n_s_b": {
@@ -457,7 +457,7 @@
         "n_seed": {
           "pos": [
             1400,
-            750
+            1000
           ]
         },
         "n_base": {

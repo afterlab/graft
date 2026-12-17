@@ -139,7 +139,7 @@ def encode(module: H3VideoVAE, pixels: torch.Tensor, *, tile: int | None = None,
 
     The posterior mean by default; `seed` samples the posterior and rounds it to float16 first, the released recipe
     for keyframe and reference conditioning (`encode_condition`)."""
-    dev = module.quant_conv.weight.device
+    dev = g.module_device(module)
     x = pixels if pixels.ndim == 5 else pixels.unsqueeze(2)
     mean, std = _pixel_stats(dev)
     x = (x.to(dev, torch.float32) - mean) / std
@@ -162,7 +162,7 @@ def encode_condition(module: H3VideoVAE, pixels: torch.Tensor, *, seed: int = CO
 def decode(module: H3VideoVAE, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
     """Normalised latents `[B, C, T, h, w]` -> pixels 0..1 `[B, 3, F, H, W]`."""
-    dev = module.post_quant_conv.weight.device
+    dev = g.module_device(module)
     z = samples.to(dev, torch.float32)
     if z.ndim == 4:
         z = z.unsqueeze(2)
@@ -171,6 +171,14 @@ def decode(module: H3VideoVAE, samples: torch.Tensor, *, tile: int | None = None
     video = torch.cat([module.frames(zi, tile=tile, overlap=overlap, check=check) for zi in z.split(1)])
     mean, std = _pixel_stats(dev)
     return (video * std + mean).clamp(0, 1)
+
+
+def decode_workspace(shape: tuple[int, ...], module: nn.Module | None = None) -> int:
+    """Bytes a decode of a `[B, C, T, h, w]` latent needs beside the weights: one tile in work and the clip's float32 frames,
+    which are joined and scaled on the device. Measured at 124 to 243 frames of 640x384 and 1344x768: the allocator holds 5 to 6
+    times the frames."""
+    frames = pixel_frames(shape[2]) if len(shape) == 5 else 1
+    return 400_000_000 + 6 * shape[0] * frames * 3 * 4 * shape[-2] * shape[-1] * SPATIAL * SPATIAL
 
 
 # ---- file side -----------------------------------------------------------------------------------------------------

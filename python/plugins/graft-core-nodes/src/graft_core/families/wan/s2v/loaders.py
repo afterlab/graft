@@ -15,6 +15,7 @@ import torch
 from torch import nn
 
 from graft_core.families.wan.inspect import SCALE_MARKER, SKIPPED, FileInfo, NotWan, find_prefix, network_name
+from graft_core.families.wan.network import STORED, float32_regions
 from graft_core.families.wan.s2v.network import S2VConfig, WanS2VModel, s2v_config_from
 
 LOADER = "graft_core.wan_s2v"
@@ -75,7 +76,8 @@ def build_with(path: str, info: FileInfo, factory: Callable[[], nn.Module], *, s
 
     model = empty_module(factory)
     state = convert(read_quant_state(path, prefixes=[info.prefix] if info.prefix else None), info.prefix)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

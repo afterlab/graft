@@ -26,7 +26,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from graft_core.families.wan import config as C
-from graft_core.families.wan.network import BLOCKS, POST, PRE, WanConfig, WanModel, _dtype_for, _lin, sinusoidal, unpatchify
+from graft_core.families.wan.network import BLOCKS, POST, PRE, WanConfig, WanModel, _dtype_for, _lin, _lin32, sinusoidal, unpatchify
 from graft_core.patches import PatchContext, point, run_blocks
 
 KEY = "wan_fun"  # entry extras: {"control", "mask", "masked", "ref", "camera"} (tensors or None, batch 1; camera = trajectory rows)
@@ -178,8 +178,8 @@ class FunWanModel(WanModel):
             t = torch.cat([t[:, -1:].expand(t.shape[0], ref_len), t], dim=1)
         total = seq + ref_len
         emb = sinusoidal(cfg.freq_dim, t.reshape(-1) if per_token else t.reshape(-1).expand(nb) if t.numel() == 1 else t.reshape(nb))
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float()
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt)
         if per_token:
             e, e0 = e.reshape(nb, total, -1), e0.reshape(nb, total, 6, cfg.dim)
         else:

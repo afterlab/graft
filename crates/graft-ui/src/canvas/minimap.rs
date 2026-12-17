@@ -42,13 +42,6 @@ impl MinimapCache {
     }
 }
 
-/// Where the minimap sits: the canvas's bottom-right corner, inset by the panel margin.
-pub fn rect(canvas: Bounds<Pixels>) -> Bounds<Pixels> {
-    let (w, h) = (theme::px_size(Size::MinimapWidth), theme::px_size(Size::MinimapHeight));
-    let m = theme::px_space(Space::M);
-    Bounds::new(point(canvas.right() - m - w, canvas.bottom() - m - h), size(w, h))
-}
-
 /// Graph units ⇄ minimap pixels: the content fitted, centred, inside the minimap's padding.
 struct Map {
     scale: f32,
@@ -91,8 +84,8 @@ fn current(shared: &Shared) -> std::cell::RefMut<'_, Option<MinimapCache>> {
     slot
 }
 
-pub fn paint(window: &mut Window, shared: &Shared, vp: &Viewport, canvas: Bounds<Pixels>) {
-    let r = rect(canvas);
+/// Draws the minimap in `r` (its place in the canvas's corner, `widgets::group`).
+pub fn paint(window: &mut Window, shared: &Shared, vp: &Viewport, canvas: Bounds<Pixels>, r: Bounds<Pixels>) {
     let slot = current(shared);
     let Some(cache) = slot.as_ref() else { return };
     let radius = theme::px_radius(Radius::Medium);
@@ -125,9 +118,9 @@ impl CanvasView {
         self.settings.minimap && !self.canvas_narrow() && !self.is_empty()
     }
 
-    /// The minimap's corner is reserved (its setting is on and the canvas is wide enough), drawn yet or not.
-    pub(super) fn minimap_room(&self) -> bool {
-        self.settings.minimap && !self.canvas_narrow()
+    /// The minimap in its corner (window px), when it is on screen.
+    pub(super) fn minimap_rect(&self, canvas: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+        self.group_geometry(canvas)?.minimap
     }
 
     /// The canvas is narrower than `MINIMAP_MIN_CANVAS` logical px.
@@ -137,7 +130,7 @@ impl CanvasView {
 
     /// Whether a window point is over the shown minimap.
     pub(super) fn over_minimap(&self, at: Point<Pixels>, canvas: Bounds<Pixels>) -> bool {
-        self.minimap_shown() && rect(canvas).contains(&at)
+        self.minimap_rect(canvas).is_some_and(|r| r.contains(&at))
     }
 
     /// A press in the minimap: hold the map it shows now for the drag, then pan there.
@@ -161,7 +154,8 @@ impl CanvasView {
         let center = {
             let slot = current(&self.shared);
             let Some(cache) = slot.as_ref() else { return };
-            Map::new(cache.world(&self.viewport, canvas), rect(canvas)).to_world(at)
+            let Some(r) = self.minimap_rect(canvas) else { return };
+            Map::new(cache.world(&self.viewport, canvas), r).to_world(at)
         };
         self.viewport.center = center;
         cx.notify();

@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST = {"graft.std", "graft.flow"}
+# What a list input's line says besides its description.
+PARTS = ("A list, at least {least}: the \"Add\" row under the last one adds another (a click, a wire dropped on it, or Alt+A with "
+         "the node selected); the x on a row takes it out and the ones below move up.")
 
 
 def pack_dirs() -> dict[str, Path]:
@@ -45,7 +48,10 @@ def page(spec: dict, plugin: str) -> str:
             if i.get("advanced"):
                 facts.append("advanced")
             text = f"- **{i.get('label') or i['name']}** ({', '.join(facts)})"
-            lines.append(text + (f": {i['description']}" if i.get("description") else ""))
+            said = [i["description"]] if i.get("description") else []
+            if i.get("variadic"):
+                said.append(PARTS.format(least=i["variadic"].get("min", 1)))
+            lines.append(text + (f": {' '.join(said)}" if said else ""))
         lines.append("")
     if spec.get("outputs"):
         lines += ["## Outputs", ""]

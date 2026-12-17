@@ -62,16 +62,105 @@ pub struct ModelRef {
     pub sources: Vec<ModelSource>,
 }
 
+/// Whether a file of this kind only works with its own model family, so "any file" is no answer.
+pub fn needs_family(kind: &ModelKind) -> bool {
+    matches!(
+        kind.as_str(),
+        "checkpoint"
+            | "diffusion_model"
+            | "vae"
+            | "text_encoder"
+            | "lora"
+            | "controlnet"
+            | "ipadapter"
+            | "identity_adapter"
+            | "clip_vision"
+            | "model_patch"
+            | "style_model"
+    )
+}
+
+/// The release a family's autoencoder or text encoder slot needs, by its published file name.
+fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
+    Some(match (kind, arch) {
+        ("vae", "qwen_image") => "the Qwen-Image VAE (qwen_image_vae.safetensors)",
+        ("vae", "qwen_image.layered") => {
+            "the Qwen-Image-Layered VAE (qwen_image_layered_vae.safetensors)"
+        }
+        ("vae", "qwen_image21") => "the Qwen-Image 2.1 VAE (qwen_image_2.1_vae_bf16.safetensors)",
+        ("vae", "flux2") => "the FLUX.2 VAE (flux2-vae.safetensors)",
+        ("vae", a) if a == "flux1" || a.starts_with("flux1.") => "the FLUX.1 VAE (ae.safetensors)",
+        ("vae", "sdxl") => "an SDXL VAE (sdxl_vae.safetensors)",
+        ("vae", "sd15") => "an SD 1.x VAE (vae-ft-mse-840000-ema-pruned.safetensors)",
+        ("vae", "wan21") => "the Wan 2.1 VAE (wan_2.1_vae.safetensors)",
+        ("vae", "wan22") => "the Wan 2.2 VAE (wan2.2_vae.safetensors)",
+        ("diffusion_model", "wan21.t2v1_3b") => "Wan 2.1 T2V 1.3B",
+        ("diffusion_model", "wan21.t2v14b") => "Wan 2.1 T2V 14B",
+        ("diffusion_model", "wan21.i2v14b") => "Wan 2.1 I2V 14B",
+        ("diffusion_model", "wan21.flf2v14b") => "Wan 2.1 FLF2V 14B",
+        ("diffusion_model", "wan21.magref14b") => "MAGREF 14B (a file whose name says magref)",
+        ("diffusion_model", "wan21.a14b_t2v") => {
+            "a Wan 2.2 T2V A14B expert (a file whose name says high_noise or low_noise)"
+        }
+        ("diffusion_model", "wan21.a14b_i2v") => {
+            "a Wan 2.2 I2V A14B expert (a file whose name says high_noise or low_noise)"
+        }
+        ("diffusion_model", "wan21.vace1_3b") => "Wan 2.1 VACE 1.3B",
+        ("diffusion_model", "wan21.vace14b") => "Wan 2.1 VACE 14B",
+        ("diffusion_model", "wan21.vace_a14b") => {
+            "a Wan 2.2 VACE Fun A14B expert (a file whose name says high_noise or low_noise)"
+        }
+        ("diffusion_model", "wan22.ti2v5b") => "Wan 2.2 TI2V 5B",
+        ("diffusion_model", "wan22.fun_control5b") => "Wan 2.2 Fun Control 5B",
+        ("diffusion_model", "wan21.humo17b") => "Wan HuMo 17B",
+        ("diffusion_model", "wan21.humo1_7b") => "Wan HuMo 1.7B",
+        ("diffusion_model", "wan21.scail2") => "SCAIL-2 (Wan 2.1 14B)",
+        ("diffusion_model", "wan21.animate") => "Wan 2.2 Animate 14B",
+        ("diffusion_model", "wan21.s2v") => "Wan 2.2 S2V 14B",
+        ("text_encoder", "umt5_xxl") => "the umT5-XXL text encoder",
+        ("text_encoder", "gemma4u_12b") => "the Gemma 4 12B text encoder of LTX-2.5",
+        ("text_encoder", "byt5_small") => "the byT5 glyph encoder",
+        ("text_encoder", "qwen3vl_32b_h3") => "the Qwen3-VL 32B text encoder of MiniMax H3",
+        ("clip_vision", "vit_h") => "CLIP ViT-H (clip_vision_h.safetensors)",
+        ("clip_vision", "siglip") => "SigLIP (sigclip_vision_patch14_384.safetensors)",
+        ("audio_encoder", "wav2vec2_large") => "the large wav2vec2 speech encoder",
+        ("audio_encoder", "wav2vec2_base") => "the base wav2vec2 speech encoder",
+        ("audio_encoder", "whisper_large") => "Whisper large-v3",
+        ("text_encoder", "clip_l") => "the CLIP-L text encoder (clip_l.safetensors)",
+        ("text_encoder", "t5xxl") => "the T5-XXL text encoder (t5xxl_fp8_e4m3fn.safetensors)",
+        ("text_encoder", "qwen25vl_7b") => "the Qwen2.5-VL 7B text encoder",
+        ("text_encoder", "qwen3vl_4b") => "the Qwen3-VL 4B text encoder",
+        ("text_encoder", "qwen3vl_8b") => "the Qwen3-VL 8B text encoder",
+        ("text_encoder", "qwen3_06b") => "the Qwen3 0.6B text encoder",
+        ("text_encoder", "qwen3_4b") => "the Qwen3 4B text encoder",
+        ("text_encoder", "qwen3_8b") => "the Qwen3 8B text encoder",
+        ("text_encoder", "qwen35_9b") => "the Qwen3.5 9B text encoder",
+        ("text_encoder", "mistral3_24b") => "the Mistral-Small-3 24B text encoder",
+        _ => return None,
+    })
+}
+
 impl ModelRef {
     /// What to tell the user when nothing resolves: the name is a pattern (it holds a `*`: "any
     /// installed file of this kind that matches") for examples and templates, else a file name.
     pub fn not_installed(&self) -> String {
         if self.name.contains('*') {
-            format!(
-                "no installed {} file matches {}",
-                self.kind.as_str(),
-                self.name
-            )
+            let kind = self.kind.as_str();
+            let arch = self.arch.as_ref().map(|a| a.as_str());
+            let named = match self.name.as_str() {
+                "*" => String::new(),
+                pattern => format!(" whose name matches {pattern}"),
+            };
+            match (arch, arch.and_then(|a| release_of(kind, a))) {
+                (_, Some(release)) => {
+                    format!("no installed {kind} file fits: this slot needs {release}{named}")
+                }
+                (Some(arch), None) => format!("no installed {kind} file fits {arch}{named}"),
+                (None, None) if self.name == "*" && needs_family(&self.kind) => format!(
+                    "choose a {kind} file: this slot does not say which model family it is for"
+                ),
+                (None, None) => format!("no installed {kind} file matches {}", self.name),
+            }
         } else {
             format!("{} is not installed", self.name)
         }

@@ -6,10 +6,10 @@ results, with the same engine and the same rules as a person in the app.
 
 ## Connect a client
 
-In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents) shows a ready-to-paste
+In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents and Approvals) shows a ready-to-paste
 configuration for Claude Code, Codex or another stdio client (pick one in its selector) with Copy, whether an
-agent is attached now, and a switch that lets agents attach to the window; the status bar names the attached
-agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the program
+agent is connected now, and the switch Allow agents, which lets agents attach to the window; the status bar
+names the attached agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the program
 (`%LOCALAPPDATA%\graft-app\current\graft.exe` in an installed Windows copy, the AppImage on Linux,
 `target/release/graft` in a checkout). Most clients take
 a JSON entry like this:
@@ -36,7 +36,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 |---|---|
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
 | Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `get_graph`, `edit_graph`, `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
-| Running | `run` (`count`: 1 to 100 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
+| Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
 | Models | `list_models`, `list_declared_models`, `download_models` |
 | Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
 
@@ -49,12 +49,12 @@ fix, not protocol errors. The full list of tools, inputs and results is in
 ## Approvals
 
 Some actions an agent asks for need your consent: downloading models or Python packages, installing plugins,
-runs with side-effect nodes. An agent can never grant these itself; "Agent actions" in Preferences > Approvals
+runs with side-effect nodes. An agent can never grant these itself; "Agent actions" in Preferences > Agents and Approvals
 decides them (Ask, the default, or Allow).
 
 - Attached to the app, the app shows the request and the tool call waits for your answer.
 - Headless, a request is denied unless "Agent actions" is set to Allow or you approved the same thing earlier
-  in the app with "remember" (Edit > Preferences… > Approvals lists them, each with Forget). The denial says how
+  in the app with "remember" (Edit > Preferences… > Agents and Approvals lists them, each with Forget). The denial says how
   to approve it.
 
 ## Recipes

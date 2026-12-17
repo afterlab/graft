@@ -2,14 +2,15 @@
 //! where it works, each rebindable (press Change, then the new keys), with conflicts shown, and the
 //! keymap exported to or imported from a file. A change binds at once (`actions::rebind`).
 
+use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::PrefsWindow;
 use super::keymap;
-use super::ui::{group, heading, note, text_button};
+use super::rows::{Row, section, small};
 use crate::actions::{SHORTCUTS, ctx, keys_text};
-use crate::theme::{self, StyledExt};
+use crate::theme::StyledExt;
 
 fn place(context: Option<&str>) -> &'static str {
     match context {
@@ -38,35 +39,10 @@ impl PrefsWindow {
     }
 
     fn set_key(&mut self, i: usize, keys: &str, cx: &mut Context<Self>) {
-        let s = &SHORTCUTS[i];
-        match keymap::set(s, keys) {
-            Ok(()) => {
-                crate::actions::rebind(cx);
-                let clash = keymap::conflicts(i);
-                if clash.is_empty() {
-                    self.say(
-                        format!(
-                            "{}: {}.",
-                            s.label,
-                            if keys.is_empty() {
-                                "unbound".into()
-                            } else {
-                                keys_text(keys)
-                            }
-                        ),
-                        tk::ColorRole::Ok,
-                        cx,
-                    );
-                } else {
-                    self.say(
-                        format!("{} now shares its keys with {}.", s.label, clash.join(", ")),
-                        tk::ColorRole::Warn,
-                        cx,
-                    );
-                }
-            }
-            Err(e) => self.say(e, tk::ColorRole::Error, cx),
+        if let Err(e) = keymap::set(&SHORTCUTS[i], keys) {
+            self.say(format!("key-{i}"), e, tk::ColorRole::Error, cx);
         }
+        crate::actions::rebind(cx);
         cx.notify();
     }
 
@@ -81,11 +57,12 @@ impl PrefsWindow {
             };
             this.update(cx, |this, cx| match keymap::export(&path) {
                 Ok(()) => this.say(
+                    "keymap",
                     format!("Exported to {}.", path.display()),
                     tk::ColorRole::Ok,
                     cx,
                 ),
-                Err(e) => this.say(e, tk::ColorRole::Error, cx),
+                Err(e) => this.say("keymap", e, tk::ColorRole::Error, cx),
             })
             .ok();
         })
@@ -110,54 +87,37 @@ impl PrefsWindow {
                 Ok(n) => {
                     crate::actions::rebind(cx);
                     this.say(
+                        "keymap",
                         format!("Imported {n} changed shortcut{}.", if n == 1 { "" } else { "s" }),
                         tk::ColorRole::Ok,
                         cx,
                     )
                 }
-                Err(e) => this.say(e, tk::ColorRole::Error, cx),
+                Err(e) => this.say("keymap", e, tk::ColorRole::Error, cx),
             })
             .ok();
         })
         .detach();
     }
 
-    pub(super) fn keys_page(&mut self, cx: &mut Context<Self>) -> Div {
-        let tools = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(
-                text_button("prefs-keys-export", "Export…", false, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.export_keymap(cx))),
-            )
-            .child(
-                text_button("prefs-keys-import", "Import…", false, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.import_keymap(cx))),
-            )
-            .child(
-                text_button(
-                    "prefs-keys-reset",
-                    "Reset all",
-                    false,
-                    keymap::any_changed(),
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    match keymap::reset_all() {
-                        Ok(()) => {
-                            crate::actions::rebind(cx);
-                            this.say("Every shortcut is back to its default.", tk::ColorRole::Ok, cx)
-                        }
-                        Err(e) => this.say(e, tk::ColorRole::Error, cx),
-                    }
-                })),
-            );
-        let mut page = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(heading("Keyboard Shortcuts", "Press Change, then the new keys; Esc cancels. A changed shortcut works at once."))
-            .child(tools);
+    fn reset_keymap(&mut self, cx: &mut Context<Self>) {
+        match keymap::reset_all() {
+            Ok(()) => {
+                crate::actions::rebind(cx);
+                self.say("keymap", "Every shortcut is back to its default.", tk::ColorRole::Ok, cx)
+            }
+            Err(e) => self.say("keymap", e, tk::ColorRole::Error, cx),
+        }
+    }
+
+    pub(super) fn keys_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+        let file = self
+            .row("keymap", "Keymap", "All your changes as one file, to keep or to share.", cx)
+            .words("shortcuts keys hotkeys export import reset")
+            .button("Export…", true, |this, _, cx| this.export_keymap(cx))
+            .button("Import…", true, |this, _, cx| this.import_keymap(cx))
+            .button("Reset All", keymap::any_changed(), |this, _, cx| this.reset_keymap(cx));
+        let mut sections = vec![section("Keymap", [file])];
         let mut places: Vec<&'static str> = Vec::new();
         for s in SHORTCUTS.iter() {
             let p = place(s.context);
@@ -166,100 +126,46 @@ impl PrefsWindow {
             }
         }
         for p in places {
-            let mut g = group(p);
-            for (i, s) in SHORTCUTS
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| place(s.context) == p)
-            {
-                let keys = keymap::effective(s);
-                let recording = self.key_recording == Some(i);
-                let shown = if recording {
-                    "Press the new keys…".to_owned()
-                } else if keys.is_empty() {
-                    "Unbound".to_owned()
-                } else {
-                    keys_text(&keys)
-                };
-                let clash = keymap::conflicts(i);
-                let changed = keymap::is_changed(s);
-                let ink = if recording {
-                    tk::ColorRole::Foreground
-                } else if keys.is_empty() {
-                    tk::ColorRole::Faint
-                } else {
-                    tk::ColorRole::Muted
-                };
-                g = g.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(theme::px_space(tk::Space::S))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .type_role(tk::TypeRole::Ui)
-                                        .child(s.label),
-                                )
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .type_role(tk::TypeRole::Value)
-                                        .text_color(theme::color(ink))
-                                        .child(shown),
-                                )
-                                .child(
-                                    text_button(
-                                        ("prefs-key-change", i),
-                                        if recording { "Cancel" } else { "Change" },
-                                        recording,
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.key_recording = if this.key_recording == Some(i) {
-                                                None
-                                            } else {
-                                                Some(i)
-                                            };
-                                            window.focus(&this.focus_handle(), cx);
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    text_button(
-                                        ("prefs-key-clear", i),
-                                        "Unbind",
-                                        false,
-                                        !keys.is_empty(),
-                                    )
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.set_key(i, "", cx)),
-                                    ),
-                                )
-                                .child(
-                                    text_button(("prefs-key-reset", i), "Reset", false, changed)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.set_key(i, SHORTCUTS[i].keys, cx)
-                                        })),
-                                ),
-                        )
-                        .children((!clash.is_empty()).then(|| {
-                            note(
-                                format!("Same keys as {}.", clash.join(", ")),
-                                tk::ColorRole::Warn,
-                            )
-                        })),
-                );
-            }
-            page = page.child(g);
+            let here = SHORTCUTS.iter().enumerate().filter(|(_, s)| place(s.context) == p);
+            sections.push(section(p, here.map(|(i, _)| self.key_row(i, cx))));
         }
-        page
+        sections
+    }
+
+    fn key_row(&self, i: usize, cx: &Context<Self>) -> Row {
+        let s = &SHORTCUTS[i];
+        let keys = keymap::effective(s);
+        let recording = self.key_recording == Some(i);
+        let (shown, ink) = if recording {
+            ("Press the new keys, or Esc".to_owned(), tk::ColorRole::Foreground)
+        } else if keys.is_empty() {
+            ("No keys".to_owned(), tk::ColorRole::Faint)
+        } else {
+            (keys_text(&keys), tk::ColorRole::Muted)
+        };
+        let text = shown.clone();
+        let row = self
+            .row(format!("key-{i}"), s.label, "", cx)
+            .words(format!("shortcut {shown}"))
+            .control(move |_, _| small(text.clone(), ink).type_role(tk::TypeRole::Value).into_any_element())
+            .button(if recording { "Cancel" } else { "Change" }, true, move |this, window, cx| {
+                this.key_recording = (this.key_recording != Some(i)).then_some(i);
+                window.focus(&this.focus, cx);
+                cx.notify();
+            });
+        let row = match keys.is_empty() {
+            true => row,
+            false => row.button("Remove", true, move |this, _, cx| this.set_key(i, "", cx)),
+        };
+        let row = match keymap::is_changed(s) {
+            true => row.button("Reset", true, move |this, _, cx| this.set_key(i, SHORTCUTS[i].keys, cx)),
+            false => row,
+        };
+        // Only a changed keymap has any.
+        let clash = if keymap::any_changed() { keymap::conflicts(i) } else { Vec::new() };
+        match clash.is_empty() {
+            true => row,
+            false => row.note(format!("Same keys as {}.", clash.join(", ")), tk::ColorRole::Warn),
+        }
     }
 }

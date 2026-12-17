@@ -98,6 +98,7 @@ def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, res
         In("fps", "Float", label="FPS", default=24.0, min=0.01, max=1000.0),
         In("audio", "File<audio/*>", optional=True),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="mp4", choices=vf.FORMATS),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="100 is visually lossless, 0 the smallest file."),
         In("codec", "String", default="auto", choices=["auto", "h264", "h265", "vp9", "av1"], advanced=True),
@@ -109,7 +110,7 @@ def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, res
     cache="none",
     output_node=True,
 )
-def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, quality, codec, pixel_format, preset, prores_profile, alpha,
+def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, folder="", format, quality, codec, pixel_format, preset, prores_profile, alpha,
                loop, ping_pong, dither, lossless) -> dict:
     opts = vf.Options(format, codec, int(quality), pixel_format, preset, prores_profile, int(loop), bool(ping_pong), dither, bool(lossless))
     return vf.save(ctx, "SaveVideo", common.frames_of(frames), float(fps), Path(audio.path) if audio is not None else None, alpha, filename_prefix, opts)
@@ -127,6 +128,7 @@ def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, q
     inputs=[
         In("file", "File<video/*>", widget=g.w.video()),
         In("filename_prefix", "String", default="graft_remux", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="mp4", choices=vf.REMUX_FORMATS),
         In("start", "Float", default=0.0, min=0.0, step=0.01, description="Seconds to skip at the start (cuts at the keyframe before it)."),
         In("duration", "Float", default=0.0, min=0.0, step=0.01, description="Seconds to keep; 0 = to the end."),
@@ -138,7 +140,7 @@ def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, q
     cache="none",
     output_node=True,
 )
-def remux_video(ctx: g.Context, *, file, filename_prefix, format, start, duration, drop_audio, audio) -> dict:
+def remux_video(ctx: g.Context, *, file, filename_prefix, folder="", format, start, duration, drop_audio, audio) -> dict:
     src = ff.check_input(Path(file.path), "video")
     path = sinks.output_path(ctx, "RemuxVideo", filename_prefix, format)
     try:

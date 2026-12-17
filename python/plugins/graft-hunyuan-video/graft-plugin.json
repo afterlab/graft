@@ -1107,8 +1107,46 @@
         }
       ],
       "description": "HunyuanVideo 1.5 VAE, decoder only"
+    },
+    {
+      "kind": "lora",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "double_blocks.0.img_attn.qkv.lora_A.weight",
+          "shape": [
+            null,
+            2048
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 LoRA"
+    },
+    {
+      "kind": "lora",
+      "arch": "hunyuan_video15",
+      "prefixes": [
+        "diffusion_model.",
+        "transformer.",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "double_blocks.0.img_attn.qkv.lora_down.weight",
+          "shape": [
+            null,
+            2048
+          ]
+        }
+      ],
+      "description": "HunyuanVideo 1.5 LoRA"
     }
   ],
   "manifest_hash": "2bced31bc1f063a55223b8415a39dbc5c9847a5580e04703ae7f989b01bb376a",
-  "code_hash": "fa543c2c4a4c3f1689a4e59a08e5604b1e68e7a102a29a550b94447d26217be6"
+  "code_hash": "0597dd5f58bfd9bf52ed4060b5ec273ab56e6ab6ed25a17871c3b476449b1bca"
 }

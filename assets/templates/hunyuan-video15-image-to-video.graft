@@ -48,8 +48,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen*2.5*vl*7b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "storage": {
@@ -69,8 +70,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*byt5*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
           }
         },
         "device": {
@@ -138,7 +140,13 @@
     "n_image": {
       "type": "graft.core@1.0/LoadImage",
       "title": "Start picture",
-      "inputs": {}
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        }
+      }
     },
     "n_i2v": {
       "type": "graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo",
@@ -154,8 +162,9 @@
         },
         "image_encoder": {
           "value": {
-            "name": "*sigclip*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "siglip"
           }
         },
         "start_image": {

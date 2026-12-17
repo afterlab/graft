@@ -1,4 +1,4 @@
-//! Scopes over the viewer image (lane UIQ, package SC): a histogram, a waveform, a vectorscope and a
+//! Scopes over the viewer image: a histogram, a waveform, a vectorscope and a
 //! pixel readout under the pointer. The analysis samples the decoded pixels once per image (a stride keeps
 //! large images cheap), draws each scope into a small RGBA picture, and the overlay shows the pictures in a
 //! panel in the corner of the pane. The toggles are session state shared by every viewer pane, like the guides.
@@ -14,9 +14,10 @@ use graft_tokens as tk;
 use image::{Rgba, RgbaImage};
 
 use super::item::render_image;
-use super::overlay::OverlayCtx;
+use super::overlay::{self, OverlayCtx};
 use super::panel::OutputsPanel;
-use super::ui::text_button;
+use super::ui::menu_button;
+use crate::popup::Item;
 use crate::theme::{self, StyledExt};
 
 /// Pixels the analysis looks at, at most; larger images are sampled with a stride.
@@ -32,7 +33,6 @@ const GRATICULE: [u8; 4] = [48, 48, 54, 255];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scopes {
-    pub open: bool,
     pub histogram: bool,
     pub waveform: bool,
     pub vectorscope: bool,
@@ -50,7 +50,6 @@ impl Scopes {
 }
 
 static STATE: Mutex<Scopes> = Mutex::new(Scopes {
-    open: false,
     histogram: false,
     waveform: false,
     vectorscope: false,
@@ -316,20 +315,28 @@ fn titled(
     width: Pixels,
     height: Pixels,
 ) -> Div {
-    let mut head = div()
+    // A picture shrunk to fit a small pane has room for its title only.
+    let note = note.filter(|_| width >= theme::px_size(tk::Size::ViewerLabelColumn));
+    let head = div()
         .flex()
         .justify_between()
         .type_role(tk::TypeRole::UiSmall)
         .text_color(theme::color(tk::ColorRole::Muted))
-        .child(title.to_owned());
-    if let Some(note) = note {
-        head = head.child(note);
-    }
+        .whitespace_nowrap()
+        .child(
+            div()
+                .flex_none()
+                .debug_selector(|| format!("scope-{title}"))
+                .child(title.to_owned()),
+        )
+        .children(note.map(|n| div().flex_none().child(n)));
     div()
         .flex()
         .flex_col()
         .gap(theme::px_space(tk::Space::Xxs))
-        .w(width)
+        // As wide as the title when the picture is narrower: a name is never cut short.
+        .flex_none()
+        .min_w(width)
         .child(head)
         .child(img(picture).w(width).h(height).object_fit(ObjectFit::Fill))
 }
@@ -387,15 +394,16 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
     }
     let p = ctx.rgba.get_pixel(x as u32, y as u32).0;
     let luma = (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0 * 100.0;
-    let alpha = if p[3] == 255 {
-        String::new()
-    } else {
-        format!("   A {}", p[3])
-    };
-    let text = format!(
-        "x {}  y {}   R {}  G {}  B {}{alpha}   #{:02x}{:02x}{:02x}   Y {luma:.0} %",
-        x as u32, y as u32, p[0], p[1], p[2], p[0], p[1], p[2]
-    );
+    // One short text per group, so a narrow panel wraps between them.
+    let mut facts = vec![
+        format!("x {}  y {}", x as u32, y as u32),
+        format!("R {}  G {}  B {}", p[0], p[1], p[2]),
+    ];
+    if p[3] != 255 {
+        facts.push(format!("A {}", p[3]));
+    }
+    facts.push(format!("#{:02x}{:02x}{:02x}", p[0], p[1], p[2]));
+    facts.push(format!("Y {luma:.0} %"));
     Some(
         div()
             .absolute()
@@ -405,7 +413,8 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(theme::px_space(tk::Space::S))
+            .gap_x(theme::px_space(tk::Space::M))
+            .gap_y(theme::px_space(tk::Space::Xxs))
             .px(theme::px_space(tk::Space::S))
             .py(theme::px_space(tk::Space::Xs))
             .rounded(theme::px_radius(tk::Radius::Small))
@@ -416,17 +425,20 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
                 div()
                     .size(theme::px_size(tk::Size::Icon))
                     .rounded(theme::px_radius(tk::Radius::Small))
+                    // A dark colour would be lost on the chip.
+                    .border_1()
+                    .border_color(theme::color(tk::ColorRole::Muted))
                     .bg(gpui_kit::rgb(
                         ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32,
                     )),
             )
-            .child(text),
+            .children(facts.into_iter().map(|f| div().flex_none().child(f))),
     )
 }
 
 pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     let s = get();
-    if !s.any() {
+    if !overlay::shown() || !s.any() {
         return None;
     }
     let mut root = div().absolute().top_0().left_0().size_full();
@@ -456,7 +468,13 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
             .top(theme::px_space(tk::Space::S))
             .right(theme::px_space(tk::Space::S))
             .flex()
+            .debug_selector(|| "scopes".into())
             .when(!row, |d| d.flex_col())
+            // Titles wider than their pictures can make a row wider than the pane: it wraps then.
+            .when(row, |d| d.flex_wrap())
+            .when(ctx.bounds.size.width >= px(1.0), |d| {
+                d.max_w(ctx.bounds.size.width - theme::px_space(tk::Space::S) * 2.0)
+            })
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::S))
             .rounded(theme::px_radius(tk::Radius::Small))
@@ -492,54 +510,88 @@ pub fn overlay(ctx: &OverlayCtx, _cx: &mut App) -> Option<AnyElement> {
     Some(root.into_any_element())
 }
 
-/// The header's "Scopes" toggle.
-pub fn toggle(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
-    let s = get();
-    text_button("scopes", "Scopes", s.open || s.any(), true).on_click(cx.listener(
-        |_, _: &ClickEvent, _, cx| {
-            update(|s| s.open = !s.open);
-            cx.notify();
-        },
-    ))
+/// The Scopes button of the row over the view: lit while a scope is on, its menu holds the choices.
+pub fn button(cx: &mut Context<OutputsPanel>) -> Stateful<Div> {
+    let me = cx.entity();
+    menu_button("scopes", "Scopes", get().any(), move || items(&me))
 }
 
-fn click(
-    cx: &mut Context<OutputsPanel>,
-    f: fn(&mut Scopes),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |_, _: &ClickEvent, _, cx| {
-        update(f);
-        cx.notify();
-    })
+fn items(panel: &Entity<OutputsPanel>) -> Vec<Item> {
+    let item = |label: &'static str, on: fn(&Scopes) -> bool, flip: fn(&mut Scopes)| {
+        let panel = panel.clone();
+        Item::toggle(
+            label,
+            move || on(&get()),
+            move |_, cx| {
+                update(flip);
+                panel.update(cx, |_, cx| cx.notify());
+            },
+        )
+    };
+    vec![
+        item("Histogram", |s| s.histogram, |s| s.histogram = !s.histogram),
+        item("Waveform", |s| s.waveform, |s| s.waveform = !s.waveform),
+        item(
+            "Vectorscope",
+            |s| s.vectorscope,
+            |s| s.vectorscope = !s.vectorscope,
+        ),
+        item("Pixel Readout", |s| s.readout, |s| s.readout = !s.readout),
+    ]
 }
 
-/// The row of scope choices under the header, while the toggle is open.
-pub fn controls(cx: &mut Context<OutputsPanel>) -> Option<Div> {
-    let s = get();
-    if !s.open {
-        return None;
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{Arc, OverlayCtx, RgbaImage, overlay, update};
+    use gpui_kit::{
+        Bounds, IntoElement as _, ParentElement as _, Pixels, Styled as _, TestAppContext, div,
+        point, px, size,
+    };
+
+    /// Every title is drawn in full, and inside the pane, however small the viewer is.
+    #[gpui_kit::test]
+    fn titles_are_whole_in_a_small_viewer(cx: &mut TestAppContext) {
+        const TITLES: [&str; 3] = ["scope-Histogram", "scope-Waveform", "scope-Vectorscope"];
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        update(|s| (s.histogram, s.waveform, s.vectorscope) = (true, true, true));
+        super::overlay::show(true);
+        let cx = cx.add_empty_window();
+        let rgba = Arc::new(RgbaImage::new(16, 9));
+        let mut widths = |w: f32, h: f32| -> Vec<Pixels> {
+            let pane = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
+            let ctx = OverlayCtx {
+                dims: (16, 9),
+                xform: Default::default(),
+                rgba: rgba.clone(),
+                bounds: pane,
+                hover: None,
+            };
+            cx.draw(pane.origin, pane.size, move |_, cx| {
+                let scopes = overlay(&ctx, cx).expect("the scopes are on");
+                div().relative().size_full().child(scopes).into_any_element()
+            });
+            let panel = cx.debug_bounds("scopes").expect("the panel");
+            assert!(panel.left() >= px(0.0), "{w} x {h}: the panel starts at {panel:?}");
+            TITLES
+                .iter()
+                .map(|t| {
+                    let title = cx.debug_bounds(t).expect("a title");
+                    assert!(
+                        title.left() >= panel.left() && title.right() <= panel.right(),
+                        "{w} x {h}: {t} at {title:?} leaves the panel {panel:?}"
+                    );
+                    title.size.width
+                })
+                .collect()
+        };
+        let whole = widths(1600.0, 1000.0);
+        for (w, h) in [(900.0, 500.0), (420.0, 240.0), (300.0, 180.0), (240.0, 420.0)] {
+            assert_eq!(widths(w, h), whole, "titles cut short at {w} x {h}");
+        }
+        update(|s| *s = Default::default());
     }
-    Some(
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(
-                text_button("s-hist", "Histogram", s.histogram, true)
-                    .on_click(click(cx, |s| s.histogram = !s.histogram)),
-            )
-            .child(
-                text_button("s-wave", "Waveform", s.waveform, true)
-                    .on_click(click(cx, |s| s.waveform = !s.waveform)),
-            )
-            .child(
-                text_button("s-vector", "Vectorscope", s.vectorscope, true)
-                    .on_click(click(cx, |s| s.vectorscope = !s.vectorscope)),
-            )
-            .child(
-                text_button("s-read", "Pixel readout", s.readout, true)
-                    .on_click(click(cx, |s| s.readout = !s.readout)),
-            ),
-    )
 }

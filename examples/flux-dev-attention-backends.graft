@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a68",
   "meta": {
-    "title": "FLUX.1-dev fp8 with a chosen attention backend",
-    "description": "FLUX.1-dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler. Set the backend to auto, sdpa, sage or flash; a backend that is not installed or cannot take a call falls back to sdpa.",
+    "title": "FLUX.1 dev with a chosen attention backend",
+    "description": "FLUX.1 dev fp8, 1024x1024, 20 Euler steps, with Model attention between the loader and the sampler. Set the backend to auto, sdpa, sage or flash; a backend that is not installed or cannot take a call falls back to sdpa.",
     "tags": [
       "flux",
       "dev",
@@ -13,7 +13,7 @@
     ],
     "recipe": {
       "slug": "flux_dev_attention_backend",
-      "description": "FLUX.1-dev fp8 with a chosen attention backend (auto, sdpa, sage, flash).",
+      "description": "FLUX.1 dev fp8 with a chosen attention backend (auto, sdpa, sage, flash).",
       "publish": true
     }
   },

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5d05",
   "meta": {
-    "title": "New control preprocessors",
+    "title": "Control maps of a picture, side by side",
     "description": "One photo through every preprocessor added in alpha.4: normal map (from Depth Anything 3), scribble (HED, PiDiNet, xdog), M-LSD lines, ADE20K segmentation and anime line art, each saved as a control map. Pick the annotator files in the model inputs.",
     "tags": [
       "preprocessor",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/portrait.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -36,8 +36,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -55,7 +56,7 @@
           "value": 1
         },
         "convention": {
-          "value": "opengl"
+          "value": "controlnet"
         }
       }
     },
@@ -309,7 +310,7 @@
         "n_pidi": {
           "pos": [
             0,
-            650
+            725
           ]
         },
         "s_pidi": {
@@ -321,7 +322,7 @@
         "n_xdog": {
           "pos": [
             0,
-            975
+            1125
           ]
         },
         "s_xdog": {
@@ -333,7 +334,7 @@
         "n_mlsd": {
           "pos": [
             0,
-            1300
+            1525
           ]
         },
         "s_mlsd": {
@@ -345,7 +346,7 @@
         "n_seg": {
           "pos": [
             0,
-            1625
+            1875
           ]
         },
         "s_seg": {
@@ -357,7 +358,7 @@
         "n_anime": {
           "pos": [
             0,
-            1950
+            2175
           ]
         },
         "s_anime": {

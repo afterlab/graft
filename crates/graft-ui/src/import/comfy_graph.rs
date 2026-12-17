@@ -1699,6 +1699,18 @@ mod tests {
         );
     }
 
+    /// Inputs of one list are numbered from 0, as the card and the engine count them.
+    #[test]
+    fn lists_count_from_zero() {
+        let load = json!({"class_type": "LoadImage", "inputs": {"image": "a.png"}});
+        let c = run(&json!({"1": load, "2": load, "3": {"class_type": "ImageBatch", "inputs": {"image1": ["1", 0], "image2": ["2", 0]}}}).to_string());
+        assert_eq!(ty(&c, "n_3"), "ImageBatch");
+        assert_eq!(
+            (from(&c, "n_3", "items.0"), from(&c, "n_3", "items.1")),
+            (&json!("n_1:image"), &json!("n_2:image"))
+        );
+    }
+
     #[test]
     fn flux_api() {
         let c = run(include_str!("comfy_samples/flux-api.json"));

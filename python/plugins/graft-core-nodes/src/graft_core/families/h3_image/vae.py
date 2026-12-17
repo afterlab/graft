@@ -44,7 +44,7 @@ def _pixel_stats(device):
 def encode(module: H3ImageVAE, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
     """Pixels 0..1 `[B, 3, H, W]` -> normalised latents `[B, C, H / 16, W / 16]` (posterior mean)."""
-    dev = module.quant_conv.weight.device
+    dev = g.module_device(module)
     mean, std = _pixel_stats(dev)
     x = (pixels.to(dev, torch.float32) - mean) / std
     tile, overlap = P.tile_geometry(tile, overlap, V.SPATIAL)
@@ -60,7 +60,7 @@ def encode(module: H3ImageVAE, pixels: torch.Tensor, *, tile: int | None = None,
 def decode(module: H3ImageVAE, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
     """Normalised latents `[B, C, h, w]` -> pixels 0..1 `[B, 3, 16h, 16w]`."""
-    dev = module.post_quant_conv.weight.device
+    dev = g.module_device(module)
     z = samples.to(dev, torch.float32) * module.latents_std.view(1, -1, 1, 1) + module.latents_mean.view(1, -1, 1, 1)
     tile, overlap = P.tile_geometry(tile, overlap, V.SPATIAL)
 

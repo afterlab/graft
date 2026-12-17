@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f2634312-d1e4-4845-aa09-9e763adee87a",
   "meta": {
-    "title": "Qwen-Image-Edit",
+    "title": "Qwen-Image-Edit edit a picture",
     "description": "Edit a picture by instruction with Qwen-Image-Edit 2509 or 2511: up to three pictures (connect Picture 2 and 3 on both prompts to combine them), the output in the first picture's aspect at about 1 MP, 40 steps, true CFG 4.",
     "tags": [
       "qwen-image",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "diffusion_model",
             "arch": "qwen_image"
           }
@@ -40,7 +40,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {

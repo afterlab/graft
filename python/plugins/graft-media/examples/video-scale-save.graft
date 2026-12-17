@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a21",
   "meta": {
-    "title": "Video: scale every frame, keep the sound",
-    "description": "Loads a clip, scales each frame to half size and saves it as mp4 with the source audio. The clip path is a placeholder: pick a file on the Load video node.",
+    "title": "Scale a clip and keep its sound",
+    "description": "Loads a clip, scales each frame to half size and saves it as mp4 with the source audio. The clip is input/driving.mp4; pick your own on the Load video node.",
     "tags": [
       "media",
       "video",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "frame_count": {
@@ -113,7 +113,7 @@
         "n_prev": {
           "pos": [
             750,
-            300
+            500
           ]
         }
       }

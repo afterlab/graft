@@ -652,6 +652,11 @@ def oracle_ref2va(seed: int = 0) -> tuple[list[str], list[str]]:
     lines.append(f"ref2va picture normalisation == diffusers (500x300 -> {got_pic.size[0]}x{got_pic.size[1]}, pixels equal): {same}")
     if not same:
         problems.append("ref2va picture normalisation differs from diffusers")
+    sizes = [R.image_size(w, h, area=640 * 384) for w, h in ((640, 384), (500, 300), (768, 768), (3000, 2000))]
+    fits = sizes == [(640, 384), (512, 288), (480, 480), (608, 416)]
+    lines.append(f"ref2va pictures at the clip's pixel area: {sizes}: {fits}")
+    if not fits:
+        problems.append("ref2va picture sizes at the clip's area")
     vid = rng.integers(0, 255, (45, 90, 160, 3)).astype(np.uint8)
     for fps, n in ((30.0, 39), (12.5, 73), (24.0, 22)):
         want_v = setup._normalize_video_condition(vid, fps, n, 32, 768, 768 * 1344, 24.0)

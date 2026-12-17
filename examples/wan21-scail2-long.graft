@@ -3,13 +3,12 @@
   "version": 1,
   "id": "dd96fb25-1f67-4039-8702-5b1feb927162",
   "meta": {
-    "title": "SCAIL-2 long clip in two segments",
-    "description": "SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.png (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show, through a DWPose pose video. The second segment starts at pose frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 832x480, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Both input paths are placeholders: a full-body picture of a person and a clip of a person moving. Needs graft.control, graft.detect and graft.media, the DWPose ONNX files, a BiRefNet file and CLIP vision H.",
+    "title": "Wan 2.1 SCAIL-2 character animation, long clip",
+    "description": "SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.jpg (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show: the clip itself drives the character, with the mask of its person from Remove background. The second segment starts at clip frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 704x704, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.detect and graft.media, a BiRefNet file and CLIP vision H.",
     "tags": [
       "wan",
       "video",
       "animation",
-      "pose",
       "long video",
       "example"
     ]
@@ -17,7 +16,6 @@
   "requires": {
     "plugins": {
       "graft.core": "^0.1",
-      "graft.control": "^0.1",
       "graft.detect": "^0.1",
       "graft.media": "^0.1"
     }
@@ -29,9 +27,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*scail*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.scail2"
           }
         }
       }
@@ -101,7 +99,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/character.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -165,36 +163,31 @@
         }
       }
     },
-    "n_pose": {
-      "type": "graft.control@1.0/OpenPose",
-      "title": "Pose video (DWPose)",
+    "n_person": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Person in the driving clip",
       "inputs": {
         "image": {
           "from": "n_frames:images"
         },
-        "detector": {
+        "model": {
           "value": {
-            "name": "*yolox*",
-            "kind": "annotator"
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
           }
         },
-        "pose": {
-          "value": {
-            "name": "*dw-ll*",
-            "kind": "annotator"
-          }
+        "mode": {
+          "value": "mask"
         },
-        "body": {
-          "value": true
+        "threshold": {
+          "value": 0.5
         },
-        "hands": {
-          "value": true
-        },
-        "face": {
-          "value": true
+        "refine_foreground": {
+          "value": false
         },
         "resolution": {
-          "value": 512
+          "value": 1024
         }
       }
     },
@@ -214,25 +207,29 @@
           "from": "n_ref:image"
         },
         "pose_video": {
-          "from": "n_pose:map"
+          "from": "n_frames:images"
         },
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "character_mask": {
           "from": "n_bg:mask"
         },
+        "driving_person": {
+          "from": "n_person:mask"
+        },
         "replace": {
           "value": false
         },
         "width": {
-          "value": 832
+          "value": 704
         },
         "height": {
-          "value": 480
+          "value": 704
         },
         "length": {
           "value": 33
@@ -242,31 +239,6 @@
         }
       },
       "title": "SCAIL-2 animate (segment 1)"
-    },
-    "n_posevid": {
-      "type": "graft.core@1.0/VideoFromFrames",
-      "inputs": {
-        "images": {
-          "from": "n_pose:map"
-        },
-        "fps": {
-          "value": 16
-        }
-      }
-    },
-    "n_savepose": {
-      "type": "graft.media@1.0/SaveVideoClip",
-      "inputs": {
-        "video": {
-          "from": "n_posevid:video"
-        },
-        "filename_prefix": {
-          "value": "scail2-long-pose"
-        },
-        "format": {
-          "value": "mp4"
-        }
-      }
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
@@ -352,25 +324,29 @@
           "from": "n_ref:image"
         },
         "pose_video": {
-          "from": "n_pose:map"
+          "from": "n_frames:images"
         },
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "character_mask": {
           "from": "n_bg:mask"
         },
+        "driving_person": {
+          "from": "n_person:mask"
+        },
         "replace": {
           "value": false
         },
         "width": {
-          "value": 832
+          "value": 704
         },
         "height": {
-          "value": 480
+          "value": 704
         },
         "length": {
           "value": 33

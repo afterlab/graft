@@ -1,6 +1,6 @@
 # Conditioning set area
 
-Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.
+Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.
 
 ## Inputs
 

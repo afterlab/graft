@@ -110,6 +110,10 @@ impl Session {
         )
     }
 
+    pub(crate) fn sources(&self) -> (&dyn SpecSource, &dyn ModelTypes) {
+        (&*self.specs, &*self.models)
+    }
+
     pub fn snapshot(&self) -> Arc<GraphDoc> {
         self.doc.clone()
     }
@@ -133,6 +137,16 @@ impl Session {
         // otherwise resolve against whatever folder the worker runs in.
         self.path = Some(std::path::absolute(&path).unwrap_or(path));
         self.dirty = false;
+    }
+
+    /// The document's file was renamed or moved: its new path. Unsaved changes stay unsaved.
+    pub fn file_moved(&mut self, path: PathBuf) {
+        self.path = Some(std::path::absolute(&path).unwrap_or(path));
+    }
+
+    /// The document holds work that is in no file although nothing was edited here (a copy of an open document).
+    pub fn mark_unsaved(&mut self) {
+        self.dirty = true;
     }
 
     fn run(&self, tx: &Transaction, trusted: bool) -> Result<Outcome, EditError> {

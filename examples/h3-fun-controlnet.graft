@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193e1b4-9d3e-7c60-8a17-4f2b6c9e0d53",
   "meta": {
-    "title": "MiniMax H3 with Fun ControlNet Union (depth video)",
-    "description": "MiniMax H3 text to video with sound following a depth video through the MiniMax H3 Fun ControlNet Union 2.0 patch: a 124-frame dolly-in made from input/source.png (Depth Anything 3 + parallax), its depth per frame (Depth Anything 3) as the control frames, encoded by the H3 video VAE (Apply control patch, strength 0.8); 640x384, 124 frames at 24 fps (5.2 s) with stereo 32 kHz sound, 8 steps at CFG 1. The depth video is saved beside the clip.",
+    "title": "MiniMax H3 depth ControlNet",
+    "description": "MiniMax H3 text to video with sound following a depth video through the MiniMax H3 Fun ControlNet Union 2.0 patch: the depth map of input/source.png (Depth Anything 3) moved by its own depth for a 124-frame dolly-in (Parallax) as the control frames, encoded by the H3 video VAE (Apply control patch, strength 0.8); 640x384, 124 frames at 24 fps (5.2 s) with stereo 32 kHz sound, 20 steps at CFG 1. The depth video is saved beside the clip.",
     "tags": [
       "h3",
       "video",
@@ -134,7 +134,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -152,7 +152,7 @@
           }
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -258,8 +258,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -272,10 +273,10 @@
     },
     "n_px": {
       "type": "graft.utils@1.0/ParallaxVideo",
-      "title": "Clip from the still",
+      "title": "Depth video (the map moved by its own depth)",
       "inputs": {
         "image": {
-          "from": "n_img:image"
+          "from": "n_depth0:map"
         },
         "depth": {
           "from": "n_depth0:map"
@@ -308,27 +309,6 @@
         }
       }
     },
-    "n_depth": {
-      "type": "graft.control@1.0/DepthMapDA3",
-      "title": "Depth video",
-      "inputs": {
-        "image": {
-          "from": "n_frames:images"
-        },
-        "model": {
-          "value": {
-            "name": "*da3*",
-            "kind": "annotator"
-          }
-        },
-        "resolution": {
-          "value": 512
-        },
-        "near_white": {
-          "value": true
-        }
-      }
-    },
     "n_control": {
       "type": "graft.core@1.0/ApplyControlPatch",
       "title": "Control patch (control video)",
@@ -344,7 +324,7 @@
           }
         },
         "image": {
-          "from": "n_depth:map"
+          "from": "n_frames:images"
         },
         "strength": {
           "value": 0.8
@@ -363,22 +343,11 @@
         }
       }
     },
-    "n_depthvid": {
-      "type": "graft.core@1.0/VideoFromFrames",
-      "inputs": {
-        "images": {
-          "from": "n_depth:map"
-        },
-        "fps": {
-          "value": 24
-        }
-      }
-    },
     "n_savedepth": {
       "type": "graft.media@1.0/SaveVideoClip",
       "inputs": {
         "video": {
-          "from": "n_depthvid:video"
+          "from": "n_px:video"
         },
         "filename_prefix": {
           "value": "h3-fun-controlnet-depth"

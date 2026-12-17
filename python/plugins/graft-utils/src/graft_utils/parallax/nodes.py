@@ -1,9 +1,11 @@
 """Parallax nodes: Parallax (image batch) and Parallax Video turn a still and its depth map (Depth Anything 3, near = white)
-into a camera move: dolly, truck, pedestal or orbit. Gaps that open behind edges are stretched, never painted in."""
+into a camera move: dolly, truck, pedestal or orbit. What a move uncovers is continued from the background, once per still,
+and a move that would uncover more than the picture supports is made smaller."""
 
 from __future__ import annotations
 
 import json
+import math
 
 import graft as g
 import torch
@@ -23,7 +25,8 @@ def shared_inputs() -> list[In]:
         In("depth", "Image", description=HELP_DEPTH),
         In("move", "String", default="dolly in", choices=camera.MOVES, description="The camera move."),
         In("amount", "Float", default=0.25, min=0.0, max=2.0, step=0.01, widget=g.w.slider(),
-           description="How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges."),
+           description="How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show "
+                       "more than the picture and its depth hold is made smaller; the log and the camera path say by how much."),
         In("frames", "Int", default=72, min=1, max=1000, description="Frames to render from a single still. With several images, one frame per image."),
         In("fps", "Float", default=24.0, min=0.001, max=1000.0, step=0.01, description="Frame rate of the result."),
         In("easing", "String", default="smooth", choices=["linear", "smooth", "ease in", "ease out"], description="Speed along the path."),
@@ -39,7 +42,7 @@ def shared_inputs() -> list[In]:
         In("move_z", "Float", default=0.0, min=-2.0, max=2.0, step=0.01, advanced=True, description="Custom move: forward (positive) or back."),
         In("turn", "Float", default=0.0, min=-1.0, max=1.0, step=0.01, advanced=True, description="Custom move: pan in radians."),
         In("zoom", "Float", default=1.0, min=1.0, max=2.0, step=0.01, advanced=True,
-           description="Crop in a little so moves show less stretched edge."),
+           description="Crop in a little so moves show less of what lies outside the still."),
     ]
 
 
@@ -62,23 +65,41 @@ def parallax(ctx: g.Context, images: torch.Tensor, depth: torch.Tensor, *, move,
     n = n_in if n_in > 1 else int(frames)
     check_side(w, h)
     near = depth_map(depth, n_in, h, w)
-    poses = camera.path(move, n, amount=amount, loop=loop, easing=easing, pivot=float(focus),
-                        custom=(move_x, move_y, move_z, turn)).clone()
+
+    def poses_at(share: float) -> torch.Tensor:
+        return camera.path(move, n, amount=amount * share, loop=loop, easing=easing, pivot=float(focus),
+                           custom=tuple(share * v for v in (move_x, move_y, move_z, turn)))
+
     z = max(float(zoom), 1.0)
+    share = 1.0
+    for i in range(0, n_in, max(1, math.ceil(n_in / 8))):  # one limit for the whole clip
+        ctx.check_cancelled()
+        share = min(share, camera.support(images[i], near[i if near.shape[0] > 1 else 0], poses_at, far=depth_range, fov=fov, zoom=z))
+    poses = poses_at(share)
+    asked = {"amount": amount} if move != "custom" else {"move_x": move_x, "move_y": move_y, "move_z": move_z, "turn": turn}
+    used = {k: round(float(v) * share, 4) for k, v in asked.items()}
+    if share < 1.0:
+        ctx.log.warning("%s limited to %.0f%% of what was asked (%s): a larger move would show more than this picture and its depth hold",
+                        move, 100 * share, ", ".join(f"{k} {v:g}" for k, v in used.items()))
     out = torch.empty(n, h, w, 3, dtype=torch.float32)
+    scene = None
     for i in range(n):
         ctx.check_cancelled()
-        k = min(i, n_in - 1) if n_in > 1 else 0
-        out[i] = camera.render(images[k], near[k if near.shape[0] > 1 else 0], poses[i], far=depth_range, fov=fov, size=(w, h), zoom=z)
+        if scene is None or n_in > 1:  # the hidden background is made once per still, so it stays the same from frame to frame
+            scene = camera.Scene(images[i if n_in > 1 else 0], near[i if near.shape[0] > 1 else 0], poses if n_in == 1 else poses[i : i + 1],
+                                 far=depth_range, fov=fov, size=(w, h), zoom=z)
+        out[i] = scene.render(poses[i])
         ctx.progress(i + 1, n, "parallax")
-    info = {"move": move, "frames": n, "fps": float(fps), "size": [w, h],
+    info = {"move": move, "asked": {k: float(v) for k, v in asked.items()}, "used": used, "limited": share < 1.0,
+            "frames": n, "fps": float(fps), "size": [w, h],
             "camera": [[round(v, 4) for v in p] for p in poses.tolist()]}
     return out, info
 
 
 KEYWORDS = ["parallax", "2.5D", "depth", "camera move", "dolly", "ken burns", "orbit", "truck", "3D photo", "depth animation", "photo motion"]
 DESC = ("Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift "
-        "more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON.")
+        "more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture "
+        "and its depth support is made smaller, and the log says so. The camera path comes out as JSON.")
 
 
 @g.node(

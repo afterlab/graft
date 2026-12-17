@@ -12,12 +12,21 @@ import torch
 from graft import In, Out
 
 from graft_core.family.descriptor import file_identity
+from graft_core.image.save import SAVE_FOLDER, Written, next_numbered, safe_prefix
 from graft_core.text.generation.nodes import frames
 
 DEVICES = ["auto", "gpu", "cpu"]
 CAPTION_TASKS = ["caption", "detailed_caption", "more_detailed_caption", "object_detection", "dense_region_caption", "region_proposal",
                  "ocr", "ocr_with_region", "phrase_grounding", "open_vocabulary_detection", "region_to_category",
                  "region_to_description", "region_to_ocr"]
+
+# Registry badges of the two releases (plugin header rules), so a model slot of these nodes finds its file.
+g.model_rule("annotator", subtype="florence2", description="Florence-2 (DaViT vision tower and BART text decoder)",
+             tensors=[{"name": "image_projection"}, {"name": "vision_tower.blocks.0.0.channel_block.channel_attn.fn.qkv.weight"},
+                      {"name": "language_model.model.decoder.layers.0.self_attn.k_proj.weight"}])
+g.model_rule("annotator", subtype="wd_tagger", description="WD EVA02 large tagger (tag classifier)",
+             tensors=[{"name": "patch_embed.proj.weight", "shape": [1024, 3, 14, 14]}, {"name": "blocks.0.mlp.fc1_g.weight"},
+                      {"name": "head.weight", "shape": [None, 1024]}])
 
 
 def _device(ctx: g.Context, choice: str) -> torch.device:
@@ -181,13 +190,15 @@ def _ends_with_newline(path: Path) -> bool:
     keywords=["save text", "caption file", "sidecar", "txt", "write text", "training caption"],
     description="Write text to .txt files. With the saved files of Save image connected, each text goes beside its image with the same "
                 "name (image_00001.png -> image_00001.txt), the caption sidecar training tools read; the first text is used for every "
-                "image when there is only one. Without files, the texts are written to the output folder as <prefix>_NNNNN.txt. "
-                "overwrite replaces an existing file; append adds the text as a new line.",
+                "image when there is only one; with a folder set they go there, under the images' names. Without files, the texts are "
+                "written to the output folder as <prefix>_NNNNN.txt. overwrite replaces an existing file (in a folder set here, "
+                "only one Graft wrote); append adds the text as a new line.",
     inputs=[
         In("texts", "List<String>", optional=True, description="One text per image (Describe, Caption and Tag image give this)."),
         In("text", "String", default="", multiline=True, optional=True, description="One text, used when texts is not connected."),
         In("files", "List<File<image/*>>", optional=True, description="Saved images (Save image's files): the text files go beside them."),
         In("filename_prefix", "String", default="graft_text", description="Name and optional sub-folders for texts without images."),
+        SAVE_FOLDER,
         In("mode", "String", default="overwrite", choices=MODES),
     ],
     outputs=[Out("files", "List<File<text/plain>>")],
@@ -196,9 +207,7 @@ def _ends_with_newline(path: Path) -> bool:
     output_node=True,
 )
 def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any = None, filename_prefix: str = "graft_text",
-              mode: str = "overwrite") -> dict:
-    from graft_core.image.save import next_numbered, safe_prefix
-
+              folder: str = "", mode: str = "overwrite") -> dict:
     if mode not in MODES:
         raise g.UserError(f"mode must be one of {MODES}, got {mode!r}")
     items = [str(t) for t in texts] if isinstance(texts, (list, tuple)) else ([str(texts)] if texts else [])
@@ -211,8 +220,16 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
     if images:
         if len(items) not in (1, len(images)):
             raise g.UserError(f"{len(items)} texts for {len(images)} images: give one text per image, or one text for all")
-        for i, path in enumerate(sidecar_paths(images)):
+        paths = sidecar_paths(images)
+        if (sink := ctx.sink()) and str(folder or "").strip():
+            paths = [Path(sink["output_dir"]) / p.name for p in paths]
+        ours = Written(ctx, folder)
+        if mode == "overwrite":
+            ours.check(paths)
+        for i, path in enumerate(paths):
             ctx.check_cancelled()
+            if not path.exists():
+                ours.add(path)
             write_text(path, items[i if len(items) > 1 else 0], mode)
             saved.append(ctx.emit_file(path, "text/plain", meta={"index": i}))
         return {"files": saved}

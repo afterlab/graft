@@ -551,6 +551,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -1710,7 +1720,7 @@
       "version": "1.0",
       "title": "Parallax",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives an image batch.",
       "inputs": [
         {
           "name": "image",
@@ -1750,7 +1760,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -1904,7 +1914,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -1965,7 +1975,7 @@
       "version": "1.0",
       "title": "Parallax (video)",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives a Video.",
       "inputs": [
         {
           "name": "image",
@@ -2005,7 +2015,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -2159,7 +2169,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -2473,7 +2483,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -2637,7 +2647,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -3085,14 +3095,14 @@
       "version": "1.0",
       "title": "Save character",
       "category": "text/character",
-      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the resulting character.json in a Character node.",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces its card and images (in a folder set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
       "inputs": [
         {
           "name": "folder",
           "ty": "String",
-          "description": "The folder that holds your character cards.",
+          "description": "The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a missing one is made.",
           "widget": {
-            "text": {}
+            "folder": {}
           },
           "constraints": {},
           "default": ""
@@ -3232,6 +3242,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "width",
@@ -4321,6 +4341,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "bd9c311f55a307ae0abf7b1afb9a503a6dcbe4e90158f3cb765e45e63837367c",
-  "code_hash": "2ff4fa36e0383be4b2938f215e801c0eb1b307a76502090dd4d49858874c4b24"
+  "manifest_hash": "7c51a99fc00380e233acbfcc74bb9cfa2a93266f48c99a968b94608d881fe82e",
+  "code_hash": "f0a67f20bca03b60c2245ed8a30558b57d012ca6ae371e69a682cac150b95a46"
 }

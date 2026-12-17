@@ -122,8 +122,11 @@ impl MediaHost {
         if self.size != HostSize::Dock || width < 1.0 || height < 1.0 || self.dock_fit == Some((width, height)) {
             return;
         }
-        let inset = tk::space(tk::Space::M) * 2.0;
+        // Pictures reach the panel's edges as stills do; text and waveforms keep a margin.
+        let edge = matches!(self.body, Body::Video(_) | Body::Compare(_));
+        let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
+        self.frame.0 = w;
         let strip = if self.sources.len() > 1 { tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0 } else { 0.0 };
         let picture = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0 - strip).max(48.0);
         let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0, fill: None };
@@ -360,12 +363,15 @@ impl MediaHost {
 
     /// Pick another item of a list (a strip for stills, a row of numbers for clips and sounds).
     pub fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index >= self.sources.len() || index == self.selected {
+        if index >= self.sources.len() {
             return;
         }
+        let same = index == self.selected;
         self.selected = index;
         match &self.body {
+            // The strip of a still list has a selection of its own, which a press on it moves.
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
+            _ if same => return,
             Body::Video(_) | Body::Audio(_) => self.rebuild(cx),
             _ => {}
         }
@@ -375,6 +381,15 @@ impl MediaHost {
     #[cfg(feature = "dev")]
     pub fn selected(&self) -> usize {
         self.selected
+    }
+
+    /// The picture a list of stills shows large.
+    #[cfg(test)]
+    pub fn shown_still(&self, cx: &App) -> Option<usize> {
+        match &self.body {
+            Body::Still(v) => Some(v.read(cx).selected()),
+            _ => None,
+        }
     }
 
     #[cfg(feature = "dev")]

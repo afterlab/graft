@@ -19,6 +19,18 @@ fn number(port: &PortSpec, integer: bool) -> WidgetKind {
     WidgetKind::Number { min: c.min.unwrap_or(-OPEN), max: c.max.unwrap_or(OPEN), step, integer }
 }
 
+/// A slider over the port's range. An end the port does not set is only where the track ends: a typed number may
+/// go past it.
+fn slider(port: &PortSpec) -> WidgetKind {
+    let c = &port.constraints;
+    WidgetKind::Slider {
+        min: c.min.unwrap_or(0.0),
+        max: c.max.unwrap_or(1.0),
+        step: c.step.unwrap_or(0.01),
+        limits: (c.min.unwrap_or(f64::NEG_INFINITY), c.max.unwrap_or(f64::INFINITY)),
+    }
+}
+
 fn extensions(items: &[String]) -> Rc<[String]> {
     items.iter().cloned().collect::<Rc<[_]>>()
 }
@@ -42,9 +54,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
     let c = &port.constraints;
     let by_hint = port.widget.as_ref().map(|hint| match hint {
         WidgetHint::Slider { .. } if integer => number(port, true),
-        WidgetHint::Slider { .. } => {
-            WidgetKind::Slider { min: c.min.unwrap_or(0.0), max: c.max.unwrap_or(1.0), step: c.step.unwrap_or(0.01) }
-        }
+        WidgetHint::Slider { .. } => slider(port),
         WidgetHint::Number {} => number(port, integer),
         WidgetHint::Select {} => choices(&c.choices),
         WidgetHint::Toggle {} => WidgetKind::Toggle,
@@ -63,7 +73,8 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
             WidgetKind::Crop { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())), min, max, step }
         }
         WidgetHint::File { extensions: ext } => WidgetKind::File { kind: FileKind::of_extensions(ext), extensions: extensions(ext) },
-        WidgetHint::Text {} => WidgetKind::Text,
+        WidgetHint::Folder {} => WidgetKind::Folder { usual: SharedString::default() },
+        WidgetHint::Text {} => WidgetKind::Text { multiline: c.multiline },
         WidgetHint::Video {} => WidgetKind::File { kind: FileKind::Video, extensions: extensions(&[]) },
         WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
         WidgetHint::TextFile { extensions: ext } => WidgetKind::File { kind: FileKind::Text, extensions: extensions(ext) },
@@ -84,13 +95,11 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
     }
     Some(match ty? {
         Type::Int => number(port, true),
-        Type::Float if c.min.is_some() && c.max.is_some() => {
-            WidgetKind::Slider { min: c.min.unwrap_or(0.0), max: c.max.unwrap_or(1.0), step: c.step.unwrap_or(0.01) }
-        }
+        Type::Float if c.min.is_some() && c.max.is_some() => slider(port),
         Type::Float => number(port, false),
         Type::String if !c.choices.is_empty() => choices(&c.choices),
         Type::String if c.multiline => WidgetKind::Prompt,
-        Type::String => WidgetKind::Text,
+        Type::String => WidgetKind::Text { multiline: false },
         Type::File(mime) => WidgetKind::File { kind: FileKind::of_mime(&mime.to_string()), extensions: extensions(&[]) },
         Type::Bool => WidgetKind::Toggle,
         Type::Seed => WidgetKind::Seed,
@@ -114,10 +123,14 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
         }
         WidgetKind::Select { options } => {
             let text = json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str)));
-            Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
+            // A value that is none of the options (or none at all) stays what it is: never the first option.
+            match options.iter().position(|o| Some(o.as_ref()) == text) {
+                Some(i) => Value::Choice(i),
+                None => Value::Text(text.unwrap_or_default().to_owned().into()),
+            }
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
+        WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

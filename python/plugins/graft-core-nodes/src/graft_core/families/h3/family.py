@@ -107,7 +107,7 @@ def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
 
 
 register_vae(video_vae.VAE_ID, detect=video_vae.detect, load=video_vae.LOADER, encode=video_vae.encode, decode=video_vae.decode,
-             layout=lambda arch: VIDEO)
+             layout=lambda arch: VIDEO, tile=video_vae.P.TILE, workspace=video_vae.decode_workspace)
 register_vae(audio_vae.VAE_ID, detect=audio_vae.detect, load=audio_vae.LOADER, encode=audio_vae.encode, decode=audio_vae.decode,
              layout=lambda arch: AUDIO)
 

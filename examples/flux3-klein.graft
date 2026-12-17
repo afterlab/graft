@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f01",
   "meta": {
-    "title": "FLUX 3 Image Klein",
+    "title": "FLUX 3 Image Klein text to image, fixed seed",
     "description": "FLUX 3 Image Klein (distilled flow map, Q4_K_M GGUF) with the Qwen3-VL-4B text encoder and the FLUX.2 VAE: 1024x1024, 16 Euler steps at CFG 1.",
     "tags": [
       "flux3",

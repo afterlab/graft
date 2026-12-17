@@ -21,6 +21,8 @@ use crate::runs::RunBoard;
 
 /// Log lines kept for the log console.
 const LOG_CAPACITY: usize = 2000;
+/// Source tags whose readable name is remembered; more than the log can show.
+const MAX_SOURCE_NAMES: usize = 2 * LOG_CAPACITY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -147,6 +149,11 @@ impl EngineBridge {
                 format!("This log is also written to {}", path.display()),
             );
         }
+        let problems = bridge.engine.as_ref().map(|e| e.folder_problems());
+        let problems = problems.into_iter().flat_map(|p| [p.outputs, p.downloads]);
+        for problem in problems.flatten().collect::<Vec<_>>() {
+            bridge.push_log(Severity::Warn, "folders", problem);
+        }
         if let Some(message) = bridge.missing_packs() {
             bridge.push_log(Severity::Error, "plugins", message);
         }
@@ -176,13 +183,13 @@ impl EngineBridge {
     }
 
     /// Downloads a model a plugin declares: the engine asks for consent (the approval dialog shows the
-    /// size, source and licence), then progress arrives as events and fills the downloads card.
+    /// size, source and licence), then progress arrives as events, for the Models panel.
     pub fn download_model(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         self.download(plugin, model, false, cx);
     }
 
-    /// The Models window's Download button (its row showed the size, source and licence) and the
-    /// downloads card's Retry: the click is the consent, so no second dialog asks again.
+    /// The Models panel's Download button (its row showed the size, source and licence) and the
+    /// Retry of a download: the click is the consent, so no second dialog asks again.
     pub fn download_model_clicked(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         self.download(plugin, model, true, cx);
     }
@@ -346,6 +353,10 @@ impl EngineBridge {
         }
         let source: String = source.into();
         if !self.source_names.contains_key(&source) {
+            // Every element of every mapped list is a source of its own.
+            if self.source_names.len() >= MAX_SOURCE_NAMES {
+                self.source_names.clear();
+            }
             let name = crate::logs::source_name(self.engine.as_deref(), &source);
             self.source_names.insert(source.clone(), name);
         }
@@ -400,6 +411,11 @@ impl EngineBridge {
             EngineEvent::ModelsChanged => {
                 self.push_log(Severity::Info, "models", "The model list changed")
             }
+            EngineEvent::FoldersChanged => self.push_log(
+                Severity::Info,
+                "folders",
+                "The outputs or the download folder changed",
+            ),
             EngineEvent::RecipesChanged => {
                 self.push_log(Severity::Info, "recipes", "The recipes changed")
             }

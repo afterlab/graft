@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d01",
   "meta": {
-    "title": "Anima 1024",
+    "title": "Anima text to image, fixed seed",
     "description": "Anima base text to image at 1024x1024: Qwen3 0.6B prompt and negative, 30 er_sde steps on the simple schedule (flow shift 3), CFG 4.5, fixed seed.",
     "tags": [
       "anima",

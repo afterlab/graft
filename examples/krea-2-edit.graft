@@ -3,7 +3,7 @@
   "version": 1,
   "id": "9f79ac95-4a71-4363-8380-c79feb3214a6",
   "meta": {
-    "title": "Krea 2 reference edit",
+    "title": "Krea 2 Turbo edit a picture, fixed seed",
     "description": "Krea 2 Turbo with a Krea 2 edit LoRA edits input/source.png from an instruction: the picture grounds the instruction in the Qwen3-VL encoder and rides along as reference tokens fitted to the 1024x1024 output; 8 steps, no guidance, fixed seed. Pick the edit LoRA in the LoRA loader.",
     "tags": [
       "krea-2",
@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -83,8 +83,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*edit*",
-            "kind": "lora"
+            "name": "*edit*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {
@@ -135,7 +136,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "turn the scene into late evening with warm window lights, keep everything else the same"
+          "value": "relight the scene as late evening at dusk: a deep blue sky with a warm orange glow low on the horizon, keep the fox, the trees, the hills and the snow exactly as they are"
         },
         "image": {
           "from": "n_load:image"

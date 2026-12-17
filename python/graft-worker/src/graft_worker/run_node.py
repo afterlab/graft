@@ -58,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="run_node", description=__doc__.split("\n\n")[0])
     ap.add_argument("plugin_dir", type=Path)
     ap.add_argument("node", nargs="?", help="node id (omit with --chain)")
+    ap.add_argument("--with", dest="more", type=Path, action="append", default=[], metavar="PLUGIN_DIR",
+                    help="another plugin to load in the same worker, before this one, for a chain through nodes of both (repeat it)")
     ap.add_argument("--inputs", type=Path)
     ap.add_argument("--chain", type=Path)
     ap.add_argument("--out", type=Path, required=True)
@@ -74,7 +76,9 @@ def main(argv: list[str] | None = None) -> int:
 
     plugin_dir = args.plugin_dir.resolve()
     manifest = json.loads((plugin_dir / "graft-plugin.json").read_text(encoding="utf-8"))
-    nodes = {n["id"]: n for n in manifest["nodes"]}
+    others = [(d.resolve(), json.loads((d / "graft-plugin.json").read_text(encoding="utf-8"))) for d in args.more]
+    # A node id two plugins share is the first one's: the plugin under test before the others.
+    nodes = {n["id"]: (m["name"], n) for m in (manifest, *(m for _, m in others))[::-1] for n in m["nodes"]}
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="graft-run-node-"))
@@ -85,7 +89,8 @@ def main(argv: list[str] | None = None) -> int:
     host = FakeHost(out, say)
     init = p.Init(
         worker_id="w-fake", env_id="e-fake",
-        plugins=[p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(plugin_dir),
+        plugins=[*(p.PluginLoad(name=m["name"], version=m["version"], root=str(d), manifest_hash=m["manifest_hash"]) for d, m in others),
+                 p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(plugin_dir),
                               manifest_hash=args.manifest_hash or manifest["manifest_hash"])],
         settings=p.WorkerSettings(device_index=0, memory_mode="auto", attention="sdpa", deterministic=False, preview_method="latent_rgb"),
         dirs=p.WorkerDirs(temp=str(scratch / "temp"), cache=str(scratch / "cache"), outputs=str(out / "files")),
@@ -98,15 +103,15 @@ def main(argv: list[str] | None = None) -> int:
         for round_no in range(args.repeat):
             results: dict[str, p.ValueDesc] = {}
             for step in load_steps(args):
-                spec = nodes.get(step["node"])
-                if spec is None:
-                    raise SystemExit(f"no node {step['node']} in {manifest['name']}: {sorted(nodes)}")
+                if step["node"] not in nodes:
+                    raise SystemExit(f"no node {step['node']} in {', '.join(q.name for q in init.plugins)}: {sorted(nodes)}")
+                plugin, spec = nodes[step["node"]]
                 task += 1
                 ports = {pt["name"]: pt for pt in spec["inputs"]}
                 type_vars = {tp["name"] for tp in spec["type_params"]}
                 inputs = {k: build_input(ports[k], v, results, type_vars) for k, v in step.get("inputs", {}).items()}
                 execute = p.Execute(
-                    task=task, job="fake-job", node_path=step["id"], node_type=f"{manifest['name']}@{spec['version']}/{spec['id']}",
+                    task=task, job="fake-job", node_path=step["id"], node_type=f"{plugin}@{spec['version']}/{spec['id']}",
                     entry=spec["implementations"][0]["entry"], inputs=inputs, want=[o["name"] for o in spec["outputs"]],
                     preview=p.PreviewSpec(enabled=True, max_side=args.preview_side, min_interval_ms=args.preview_ms),
                     effect=p.EffectCtx(**step["effect"]) if step.get("effect") else None,

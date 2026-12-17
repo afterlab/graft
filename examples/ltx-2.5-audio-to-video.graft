@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f1a2-1d15-7418-9606-c4aa9495d70a",
   "meta": {
-    "title": "LTX-2.5 distilled: audio to video",
-    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The audio path is a placeholder: pick a file on Load audio clip.",
+    "title": "LTX-2.5 audio to video",
+    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio clip.",
     "tags": [
       "ltx",
       "video",
@@ -49,8 +49,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -101,7 +102,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A street drummer plays a fast rhythm on upturned buckets on a sunny city corner, passers-by stop to watch; the camera slowly circles him. The sound of the drums."
+          "value": "Close-up of a street drummer playing two upturned buckets on a sunny pavement: his hands and both sticks fill the frame, the sticks strike the buckets on every beat. Static camera."
         },
         "frame_rate": {
           "value": 24
@@ -158,7 +159,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/sound.wav"
+            "path": "input/drums.flac"
           }
         },
         "start": {

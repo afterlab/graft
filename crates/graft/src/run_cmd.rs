@@ -12,6 +12,7 @@ use graft_core::{
     NodeRunState, RunRequest, RunTargets, graph::Origin,
 };
 use graft_engine::RunEvent;
+use graft_types::folder;
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 pub async fn run(args: RunArgs) -> CliResult {
@@ -46,11 +47,12 @@ pub async fn run(args: RunArgs) -> CliResult {
     };
     let mut config = engine::load_config()?;
     if let Some(out) = &args.out {
-        std::fs::create_dir_all(out)?;
-        config.outputs_dir = std::path::absolute(out)?;
+        let out = std::path::absolute(out)?;
+        folder::ready(&out).map_err(CliError::failed)?;
+        config.outputs_dir = out;
     } else if let Some(out) = project_outputs(&args.graph) {
         // A workflow inside a project folder writes to `<project>/outputs`, as it does in the app.
-        std::fs::create_dir_all(&out)?;
+        folder::ready(&out).map_err(CliError::failed)?;
         config.outputs_dir = out;
     }
     let mode = Mode::from_flags(args.attach, args.headless);
@@ -128,6 +130,31 @@ async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
     found
 }
 
+/// Where the save nodes of a batch write: the folder each one names (`--set node:folder=…` first), else `out`.
+fn save_dirs(base: &RunRequest, nodes: &[String], out: &Path) -> Vec<std::path::PathBuf> {
+    let GraphSource::Graph { graph } = &base.source else {
+        return vec![out.to_path_buf()];
+    };
+    let own = |id: &str| {
+        let target = format!("{id}:folder");
+        let set = base.set.iter().find(|(t, _)| **t == target);
+        let set = set.map(|(_, v)| v.as_str().unwrap_or_default().to_owned());
+        set.or_else(|| {
+            let (_, node) = graph.nodes.iter().find(|(n, _)| n.0 == *id)?;
+            match node.inputs.iter().find(|(p, _)| p.as_str() == "folder")?.1 {
+                graft_core::graph::Input::Const { value } => value.as_str().map(str::to_owned),
+                _ => None,
+            }
+        })
+    };
+    let dirs = nodes.iter().map(|id| own(id).unwrap_or_default());
+    let mut dirs: Vec<_> = dirs
+        .filter_map(|text| folder::resolve(out, &text).ok())
+        .collect();
+    dirs.push(out.to_path_buf());
+    dirs
+}
+
 /// One batch file: skipped when its outputs exist (`--skip-existing`), else a run with the file as the
 /// input and its stem as the filename prefix. A failure is reported and returned, not raised.
 async fn one(
@@ -144,7 +171,11 @@ async fn one(
         .out
         .clone()
         .unwrap_or_else(|| session.config.outputs_dir.clone());
-    if args.skip_existing && batch::has_outputs(&out_dir, &stem) {
+    if args.skip_existing
+        && save_dirs(base, prefixed, &out_dir)
+            .iter()
+            .any(|d| batch::has_outputs(d, &stem))
+    {
         eprintln!("skipping {}: outputs exist", file.display());
         return exit::OK;
     }
@@ -413,11 +444,21 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
+    let size = graft_types::fs_util::size_label;
+    let results = m.results;
+    let on_card = if results.vram_bytes > 0 {
+        format!(", {} of VRAM", size(results.vram_bytes))
+    } else {
+        String::new()
+    };
     format!(
-        "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
+        "memory: VRAM {}, RAM {}, pinned host {}; {} cached results: {} of RAM (at most {}){on_card}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        graft_types::fs_util::size_label(m.pinned_host_bytes),
+        size(m.pinned_host_bytes),
+        results.entries,
+        size(results.ram_bytes),
+        size(results.ram_limit),
         if models.is_empty() {
             "none".to_owned()
         } else {
@@ -544,5 +585,31 @@ impl Printer {
         if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
             println!("{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_memory_line_shows_the_results_next_to_the_models() {
+        let mut m = graft_core::MemoryState {
+            ram: Some(graft_core::MemUse {
+                used: 20_000_000_000,
+                total: 64_000_000_000,
+            }),
+            ..Default::default()
+        };
+        m.results.entries = 7;
+        m.results.ram_bytes = 444_000_000;
+        m.results.ram_limit = 8_100_000_000;
+        let line = memory_line(&m);
+        assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
+        assert!(line.contains("7 cached results: 444"), "{line}");
+        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(!line.contains("of VRAM"), "{line}");
+        m.results.vram_bytes = 1_000_000_000;
+        assert!(memory_line(&m).contains("of VRAM"));
     }
 }

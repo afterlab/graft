@@ -21,7 +21,7 @@ pub enum StartEvent {
     Open { graph: Arc<GraphDoc>, source: Option<PathBuf> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
-    /// "Connect an AI agent…": Preferences > Agents (the command and configurations to copy).
+    /// "Connect an AI agent…": Preferences > Agents and Approvals (the command and configurations to copy).
     ConnectAgent,
     /// The screen was closed without a choice.
     Dismissed,
@@ -116,6 +116,12 @@ impl StartScreen {
         cx.notify();
     }
 
+    /// Workflow files went to another place: the recent list follows.
+    pub fn files_moved(&mut self, from: &std::path::Path, to: &std::path::Path, cx: &mut Context<Self>) {
+        self.recent = self.store.moved(from, to);
+        cx.notify();
+    }
+
     fn say(&mut self, ok: bool, text: String, cx: &mut Context<Self>) {
         self.notice = Some((ok, text));
         cx.notify();
@@ -169,8 +175,8 @@ impl Render for StartScreen {
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_path(path.clone(), cx)))
-                    .child(icon(Icon::Graph, tk::Size::IconSmall, tk::ColorRole::Muted))
-                    .child(div().flex_none().child(r.title.clone()))
+                    .child(icon(Icon::Tree, tk::Size::IconSmall, tk::ColorRole::Muted))
+                    .child(div().flex_none().child(super::templates::display_name(Some(&r.path), &r.title, super::templates::is_shipped(&r.path))))
                     .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(r.path.display().to_string())),
             );
         }
@@ -222,6 +228,8 @@ impl Render for StartScreen {
             .inset_0()
             .flex()
             .justify_center()
+            // The body keeps its own height; stretched to the window's it left nothing to scroll.
+            .items_start()
             .overflow_y_scroll()
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))

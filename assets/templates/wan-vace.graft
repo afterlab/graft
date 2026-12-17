@@ -3,8 +3,8 @@
  "version": 1,
  "id": "3ca69ea8-2f81-4ed6-9c3f-46b08420958e",
  "meta": {
-  "title": "Wan VACE reference and control",
-  "description": "Wan 2.1 VACE (1.3B or 14B): a reference picture sets the subject and look, a clip's control map (depth by default, or pose, canny, lines ...) drives the motion of a new 81-frame clip at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 16; the reference frame is trimmed before decoding.",
+  "title": "Wan 2.1 VACE reference and motion to video",
+  "description": "Wan 2.1 VACE (1.3B or 14B): a reference picture sets the subject and look, a clip's control map (depth by default, or pose, canny, lines ...) drives the motion of a new 81-frame clip at 832x480 (16 fps), 40 UniPC steps, CFG 5, shift 16; the reference frame is trimmed before decoding. The 1.3B file loses faces and hands for single frames when they move fast; slower clips suit it.",
   "tags": [
    "wan",
    "video",
@@ -355,7 +355,7 @@
      "from": "n_te:clip"
     },
     "text": {
-     "value": ""
+     "value": "a woman in a yellow raincoat walks through a quiet street at dusk"
     }
    }
   },
@@ -385,24 +385,12 @@
   "n_ref": {
    "type": "graft.core@1.0/LoadImage",
    "title": "Reference picture",
-   "inputs": {
-    "file": {
-     "value": {
-      "path": "input/reference.png"
-     }
-    }
-   }
+   "inputs": {}
   },
   "n_clip": {
    "type": "graft.media@1.0/LoadVideoClip",
    "title": "Control clip",
-   "inputs": {
-    "file": {
-     "value": {
-      "path": "input/clip.mp4"
-     }
-    },
-    "start_frame": {
+   "inputs": {    "start_frame": {
      "value": 0
     },
     "frame_count": {
@@ -437,7 +425,8 @@
     "model": {
      "value": {
       "name": "*",
-      "kind": "annotator"
+      "kind": "annotator",
+      "arch": "depth_anything_v2"
      }
     },
     "resolution": {
@@ -631,13 +620,13 @@
     "n_vace": {
      "pos": [
       700,
-      500
+      600
      ]
     },
     "n_sample": {
      "pos": [
       700,
-      750
+      1100
      ]
     },
     "n_trim": {
@@ -655,7 +644,7 @@
     "n_save": {
      "pos": [
       1050,
-      500
+      550
      ]
     }
    }

@@ -45,7 +45,7 @@ from diffusers (Apache-2.0); the official repository ships no model code.
   positions); prompts of equal length share a call.
 - RGBA: **VAE decode with alpha** gives the image and its alpha (1 = opaque); Save image writes it into a PNG or WebP.
 - Image to image is Load image, VAE encode, Sampler at denoise below 1; hires fix is Upscale latent and a second Sampler. Templates:
-  Qwen-Image 2.1 text to image (RGBA), image to image, hires fix, tiled upscale, edit. Examples: `examples/qwen-image-21-turbo.graft`,
+  Qwen-Image 2.1 text to image (RGBA), image to image, hires fix, tiled upscale, edit a picture. Examples: `examples/qwen-image-21-turbo.graft`,
   `examples/qwen-image-21-edit.graft` (two generated RGBA pictures and the example picture as three condition images).
 - Edit and multi-reference: the sequence is [text with the condition images in their slots, target], each picture its own
   bidirectional block; the condition images are modulated from t = 0 like the text, so the KV cache holds them too. Entries with

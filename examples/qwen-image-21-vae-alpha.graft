@@ -3,7 +3,7 @@
   "version": 1,
   "id": "e07bd421-c725-47f3-a8ff-34ca0992c355",
   "meta": {
-    "title": "Qwen-Image 2.1 VAE round trip with alpha",
+    "title": "Qwen-Image 2.1 VAE round trip with transparency",
     "description": "Encodes a picture and an alpha shape (the example mask, 1 = opaque) at 1024x1024 with the RGBA Qwen-Image 2.1 VAE and decodes both. The saved picture shows the decoded colours where the decoded alpha is opaque over a grey copy of the input, so the alpha's shape is visible.",
     "tags": [
       "vae",

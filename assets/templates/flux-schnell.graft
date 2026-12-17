@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000006",
   "meta": {
-    "title": "FLUX schnell, 4 steps",
+    "title": "FLUX.1 schnell text to image",
     "description": "FLUX.1 schnell: four steps, no guidance.",
     "tags": [
       "flux",
@@ -328,7 +328,7 @@
         "n_ae": {
           "pos": [
             750,
-            775
+            850
           ]
         },
         "n_shift": {
@@ -340,19 +340,19 @@
         "n_pos": {
           "pos": [
             350,
-            250
+            325
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            625
+            700
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            875
+            1025
           ]
         },
         "n_base": {

@@ -4,7 +4,7 @@
 (`components.quant.read_quant_state`: int8 / ConvRot, scaled fp8, w4a8 / w6a8, nvfp4, mxfp8, ...) becomes a
 `QuantLinear`, every `nn.Embedding` with one a `QuantEmbedding` (rows gathered, then dequantised; the table stays in
 host RAM unless it is tied to another module's weight), every linear whose weight is a GGUF block tensor becomes
-diffusers' `GGUFLinear` (dequantised per call), every one whose weight is stored in another dtype than the compute
+a `GGUFLinear` (diffusers' layer, decoded per call a chunk at a time into the compute dtype), every one whose weight is stored in another dtype than the compute
 dtype (fp8 e4m3fn / e5m2, fp16 under fp32 compute, ...) becomes a `CastLinear` (cast per call), and every other tensor
 (norm scales, biases, modulation, a QuantWeight that is not a linear or embedding weight) is upcast or dequantised once
 to the compute dtype. So quantised weights are never expanded in memory, while norms and biases stored in fp8 still
@@ -76,15 +76,44 @@ class QuantReport:
         return f"linears: {kinds}; weight storage: {stores}; tensors assigned {self.assigned}; unfilled {len(self.unfilled)}"
 
 
+def _decode_caps(device: str | torch.device) -> policy.Capabilities:
+    """The capability decode-at-load is decided for: the load device's, or the accelerator's when the module is loaded
+    on the CPU tier of a machine with one (the model manager moves it there to run, and a grouped w*a8 weight left
+    packed would be dequantised in float32 on every call)."""
+    caps = policy.capabilities(device)
+    if caps.kind == "cpu" and torch.cuda.is_available():
+        return policy.capabilities(torch.device("cuda"))
+    return caps
+
+
+def _decodes_at_load(module: nn.Module, state: Mapping[str, torch.Tensor], device: str | torch.device) -> bool:
+    """Whether the grouped w*a8 linears of `module` become int8 at load, or stay packed because the int8 model would
+    not leave the card room (`policy.decodes_at_load`)."""
+    if not torch.cuda.is_available():
+        return True
+    device = torch.device(device)
+    card = torch.cuda.get_device_properties(device if device.type == "cuda" else torch.cuda.current_device()).total_memory
+    size = 0
+    for name, child in module.named_modules():
+        if type(child) is nn.Linear:
+            weight = state.get(f"{name}.weight")
+            size += child.in_features * child.out_features if hasattr(weight, "decode_int8") else 0
+    if policy.decodes_at_load(size, card):
+        return True
+    policy.log.info("w*a8 weights stay packed: %.1f GB as int8 on a %.1f GB card; each layer is decoded when it runs", size / 1e9, card / 1e9)
+    return False
+
+
 def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
                   *, compute: str | None = None, device: str | torch.device = "cpu"):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
     from accelerate import init_empty_weights
-    from diffusers.quantizers.gguf.utils import GGUFLinear
+    from graft_core.components.quant.gguf_linear import GGUFLinear
 
     from graft_core.components.quant import QuantEmbedding, QuantLinear
 
     keep: set[str] = set()
+    decode = _decodes_at_load(module, state, device)
     counts = Counter(id(p) for _, p in module.named_parameters(remove_duplicate=False))
     for name, child in list(module.named_modules()):
         if type(child) is nn.Embedding and is_quant_weight(state.get(f"{name}.weight")):
@@ -108,8 +137,8 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         has_bias = child.bias is not None
         if is_quant_weight(weight):
             weight.fit((child.out_features, child.in_features))
-            if policy.decide(weight.spec, policy.capabilities(device), policy.configured_mode(compute),
-                             compute_dtype=compute_dtype) == policy.DECODE and hasattr(weight, "decode_int8"):
+            if decode and hasattr(weight, "decode_int8") and policy.decide(
+                    weight.spec, _decode_caps(device), policy.configured_mode(compute), compute_dtype=compute_dtype) == policy.DECODE:
                 weight = weight.decode_int8()
             new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)
             kind = "quant"
@@ -142,13 +171,15 @@ def load_quantized(
     ignore_unexpected: Iterable[str] = (),
     storage: torch.dtype | None = None,
     compute: str | None = None,
+    stored: tuple[str, ...] = (),
 ) -> QuantReport:
     """Swap linears by storage format, cast the remaining tensors and assign everything to `module`.
 
     `storage` re-types the plain floating weights of linears first (fp8 from bf16, bf16 from fp8, ...); GGUF
     blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
     setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
-    when the device can run int8 matmul.
+    when the device can run int8 matmul and the decoded model leaves it room. Plain tensors whose name ends with one of
+    `stored` keep the dtype of the file instead of taking `compute_dtype`.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """
@@ -173,7 +204,7 @@ def load_quantized(
             rest[key] = tensor.dense_all(compute_dtype) if hasattr(tensor, "dense_all") else tensor.dense(compute_dtype)
             report.storage[f"{_fmt(tensor)} (dequantised)"] += 1
             continue
-        if key in keep or not (tensor.is_floating_point() or is_quantized(tensor)):
+        if key in keep or not (tensor.is_floating_point() or is_quantized(tensor)) or (stored and key.endswith(stored) and not is_quantized(tensor)):
             rest[key] = tensor
         else:
             rest[key] = dequantize(tensor, compute_dtype)

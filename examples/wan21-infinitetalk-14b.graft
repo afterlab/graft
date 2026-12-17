@@ -3,8 +3,8 @@
   "version": 1,
   "id": "5f0b8e2a-6c1d-4a7e-9b3f-2d8c41e7a913",
   "meta": {
-    "title": "InfiniteTalk on Wan 2.1 I2V 14B: two clips",
-    "description": "InfiniteTalk (single speaker) on Wan 2.1 I2V 14B 480p: a reference picture (input/source.png) speaks a speech clip (input/speech.wav, about 6 s of one voice), two 81-frame clips at 832x480 and 25 fps, the second continuing from the first one's last 9 frames (153 frames in all), 20 Euler steps at text guidance 5 and audio guidance 4 (shift 7), chinese-wav2vec2-base speech features, the Wan 2.1 VAE; the speech is muxed into the mp4.",
+    "title": "Wan 2.1 InfiniteTalk picture and speech to video, two clips",
+    "description": "InfiniteTalk (single speaker) on Wan 2.1 I2V 14B 480p: a reference picture (input/speaker.jpg) speaks a speech clip (input/speech.wav, about 6 s of one voice), two 81-frame clips at 832x480 and 25 fps, the second continuing from the first one's last 9 frames (153 frames in all), 20 Euler steps at text guidance 5 and audio guidance 4 (shift 7), chinese-wav2vec2-base speech features, the Wan 2.1 VAE; the speech is muxed into the mp4.",
     "tags": [
       "wan",
       "video",
@@ -26,14 +26,16 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*i2v_480p*14B*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.i2v14b"
           }
         },
         "patch": {
           "value": {
             "name": "*infinitetalk*single*",
-            "kind": "model_patch"
+            "kind": "model_patch",
+            "arch": "wan21.infinitetalk"
           }
         },
         "weight_dtype": {
@@ -68,7 +70,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -87,7 +89,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a woman in a sunlit kitchen talks warmly to the camera, natural head movement, expressive face, soft daylight"
+          "value": "a woman with short dark hair sits at a wooden desk in front of a bookshelf and talks warmly to the camera, natural head movement, expressive face, soft warm light"
         }
       }
     },
@@ -109,7 +111,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -147,13 +149,15 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_base"
           }
         },
         "audio": {
@@ -252,13 +256,15 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_base"
           }
         },
         "audio": {

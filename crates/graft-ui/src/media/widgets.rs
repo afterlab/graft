@@ -8,8 +8,7 @@ use graft_tokens as tk;
 
 use crate::theme::{self, StyledExt};
 
-/// Width in design px of a media viewer in the dock (the single bottom dock has no fixed side
-/// width any more): the panel minimum width plus the extra-large space.
+/// Width in design px of a media viewer in a panel before it is laid out: the panel minimum width plus the extra-large space.
 pub fn dock_width() -> f32 {
     tk::size(tk::Size::PanelMinWidth) + tk::space(tk::Space::Xxl)
 }

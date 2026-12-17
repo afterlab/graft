@@ -165,3 +165,20 @@ fn string(port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The step is how far a slider moves; only the limits bind a value.
+    #[test]
+    fn a_number_between_steps_is_taken() {
+        let port: PortSpec = serde_json::from_value(json!({"name": "v", "ty": "Float",
+            "constraints": {"min": 0.0, "max": 1.0, "step": 0.01}}))
+        .unwrap();
+        let check = |v: f64| check_const(Some(&Type::Float), &port, &json!(v));
+        assert_eq!(check(0.537), Ok(()));
+        assert!(matches!(check(1.001), Err(ConstProblem::Range(_))));
+    }
+}

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c54",
   "meta": {
-    "title": "Anima with ControlNet-LLLite (depth)",
+    "title": "Anima depth ControlNet",
     "description": "Anima at 1024x1024 following a Depth Anything 3 depth map of the input picture through an Anima ControlNet-LLLite depth patch (strength 1, the map read in pixels): 30 er_sde steps, CFG 4.5, fixed seed. The depth map is saved next to the picture.",
     "tags": [
       "anima",
@@ -158,8 +158,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

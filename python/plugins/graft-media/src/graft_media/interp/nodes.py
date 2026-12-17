@@ -14,6 +14,10 @@ from graft import In, Out
 from graft_media.interp import film, rife
 
 ARCH = "frame_interp"
+# The names build_network tells the two networks apart by: without a rule the files are listed as unknown and fill no slot.
+g.model_rule(ARCH, subtype="rife", prefixes=["module."], description="RIFE 4.25 / 4.26 frame interpolation",
+             tensors=[{"name": "blocks.0.conv0.*"}, {"name": "encode.cnn*"}])
+g.model_rule(ARCH, subtype="film", prefixes=["module."], description="FILM frame interpolation", tensors=[{"name": "extract.extract_sublevels.*"}])
 MAX_PAIR_BATCH = 4
 EPS = 1e-4
 

@@ -9,7 +9,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.image.load import load_frames
-from graft_core.image.save import next_path
+from graft_core.image.save import Written, next_path
 from graft_core.image.tensors import rgb_of, to_pil
 from graft_utils.character.card import CARD_FILE, Card, folder_name, read_card, split_words
 
@@ -61,10 +61,12 @@ def character(ctx: g.Context, *, card, prompt="") -> dict:
     category="text/character",
     keywords=["character card", "write card", "persona"],
     description="Write a character card: a folder named after the character inside `folder`, holding character.json and the "
-                "reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the "
-                "resulting character.json in a Character node.",
+                "reference images as PNG files. Saving again under the same name replaces its card and images (in a folder "
+                "set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
     inputs=[
-        In("folder", "String", default="", widget=g.w.text(), description="The folder that holds your character cards."),
+        In("folder", "String", default="", widget=g.w.folder(),
+           description="The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a "
+                       "missing one is made."),
         In("name", "String", default=""),
         In("description", "String", default="", multiline=True),
         In("trigger_words", "String", default="", multiline=True, label="trigger words", description="Separated by commas or new lines."),
@@ -76,22 +78,27 @@ def character(ctx: g.Context, *, card, prompt="") -> dict:
     device="cpu", cache="none", output_node=True,
 )
 def save_character(ctx: g.Context, *, folder, name, description, trigger_words, lora, lora_strength, images=None) -> dict:
-    if not str(folder).strip():
-        raise g.UserError("choose the folder that holds your character cards")
-    folder_path = Path(str(folder)).expanduser() / folder_name(name)
+    sink = ctx.sink()
+    if sink is None:
+        raise g.UserError("Save character is an output node; the host gave it no output folder")
+    folder_path = Path(sink["output_dir"]) / folder_name(name)
     folder_path.mkdir(parents=True, exist_ok=True)
-    for old in folder_path.glob("ref_*.png"):
-        old.unlink()
+    target, old = folder_path / CARD_FILE, list(folder_path.glob("ref_*.png"))
+    ours = Written(ctx, folder)
+    ours.check([target, *old])
+    for path in old:
+        path.unlink()
     files = []
     if images is not None:
         for frame in rgb_of(images):
             ctx.check_cancelled()
             path = next_path(folder_path, "ref", "png")
             to_pil(frame).save(path, format="PNG")
+            ours.add(path)
             files.append(path.name)
     c = Card(name=name.strip(), description=description.strip(), trigger_words=split_words(trigger_words),
              lora=lora.strip(), lora_strength=float(lora_strength), images=files)
-    target = folder_path / CARD_FILE
+    ours.add(target)
     target.write_text(json.dumps(c.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     ctx.log.info("saved the character card %s with %d reference image(s)", target, len(files))
     return {"card": ctx.emit_file(target, "application/json", meta={"name": c.name, "images": len(files)})}

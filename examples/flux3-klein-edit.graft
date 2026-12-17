@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f03",
   "meta": {
-    "title": "FLUX 3 Image Klein, two-reference edit with a layout box",
+    "title": "FLUX 3 Image Klein edit with two pictures and a layout box",
     "description": "FLUX 3 multi-reference editing: two pictures (input/source.png and a crop of it), each fitted under one megapixel and cropped to the 16-pixel grid (FLUX 3 reference image, several), encoded and added as references 1 and 2; a layout box places a new element, cited in the prompt as <lantern_1>. 1024x1024, 16 steps at CFG 1.",
     "tags": [
       "flux3",
@@ -101,10 +101,10 @@
           "from": "n_img1:image"
         },
         "x": {
-          "value": 0
+          "value": 512
         },
         "y": {
-          "value": 0
+          "value": 512
         },
         "width": {
           "value": 384

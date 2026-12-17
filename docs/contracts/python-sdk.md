@@ -30,7 +30,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 - The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
-  `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`),
+  `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
   `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
@@ -41,6 +41,9 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   scheduler's trim, off the accelerator only when a call cannot fit otherwise; its worker skips the idle shutdown);
   Unload Model and Unload All Models still drop it. `unload_after_use`: the engine unloads the loader's models once the
   last node of the run that uses them has finished (also when the loader was a cache hit).
+- Where a model runs: `g.module_device(module)` gives the `torch.device` a placed model, or a part of one, computes on; send
+  its inputs there. Do not take it from a parameter (`next(module.parameters()).device`): between calls the blocks of a
+  streamed model are on the CPU, all of them when little of the card is free, while it runs on the accelerator.
 - Manifests list nodes ordered by id and hash them in that order (`manifest_hash`), so the order in which modules
   declare nodes, or in which a process imported them, never makes a manifest stale. `[tool.graft].category_labels`
   (category path or segment → display label) is written to the manifest, and the entries that apply to a node's
@@ -134,6 +137,8 @@ Implemented by `graft_worker.models.ModelManager`.
 - **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier plus the pinned host memory streaming holds:
   when loads or reloads exceed it, LRU unpinned entries that have a loader drop to `mmap` (kept-loaded ones never; if
   everything left is pinned a warning is logged and the budget is exceeded rather than failing the task).
+  `ram_keep_free_bytes` does the same while the system has less RAM available than that; it stops when a move gives
+  nothing back (weights that are still views of their file cost no RAM of their own).
   `vram_budget_bytes` emulates a smaller card: free accelerator memory is the budget minus what torch has allocated
   (also bounded by the real free memory), and torch's allocator is capped at the budget, so an allocation past it fails
   as it would on that card.
@@ -182,7 +187,9 @@ Implemented by `graft_worker.models.ModelManager`.
   entry stays in the `cpu` tier; what it holds on the accelerator counts as accelerator memory and is taken off first
   (the hooks come off) when another model needs room. A descriptor's `budget_gb` (decimal GB) caps what its entry may
   hold on the accelerator, and an entry larger than its budget always streams (`ModelManager.set_budget` sets it in
-  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU).
+  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU). With nothing free the plan
+  is for 0 bytes: no block is resident, and the rest and one slot still go on the accelerator. If they do not fit, the
+  module gets its CPU tensors back and `use` raises `ModelOutOfMemory` with the model's name.
 - **Text encoders.** A descriptor with a `device` (`auto | gpu | stream | cpu`) is a text encoder: `cpu` runs it on the
   CPU (`loading.memory.encoder_device`), `stream` always streams it, `gpu` and `auto` place it like any model (whole
   when it fits the memory free now, else streamed; a large encoder no longer falls back to the CPU).
@@ -191,7 +198,8 @@ Implemented by `graft_worker.models.ModelManager`.
 - **OOM capture.** A `MemoryError` / torch `OutOfMemoryError` leaving `use()` gets a note with the mode, level,
   accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
   every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
-  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
+  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`). While other programs hold a quarter of
+  the card or more, the message says how much they use and the hint is to close them.
 - **Descriptors and loaders.** `@g.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
   (`graft.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
   `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old
@@ -211,7 +219,7 @@ Implemented by `graft_worker.models.ModelManager`.
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
 | `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others). Exit 1 on problems |
-| `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` |
+| `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`, `--with <plugin dir>` (another plugin loaded before it in the same worker, for a chain through nodes of both; repeat it). Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
 

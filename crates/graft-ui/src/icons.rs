@@ -31,20 +31,21 @@ macro_rules! icons {
 }
 
 icons! {
+    Back => "arrow-left",
+    Forward => "arrow-right",
+    Pin => "push-pin",
+    Busy => "circle-notch",
     Undo => "arrow-counter-clockwise",
     OpenExternal => "arrow-square-out",
     CaretDown => "caret-down",
     CaretRight => "caret-right",
+    CaretUp => "caret-up",
     Check => "check",
     Clock => "clock",
-    DockLeft => "columns",
-    DockBottom => "rows",
-    DockRight => "square-half",
     Eye => "eye",
     FolderOpen => "folder-open",
     Filter => "funnel-simple",
     Settings => "gear",
-    Graph => "graph",
     Image => "image",
     Gallery => "images",
     Info => "info",
@@ -52,6 +53,10 @@ icons! {
     List => "list",
     Search => "magnifying-glass",
     Minus => "minus",
+    More => "dots-three",
+    MoreVertical => "dots-three-vertical",
+    Copy => "copy",
+    Cube => "cube",
     Pause => "pause",
     Play => "play",
     Stop => "stop",
@@ -76,6 +81,8 @@ icons! {
     Fit => "corners-out",
     Grid => "dots-nine",
     Star => "star",
+    Frame => "browser",
+    Shield => "shield",
 }
 
 impl Icon {

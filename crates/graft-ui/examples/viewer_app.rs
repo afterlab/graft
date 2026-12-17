@@ -5,11 +5,11 @@
 //! - `--outputs DIR`: the folder to list (output files and their `.graft-manifest.json` sidecars).
 //! - `--file PATH`: open one more file (repeatable).
 //! - `--drop PATH`: deliver a file as if dropped on the window; its embedded graph is restored.
-//! - `--select-a N`, `--select-b N`: gallery positions (0 = newest) selected at start.
+//! - `--select-a N`, `--select-b N`: list positions (0 = newest) selected at start.
 //! - `--mode view|side|wipe|diff|manifest|mask`, `--wipe F` (0..1): the first view.
 //! - `--live FILE`: two seconds after start, report FILE as a finished job's output through the engine
-//!   event stream (the path a real run takes into the gallery).
-//! - `--shell`: open the whole shell (outputs are a tab of the right dock; Ctrl+3 shows them).
+//!   event stream (the path a real run takes into the list).
+//! - `--shell`: open the whole shell (Outputs is in the right sidebar; Ctrl+3 shows it).
 //! - `--size WxH`: initial window size in logical px.
 //!
 //! A flag value that cannot be read stops with a usage error (exit code 2).
@@ -105,8 +105,8 @@ fn main() {
         outputs_dir: values("--outputs").pop().map(PathBuf::from),
         files: values("--file").into_iter().map(PathBuf::from).collect(),
         drops: values("--drop").into_iter().map(PathBuf::from).collect(),
-        select_a: parsed("--select-a", "a gallery position", |s| s.parse().ok()),
-        select_b: parsed("--select-b", "a gallery position", |s| s.parse().ok()),
+        select_a: parsed("--select-a", "a list position", |s| s.parse().ok()),
+        select_b: parsed("--select-b", "a list position", |s| s.parse().ok()),
         mode: parsed(
             "--mode",
             "view, side, wipe, diff, manifest or mask",

@@ -59,6 +59,55 @@ pub struct MemoryState {
     /// Host memory the workers hold pinned for accelerator transfers (group offloading's copies).
     #[serde(default)]
     pub pinned_host_bytes: u64,
+    /// The results kept for the next run.
+    #[serde(default)]
+    pub results: ResultsUse,
+}
+
+/// The in-memory result cache: what it holds and how much it may hold.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct ResultsUse {
+    /// Node results kept.
+    pub entries: usize,
+    /// Bytes they hold in RAM; what several results share counts once, models are not counted.
+    pub ram_bytes: u64,
+    /// Bytes they hold on the accelerator.
+    pub vram_bytes: u64,
+    pub ram_limit: u64,
+    pub vram_limit: u64,
+}
+
+/// What Unload All Models did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct UnloadReport {
+    /// The models that left the workers.
+    pub unloaded: Vec<ResidentModel>,
+    /// The memory picture afterwards: models in use stay, and so do the results.
+    pub after: MemoryState,
+}
+
+impl UnloadReport {
+    pub fn freed_bytes(&self) -> u64 {
+        // A model in the `mmap` tier had given its memory back already.
+        self.unloaded
+            .iter()
+            .filter(|m| m.tier != Tier::Mmap)
+            .map(|m| m.bytes)
+            .sum()
+    }
+}
+
+/// What Clear Results did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ClearReport {
+    /// Results dropped and the memory they held.
+    pub entries: usize,
+    pub ram_bytes: u64,
+    pub vram_bytes: u64,
+    /// The memory picture afterwards: the results a running job needs stay.
+    pub after: MemoryState,
 }
 
 /// What a Free VRAM request did.
@@ -159,7 +208,23 @@ impl Inner {
             .into_iter()
             .filter_map(|h| Some((h.env.clone(), h.model_state()?)))
             .collect();
-        combine(&states)
+        self.picture(&states)
+    }
+
+    fn picture(&self, states: &[(EnvId, ModelState)]) -> MemoryState {
+        let mut out = combine(states);
+        if let Some(v) = out.vram {
+            self.memory.set_card(v.total);
+        }
+        let used = self.memory.usage();
+        out.results = ResultsUse {
+            entries: used.entries,
+            ram_bytes: used.ram,
+            vram_bytes: used.vram,
+            ram_limit: self.memory.limits.ram,
+            vram_limit: self.memory.vram_limit(),
+        };
+        out
     }
 
     /// Fresh reports (`query model_state`) from every live worker.
@@ -171,7 +236,7 @@ impl Inner {
                 Err(_) => states.extend(h.model_state().map(|s| (h.env.clone(), s))),
             }
         }
-        combine(&states)
+        self.picture(&states)
     }
 
     /// Frees VRAM in every live worker: `offload` moves models not in use (and not kept loaded) to RAM,
@@ -224,17 +289,52 @@ impl Inner {
     }
 
     /// Unloads every model not in use from every live worker, kept-loaded ones included.
-    pub(crate) async fn unload_all(&self) -> Result<(), String> {
+    pub(crate) async fn unload_all(&self) -> Result<UnloadReport, String> {
+        let before = self.fresh_state().await.models;
         let mut errors = Vec::new();
         for h in self.live_workers() {
             if let Err(e) = h.model_cmd(ModelCmd::UnloadAll).await {
                 errors.push(format!("{}: {e}", h.env));
             }
         }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors.join("; "))
+        if !errors.is_empty() {
+            return Err(errors.join("; "));
+        }
+        let after = self.memory_state();
+        let stays = |m: &ResidentModel| {
+            after
+                .models
+                .iter()
+                .any(|a| a.env == m.env && a.key == m.key)
+        };
+        Ok(UnloadReport {
+            unloaded: before.into_iter().filter(|m| !stays(m)).collect(),
+            after,
+        })
+    }
+
+    /// Drops every cached result no running job needs.
+    pub(crate) async fn clear_results(&self) -> ClearReport {
+        let gone = self.memory.clear();
+        // The releases are on their way; a worker's answer to a question sent after them has the new numbers.
+        tokio::task::yield_now().await;
+        let after = self.fresh_state().await;
+        let _ = self.mem_tx.send(after.clone());
+        self.log(
+            "info",
+            "cache",
+            format!(
+                "cleared {} cached result(s): {} of RAM, {} of VRAM",
+                gone.entries,
+                size_label(gone.ram),
+                size_label(gone.vram)
+            ),
+        );
+        ClearReport {
+            entries: gone.entries,
+            ram_bytes: gone.ram,
+            vram_bytes: gone.vram,
+            after,
         }
     }
 

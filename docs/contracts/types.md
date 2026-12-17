@@ -182,18 +182,32 @@ documents or manifests.
 
 An open slot: a `ModelRef` with no `sha256` whose `name` holds a `*` is a pattern for the model's name
 (`*`, `*.gguf`, `*q8*`, folders included, case-insensitive) and asks for any installed file of its `kind` and `arch` (an
-architecture prefix such as `flux1`, or a sub-type such as `clip_l` and `t5xxl`). Examples and templates use
+architecture prefix such as `flux1`, a sub-type such as `clip_l` and `t5xxl`, or a variant such as `wan21.i2v14b`: an
+architecture and its sub-type). A layered Qwen-Image file never fills a
+`qwen_image` slot, nor the other way round, and a Wan file fills only slots that ask for its variant or for the family.
+The Wan 2.1 autoencoder has the Qwen-Image layout: a `wan21` slot prefers the file named for Wan, a `qwen_image` slot the
+one named for Qwen-Image. With no `arch`, the node decides (Apply InstantID takes an InstantID adapter)
+or its `family` input does (the text encoder and autoencoder of that family). Examples and templates use
 them, so no file name of one machine is committed. Opening a document, validating or running a graph
-replaces each slot with an installed file: safetensors before GGUF, an eps or v-prediction file following the
-node's `prediction` input or a `v-pred` tag on the graph, two slots of one kind taking different files, then
-the name order. A slot nothing fits stays as written: `model.missing`, "no installed <kind> file matches <pattern>".
+replaces each slot with an installed file that fits, in this order: an eps or v-prediction file following the
+node's `prediction` input or a `v-pred` tag on the graph; for a LoRA on a Wan model, one named for the same release, expert
+and task (a LoRA of another width, or of the other expert, never fits); for two LoRA slots, a file the other did not take; the
+family's standard release before its variants (a decoder-only or small-decoder autoencoder, or a name that says edit,
+inpaint, turbo, lightning, tiny, ...); the family's own autoencoder before one that only shares its layout;
+safetensors before GGUF; then the name order. A variant is asked for by its name (`*edit*`). A slot nothing fits stays
+as written: `model.missing` names what it needs ("no installed vae file fits: this slot needs the Qwen-Image VAE
+(qwen_image_vae.safetensors)"). A bare `*` for a text encoder, VAE or another kind that only works with its own family,
+with nothing that says which family, is never guessed: "choose a vae file: ...". A loader for one kind of network (Load Wan
+VACE model, Load Wan HuMo model, ...) takes only that kind, and its `expert` input (high or low noise) takes only that expert of
+a Wan 2.2 A14B pair, read from the file name.
 
 ## 6. Model detection (registry, header only)
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
-parsed by the registry; their kind comes from the folder (detector, SAM, upscale and annotator folders,
-unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
+parsed by the registry; their kind comes from the folder (detector, SAM, upscale, annotator and `t2i_adapter`
+folders, files named `EVA02_CLIP_L_*` in `clip_vision`, and `ip-adapter.*` or a name with `instantid` in `identity` or
+`instantid`: kind `identity_adapter`, subtype `instantid`; unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
 model file: no approval is asked in the app, the CLI or MCP. `.onnx` graphs are never parsed either (they run
 no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
 Model folders (a folder, not a root, with a `config.json` or `model_index.json` and at least one weights
@@ -203,23 +217,26 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 
 | Detected | Rule |
 |---|---|
-| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders). The embedded VAE (`first_stage_model.*`) gives the checkpoint the VAE capabilities by the VAE rule below, which its `vae` output carries (`caps_from: ckpt`) |
+| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so are a UNet-only file without text encoders and an inpainting or editing checkpoint, whose `input_blocks.0.0.weight` takes 8 or 9 channels; SD 1.x alike). The embedded VAE (`first_stage_model.*`) gives the checkpoint the VAE capabilities by the VAE rule below, which its `vae` output carries (`caps_from: ckpt`) |
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
 | EDM v-prediction | `edm_vpred.sigma_max` (recorded; not supported) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
 | weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, `IQ2_XS`, `TQ1_0`, `MXFP4`, `NVFP4`, …). A safetensors file whose raw dtype is `I8`, `U8` or `F8_*` carries a quantisation badge instead (`int8_convrot`, `int8`, `w4a8`, `w6a8`, `nvfp4`, `mxfp8`, `fp8_scaled`, or `a+b` for a mixed file, most layers first), read from the per-layer `comfy_quant` configs (a few small reads), the `_quantization_metadata` header entry, the legacy `scaled_fp8` marker, or the scale tensors' names |
 | SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]` (prefixes `first_stage_model.` / `vae.` optional); capability `decoder`, and `encoder` when `encoder.*` exists and either `quant_conv.*` exists or the file has no `post_quant_conv.*` (the quant conv mixes the encoder's moments: a file with the post quant conv but without the quant conv would encode through random weights) |
+| autoencoders told apart by name | the SD 1.x autoencoder has the SDXL shapes and the SD 3 one FLUX.1's: a file name with `ft-mse`, `ft-ema`, `840000`, `560000`, `sd15`, `v1-5` (and no `xl`) gives arch `sd15`; `sd3` is listed unsupported |
 | FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` by the same rule (this autoencoder has no quant convs at all, so `encoder.*` suffices; the registry and the core pack's loader use one rule). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
 | CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768; subtype `clip_l` (other hidden sizes are listed unsupported) |
-| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl` |
+| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl`, or `umt5_xxl` when the token embedding has umT5's 256384 rows |
 | LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when a convolution (kernel > 1) down weight exists; LoHa `hada_w1_a`; LoKr `lokr_w1`. Architecture: `lora_te2_*` keys or cross-attention (`attn2 … to_k`) down weights with 2048 inputs mean `sdxl`; 768 inputs (SD 1.x) or no telling key leaves `arch: None` and the file unsupported |
-| FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` |
+| FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` at width 3072 |
 | ControlNet | diffusers `controlnet_cond_embedding.conv_in.weight` + `add_embedding.linear_1.weight` with 2816 inputs → `sdxl` (subtype `sdxl_union` with `task_embedding` or `control_type_proj.*`); LDM `input_hint_block.0.weight` + `zero_convs.0.0.weight` + `label_emb.0.0.weight` (2816) → `sdxl`; XLabs `input_hint_block` + `double_blocks.0.img_attn.qkv.weight` + `controlnet_blocks.0.weight` → `flux1`, subtype `flux_xlabs`; diffusers FLUX `controlnet_x_embedder.weight` + `transformer_blocks.0.attn.to_q.weight` → `flux1`, subtype `flux_diffusers` (capability `modes` with `controlnet_mode_embedder.weight`). Prefixes `control_model.` / `controlnet.` optional. Other families are listed unsupported. Rules run before the checkpoint and transformer rules |
 | IP-Adapter | `ip_adapter.1.to_k_ip.weight` with 2048 inputs + `image_proj.proj.weight` → `sdxl_base`, + `image_proj.latents` and `image_proj.proj_in.weight` → `sdxl_plus` (arch `sdxl`); XLabs `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` + `ip_adapter_proj_model.*` → `flux1`, `flux_xlabs` |
+| InstantID adapter | the SDXL plus layout with `image_proj.proj_in.weight` taking 512 inputs (a face embedding) → `identity_adapter`, arch `sdxl`, subtype `instantid` |
 | CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
 | annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities, with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
+| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
+| Wan transformers | rules of the core pack (`families/wan/rules.py`), first match wins: the networks with branches of their own (Animate, S2V, InfiniteTalk, HuMo, SCAIL-2, VACE, Fun) before the plain ones. `subtype` is the variant: `t2v1_3b` and `t2v14b` by width, `i2v14b` by its CLIP projection, `flf2v14b` by its position table, `a14b_i2v` (36 input channels without a CLIP projection), `ti2v5b`. By file name only: `a14b_t2v` and `vace_a14b` (`wan2.2`, `a14b`, `high_noise`, `low_noise`), `magref14b`, `fun14b`. The `arch` stays `wan21` or `wan22`, so wires between variants fit |
 | anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
 
 Two cases that community model folders present and the rules must handle:

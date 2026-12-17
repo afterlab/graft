@@ -18,6 +18,8 @@ from graft_core.sampling.ext.compile.regional import MODES
     description="Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per "
                 "block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk "
                 "afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. "
+                "Pictures can differ slightly from uncompiled ones at the same seed: each step rounds a little differently, and "
+                "few-step (turbo) models turn that into visible changes in small and background details. Compiled runs repeat exactly. "
                 "Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
     type_params={"A": g.arch()},
     inputs=[

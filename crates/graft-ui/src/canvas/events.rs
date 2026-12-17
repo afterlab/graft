@@ -12,10 +12,37 @@ pub struct InputTarget {
     pub port: SharedString,
 }
 
+/// A model file, as the one who asks for its info knows it: a loader input holds its name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModelName {
+    Name(String),
+    Path(PathBuf),
+}
+
+impl ModelName {
+    pub fn is(&self, entry: &graft_registry::ModelEntry) -> bool {
+        match self {
+            ModelName::Name(name) => entry.name == *name,
+            ModelName::Path(path) => entry.path == *path,
+        }
+    }
+}
+
+impl std::fmt::Display for ModelName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ModelName::Name(name) => f.write_str(name),
+            ModelName::Path(path) => write!(f, "{}", path.display()),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum CanvasEvent {
     /// A model input was clicked: open the picker for this kind of file at a window position.
     PickModel { target: InputTarget, kind: String, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
+    /// "Model Info" on a node that holds a model: show it in the Models panel.
+    ModelInfo { model: ModelName },
     /// The hover card's "Download": a missing model a plugin declares (plugin name, model id).
     DownloadModel { plugin: String, model: String },
     /// A node card's (or the status line's) "Install plugin": the plugins the open workflow needs (the shell
@@ -27,8 +54,11 @@ pub enum CanvasEvent {
     WorkflowsChanged,
     /// A graph file was opened or saved (the recent list remembers it).
     PathUsed { path: PathBuf, title: String },
-    /// Closing a workflow with unsaved changes was asked for: the shell asks Save / Discard / Cancel.
-    ConfirmClose { uid: u64 },
+    /// A workflow file or a folder of them was renamed or moved (the recent list follows).
+    FilesMoved { from: PathBuf, to: PathBuf },
+    /// Closing these workflows was asked for and some have unsaved changes: the shell asks Save / Discard /
+    /// Cancel, once for all of them.
+    ConfirmClose { uids: Vec<u64> },
     /// A workflow was opened in a tab (the shell checks the plugins it records).
     WorkflowOpened { graph: std::sync::Arc<graft_graph::GraphDoc>, title: String },
     /// A document opened from outside the window (`graft <file>` while the app runs, an agent) got its

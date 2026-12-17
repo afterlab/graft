@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft import module_device
 from torch import nn
 from torch.nn import functional as F
 
@@ -121,7 +122,7 @@ class Tagger(nn.Module):
 
     @torch.inference_mode()
     def probabilities(self, image: torch.Tensor) -> torch.Tensor:
-        device = self.head.weight.device
+        device = module_device(self)
         logits = self(self.prepare(image).to(device, self.head.weight.dtype))
         return torch.sigmoid(logits.float())[0].cpu()
 

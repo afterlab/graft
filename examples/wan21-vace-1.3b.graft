@@ -3,8 +3,8 @@
   "version": 1,
   "id": "2eaf4db1-b41c-4ffa-bdc2-1279f1c8218a",
   "meta": {
-    "title": "Wan 2.1 VACE 1.3B reference and depth control",
-    "description": "Wan 2.1 VACE 1.3B: input/source.png is the reference picture and becomes a 33-frame dolly-in depth video (Depth Anything 3 + Parallax) that drives the motion; 832x480, 20 UniPC steps at CFG 5 (shift 16), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.",
+    "title": "Wan 2.1 VACE reference and depth to video",
+    "description": "Wan 2.1 VACE 1.3B: input/fox.jpg is the reference picture and becomes a 33-frame dolly-in depth video (Depth Anything 3 + Parallax) that drives the motion; 832x480, 20 UniPC steps at CFG 5 (shift 16), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.",
     "tags": [
       "wan",
       "video",
@@ -29,9 +29,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*vace*1.3B*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.vace1_3b"
           }
         },
         "expert": {
@@ -82,7 +82,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a cartoon fox standing in the snow, the camera slowly moves towards it, snowflakes drift in the air, soft winter light"
+          "value": "a red fox stands still in deep snow in front of snow covered pine trees and looks into the camera, the camera slowly moves towards it, a few snowflakes fall, wildlife photograph, soft daylight"
         }
       }
     },
@@ -104,7 +104,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/fox.jpg"
           }
         }
       }
@@ -118,8 +118,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -177,8 +178,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

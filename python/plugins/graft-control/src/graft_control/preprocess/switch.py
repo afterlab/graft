@@ -26,10 +26,6 @@ NEEDS = {
 }
 
 
-def _gray_rgb(d: np.ndarray) -> np.ndarray:
-    return np.repeat((np.clip(d, 0.0, 1.0) * 255.0).round().astype(np.uint8)[..., None], 3, axis=-1)
-
-
 @g.node(
     id="Preprocessor",
     version="1.0",
@@ -74,10 +70,10 @@ def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose
         if device not in c.DEVICES:
             raise g.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
         provider = session.provider_for(device)
-        det = c.manager_entry(ctx, model, openpose.DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
-        pos = c.manager_entry(ctx, pose_model, openpose.POSE_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
+        det = session.entry(ctx, model, openpose.DETECTOR_TAG, provider, residency)
+        pos = session.entry(ctx, pose_model, openpose.POSE_TAG, provider, residency)
         maps = []
-        with ctx.models.use(det, pos, device=None):
+        with ctx.models.use(det, pos, device=session.use_device(provider)):
             for i, frame in enumerate(frames):
                 ctx.check_cancelled()
                 ctx.progress(i, len(frames), "pose")
@@ -99,7 +95,7 @@ def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose
             return {"map": c.map_value(depth.depth_frames(net, frames, resolution, dev, ctx))}
         if mode == "normal":
             d = depth.depth_frames(net, frames, resolution, dev, ctx)
-            return {"map": c.rgb_map_value(normal.normal_frames(_gray_rgb(d), 1.0, "opengl", resolution))}
+            return {"map": c.rgb_map_value(normal.normal_frames(d, 1.0, "controlnet", resolution))}
         if mode == "lineart":
             return {"map": c.map_value(lineart.lineart_frames(net, frames, resolution, dev, True, ctx))}
         if mode == "lineart_anime":

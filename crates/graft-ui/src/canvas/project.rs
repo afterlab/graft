@@ -5,7 +5,7 @@
 //! Nodes without a layout entry are placed in a column right of the laid-out ones.
 
 use gpui_kit::*;
-use graft_graph::{Diagnostic, GraphDoc, Input, Node, NodeMode, Scope, ScopeLayout, Severity};
+use graft_graph::{Diagnostic, GraphDoc, Input, Node, NodeMode, Parts, Scope, ScopeLayout, Severity};
 use graft_tokens::{self as tk, Size, SocketRole, SocketShape};
 use graft_types::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use super::controls::pin;
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, FileKind, Frame, InputRow, Issue, IssueKind, Locate, MediaSpec, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
+use super::model::{CanvasGraph, CanvasNode, FileKind, Frame, InputRow, Issue, IssueKind, Locate, MediaSpec, PortSpec as Port, Reroute, RowEdit, Value, WidgetKind, Wire};
 use super::rows;
 use super::values;
 use crate::editor::Editor;
@@ -22,6 +22,9 @@ use crate::editor::Editor;
 pub const INPUTS_ID: &str = "$in";
 /// Id of the pseudo-node whose inputs show a subgraph's outputs.
 pub const OUTPUTS_ID: &str = "$out";
+
+/// The port name of the "+" row on those two cards (no socket can be called that).
+pub const ADD_SOCKET: &str = "+";
 
 /// Pseudo-nodes are drawn and wired but never selected, moved or deleted.
 pub fn is_fixed(id: &str) -> bool {
@@ -39,27 +42,29 @@ fn role_of_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
 
 fn port(name: &PortName, label: Option<&str>, expr: &TypeExpr, ty: Option<Type>, optional: bool) -> Port {
     let (role, shape) = ty.as_ref().map_or_else(|| role_of_expr(expr), tk::socket_for);
-    Port { name: name.to_string().into(), label: crate::display::port(name.as_str(), label).into(), role, shape, optional, ty }
+    Port { name: name.to_string().into(), label: crate::display::port(name.as_str(), label).into(), role, shape, optional, ty, edit: RowEdit::None }
 }
 
 fn lookup(list: &[(PortName, Option<Type>)], name: &PortName) -> Option<Type> {
     list.iter().find(|(n, _)| n == name).and_then(|(_, t)| t.clone())
 }
 
-/// The input port names a node shows for one spec port (variadic ports: their instances).
-fn instances(spec_port: &graft_types::PortSpec, node: &Node) -> Vec<PortName> {
-    let Some(v) = spec_port.variadic else { return vec![spec_port.name.clone()] };
-    let mut found: Vec<PortName> = node.inputs.keys().filter(|p| p.base() == spec_port.name.as_str() && p.variadic_index().is_some()).cloned().collect();
-    found.sort_by_key(|p| p.variadic_index());
-    if found.is_empty() {
-        found = (1..=v.min.max(1)).map(|i| PortName::new(format!("{}.{i}", spec_port.name))).collect();
-    }
-    found
+/// The rows a node shows for one spec port: its name with the label, whether it may stay empty, whether it is
+/// past what the node always shows, and what the row offers. A list input has one per part, then the "+" row while another part fits.
+fn port_rows(spec_port: &graft_types::PortSpec, node: &Node) -> Vec<(PortName, Option<String>, bool, bool, RowEdit)> {
+    let Some(parts) = Parts::of(node, spec_port) else {
+        return vec![(spec_port.name.clone(), spec_port.label.clone(), spec_port.optional, false, RowEdit::None)];
+    };
+    let least = spec_port.variadic.map_or(0, |v| v.min);
+    let removable = parts.removable();
+    let mut rows: Vec<_> = parts.shown().into_iter().map(|i| (parts.port(i), Some(parts.label(i)), spec_port.optional || i >= least, i >= parts.floor(), RowEdit::Part { removable })).collect();
+    rows.extend(parts.next().map(|i| (parts.port(i), Some(parts.label(i)), true, true, RowEdit::Add(format!("Add {}", parts.noun()).into()))));
+    rows
 }
 
 fn constant<'a>(node: &'a Node, name: &PortName) -> Option<&'a serde_json::Value> {
     match node.inputs.get(name) {
-        Some(Input::Const { value }) => Some(value),
+        Some(Input::Const { value }) if !value.is_null() => Some(value),
         _ => None,
     }
 }
@@ -81,12 +86,21 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                 if spec.inputs.iter().any(|q| matches!(&q.widget, Some(WidgetHint::RepeatRows { files: Some(f), .. }) if f == &p.name)) {
                     continue;
                 }
-                for name in instances(p, node) {
-                    let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
+                for (name, label, optional, grown, edit) in port_rows(p, node) {
+                    let ty = lookup(&resolved.inputs, &name).or_else(|| lookup(&resolved.inputs, &p.name)).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
-                    let widget = values::widget_for(p, ty.as_ref());
-                    let value = widget.as_ref().map_or(Value::Int(0), |k| pin(k, values::value_of(k, json)));
-                    let mut row = InputRow::new(port(&name, p.label.as_deref(), &p.ty, ty, p.optional), widget, value);
+                    let adds = matches!(edit, RowEdit::Add(_));
+                    let widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
+                    let empty = matches!(edit, RowEdit::Part { .. }) && json.is_none();
+                    let value = match &widget {
+                        // A blank field, not a 0 the node does not have.
+                        Some(WidgetKind::Number { .. } | WidgetKind::Seed) if empty => Value::Text("".into()),
+                        Some(k) => pin(k, values::value_of(k, json)),
+                        None => Value::Int(0),
+                    };
+                    let mut row = InputRow::new(Port { edit, ..port(&name, label.as_deref(), &p.ty, ty, optional) }, widget, value);
+                    row.empty = empty;
+                    row.grown = grown;
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
                     row.badge = model_badge(&row.widget, json);
@@ -143,7 +157,7 @@ fn body_rows(spec: &NodeSpec, node: &Node, doc: &GraphDoc) -> Vec<InputRow> {
         .map(|prop| {
             let chosen = node.props.get(prop).and_then(serde_json::Value::as_str).and_then(|s| ids.iter().position(|id| id.as_ref() == s)).unwrap_or(0);
             let label = crate::display::port(prop, None);
-            let port = Port { name: prop.clone().into(), label: label.into(), role: SocketRole::Opaque, shape: SocketShape::Circle, optional: false, ty: None };
+            let port = Port { name: prop.clone().into(), label: label.into(), role: SocketRole::Opaque, shape: SocketShape::Circle, optional: false, ty: None, edit: RowEdit::None };
             let mut row = InputRow::new(port, Some(WidgetKind::Select { options: titles.clone() }), Value::Choice(chosen));
             row.body = Some(ids.clone());
             row
@@ -268,8 +282,9 @@ pub fn missing_message(editor: &Editor, doc: &GraphDoc, scope: &Scope, node: &No
     let n = doc.scope_nodes(scope)?.get(node)?;
     let spec = editor.instance_spec(doc, n)?;
     let p = spec.inputs.iter().find(|p| p.name.as_str() == PortName::new(port).base())?;
-    if p.variadic.is_some() {
-        return None;
+    if let Some(parts) = Parts::of(n, p) {
+        let title = node_title(editor, doc, scope, node.as_str())?;
+        return parts.missing(&title).map(|(_, why)| why);
     }
     let label = crate::display::port(p.name.as_str(), p.label.as_deref());
     let valued = p.widget.is_some() || p.ty.concrete().is_some_and(|t| WidgetHint::default_for(t, false).is_some());
@@ -285,8 +300,10 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
         rows::relayout(&mut node);
         node
     };
-    let ins = sg.inputs.iter().map(|i| port(&i.name, i.label.as_deref(), &i.ty, i.ty.concrete().cloned(), false)).collect();
-    let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, None, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
+    let socket = |name: &PortName, label: Option<&str>, ty: &TypeExpr| Port { edit: RowEdit::Socket, ..port(name, label, ty, ty.concrete().cloned(), false) };
+    let adds = |text: &'static str| Port { edit: RowEdit::Add(text.into()), ..port(&PortName::new(ADD_SOCKET), Some(text), &TypeExpr::Var(VarName::new("T")), None, true) };
+    let ins = sg.inputs.iter().map(|i| socket(&i.name, i.label.as_deref(), &i.ty)).chain([adds("Add input")]).collect();
+    let outs = sg.outputs.iter().map(|o| socket(&o.name, o.label.as_deref(), &o.ty)).chain([adds("Add output")]).map(|p| InputRow::new(p, None, Value::Int(0))).collect();
     vec![pseudo(INPUTS_ID, "Subgraph inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Subgraph outputs", Vec::new(), outs)]
 }
 
@@ -389,7 +406,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
     if let Scope::Subgraph(sid) = &scope
         && let (Some(sg), Some(&out)) = (doc.subgraphs.get(sid), index.get(OUTPUTS_ID))
     {
-        ends.extend(sg.outputs.iter().enumerate().map(|(i, o)| (o.from.clone(), out, i as u16)));
+        ends.extend(sg.outputs.iter().enumerate().filter_map(|(i, o)| Some((o.from.clone()?, out, i as u16))));
     }
     for (from, to, input) in ends {
         let Some(&src) = index.get(from.node.as_str()) else { continue };

@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c9f",
   "meta": {
-    "title": "MiniMax H3 continue the T2VA clip",
-    "description": "Continuation of the h3-t2va clip (input/h3-t2va.mp4: its 640x384, 124-frame output) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 8 steps at CFG 1, joined after it without the repeated frame.",
+    "title": "MiniMax H3 continue a clip",
+    "description": "Continues a clip (input/fox-walk.mp4, 81 frames at 640x384 without sound; or the output of the h3-t2va example) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame.",
     "tags": [
       "h3",
       "video",
@@ -123,7 +123,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/h3-t2va.mp4"
+            "path": "input/fox-walk.mp4"
           }
         },
         "start_frame": {
@@ -211,7 +211,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -229,7 +229,7 @@
           }
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1

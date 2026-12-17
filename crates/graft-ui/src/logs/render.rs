@@ -1,22 +1,55 @@
 //! Drawing the log console: filter bar, the virtual list of lines.
 
-use gpui_kit::component::input::Input;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, source_ink};
+use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name};
 use crate::actions::ctx;
+use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
+use crate::popup::{self, Item};
+use crate::rows;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{icon_text_button, message, text_button};
+use crate::widgets::{message, text_button};
 
-/// How many source tags the filter bar lists (the busiest first).
+/// How many source tags the source menu lists (the busiest first).
 const SOURCE_TAGS: usize = 8;
 
 impl LogPanel {
+    /// The region header's buttons: stop at the line you read (or follow the newest again), copy.
+    pub fn header_actions(panel: &Entity<Self>, cx: &App) -> Vec<AnyElement> {
+        let (follow, some) = {
+            let log = panel.read(cx);
+            (log.follow, !log.shown.is_empty())
+        };
+        let (glyph, label) = if follow {
+            (Icon::Pause, "Pause: stop following the newest line")
+        } else {
+            (Icon::Play, "Follow the newest line")
+        };
+        let (toggle, copy) = (panel.clone(), panel.clone());
+        vec![
+            icon_button("log-follow", glyph, false, true)
+                .aria_label(label)
+                .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                .on_click(move |_, _, cx| toggle.update(cx, |p, cx| p.set_follow(!follow, cx)))
+                .into_any_element(),
+            icon_button("log-copy", Icon::Copy, false, some)
+                .aria_label("Copy the shown lines")
+                .tooltip(|window, cx| Tooltip::new("Copy the shown lines").build(window, cx))
+                .on_click(move |_, _, cx| copy.update(cx, |p, cx| p.copy_shown(cx)))
+                .into_any_element(),
+        ]
+    }
+
+    /// One row of filters: the search, the levels, and the sources in a menu.
     fn render_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let search = self.search_state(window, cx);
-        let mut levels = div().flex().gap(theme::px_space(tk::Space::Xxs));
+        let mut levels = div()
+            .flex_none()
+            .flex()
+            .gap(theme::px_space(tk::Space::Xxs));
         for (ix, level) in LEVELS.into_iter().enumerate() {
             levels = levels.child(
                 text_button(
@@ -28,83 +61,48 @@ impl LogPanel {
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_level(ix, cx))),
             );
         }
-        let mut sources = div()
-            .flex()
-            .flex_wrap()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(
-                text_button("log-source-all", "All sources", self.source.is_none(), true)
-                    .on_click(cx.listener(|this, _, _, cx| this.set_source(None, cx))),
-            );
         let bridge = self.bridge.read(cx);
-        let labels: Vec<String> = self
+        let sources: Vec<(String, String)> = self
             .sources
             .iter()
             .take(SOURCE_TAGS)
-            .map(|(s, _)| bridge.source_name(s))
+            .map(|(tag, count)| (tag.clone(), format!("{} {count}", bridge.source_name(tag))))
             .collect();
-        for (ix, ((source, count), label)) in self.sources.iter().zip(labels).enumerate() {
-            let name = source.clone();
-            sources = sources.child(
-                text_button(
-                    ("log-source", ix),
-                    format!("{label} {count}"),
-                    self.source.as_ref() == Some(source),
-                    true,
-                )
-                .on_click(
-                    cx.listener(move |this, _, _, cx| this.set_source(Some(name.clone()), cx)),
-                ),
-            );
-        }
-        div()
+        let now = match &self.source {
+            Some(tag) => bridge.source_name(tag),
+            None => "All sources".to_owned(),
+        };
+        let (me, on) = (cx.entity(), self.source.clone());
+        let source = text_button("log-source", now, self.source.is_some(), true)
             .flex_none()
+            .child(icon(
+                Icon::CaretDown,
+                tk::Size::IconSmall,
+                tk::ColorRole::Muted,
+            ))
+            .on_click(move |e, window, cx| {
+                let row = |label: String, tag: Option<String>| {
+                    let (me, checked) = (me.clone(), tag == on);
+                    Item::new(label, move |_, cx| {
+                        me.update(cx, |p, cx| p.set_source(tag.clone(), cx))
+                    })
+                    .checked(checked)
+                };
+                let items = std::iter::once(row("All sources".into(), None))
+                    .chain(
+                        sources
+                            .iter()
+                            .map(|(tag, label)| row(label.clone(), Some(tag.clone()))),
+                    )
+                    .collect();
+                popup::open(items, e.position(), window, cx);
+            });
+        rows::search(&search)
             .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xs))
-            .p(theme::px_space(tk::Space::S))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(levels)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h(theme::px_size(tk::Size::Control))
-                            .child(Input::new(&search).h_full().prefix(icon(
-                                Icon::Search,
-                                tk::Size::IconSmall,
-                                tk::ColorRole::Faint,
-                            ))),
-                    )
-                    .child(
-                        icon_text_button(
-                            "log-follow",
-                            if self.follow { Icon::Pause } else { Icon::Play },
-                            if self.follow { "Pause" } else { "Follow" },
-                            true,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let follow = !this.follow;
-                            this.set_follow(follow, cx);
-                        })),
-                    )
-                    .child(
-                        icon_text_button(
-                            "log-copy",
-                            Icon::OpenExternal,
-                            "Copy",
-                            !self.shown.is_empty(),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.copy_shown(cx))),
-                    ),
-            )
-            .child(sources)
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .child(levels)
+            .child(source)
     }
 
     fn render_line(&self, ix: usize, cx: &App) -> Stateful<Div> {
@@ -116,8 +114,8 @@ impl LogPanel {
         div()
             .id(("log-line", ix))
             .w_full()
-            .h(theme::px_size(tk::Size::Control))
-            .px(theme::px_space(tk::Space::S))
+            .h(rows::height())
+            .px(rows::inset())
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
@@ -143,7 +141,7 @@ impl LogPanel {
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
-                    .text_color(theme::color(source_ink(&line.source)))
+                    .text_color(theme::color(tk::ColorRole::Muted))
                     .child(bridge.source_name(&line.source)),
             )
             .child(
@@ -192,21 +190,15 @@ impl Render for LogPanel {
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
-                .px(theme::px_space(tk::Space::S))
+                .px(rows::inset())
+                .py(theme::px_space(tk::Space::Xxs))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
-        div()
+        rows::body(&self.focus)
             .id("log-panel")
             .key_context(ctx::LOG)
-            .track_focus(&self.focus)
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme::color(tk::ColorRole::Surface))
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .type_role(tk::TypeRole::Ui)
             .child(bar)
             .child(
                 div()

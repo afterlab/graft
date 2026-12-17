@@ -33,7 +33,7 @@ LoRA and VAE nodes.
 - Image to image: Load image, Scale image to one megapixel (divisible by 16), VAE encode, Sampler at denoise 0.6. Hires fix: Upscale latent
   1.5 and a second Sampler at denoise 0.45. Editing: one Reference latent per picture (each scaled to about one megapixel) on the
   positive conditioning.
-- Templates: FLUX.2 klein text to image, image to image, hires fix, identity by editing; FLUX.2 dev text to image. Examples: `examples/flux2-klein-4b.graft`,
+- Templates: FLUX.2 klein text to image, image to image, hires fix, edit that keeps the person; FLUX.2 dev text to image. Examples: `examples/flux2-klein-4b.graft`,
   `flux2-klein-edit.graft`, `flux2-klein-9b-gguf.graft`, `flux2-dev.graft`.
 - The network is diffusers' `Flux2Transformer2DModel` with its block loops on the shared patch points (`flux2.pre_blocks`,
   `flux2.double.block.<i>.post`, `flux2.single.block.<i>.post`) and its attention on the shared call site.

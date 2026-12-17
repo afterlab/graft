@@ -1,4 +1,6 @@
-"""Model residency: how long a loaded model stays in the worker. Every loader declares it the same way:
+"""Model residency (how long a loaded model stays in the worker) and where a placed model runs (`module_device`).
+
+Every loader declares the residency the same way:
 
     @g.node(..., inputs=[..., g.residency_input()])
     def load(ctx, file, residency="auto"):
@@ -17,6 +19,7 @@ for a downstream node of a cached run) applies it too.
 
 from __future__ import annotations
 
+import weakref
 from typing import Any
 
 from graft.decl import In
@@ -51,3 +54,39 @@ def with_residency(descriptor: dict[str, Any], residency: Any) -> dict[str, Any]
     if name != "auto":
         out[PORT] = name
     return out
+
+
+# module -> the device it computes on, for every module under a streamed model (the worker's streamer keeps it)
+_STREAMED: "weakref.WeakKeyDictionary[Any, Any]" = weakref.WeakKeyDictionary()
+
+
+def mark_streamed(module: Any, device: Any) -> None:
+    """The worker's: `module` and everything under it is streamed to `device` from now on (None: no longer streamed)."""
+    for m in module.modules():
+        if device is None:
+            _STREAMED.pop(m, None)
+        else:
+            _STREAMED[m] = device
+
+
+def is_streamed(module: Any) -> bool:
+    """Whether the weights of `module` come to the accelerator a block at a time and have no fixed place there."""
+    return module in _STREAMED
+
+
+def module_device(module: Any) -> Any:
+    """The `torch.device` a placed model (or a part of one) computes on: where its inputs go.
+
+    Do not ask a parameter for it. Between calls the blocks of a streamed model are on the CPU, with little free memory all
+    of them, while the model runs on the accelerator. A model that is not streamed runs on the accelerator when any of its
+    tensors is there (a table kept in host RAM does not count), else on the CPU; tensors on the meta device are skipped."""
+    device = _STREAMED.get(module)
+    if device is not None:
+        return device
+    for tensors in (module.parameters(), module.buffers()):
+        for t in tensors:
+            if t.device.type not in ("cpu", "meta"):
+                return t.device
+    import torch
+
+    return torch.device("cpu")

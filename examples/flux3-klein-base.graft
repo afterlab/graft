@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f02",
   "meta": {
-    "title": "FLUX 3 Image Klein base",
+    "title": "FLUX 3 Image Klein Base text to image",
     "description": "The undistilled FLUX 3 Image Klein base (Q4_K_M GGUF): 1024x1024, 50 Euler steps at CFG 3.5 with an empty negative prompt.",
     "tags": [
       "flux3",

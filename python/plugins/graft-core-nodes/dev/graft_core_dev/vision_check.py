@@ -441,6 +441,15 @@ def rules() -> None:
     want = want.crop((left, top, left + width, top + height))
     check(frames[0].size == (width, height) and np.array_equal(np.asarray(frames[1]), np.asarray(want)),
           f"MiniMax-H3 keyframes on {width}x{height}: first stretched, second cover-cropped as the reference")
+    own = [resize.h3_keyframes([Image.new("RGB", s)])[1:] for s in h3]
+    check(all(1 / 1.1 < (w * ch) / (h * cw) < 1.1 for (w, h), (ch, cw) in zip(h3, own)), "MiniMax-H3: a picture is close to its own canvas (stretched)")
+    square = first.crop((0, 0, 720, 720))
+    squashed = np.asarray(square.resize((640, 384), Image.Resampling.LANCZOS))
+    got = [np.asarray(p) for p in resize.h3_keyframes([square, square], 384, 640)[0]]
+    near = np.asarray(resize.h3_keyframes([first], 384, 672)[0][0])
+    check(np.array_equal(got[0], got[1]) and not np.array_equal(got[0], squashed)
+          and np.array_equal(near, np.asarray(first.resize((672, 384), Image.Resampling.LANCZOS))),
+          "MiniMax-H3 first keyframe on a given canvas: cover-cropped when its shape differs, stretched when it is close")
     vid = (rng.rand(53, 8, 8, 3) * 255).astype(np.uint8)
     got = resize.h3_video_frames(vid, 24.0, 2.0, 2)
     ref = MiniMaxH3Ref2VATextEncoderStep._sample_video_condition_frames(vid, 24.0, 2.0, 2)

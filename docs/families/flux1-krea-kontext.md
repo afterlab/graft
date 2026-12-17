@@ -29,7 +29,8 @@ guidance default differs. A `flux1.dev` slot also takes a Krea file.
 - The FLUX.1 transformer's attention goes through `components/attention.py` and its double- and single-block loops through
   `patches.run_blocks` (hook points `flux1.double`, `flux1.single`). With no backend or patch attached the output is bit-identical to
   diffusers' own forward.
-- Templates: FLUX Krea dev text to image, FLUX image to image, FLUX hires fix, FLUX tiled upscale, FLUX Kontext edit. Examples: `flux-krea-dev`,
+- Templates: FLUX.1 Krea dev text to image, FLUX.1 dev image to image, FLUX.1 dev hires fix, FLUX.1 dev tiled upscale,
+  FLUX.1 Kontext dev edit a picture. Examples: `flux-krea-dev`,
   `flux-kontext-edit`, `flux-speed-lora`.
 
 ## Limits

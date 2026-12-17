@@ -1,5 +1,5 @@
-//! The one question before work is lost: Quit (Ctrl+Q, File > Quit), closing the window and closing a
-//! workflow tab with unsaved changes ask Save / Discard / Cancel. Save writes every workflow concerned (one
+//! The one question before work is lost: Quit (Ctrl+Q, File > Quit), closing the window and closing
+//! workflow tabs with unsaved changes ask Save / Discard / Cancel, once for all of them. Save writes every workflow concerned (one
 //! without a file asks where first); a cancelled Save dialog or a failed write keeps everything open.
 
 use gpui_kit::*;
@@ -10,11 +10,11 @@ use crate::theme::{self, StyledExt};
 use crate::widgets::{modal, text_button};
 
 /// What waits on the answer.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Intent {
     Quit,
-    /// Close the workflow with this number.
-    Close(u64),
+    /// Close the workflows with these numbers.
+    Close(Vec<u64>),
 }
 
 pub(crate) struct Unsaved {
@@ -25,9 +25,17 @@ pub(crate) struct Unsaved {
     saving: bool,
 }
 
+#[cfg(test)]
+impl Unsaved {
+    pub(crate) fn titles(&self) -> &[String] {
+        &self.titles
+    }
+}
+
 impl Shell {
     /// Quit: at once when nothing is unsaved, else after the question.
     pub(crate) fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.graph_do(cx, |c, cx| c.keep_typed(cx));
         let dirty = self.panels.graph().read(cx).dirty_workflows();
         if dirty.is_empty() {
             self.quit(cx);
@@ -48,26 +56,33 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.graph_do(cx, |c, cx| c.keep_typed(cx));
         if self.panels.graph().read(cx).dirty_workflows().is_empty() {
             self.write_layout(cx);
+            self.write_tabs(cx);
             return true;
         }
         self.request_quit(window, cx);
         false
     }
 
-    /// Closing a workflow with unsaved changes was asked for (Ctrl+W, the tab's close button).
-    pub(crate) fn ask_close(&mut self, uid: u64, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closing workflows was asked for and some have unsaved changes (Ctrl+W, the tab's close button and menu).
+    pub(crate) fn ask_close(
+        &mut self,
+        uids: Vec<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let titles = self
             .panels
             .graph()
             .read(cx)
             .dirty_workflows()
             .into_iter()
-            .filter(|(u, _)| *u == uid)
+            .filter(|(u, _)| uids.contains(u))
             .map(|(_, t)| t)
             .collect();
-        self.ask(Intent::Close(uid), titles, window, cx);
+        self.ask(Intent::Close(uids), titles, window, cx);
     }
 
     fn ask(
@@ -102,7 +117,7 @@ impl Shell {
         true
     }
 
-    fn unsaved_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn unsaved_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(intent) = self.unsaved.take().filter(|u| !u.saving).map(|u| u.intent) else {
             return;
         };
@@ -114,17 +129,17 @@ impl Shell {
             return;
         };
         u.saving = true;
-        let intent = u.intent;
+        let intent = u.intent.clone();
         let graph = self.panels.graph().clone();
-        let uids: Vec<u64> = match intent {
-            Intent::Quit => graph
-                .read(cx)
-                .dirty_workflows()
-                .into_iter()
-                .map(|(uid, _)| uid)
-                .collect(),
-            Intent::Close(uid) => vec![uid],
-        };
+        let mut uids: Vec<u64> = graph
+            .read(cx)
+            .dirty_workflows()
+            .into_iter()
+            .map(|(uid, _)| uid)
+            .collect();
+        if let Intent::Close(closing) = &intent {
+            uids.retain(|uid| closing.contains(uid));
+        }
         cx.spawn_in(window, async move |this, cx| {
             for uid in uids {
                 let saved = graph.update(cx, |c, cx| c.save_uid(uid, cx)).await;
@@ -153,12 +168,8 @@ impl Shell {
     fn carry_out(&mut self, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         match intent {
             Intent::Quit => self.quit(cx),
-            Intent::Close(uid) => {
-                self.graph_do(cx, |c, cx| {
-                    if let Some(i) = c.tab_of(uid) {
-                        c.close_workflow_forced(i, cx);
-                    }
-                });
+            Intent::Close(uids) => {
+                self.graph_do(cx, |c, cx| c.close_forced(&uids, cx));
                 self.focus_canvas(window, cx);
             }
         }
@@ -169,11 +180,16 @@ impl Shell {
         let u = self.unsaved.as_ref()?;
         let n = u.titles.len();
         let first = u.titles.first().cloned().unwrap_or_default();
-        let (heading, consequence, save) = match u.intent {
-            Intent::Close(_) => (
+        let (heading, consequence, save) = match &u.intent {
+            Intent::Close(_) if n <= 1 => (
                 format!("Save the changes to {first}?"),
                 "Discard closes it without saving.",
                 "Save",
+            ),
+            Intent::Close(_) => (
+                format!("{n} workflows have unsaved changes"),
+                "Discard closes them without saving.",
+                "Save All",
             ),
             Intent::Quit if n == 1 => (
                 format!("Save the changes to {first} before quitting?"),

@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft import module_device
 from torch import nn
 
 from graft_core.text.spec import Recipe, TextOutput
@@ -221,8 +222,9 @@ def build_model(info: EncoderInfo, layers: int) -> nn.Module:
 def load(path: str | Path, *, layers: int | None = None, device: str | torch.device = "cpu", storage: torch.dtype | None = None,
          compute_dtype: torch.dtype = torch.bfloat16, info: EncoderInfo | None = None) -> Encoder:
     """Build the encoder of `path` with `layers` blocks (default: all the file has)."""
-    from graft_core.components.quant import load_quantized
+    from graft_core.components.quant import policy
     from graft_core.loading.meta import LoadError
+    from graft_core.loading.quant import load_quantized
     from graft_core.text.gguf import read_header, read_quant_state
 
     info = info or inspect(path)
@@ -242,7 +244,10 @@ def load(path: str | Path, *, layers: int | None = None, device: str | torch.dev
     if missing or unexpected:
         raise LoadError(f"{Path(path).name}: {info.kind} encoder state does not match ({len(missing)} missing {missing[:6]}, "
                         f"{len(unexpected)} unexpected {unexpected[:6]})")
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage)
+    # a kind whose activations do not survive low-precision matmuls (umT5's outliers under per-tensor fp8 activation
+    # scaling) computes dequantised unless the user chose a route (GRAFT_QUANT_COMPUTE)
+    compute = getattr(mod, "COMPUTE", None) if policy.configured_mode() == "auto" else None
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage, compute=compute)
     mod.finish(model, info)
     return Encoder(model.eval().requires_grad_(False), info, n, compute_dtype, str(path))
 
@@ -423,16 +428,6 @@ def _tokenize(tok: Any, recipe: Recipe, prompt: str, images: Any = None) -> Any:
     return Tokens(ids, prefix, middle, rendered.extras.get("position_ids"), dict(rendered.extras))
 
 
-def _device(module: nn.Module) -> torch.device:
-    for t in module.parameters():
-        if not t.is_meta:
-            return t.device
-    for t in module.buffers():
-        if not t.is_meta:
-            return t.device
-    return torch.device("cpu")
-
-
 @torch.inference_mode()
 def forward_taps(module: Encoder, ids: torch.Tensor, mask: torch.Tensor | None, positions: torch.Tensor | None,
                  taps: list[tuple[int, str, int]]) -> list[torch.Tensor]:
@@ -458,7 +453,7 @@ def forward_taps(module: Encoder, ids: torch.Tensor, mask: torch.Tensor | None, 
         for _k, where, layer in {(t[1], t[2]): t for t in taps}.values():
             target = embed if where == "embed" else norm if where == "norm" else blocks[layer]
             handles.append(target.register_forward_hook(hook(where, layer, (where, layer) == (deepest[1], deepest[2]))))
-        device = _device(blocks[0])
+        device = module_device(module.model)
         try:
             mod.call(module.model, ids.to(device), None if mask is None else mask.to(device=device, dtype=torch.long),
                      None if positions is None else positions.to(device))

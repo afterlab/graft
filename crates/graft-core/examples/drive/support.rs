@@ -82,6 +82,7 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                     say(format!("event selection_changed {}", doc.0))
                 }
                 EngineEvent::ModelsChanged => say("event models_changed"),
+                EngineEvent::FoldersChanged => say("event folders_changed"),
                 EngineEvent::RecipesChanged => say("event recipes_changed"),
                 EngineEvent::ApprovalRequested { req } => say(format!(
                     "event approval_requested {} {}: {}",

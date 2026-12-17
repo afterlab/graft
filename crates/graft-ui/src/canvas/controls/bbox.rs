@@ -270,7 +270,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
             step: *step,
             integer: true,
         },
-        _ => WidgetKind::Text,
+        _ => WidgetKind::Text { multiline: false },
     };
     let inner = RowCtx {
         row: row.row,

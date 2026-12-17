@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c45",
   "meta": {
-    "title": "FLUX tiled upscale",
-    "description": "Upscale a picture two times and re-render it tile by tile with FLUX dev or Krea dev at denoise 0.3 (1024 px tiles, 20 steps, guidance 3.5); the FLUX autoencoder encodes and decodes each tile.",
+    "title": "FLUX.1 dev tiled upscale",
+    "description": "Upscale a picture two times and re-render it tile by tile with FLUX.1 dev or Krea dev at denoise 0.3 (1024 px tiles, 20 steps, guidance 3.5); the FLUX autoencoder encodes and decodes each tile.",
     "tags": [
       "flux",
       "upscale",
@@ -232,7 +232,7 @@
         "n_seed": {
           "pos": [
             400,
-            600
+            675
           ]
         },
         "n_load": {

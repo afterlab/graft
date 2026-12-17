@@ -161,8 +161,9 @@
         },
         "clip_vision": {
           "value": {
-            "name": "*encoder*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "images": {
@@ -333,7 +334,7 @@
         "n_samp": {
           "pos": [
             1500,
-            325
+            950
           ]
         }
       }

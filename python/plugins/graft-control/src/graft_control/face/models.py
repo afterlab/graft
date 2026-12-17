@@ -27,14 +27,12 @@ def device_input() -> In:
 
 
 def sessions(ctx: g.Context, detector: g.ModelFileRef, recognizer: g.ModelFileRef | None, device: str, residency: str = "auto"):
-    """`(detector, recognizer)` model-manager entries (recognizer None when not given); use them inside
-    `ctx.models.use(..., device=None)` (onnxruntime places them itself)."""
+    """`(detector, recognizer, device)`: model-manager entries (recognizer None when not given) and the `device` of the
+    `ctx.models.use(...)` they run in."""
     if device not in c.DEVICES:
         raise g.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
     provider = session.provider_for(device)
-    det = c.manager_entry(ctx, detector, DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
-    rec = None
-    if recognizer is not None:
-        rec = c.manager_entry(ctx, recognizer, RECOGNIZER_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
+    det = session.entry(ctx, detector, DETECTOR_TAG, provider, residency)
+    rec = None if recognizer is None else session.entry(ctx, recognizer, RECOGNIZER_TAG, provider, residency)
     ctx.log.info("face models run on %s", provider)
-    return det, rec
+    return det, rec, session.use_device(provider)

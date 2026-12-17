@@ -143,7 +143,9 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
         raise g.Unsupported(f"{vae.name or path.name}: {err}") from err
     found = dict(found)
     arch, label = found.pop("arch"), found.pop("label", entry.id)
-    if family != "auto" and arch != "flux1" and found.get("latent_channels") == 4:
+    if family == "auto" and arch == "sdxl" and vae.arch == "sd15":
+        arch = "sd15"  # the registry tells an SD 1.x file from an SDXL one by its name; the shapes are the same
+    elif family != "auto" and arch != "flux1" and found.get("latent_channels") == 4:
         arch = family  # SD 1.x and SDXL autoencoders are the same network with a different latent scale
     elif family not in ("auto", arch) and (spec := find_family(family)) is not None and spec.vae:
         want = spec.layout(family).channels

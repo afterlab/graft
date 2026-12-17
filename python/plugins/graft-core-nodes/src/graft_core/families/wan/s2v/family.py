@@ -11,6 +11,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.wan import config as C
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
 
@@ -21,16 +22,14 @@ NEGATIVE_PROMPT = ("画面模糊，最差质量，画面模糊，细节模糊不
                    "畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走")
 
 g.arch_spec(ARCH, TITLE, parent="wan21")
-_PREFIXES = ["", "model.diffusion_model.", "diffusion_model."]
-RULES = [g.model_rule("diffusion_model", arch=ARCH, prefixes=_PREFIXES, description="Wan 2.2 S2V DiT (speech to video)",
-                      tensors=[{"name": "casual_audio_encoder.weights", "shape": [1, None, 1, 1]},
-                               {"name": "audio_injector.injector.0.q.weight", "shape": [None, None]},
-                               {"name": "frame_packer.proj.weight", "shape": [None, 16, 1, 2, 2]},
-                               {"name": "patch_embedding.weight", "shape": [None, 16, 1, 2, 2]}])]
-AUDIO_RULES = [g.model_rule("audio_encoder", subtype="wav2vec2", prefixes=["", "wav2vec2."], description="wav2vec2 speech encoder",
+RULES = [R.S2V]
+# The large encoder (S2V's) and the base one (InfiniteTalk's) share a layout: the width tells them apart.
+AUDIO_RULES = [g.model_rule("audio_encoder", subtype=subtype, prefixes=["", "wav2vec2."], description=f"{what} speech encoder",
                             tensors=[{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [None, 1, None]},
                                      {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [None, None]},
-                                     {"name": "feature_projection.projection.weight", "shape": [None, None]}])]
+                                     {"name": "feature_projection.projection.weight", "shape": [width, None]}])
+               for subtype, width, what in (("wav2vec2_large", 1024, "wav2vec2 large"), ("wav2vec2_base", 768, "wav2vec2 base"),
+                                            ("wav2vec2", None, "wav2vec2"))]
 
 
 def _sampling(arch: str) -> SamplingDefaults:
@@ -83,6 +82,12 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
+def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
+    """Peak transient bytes of one call: the clip's latent frames, the reference picture's and the packed motion frames'
+    (about two more), and the two model times of the modulation (the step's and zero) on top of the Wan network's."""
+    return int(1.15 * _activation((*shape[:2], int(shape[2]) + 3, *shape[3:]), rows, descriptor))
+
+
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
@@ -97,6 +102,6 @@ SPEC = FamilySpec(
     lora=_lora,
     lora_component="transformer",
     patch_points=PATCH_POINTS,
-    activation=_activation,
+    activation=_call_bytes,
 )
 register(SPEC)

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a25",
   "meta": {
-    "title": "Latent preview next to the decoded image",
+    "title": "SDXL latent preview beside the decoded picture",
     "description": "Samples one SDXL image and shows the sampler latent through a quick preview beside the decoded image.",
     "tags": [
       "media",

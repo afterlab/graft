@@ -58,7 +58,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "(its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 "
                 "and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, "
                 "CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler "
-                "simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs "
+                "simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs "
                 "were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and "
                 "the H3 audio VAE) and Empty MiniMax H3 latent. " + _LONG,
     type_params={"A": g.arch(from_model_file="file")},
@@ -196,8 +196,8 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
     category="conditioning/text-encode",
     keywords=["first last frame", "flf2v", "fl2va", "image to video", "keyframe", "start frame", "end frame", "minimax", "h3"],
     description="Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe "
-                "at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last "
-                "cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) "
+                "at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (cover-cropped when its "
+                "shape differs), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) "
                 "and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in "
                 "the prompt if you like; describe the motion and the sound.",
     inputs=[
@@ -262,7 +262,7 @@ def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae
                 "generated clip's length.",
     inputs=[
         In("references", REFS_TY, optional=True, description="References to add to (none: a new list)."),
-        In("image", "Image", optional=True, description="A picture reference (encoded at a 2048 short edge, whatever the canvas)."),
+        In("image", "Image", optional=True, description="A picture reference."),
         In("video", "Video", optional=True, description="A video reference (resampled to 24 fps, put on the H3 canvas of its own aspect)."),
         In("audio", "Audio", optional=True, description="An audio reference (resampled to 32 kHz stereo)."),
         In("video_sound", "Bool", default=True, widget=g.w.toggle(), description="Condition on a video reference's sound too."),
@@ -315,6 +315,10 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
         In("latent", "Latent<h3>", description="The latent to sample (Empty MiniMax H3 latent): canvas and frame count."),
         In("references", REFS_TY),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
+        In("picture_size", "String", default="match clip", choices=["match clip", "release (2048)"], advanced=True,
+           description="The size picture references are encoded at. match clip shrinks them to the clip's pixel area (never enlarges); "
+                       "release uses a 2048 short edge as MiniMax does: more detail for clips at 768 and up, slower, and on small "
+                       "clips the picture can take over the first frames."),
     ],
     outputs=[Out("conditioning", "Conditioning<h3>")],
     device="gpu",
@@ -323,7 +327,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
     cache="disk",
 )
 def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, audio_vae: g.ModelHandle, latent: g.LatentValue,
-                                      references: Any, text: str) -> dict:
+                                      references: Any, text: str, picture_size: str = "match clip") -> dict:
     from graft_core.families.h3 import audio_vae as avae
     from graft_core.families.h3 import ref2va as R
     from graft_core.families.h3 import video_vae
@@ -339,7 +343,8 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
         raise g.UserError(f"Ref2VA needs the joint latent (Empty MiniMax H3 latent), got {tuple(video.shape)}")
     lat_frames = int(video.shape[2])
     frames = (lat_frames - 2) // C.LATENTS_PER_CHUNK * C.FRAMES_PER_CHUNK + C.LATENTS_PER_CHUNK
-    refs = R.normalize(references, frames, ctx.log)
+    area = None if picture_size.startswith("release") else int(video.shape[-1]) * int(video.shape[-2]) * C.SPATIAL * C.SPATIAL
+    refs = R.normalize(references, frames, ctx.log, area)
     if any(r.has_audio for r in refs) and audio_vae.descriptor.get("vae") != avae.VAE_ID:
         raise g.UserError("the audio VAE input takes the MiniMax H3 audio VAE (a reference carries sound)")
     emb, tags = encode_references(ctx, clip, text, refs)

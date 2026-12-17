@@ -3,8 +3,8 @@
   "version": 1,
   "id": "f0a3faab-94b2-46b3-829d-2dbfbb345fa8",
   "meta": {
-    "title": "Wan 2.2 I2V A14B, 4 steps",
-    "description": "Wan 2.2 I2V A14B (the two Q4_K_M GGUF experts work) with the lightx2v 4-step LoRA on each expert: input/source.png as the first frame of a 33-frame clip at 832x480, 4 Euler steps at CFG 1, the hand-off to the low-noise expert at model time 0.9 (2 + 2 steps at shift 5); saved as mp4 at 16 fps.",
+    "title": "Wan 2.2 A14B image to video, 4 steps, 2 seconds",
+    "description": "Wan 2.2 I2V A14B (the two Q4_K_M GGUF experts work) with the lightx2v 4-step LoRA on each expert: input/fox.jpg as the first frame of a 33-frame clip at 832x480, 4 Euler steps at CFG 1, the hand-off to the low-noise expert at model time 0.9 (2 + 2 steps at shift 5); saved as mp4 at 16 fps.",
     "tags": [
       "wan",
       "video",
@@ -28,7 +28,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_i2v"
           }
         },
         "expert": {
@@ -44,7 +44,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_i2v"
           }
         },
         "expert": {
@@ -61,7 +61,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*4step*",
             "kind": "lora",
             "arch": "wan21"
           }
@@ -83,7 +83,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*4step*",
             "kind": "lora",
             "arch": "wan21"
           }
@@ -120,7 +120,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -139,7 +139,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "the scene comes alive: gentle wind moves through it, light shifts slowly, the camera pushes in a little"
+          "value": "The red fox stays where it is and stands still on its four legs in the snow. It slowly turns its head to the side, looks around, pricks up its ears and turns back to the camera; its fur moves in the wind and a few snowflakes fall. The snow covered pine trees behind stay still. Wildlife documentary, steady camera, soft daylight."
         }
       }
     },
@@ -161,7 +161,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/fox.jpg"
           }
         }
       }

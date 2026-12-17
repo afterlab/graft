@@ -1,38 +1,11 @@
 //! Group and ungroup: collapse selected nodes into a subgraph call, expand a call back into nodes.
 
+use super::links::{replace_input, unlink};
 use super::remap::{Remap, pick};
 use super::*;
+use crate::sockets::{port_ident, unique_port};
 use graft_tokens::{self as tk, Size};
 use std::{cmp::Ordering, collections::BTreeSet};
-
-fn port_ident(s: &str) -> String {
-    let t: String = s
-        .trim_start_matches('$')
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if t.starts_with(|c: char| c.is_ascii_lowercase()) {
-        t
-    } else {
-        format!("p_{t}")
-    }
-}
-
-fn unique(taken: &[PortName], base: String) -> PortName {
-    let mut name = PortName::new(&base);
-    let mut n = 2;
-    while taken.contains(&name) {
-        name = PortName::new(format!("{base}_{n}"));
-        n += 1;
-    }
-    name
-}
 
 /// True when the root interface (binds, outputs) points at any of these nodes.
 fn interface_uses(w: &Work, scope: &Scope, ids: &BTreeSet<NodeId>) -> Option<NodeId> {
@@ -131,7 +104,10 @@ pub(super) fn collapse(
                     .output_type(scope, from)
                     .ok_or_else(|| unresolved(from))?;
                 let taken: Vec<PortName> = inputs.iter().map(|(_, p)| p.name.clone()).collect();
-                let name = unique(&taken, port_ident(port.base()));
+                let name = unique_port(
+                    |n| taken.iter().any(|t| t.as_str() == n),
+                    &port_ident(port.base()),
+                );
                 inputs.push((
                     from.clone(),
                     InterfacePort {
@@ -150,7 +126,7 @@ pub(super) fn collapse(
                     node: id.clone(),
                     port,
                 };
-                if set.contains(&to.node) || outputs.iter().any(|o| o.from == src) {
+                if set.contains(&to.node) || outputs.iter().any(|o| o.from.as_ref() == Some(&src)) {
                     continue;
                 }
                 let ty = typer
@@ -158,9 +134,13 @@ pub(super) fn collapse(
                     .ok_or_else(|| unresolved(&src))?;
                 let taken: Vec<PortName> = outputs.iter().map(|o| o.name.clone()).collect();
                 outputs.push(SubgraphOutput {
-                    name: unique(&taken, port_ident(src.port.as_str())),
+                    name: unique_port(
+                        |n| taken.iter().any(|t| t.as_str() == n),
+                        &port_ident(src.port.as_str()),
+                    ),
                     ty: TypeExpr::Concrete(ty),
-                    from: src,
+                    label: None,
+                    from: Some(src),
                 });
             }
         }
@@ -177,7 +157,8 @@ pub(super) fn collapse(
             .then(|| tops.iter().sum::<f32>() / tops.len() as f32 + row(outputs.len()));
         let at = |r: &OutPortRef| socket(w, &typer, scope, r);
         inputs.sort_by(|a, b| by_socket(at(&a.0), at(&b.0), inputs_y));
-        outputs.sort_by(|a, b| by_socket(at(&a.from), at(&b.from), None));
+        let of = |o: &SubgraphOutput| o.from.as_ref().and_then(&at);
+        outputs.sort_by(|a, b| by_socket(of(a), of(b), None));
     }
 
     let sg_id = match subgraph.clone() {
@@ -291,11 +272,12 @@ pub(super) fn collapse(
         .collect();
     let consumers: Vec<(InPortRef, OutPortRef)> = outputs
         .iter()
-        .flat_map(|o| {
+        .filter_map(|o| Some((o, o.from.as_ref()?)))
+        .flat_map(|(o, src)| {
             w.doc
-                .consumers(scope, &o.from.node)
+                .consumers(scope, &src.node)
                 .into_iter()
-                .filter(|(to, port)| *port == o.from.port && !set.contains(&to.node))
+                .filter(|(to, port)| *port == src.port && !set.contains(&to.node))
                 .map(|(to, _)| {
                     (
                         to,
@@ -324,9 +306,7 @@ pub(super) fn collapse(
         );
     }
     for (to, from) in consumers {
-        if let Some(n) = w.doc.node_mut(scope, &to.node) {
-            n.inputs.insert(to.port, Input::Link { from });
-        }
+        replace_input(w, scope, &to, Some(Input::Link { from }))?;
     }
     if let Some(pos) = at {
         w.doc.scope_layout_mut(scope).nodes.insert(
@@ -515,20 +495,33 @@ pub(super) fn expand(
             dst.insert(k, v);
         }
     }
-    // Consumers of the call's outputs are fed by the inner ports.
+    // Consumers of the call's outputs are fed by the inner ports, or by what fed the call where the
+    // subgraph passes an input straight through.
     for (to, port) in consumers {
-        let inner = sg.outputs.iter().find(|o| o.name == port).and_then(|o| {
-            Some(OutPortRef {
-                node: remap.nodes.get(&o.from.node)?.clone(),
-                port: o.from.port.clone(),
-            })
-        });
-        if let Some(n) = w.doc.node_mut(scope, &to.node) {
-            match inner {
-                Some(from) => n.inputs.insert(to.port, Input::Link { from }),
-                None => n.inputs.remove(&to.port),
+        let from = sg
+            .outputs
+            .iter()
+            .find(|o| o.name == port)
+            .and_then(|o| o.from.as_ref());
+        let inner = from.and_then(|from| {
+            if from.node.is_subgraph_inputs() {
+                let passed = call.inputs.get(&from.port).cloned();
+                return passed.or_else(|| {
+                    Some(Input::Const {
+                        value: port_default(&from.port)?,
+                    })
+                });
+            }
+            let from = OutPortRef {
+                node: remap.nodes.get(&from.node)?.clone(),
+                port: from.port.clone(),
             };
-        }
+            Some(Input::Link { from })
+        });
+        match inner {
+            Some(input) => replace_input(w, scope, &to, Some(input))?,
+            None => unlink(w, scope, &to)?,
+        };
     }
     Ok(vec![undo])
 }

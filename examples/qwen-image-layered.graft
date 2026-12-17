@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f9271359-84d6-434d-ac61-8dd108d84e73",
   "meta": {
-    "title": "Qwen-Image-Layered, split a picture into RGBA layers",
+    "title": "Qwen-Image-Layered split a picture into layers, 30 steps",
     "description": "Qwen-Image-Layered (a Q4_K_M GGUF) splits input/source.png into 4 RGBA layers at the 640 bucket, 30 steps, true CFG 4 with an empty negative, fixed seed 777; each layer is saved as a transparent PNG. The caption is the SDXL basic example's prompt, the picture the batch sets as input/source.png; write a caption of your own picture otherwise. Look at every layer PNG: separate objects on transparency that stack back to the picture.",
     "tags": [
       "qwen-image",
@@ -46,7 +46,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {

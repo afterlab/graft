@@ -274,6 +274,46 @@ def slicing_problems() -> list[str]:
     return problems
 
 
+def ve_problems() -> list[str]:
+    """Variance-exploding models (SD 1.5, SDXL): a skipped call is the model's own prediction at the new sigma for the noise
+    estimate it kept. An oracle network on the exact path x = x0 + sigma * noise predicts eps or v from that x0 and noise:
+    every skipped call must equal the oracle (a stale v, or a stale output-minus-input difference, would not), and with the
+    measured rate the estimate stays 0 so every call after the first two can skip."""
+    from graft_core.sampling.model_sampling import DiscreteSchedule
+
+    problems: list[str] = []
+    sigmas = torch.tensor([14.6, 10.0, 7.0, 5.0, 3.5, 2.5, 1.7, 1.2, 0.0])
+    g = torch.Generator().manual_seed(3)
+    x0, noise = torch.randn(1, 4, 6, generator=g), torch.randn(1, 4, 6, generator=g)
+    for pred in ("eps", "v"):
+        ms = DiscreteSchedule(prediction=pred)
+        info = SimpleNamespace(ms=ms, sigmas=sigmas, network=nn.Identity(), device=torch.device("cpu"), ctx=SimpleNamespace(log=None))
+        hook = cache.StepCache(info, {"method": "teacache", "threshold": 0.05, "start_percent": 0.0, "end_percent": 1.0,
+                                      "max_consecutive_skips": 0})
+        hook.install()
+        runs, worst = [0], 0.0
+        rows = _rows(1)
+        for i in range(len(sigmas) - 1):
+            s = sigmas[i]
+            x = x0 + s * noise
+            exact = ms.from_x0(x0, x, s)
+
+            def network(xi, ti, ss, rr, extra):
+                runs[0] += 1
+                return ms.from_x0(x0, xi / ms.c_in(ss), ss)
+
+            with torch.no_grad():
+                got = hook.model_call(network, x * ms.c_in(s), ms.model_time(s).reshape(1), s, rows, None)
+            worst = max(worst, float((got - exact).abs().max() / exact.abs().max()))
+        hook.restore()
+        if worst > 1e-4:
+            problems.append(f"teacache {pred}: a skipped call differs from the model's prediction at its sigma (rel {worst:.2e})")
+        if hook.skipped < len(sigmas) - 1 - 3 or runs[0] + hook.skipped != len(sigmas) - 1:
+            problems.append(f"teacache {pred}: {hook.skipped} skips, {runs[0]} runs on an exact path (expected all but the "
+                            f"first two and the last step to skip)")
+    return problems
+
+
 # ---- per family ---------------------------------------------------------------------------------------------------
 
 
@@ -297,7 +337,7 @@ def _arrays(run) -> dict[str, torch.Tensor]:
 
 
 def run(family, ctx) -> list[str]:
-    problems = toy_problems() + invalidation_problems() + slicing_problems()
+    problems = toy_problems() + invalidation_problems() + slicing_problems() + ve_problems()
     host = chain.host_for(ctx["plugin"])
     if "StepCache" not in host.nodes:
         return problems
@@ -323,7 +363,8 @@ def run(family, ctx) -> list[str]:
             break
         found = [re.search(r"step cache \(.*\): skipped (\d+) of (\d+) network calls", line) for line in other.logs]
         records = [(int(m.group(1)), int(m.group(2))) for m in found if m]
-        if not records or sum(r[0] for r in records) < 1:
+        per_step = any("its own output head for every step" in line for line in other.logs)  # H3-Image: nothing to reuse
+        if not records or (sum(r[0] for r in records) < 1 and not per_step):
             problems.append(f"{name}: a step cache at threshold 10 skipped no network call (log: {records})")
         if not all(o.finite for o in other.outputs.values()):
             problems.append(f"{name}: a step cache at threshold 10 gave non-finite outputs")

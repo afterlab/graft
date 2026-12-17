@@ -12,7 +12,9 @@ Layouts:
 
 The input width of `conv_in` (64 x the map's channels) gives the map: 3 channels (colour maps) or 1 (sketch and canny
 maps, fed the luminance of the hint). Light adapters, SDXL adapters (16 x 16 unshuffle) and style adapters are refused
-with a message. Only safetensors files are read; modules are built on the meta device and assigned from the file.
+with a message. Safetensors files are read as they are; the releases' pickles (`.bin` / `.pth` / `.pt`, the registry lists
+them from a `t2i_adapter` folder) are read weights-only (`torch.load(weights_only=True)`: tensors only, no code runs).
+Modules are built on the meta device and assigned from the file.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ CHANNELS = [320, 640, 1280, 1280]
 BLOCKS = 2
 UNSHUFFLE = 8
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
+PICKLES = (".bin", ".pth", ".pt")
 _BODY = re.compile(r"^body\.(\d+)\.(block1|block2|in_conv)\.(weight|bias)$")
 
 
@@ -43,6 +46,34 @@ _BODY = re.compile(r"^body\.(\d+)\.(block1|block2|in_conv)\.(weight|bias)$")
 class DetectedAdapter:
     layout: str  # original | diffusers
     in_channels: int  # of the control map: 1 or 3
+
+
+def is_pickle(path: str | Path) -> bool:
+    return Path(path).suffix.lower() in PICKLES
+
+
+def read_pickle(path: str | Path) -> dict[str, torch.Tensor]:
+    """A pickled state dict, weights only (tensors and plain containers; anything else refuses to unpickle)."""
+    path = Path(path)
+    try:
+        state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+    except RuntimeError:  # the legacy (non-zip) format cannot be memory-mapped
+        state = torch.load(path, map_location="cpu", weights_only=True)
+    except Exception as err:  # noqa: BLE001  (an unpickling refusal: not a plain state dict)
+        raise g.UserError(f"{path.name}: not a plain state dict ({type(err).__name__}: {str(err).splitlines()[0][:200]})") from err
+    if isinstance(state, dict) and isinstance(state.get("state_dict"), dict):
+        state = state["state_dict"]
+    if not isinstance(state, dict) or not state or not all(isinstance(k, str) and torch.is_tensor(v) for k, v in state.items()):
+        raise g.UserError(f"{path.name}: not a state dict of named tensors")
+    return state
+
+
+def file_shapes(path: str | Path) -> dict[str, tuple[int, ...]]:
+    """Tensor shapes of a T2I-Adapter file: the safetensors header, or a pickle's tensors (weights-only, memory-mapped)."""
+    if is_pickle(path):
+        return {k: tuple(v.shape) for k, v in read_pickle(path).items()}
+    header, _ = read_header(path)
+    return {k: tuple(v.shape) for k, v in header.items()}
 
 
 def _shape(shapes: Mapping[str, Any], key: str) -> tuple[int, ...] | None:
@@ -112,8 +143,7 @@ def t2i_adapter_descriptor(path: str | Path, *, sha256: str | None = None, dtype
     dtype = "fp16" if dtype in ("auto", "fp8_e4m3fn") else dtype  # a small network: fp8 storage is not offered
     if dtype not in DTYPES:
         raise g.UserError(f"dtype must be one of {', '.join(DTYPES)}; got {dtype!r}")
-    header, _ = read_header(path)
-    shapes = {k: tuple(v.shape) for k, v in header.items()}
+    shapes = file_shapes(path)
     detected = detect_t2i_adapter(shapes)
     if detected is None:
         why = refusal(shapes)
@@ -136,7 +166,8 @@ def t2i_adapter_descriptor(path: str | Path, *, sha256: str | None = None, dtype
 @g.model_loader(LOADER)
 def load_t2i_adapter(descriptor: dict[str, Any]) -> torch.nn.Module:
     """Rebuild the adapter of a descriptor on the CPU in its dtype."""
-    state = dict(open_state_dict(descriptor["path"]))
+    path = descriptor["path"]
+    state = read_pickle(path) if is_pickle(path) else dict(open_state_dict(path))
     if descriptor.get("layout") == "original":
         state = convert_original(state)
     module = empty_module(lambda: build(int(descriptor["config"]["in_channels"])))

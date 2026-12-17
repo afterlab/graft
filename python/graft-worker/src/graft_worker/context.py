@@ -121,7 +121,14 @@ class TaskContext:
     @property
     def outputs_dir(self) -> Path:
         """The output folder of the run (any node; output nodes also get it through `sink()`), e.g. for a chunk job folder."""
-        return Path(self._dirs.outputs)
+        return Path(self._task.outputs_dir or self._dirs.outputs)
+
+    @property
+    def cache_dir(self) -> Path:
+        """A folder for small files a plugin keeps between runs."""
+        folder = Path(self._dirs.cache)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
     def sink(self) -> dict[str, Any] | None:
         s = self._task.sink

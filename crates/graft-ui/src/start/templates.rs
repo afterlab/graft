@@ -69,8 +69,30 @@ impl Template {
         let mut graph = self.graph.clone();
         graph.id = uuid::Uuid::now_v7().to_string();
         graft_registry::fill_open_slots(&mut graph, models);
+        if let Some(examples) = examples_dir() {
+            anchor_inputs(&mut graph, &examples);
+        }
         graph
     }
+}
+
+/// A template names the pictures, clips and sounds shipped with the examples (`input/speaker.jpg`). A new document
+/// has no folder yet, so a relative path would point into the inputs folder, where nobody put them: they become the
+/// files themselves.
+fn anchor_inputs(graph: &mut GraphDoc, examples: &std::path::Path) {
+    graft_graph::for_each_node_mut(&mut graph.nodes, |_, node| {
+        for (_, input) in node.inputs.iter_mut() {
+            if let Input::Const { value } = input
+                && let Some(Value::String(path)) = value.get_mut("path")
+                && std::path::Path::new(&*path).is_relative()
+            {
+                let file = examples.join(&*path);
+                if file.is_file() {
+                    *path = file.to_string_lossy().into_owned();
+                }
+            }
+        }
+    });
 }
 
 /// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the
@@ -87,6 +109,89 @@ pub fn examples_dir() -> Option<std::path::PathBuf> {
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     // Plain form (not `\\?\C:\…` on Windows): documents opened from here show and record this path.
     near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| graft_types::fs_util::canonicalize(&d).ok())
+}
+
+/// Whether `path` is one of the shipped examples (a file directly in the examples folder).
+pub fn is_shipped(path: &std::path::Path) -> bool {
+    static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(examples_dir);
+    dir.as_deref().is_some_and(|dir| path.parent() == Some(dir))
+}
+
+/// The one name a workflow goes by in tabs, the tab list, the switcher, File > Open Recent and the Workflows
+/// panel: the title for a shipped example (its file is not the user's to name) and for a workflow with no file,
+/// the file name for the user's own files. `shipped` says whether `path` is an example.
+pub fn display_name(path: Option<&std::path::Path>, meta_title: &str, shipped: bool) -> String {
+    let title = (!meta_title.is_empty()).then(|| meta_title.to_owned());
+    match path {
+        Some(path) if !shipped => graft_types::docfile::stem(path).or(title),
+        Some(path) => title.or_else(|| graft_types::docfile::stem(path)),
+        None => title,
+    }
+    .unwrap_or_else(|| "Untitled".to_owned())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::{Input, Value, templates};
+
+    /// Every file a template starts with is shipped, and a new document from the template finds it.
+    #[test]
+    fn a_new_document_finds_the_files_its_template_names() {
+        let mut seen = 0;
+        for template in templates() {
+            let graph = template.instantiate(&[]);
+            for (id, node) in &graph.nodes {
+                for (port, input) in &node.inputs {
+                    if let Input::Const { value } = input
+                        && let Some(path) = value.get("path").and_then(Value::as_str)
+                    {
+                        let file = std::path::Path::new(path);
+                        assert!(file.is_absolute() && file.is_file(), "{}: {id}.{port} names {path}, which is not shipped", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 10, "only {seen} files found in the templates");
+    }
+
+    /// What a template's settings show as their default is what its nodes hold: a prompt in the one and nothing in the
+    /// other starts a run without a prompt.
+    #[test]
+    fn the_defaults_of_a_template_are_the_values_of_its_nodes() {
+        let mut seen = 0;
+        for template in templates() {
+            for input in &template.graph.interface.inputs {
+                let Some(default) = &input.port.default else { continue };
+                for bind in &input.bind {
+                    let node = template.graph.nodes.iter().find(|(id, _)| id.to_string() == bind.node.to_string());
+                    let value = node.and_then(|(_, n)| n.inputs.iter().find(|(p, _)| p.to_string() == bind.port.to_string()));
+                    if let Some((_, Input::Const { value })) = value {
+                        assert_eq!(value, default, "{}: {bind}", template.name);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "only {seen} defaults found in the templates");
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::display_name;
+    use std::path::Path;
+
+    #[test]
+    fn one_name_everywhere() {
+        let file = Some(Path::new("/x/krea-2-raw-apg.graft"));
+        assert_eq!(display_name(file, "Krea 2 Raw", true), "Krea 2 Raw", "an example: its title");
+        assert_eq!(display_name(file, "", true), "krea-2-raw-apg", "an example without one: its file name");
+        assert_eq!(display_name(file, "Krea 2 Raw", false), "krea-2-raw-apg", "your file: its file name");
+        assert_eq!(display_name(None, "From a template", false), "From a template");
+        assert_eq!(display_name(None, "", false), "Untitled");
+    }
 }
 
 /// Where File > Open starts: `dir`, or the examples folder when `dir` is only the working directory (nothing

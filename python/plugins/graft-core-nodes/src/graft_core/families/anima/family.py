@@ -18,14 +18,17 @@ SHIFT = 3.0
 g.arch_spec(ARCH, "Anima", latent={"channels": 16, "downscale": 8})
 
 _MODEL_PREFIXES = ["net.", "model.diffusion_model.", "diffusion_model.", "model.diffusion_model.net."]
+_PROJECTIONS = ("q_proj", "k_proj", "v_proj", "output_proj")
 RULES = [
     g.model_rule("diffusion_model", arch=ARCH, prefixes=_MODEL_PREFIXES, description="Anima DiT (Cosmos-Predict2 2B + LLM adapter)",
                  tensors=[{"name": "x_embedder.proj.1.weight", "shape": [None, 68]},
                           {"name": "blocks.0.adaln_modulation_self_attn.1.weight"},
                           {"name": "llm_adapter.embed.weight"}]),
-    g.model_rule("lora", arch=ARCH, prefixes=["diffusion_model.", "transformer."], description="Anima LoRA (original names)",
-                 tensors=[{"name": "blocks.0.self_attn.*"}]),
-    g.model_rule("lora", arch=ARCH, description="Anima LoRA (kohya names)", tensors=[{"name": "lora_unet_blocks_0_self_attn_*"}]),
+    # Wan's blocks also have a `self_attn` (its projections are q, k, v, o): only the projection names are Anima's own.
+    *(g.model_rule("lora", arch=ARCH, prefixes=["diffusion_model.", "transformer."], description="Anima LoRA (original names)",
+                   tensors=[{"name": f"blocks.0.self_attn.{proj}.*"}]) for proj in _PROJECTIONS),
+    *(g.model_rule("lora", arch=ARCH, description="Anima LoRA (kohya names)", tensors=[{"name": f"lora_unet_blocks_0_self_attn_{proj}.*"}])
+      for proj in _PROJECTIONS),
     g.model_rule("lora", arch=ARCH, prefixes=["transformer."], description="Anima LoRA (diffusers names)",
                  tensors=[{"name": "transformer_blocks.0.attn1.*"}, {"name": "transformer_blocks.0.norm1.linear_1.*"}]),
 ]

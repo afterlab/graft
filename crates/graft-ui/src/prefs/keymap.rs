@@ -10,9 +10,24 @@ static OVERRIDES: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new()
 
 const VERSION: u32 = 1;
 
-/// The stable name of a default row.
+/// Rows whose default keys changed after users could change them: the names the keymap file knows them by. Keys
+/// chosen for "Next workflow" must not become those of the switcher, which has its old default.
+const NAMES: [(&str, &str); 4] = [
+    ("Next workflow", "ctrl-tab"),
+    ("Previous workflow", "ctrl-shift-tab"),
+    ("Switch workflow, last used first", "switch-workflow"),
+    ("Switch workflow, backwards", "switch-workflow-back"),
+];
+
+/// The stable name of a default row: its default keys, or its label when it has none.
 pub fn id(s: &Shortcut) -> String {
-    format!("{}|{}", s.context.unwrap_or(""), s.keys)
+    let named = NAMES.iter().find(|(label, _)| *label == s.label);
+    let name = match named {
+        Some((_, name)) => name,
+        None if s.keys.is_empty() => s.label,
+        None => s.keys,
+    };
+    format!("{}|{name}", s.context.unwrap_or(""))
 }
 
 pub fn file() -> Option<PathBuf> {

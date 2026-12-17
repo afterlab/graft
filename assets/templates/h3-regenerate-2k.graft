@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c87",
   "meta": {
-    "title": "MiniMax H3 Regenerate-2K (768p to 1440p)",
-    "description": "MiniMax H3 at 2K the way the open Regenerate-2K release works: a 768p clip with sound (8 steps), its video latent upscaled to 2560x1440 and refined for 3 steps with the open Regenerate-2K refiner LoRA while the sound is kept as it is (audio denoise 0). The refine strength (denoise 0.5) is a starting point: the LoRA card does not give one here. 1440p x 5 s is about 100k rows in one sequence: minutes per step on one card.",
+    "title": "MiniMax H3 regenerate a clip at 1440p",
+    "description": "MiniMax H3 at 2K the way the open Regenerate-2K release works: a 768p clip with sound (20 steps), its video latent upscaled to 2560x1440 and refined for 3 steps with the open Regenerate-2K refiner LoRA while the sound is kept as it is (audio denoise 0). The refine strength (denoise 0.5) is a starting point: the LoRA card does not give one here. 1440p x 5 s is about 100k rows in one sequence: minutes per step on one card.",
     "tags": [
       "h3",
       "video",
@@ -131,7 +131,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler 768p (8 steps)",
+      "title": "Sampler 768p (20 steps)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -146,7 +146,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -215,7 +215,8 @@
         "lora": {
           "value": {
             "name": "*regenerate*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "h3"
           }
         },
         "strength_model": {

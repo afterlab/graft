@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.t2v1_3b"
           }
         },
         "expert": {
@@ -59,7 +59,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -179,11 +179,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Source clip",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/source.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },
@@ -502,7 +497,7 @@
         "n_seed": {
           "pos": [
             350,
-            850
+            1175
           ]
         },
         "n_sample": {
@@ -526,7 +521,7 @@
         "n_clip": {
           "pos": [
             350,
-            880
+            1325
           ]
         },
         "n_v2v": {

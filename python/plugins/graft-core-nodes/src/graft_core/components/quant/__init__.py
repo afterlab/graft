@@ -99,12 +99,13 @@ def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None)
 
 
 def load_quantized(module: nn.Module, state: Mapping[str, Any], *, device: str | torch.device, compute_dtype: torch.dtype,
-                   storage: torch.dtype | None = None, keep: Iterable[str] = ()):
+                   storage: torch.dtype | None = None, keep: Iterable[str] = (), stored: tuple[str, ...] = ()):
     """Swap linears and embeddings by storage format and assign the state (`loading.quant.load_quantized`); `keep`
-    names unexpected keys to ignore. Returns the QuantReport."""
+    names unexpected keys to ignore, `stored` the endings of plain tensors that keep the file's dtype. Returns the QuantReport."""
     from graft_core.loading.quant import load_quantized as _load
 
-    return _load(module, state, device=device, compute_dtype=compute_dtype, ignore_unexpected=keep, storage=storage)
+    return _load(module, state, device=device, compute_dtype=compute_dtype, ignore_unexpected=keep, storage=storage,
+                 stored=stored)
 
 
 __all__ = ["FORMATS", "QuantBuffers", "QuantEmbedding", "QuantExperts", "QuantLinear", "QuantMarker", "QuantSpec", "QuantWeight",

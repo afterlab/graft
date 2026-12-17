@@ -109,6 +109,36 @@ def _lin(module: nn.Module, x: torch.Tensor, dtype: torch.dtype) -> torch.Tensor
     return module(x.to(_dtype_for(module, dtype)))
 
 
+def _lin32(module: nn.Module, x: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
+    """A linear of the reference's float32 regions (`float32_regions`): its input is not rounded to the compute dtype.
+    A quantised module still takes the compute dtype."""
+    own = getattr(module, "compute_dtype", None) if type(module) is not nn.Linear else module.weight.dtype
+    return (module(x.float()) if own is torch.float32 else _lin(module, x, dtype)).float()
+
+
+#: What the reference runs in float32 under autocast: the timestep path and the head. One timestep vector shifts and
+#: scales every token of every block, so rounding it to bf16 is an error of the whole picture, not noise.
+FLOAT32 = ("time_embedding.0", "time_embedding.2", "time_projection.1", "head.head")
+#: Small tensors that keep the dtype the file stores (the network computes with them in float32).
+STORED = ("modulation", "norm_q.weight", "norm_k.weight", "norm_k_img.weight", "norm3.weight", "norm3.bias",
+          *(f"{name}.bias" for name in FLOAT32))
+
+
+def float32_regions(model: nn.Module) -> None:
+    """The linears of `FLOAT32` compute in float32 whatever dtype the file stores; quantised ones stay as they are."""
+    from graft_core.loading.quant import CastLinear
+
+    for name in FLOAT32:
+        module = model.get_submodule(name)
+        if type(module) is nn.Linear and module.weight.dtype in _FLOATS:
+            cast = CastLinear(module.in_features, module.out_features, module.bias is not None, torch.float32)
+            cast.weight, cast.bias = module.weight, module.bias
+            parent, _, leaf = name.rpartition(".")
+            setattr(model.get_submodule(parent), leaf, cast)
+        elif isinstance(module, CastLinear):
+            module.compute_dtype = torch.float32
+
+
 def _layer_norm(x: torch.Tensor, eps: float, module: nn.Module | None = None) -> torch.Tensor:
     """LayerNorm in float32 (`module` gives the affine weight and bias when the release has them)."""
     w = b = None
@@ -156,13 +186,14 @@ def rope_freqs(head_dim: int, grid: tuple[int, int, int], device: torch.device, 
     return torch.cos(ang).float(), torch.sin(ang).float()
 
 
-def apply_rope(x: torch.Tensor, freqs: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:
-    """Rotate adjacent channel pairs of `x [B, N, H, D]` (complex multiply, as the reference's `rope_apply`)."""
+def apply_rope(x: torch.Tensor, freqs: tuple[torch.Tensor, torch.Tensor], dtype: torch.dtype | None = None) -> torch.Tensor:
+    """Rotate adjacent channel pairs of `x [B, N, H, D]` (complex multiply, as the reference's `rope_apply`); the result
+    is in `dtype` (default x's), so a float32 query or key is rounded once, after the rotation, as in the reference."""
     cos, sin = freqs
     xf = x.float().unflatten(-1, (-1, 2))
     a, b = xf[..., 0], xf[..., 1]
     cos, sin = cos[None, :, None, :], sin[None, :, None, :]
-    return torch.stack([a * cos - b * sin, a * sin + b * cos], dim=-1).flatten(-2).to(x.dtype)
+    return torch.stack([a * cos - b * sin, a * sin + b * cos], dim=-1).flatten(-2).to(dtype or x.dtype)
 
 
 # -- modules ---------------------------------------------------------------------------------------------------------
@@ -175,10 +206,10 @@ class SelfAttention(nn.Module):
         self.norm_q, self.norm_k = RMSNorm(dim, eps), RMSNorm(dim, eps)
 
     def forward(self, x: torch.Tensor, freqs: tuple[torch.Tensor, torch.Tensor], dtype: torch.dtype) -> torch.Tensor:
-        q = self.norm_q(_lin(self.q, x, dtype)).to(dtype).unflatten(-1, (self.heads, -1))
-        k = self.norm_k(_lin(self.k, x, dtype)).to(dtype).unflatten(-1, (self.heads, -1))
+        q = apply_rope(self.norm_q(_lin(self.q, x, dtype)).unflatten(-1, (self.heads, -1)), freqs, dtype)
+        k = apply_rope(self.norm_k(_lin(self.k, x, dtype)).unflatten(-1, (self.heads, -1)), freqs, dtype)
         v = _lin(self.v, x, dtype).to(dtype).unflatten(-1, (self.heads, -1))
-        out = attention(apply_rope(q, freqs), apply_rope(k, freqs), v, layout="bshd").flatten(2)
+        out = attention(q, k, v, layout="bshd").flatten(2)
         return _lin(self.o, out, dtype)
 
 
@@ -251,7 +282,7 @@ class Head(nn.Module):
             shift, scale = (c.squeeze(2) for c in (mod.unsqueeze(0) + e.unsqueeze(2)).chunk(2, dim=2))
         else:
             shift, scale = (mod + e.unsqueeze(1)).chunk(2, dim=1)
-        return _lin(self.head, (_layer_norm(x, self.eps) * (1 + scale) + shift).to(dtype), dtype).float()
+        return _lin32(self.head, _layer_norm(x, self.eps) * (1 + scale) + shift, dtype)
 
 
 class ImageProjection(nn.Module):
@@ -317,8 +348,8 @@ class WanModel(nn.Module):
         t = torch.as_tensor(t, device=tokens.device).float()
         per_token = t.ndim == 2
         emb = sinusoidal(cfg.freq_dim, t.reshape(-1) if per_token else t.reshape(-1).expand(b) if t.numel() == 1 else t.reshape(b))
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float()
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt)
         if per_token:
             e, e0 = e.reshape(b, seq, -1), e0.reshape(b, seq, 6, cfg.dim)
         else:

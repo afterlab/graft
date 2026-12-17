@@ -80,7 +80,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | node | inputs | outputs | notes |
 |---|---|---|---|
 | core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from the painted file (its alpha when it has transparency, else its luminance; painted/white = selected, resized to the image), else from the image's alpha (transparent = selected), else empty; animations load as a batch (up to 256 frames of one size); EXIF orientation applied |
-| core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
+| core/SaveImage | `images: Image`, `filename_prefix: String`, `folder: String` (every save node has it; empty = the outputs folder), `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mask: Mask` (opt.), `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image`, `mask: Mask` | the mask is scaled and cropped like the image (all ones without one) |
 | core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
@@ -211,10 +211,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
   (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
-  the first and last steps, the corrector reusing the next step's model output; bh2, B(h) = expm1(−h), stays
-  in the library as `variant="bh2"` and is not a choice). `uni_pc` is the same algorithm on the same σ as
+  the first and last steps, the corrector reusing the next step's model output). On flow models `uni_pc` is the
+  releases' solver (Wan's `FlowUniPCMultistepScheduler`): order 2, bh2, B(h) = expm1(−h), on the scheduler's own σ.
+  On the SD family `uni_pc` is the same algorithm on the same σ as
   ComfyUI's `uni_pc`, so an imported KSampler keeps its meaning: the schedule is built for `steps + 1` and
-  its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
+  its second-to-last σ dropped (`drops_penultimate`, before denoise slicing), a final σ of 0 is solved as
   1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
   a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
   next sampler of a chain starts on the noising path. `res_multistep` (RES, Zhang et al. 2023): the second-order
@@ -306,16 +307,20 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   installed; a network's own named runner still wins): block 0 of the call's first stack runs, its residual is compared
   with the last computed call's by relative L1, and under the threshold every stack of the call adds its cached residual
   instead of running its blocks (head and tail always run; skipped blocks' `.post` points do not run). teacache wraps the
-  `model_call`: the relative L1 change of the input plus the relative change of the model time, rescaled (identity:
-  TeaCache's published polynomials are fitted to a first block's modulated input, which this site does not see),
-  accumulates over skipped calls; under the threshold the call is skipped and the last output residual reused. auto
+  `model_call`: each call's relative L1 input change times the rate measured between the last two computed calls
+  (relative output change per relative input change, as EasyCache measures it; TeaCache's published polynomials are
+  fitted to a first block's modulated input, which this site does not see, and an explicit `rescale` polynomial in the
+  hook parameters restores that fixed map) accumulates over skipped calls; under the threshold the call is skipped and
+  the last output reused: as its denoised estimate, turned back into the model's prediction at the new sigma, in the
+  variance-exploding space (eps and v models), as the output itself for flow models. auto
   takes fbcache when the first call ran blocks through `run_blocks`, else teacache. State is per conditioning entry
   (batch slice), extra-argument set and repeat at one sigma, so CFG sides and guider passes are separate streams; a
   stored state serves only the step after its last use, and a new input shape, dtype or device, a changed or skipped
   entry or a new network (expert hand-off) computes. First call and last step always compute; no random numbers are
   drawn. Output shape different from the input (teacache) or a stack that reshapes (fbcache) is never cached. When
   the device's free memory after storing falls below max(512 MiB, twice the cache), the cache is dropped and stays off
-  for the run. The log line "step cache (...): skipped N of M network calls" ends each run.
+  for the run. The log line "step cache (...): skipped N of M network calls" ends each run (teacache adds the range of its
+  per-call output-change estimates).
 - **Regional conditioning** (`graft_core/sampling/ext/regional/`, rules in `composite.py`'s docstring): the SDK's
   `CondEntry.mask` (pixel space), `area` (`x, y, w, h` in latent cells, or fractions with `area_unit = "fraction"`),
   `mask_strength` and `set_cond_area` live in the entry's extras (`regional`, `regional_mask`), so copies, uploads and
@@ -328,7 +333,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   inner edges; per-token model time, or a network that refuses a crop, runs uncropped. CFG mixes after the composite,
   so each region gets CFG against the unchanged negative side. A sampler region (tile, detection crop) cuts masks and
   areas given in the frame. Each regional entry is one more row per step (batched with equal shapes as any entry). An
-  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry.
+  all-ones mask equals the plain entry bit for bit; nothing changes without a regional entry. Attention coupling: an
+  adapter that names its token layout (`regional_attention`: SD 1.x and SDXL cross-attention, FLUX.1 text-first and
+  Z-Image image-first joint attention) runs every row of a side in one call, and at each attention call over the image
+  tokens the rows get the blend of their outputs under the same normalised weights (regional rows take the scene's
+  pooled vector), so the regions share one picture; areas and mask bounds are then weights, not crops. A zero-strength
+  regional row is left out of the calls.
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 

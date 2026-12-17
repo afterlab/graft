@@ -3,8 +3,8 @@
   "version": 1,
   "id": "5ed04cb1-b619-4db1-b3a4-3cd6c19b840e",
   "meta": {
-    "title": "Wan 2.2 VACE Fun A14B character from a pose video",
-    "description": "Wan 2.2 VACE Fun A14B (high- and low-noise experts, hand-off at 0.875): the person of input/character.png moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 20 Euler steps at CFG 5 (shift 12), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the pose video. Both input paths are placeholders: a full-body picture of a person and a clip of a person moving. Needs graft.control and graft.media and the DWPose ONNX files.",
+    "title": "Wan 2.2 VACE reference and pose to video",
+    "description": "Wan 2.2 VACE Fun A14B (high- and low-noise experts, hand-off at 0.875): the person of input/character.jpg moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 20 Euler steps at CFG 5 (shift 12), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the pose video. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.control and graft.media and the DWPose ONNX files.",
     "tags": [
       "wan",
       "video",
@@ -28,13 +28,13 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*fun_vace_high*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.vace_a14b"
           }
         },
         "expert": {
-          "value": "auto"
+          "value": "wan2.2_high_noise"
         }
       }
     },
@@ -44,13 +44,13 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*fun_vace_low*",
+            "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.vace_a14b"
           }
         },
         "expert": {
-          "value": "auto"
+          "value": "wan2.2_low_noise"
         }
       }
     },
@@ -119,7 +119,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/character.png"
+            "path": "input/character.jpg"
           }
         }
       }

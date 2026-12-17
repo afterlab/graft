@@ -12,11 +12,14 @@
 //! failure carrying the fix transaction, applied to the document), `oom-diag` (the same with the
 //! diagnostic memory-mode loader: the retry in auto mode succeeds, the fix makes the failing graph run),
 //! `cancel-start` (cancel while the worker starts), `queue` (a Rust-only job passes two worker jobs),
-//! `release` (map elements release their values), `typing` (constants bind whole-type variables).
+//! `release` (map elements release their values), `typing` (constants bind whole-type variables), `order`
+//! (map elements' output nodes run in list order); only when named: `long` (hundreds of runs with large
+//! pictures in one worker, with a table of its memory).
 //! Uses `GRAFT_DATA_DIR` (environments, runtime state) and `GRAFT_OUTPUT_DIR`. Run with
 //! `CUDA_VISIBLE_DEVICES=` so torch never creates a CUDA context.
 
 mod graphs;
+mod long;
 mod scenarios;
 mod support;
 
@@ -25,7 +28,7 @@ use scenarios::worker_pid;
 use std::time::Instant;
 use support::*;
 
-const ALL: [&str; 14] = [
+const ALL: [&str; 15] = [
     "cache",
     "png",
     "cancel",
@@ -40,6 +43,7 @@ const ALL: [&str; 14] = [
     "oom",
     "oom-diag",
     "typing",
+    "order",
 ];
 
 #[tokio::main]
@@ -68,6 +72,9 @@ async fn main() -> anyhow::Result<()> {
         approve_downloads: approve,
         run_order: order,
         ram_budget_mb: ram,
+        quiet: false,
+        disk_source: true,
+        results: None,
     };
     for s in scenarios {
         say(format!(
@@ -88,6 +95,8 @@ async fn main() -> anyhow::Result<()> {
             "oom" => scenarios::oom_fix(&opts(RunOrder::Scored, None)).await,
             "oom-diag" => scenarios::oom_diag(&opts(RunOrder::Scored, None)).await,
             "typing" => scenarios::typing(&opts(RunOrder::Scored, None)).await,
+            "order" => scenarios::order(&opts(RunOrder::Scored, None)).await,
+            "long" => long::long(&opts(RunOrder::Scored, None)).await,
             other => anyhow::bail!("unknown scenario {other}"),
         }
     }

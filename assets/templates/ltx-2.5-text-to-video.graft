@@ -48,8 +48,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -100,7 +101,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+          "value": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again."
         },
         "frame_rate": {
           "value": 24
@@ -270,7 +271,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow.",
+        "default": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again.",
         "widget": {
           "prompt": {}
         }
@@ -441,19 +442,19 @@
         "n_neg": {
           "pos": [
             350,
-            250
+            400
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            500
+            700
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            750
+            1050
           ]
         },
         "n_sample": {

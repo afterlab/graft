@@ -32,7 +32,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from graft_core.families.wan import config as C
-from graft_core.families.wan.network import BLOCKS, POST, PRE, WanConfig, WanModel, _dtype_for, _lin, sinusoidal, unpatchify
+from graft_core.families.wan.network import BLOCKS, POST, PRE, WanConfig, WanModel, _dtype_for, _lin, _lin32, sinusoidal, unpatchify
 from graft_core.patches import PatchContext, point, run_blocks
 
 KEY = "wan_scail"  # entry extras: {"ref" [1,16,1,h,w], "ref_mask" [1,28,1,h,w], "pose" [1,16,T,h/2,w/2], "pose_mask" [1,28,T,h/2,w/2], "replace" bool,
@@ -173,8 +173,8 @@ class ScailModel(WanModel):
 
         t = torch.as_tensor(t, device=tokens.device).float()
         emb = sinusoidal(cfg.freq_dim, t.reshape(-1)[:1].expand(nb) if t.numel() == 1 else t.reshape(nb))
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float().unflatten(1, (6, cfg.dim))
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt).unflatten(1, (6, cfg.dim))
 
         if context.shape[1] < C.TEXT_LEN:
             context = F.pad(context, (0, 0, 0, C.TEXT_LEN - context.shape[1]))

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "33b993c2-65a2-49f3-a53d-dc24dbad5a86",
   "meta": {
-    "title": "Krea 2 reference edit",
+    "title": "Krea 2 Turbo edit a picture",
     "description": "Edit a picture from an instruction with Krea 2 and a Krea 2 edit LoRA (identity or general edit): the picture grounds the instruction and is attached as a reference fitted to the output size (Turbo: 8 steps, no guidance). For removals use Raw with guidance about 2 and a second Text encode (Krea 2 edit) with an empty instruction as the negative.",
     "tags": [
       "krea-2",
@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -81,8 +81,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*edit*",
-            "kind": "lora"
+            "name": "*edit*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {
@@ -127,7 +128,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "turn the scene into late evening with warm window lights, keep everything else the same"
+          "value": "relight the scene as late evening at dusk, keep everything else the same"
         },
         "image": {
           "from": "n_load:image"
@@ -259,7 +260,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "turn the scene into late evening with warm window lights, keep everything else the same",
+        "default": "relight the scene as late evening at dusk, keep everything else the same",
         "widget": {
           "prompt": {}
         }

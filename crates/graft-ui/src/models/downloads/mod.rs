@@ -1,20 +1,16 @@
 //! Model downloads in the app: the board of running and finished downloads (fed by
-//! `EngineEvent::ModelDownload` and the outcome of `download_models`) and the floating card that shows
-//! them with per-file progress, speed, Cancel, Retry and Dismiss. The consent prompt itself is the
-//! approval dialog (size, source, licence and its page). The first-run setup screen can host the same
-//! card: it only needs the bridge.
+//! `EngineEvent::ModelDownload` and the outcome of `download_models`) and their rows in the Models panel,
+//! with per-file progress, speed, Cancel, Retry and Dismiss. The consent prompt itself is the approval
+//! dialog (size, source, licence and its page).
 //!
-//! The same card hosts Get models ([`get`]): the starter models per family (offered on first run, and
-//! in the Models window) and install by Hugging Face repo, Civitai version or link.
-//!
-//! When a workflow opens, the card lists the models it needs that are not installed ([`needs`]), with
-//! the sources the workflow recorded; before a save, [`stamp_models`] records each model's hash, size
-//! and download sources in the workflow (`graft_core::sources::origins`).
+//! Two more parts of that panel are here: Get models ([`get`]), the starter models per family and install
+//! by Hugging Face repo, Civitai version or link; and the models the workflow on screen needs that are not
+//! installed ([`needs`]), with the sources the workflow recorded. Before a save, [`stamp_models`] records
+//! each model's hash, size and download sources in the workflow (`graft_core::sources::origins`).
 
 mod get;
 mod needs;
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_registry::download::{DownloadProgress, DownloadState};
 use graft_tokens as tk;
@@ -23,33 +19,7 @@ use graft_types::fs_util::size_label;
 use crate::bridge::EngineBridge;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{progress_bar, text_button};
-use std::cell::Cell;
 use std::rc::Rc;
-
-thread_local! {
-    /// Where the card was laid out last (window coordinates), while it shows.
-    static CARD: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
-}
-
-/// The card's bounds while it shows, so the toasts stack above it instead of under it.
-pub fn card_bounds() -> Option<Bounds<Pixels>> {
-    CARD.with(Cell::get)
-}
-
-/// How far above the bottom of `container` (window coordinates) a bottom toast sits so the card does not cover
-/// it: `base`, or just above the card's top edge when the card reaches into the container's bottom strip.
-pub fn toast_lift(container: Bounds<Pixels>, base: Pixels) -> Pixels {
-    match card_bounds() {
-        Some(card)
-            if card.origin.x < container.right()
-                && card.right() > container.origin.x
-                && card.origin.y < container.bottom() - base =>
-        {
-            base.max(container.bottom() - card.origin.y + theme::px_space(tk::Space::S))
-        }
-        _ => base,
-    }
-}
 
 #[derive(Clone, Debug)]
 pub struct DownloadItem {
@@ -148,69 +118,58 @@ impl DownloadBoard {
     }
 }
 
-/// The card listing the downloads on the board, or nothing when there are none to show. `models_open`:
-/// the Models window or a model picker is open; when neither is, only downloads still running show, so
-/// the card closes with the window (finished and failed ones are in the Log).
-pub fn downloads_card(
-    bridge: &Entity<EngineBridge>,
-    models_open: bool,
-    cx: &App,
-) -> Option<AnyElement> {
-    get::set_bridge(bridge);
-    let get_view = get::view().filter(|v| v.read(cx).visible(models_open, cx));
-    let needs_view = needs::view().filter(|v| v.read(cx).visible());
-    let board = bridge.read(cx).downloads();
-    let shown: Vec<(usize, &DownloadItem)> = board
-        .items
-        .iter()
-        .enumerate()
-        .filter(|(_, i)| models_open || !(i.finished || i.failed))
-        .collect();
-    if shown.is_empty() && get_view.is_none() && needs_view.is_none() {
-        CARD.with(|c| c.set(None));
-        return None;
-    }
-    let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
-    for (ix, item) in &shown {
-        list = list.child(item_view(*ix, item, bridge));
-    }
-    Some(
-        div()
-            .id("model-downloads")
-            .absolute()
-            .right(theme::px_space(tk::Space::L))
-            .bottom(crate::chrome::title_bar_height() + theme::px_space(tk::Space::S))
-            .w(theme::px_size(tk::Size::ModelsDetailWidth))
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .p(theme::px_space(tk::Space::M))
-            .rounded(theme::px_radius(tk::Radius::Large))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::BorderHover))
-            .bg(theme::color(tk::ColorRole::SurfaceRaised))
-            .elevation(tk::Elevation::Dialog)
-            .occlude()
-            .type_role(tk::TypeRole::Ui)
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(
-                canvas(|b, _, _| CARD.with(|c| c.set(Some(b))), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .children(needs_view.map(|v| v.into_any_element()))
-            .children(get_view.map(|v| v.into_any_element()))
-            .when(!shown.is_empty(), |d| {
-                d.child(
-                    div()
-                        .type_role(tk::TypeRole::Title)
-                        .child("Model downloads"),
-                )
-                .child(list)
-            })
-            .into_any_element(),
-    )
+/// What the Models button of the status bar says.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Status {
+    /// Models the workflow on screen needs that are not installed.
+    pub missing: usize,
+    /// How far the running downloads are, in percent.
+    pub percent: Option<u64>,
 }
+
+pub(crate) fn status(bridge: &EngineBridge, cx: &App) -> Status {
+    let get = get::view();
+    let own = get.iter().flat_map(|v| v.read(cx).items());
+    let running = bridge.downloads().items.iter().chain(own);
+    let running: Vec<(u64, u64)> = running
+        .filter(|i| !(i.failed || i.finished || i.waiting))
+        .map(|i| {
+            let p = i.progress.as_ref();
+            p.map_or((0, 0), |p| (p.done_bytes, p.total_bytes))
+        })
+        .collect();
+    let (done, total) = running
+        .iter()
+        .fold((0, 0), |(a, b), (done, total)| (a + done, b + total));
+    Status {
+        missing: needs::count(cx),
+        percent: (!running.is_empty()).then(|| (done * 100 / total.max(1)).min(100)),
+    }
+}
+
+/// The downloads of this session that were not dismissed, as rows.
+pub(super) fn rows(bridge: &Entity<EngineBridge>, cx: &mut App) -> Vec<Div> {
+    let items = bridge.read(cx).downloads().items.iter().enumerate();
+    let mut rows: Vec<Div> = items.map(|(ix, i)| item_view(ix, i, bridge)).collect();
+    if let Some(view) = get::view() {
+        rows.extend(view.update(cx, |v, cx| v.rows(cx)));
+    }
+    rows
+}
+
+pub(super) fn count(bridge: &Entity<EngineBridge>, cx: &App) -> usize {
+    let own = get::view().map_or(0, |v| v.read(cx).items().count());
+    bridge.read(cx).downloads().items.len() + own
+}
+
+pub(super) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
+    get::attach(bridge, cx);
+}
+
+pub(in crate::models) use get::view as get_view;
+#[cfg(test)]
+pub(crate) use needs::preset as need;
+pub(in crate::models) use needs::{count as needed, view as needs_view};
 
 /// What the buttons of a download row do (each gets the window and the app).
 pub(super) type Act = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -388,10 +347,10 @@ pub(crate) fn install(cx: &mut App) {
     needs::install(cx);
 }
 
-/// A workflow was opened (a file, a bundle, a PNG, a document another client opened): the card lists
-/// the models it names that are not installed, with download offers.
-pub(crate) fn workflow_opened(doc: &graft_graph::GraphDoc, cx: &mut App) {
-    needs::opened(doc, cx);
+/// The workflow on screen, after every change of it: the panel lists the models it names that are not
+/// installed, with download offers.
+pub(crate) fn workflow_shown(doc: std::sync::Arc<graft_graph::GraphDoc>, cx: &mut App) {
+    needs::shown(doc, cx);
 }
 
 /// Before a save or an export: every model reference records the hash, size and download sources of

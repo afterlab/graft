@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7e2b9c4d11",
   "meta": {
-    "title": "Image sequence: scale every frame, keep the numbers",
-    "description": "Loads frame-numbered files, scales each frame to half size and writes them back with the same frame numbers. The pattern is a placeholder: point it at your own frames (shot.####.png).",
+    "title": "Scale every picture of a sequence",
+    "description": "Loads frame-numbered files, scales each frame to half size and writes them back with the same frame numbers. The sequence is the four frames beginning at input/shot.0001.png; pick a frame of your own on the Load image sequence node, or give a pattern (shot.####.png).",
     "tags": [
       "media",
       "image",
@@ -22,8 +22,10 @@
     "n_load": {
       "type": "graft.media@1.0/LoadImageSequence",
       "inputs": {
-        "pattern": {
-          "value": "input/shot.####.png"
+        "file": {
+          "value": {
+            "path": "input/shot.0001.png"
+          }
         },
         "fps": {
           "value": 24

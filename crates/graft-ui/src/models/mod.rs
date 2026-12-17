@@ -1,13 +1,14 @@
-//! The model browser: every model file the registry knows, with the badges its header gave it
-//! (architecture, prediction type, precision, adapter kind), the rule that matched ("why"), hashing
-//! progress, a details pane, and a drag source that creates a loader node.
+//! The Models panel: one list with what the workflow on screen needs, the downloads, the loaded models, every
+//! model file the registry knows and what can be downloaded. A press on a file shows its details in the same
+//! place; a row dragged onto the canvas creates a loader node. The Storage page and the picker popover of
+//! the loader nodes belong to it.
 //!
 //! The registry scans and hashes in the background; the panel only reads it (and never writes into
 //! a model folder). Loader creation is reported as a [`ModelsEvent`]; `loader::LoaderRequest`
 //! builds the edit transaction the canvas applies.
 
-mod details;
 pub(crate) mod info;
+mod loaded;
 mod loader;
 pub(crate) mod manage;
 mod panel;
@@ -21,7 +22,10 @@ mod dialog;
 pub(crate) mod downloads;
 mod empty;
 
-pub use dialog::{models_dialog, picker_popover};
-pub use downloads::{DownloadBoard, downloads_card, toast_lift};
+pub use dialog::picker_popover;
+pub use downloads::DownloadBoard;
+#[cfg(test)]
+pub(crate) use downloads::need;
+pub(crate) use downloads::{Status, status};
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

@@ -10,7 +10,7 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.save import next_path, png_info, safe_prefix
+from graft_core.image.save import SAVE_FOLDER, next_path, png_info, safe_prefix
 from graft_core.image.tensors import rgb_of, to_pil
 from graft_utils.common import slider
 
@@ -35,13 +35,14 @@ def save_kwargs(fmt: str, quality: int) -> dict:
     inputs=[
         In("images", "Image"),
         In("filename", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        SAVE_FOLDER,
         In("format", "String", default="jpeg", choices=list(FORMATS)),
         In("quality", "Int", default=90, min=1, max=100, step=1, widget=slider()),
     ],
     outputs=[Out("files", "List<File<image/*>>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def compress_and_save(ctx: g.Context, *, images, filename, format, quality) -> dict:
+def compress_and_save(ctx: g.Context, *, images, filename, folder="", format, quality) -> dict:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Compress and save is an output node; the host gave it no output folder")

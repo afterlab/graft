@@ -17,11 +17,15 @@ use std::{
     collections::BTreeMap,
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, OnceLock},
+    sync::{
+        Arc, LazyLock, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
 static T0: OnceLock<Instant> = OnceLock::new();
+static QUIET: AtomicBool = AtomicBool::new(false);
 
 pub fn say(text: impl AsRef<str>) {
     let t = T0.get_or_init(Instant::now).elapsed().as_secs_f64();
@@ -73,6 +77,14 @@ fn demo_manifest() -> PluginManifest {
                         {"name": "steps", "ty": "Int", "default": 3}],
              "outputs": [{"name": "steps", "ty": "Int"}],
              "implementations": [{"worker": "rust", "entry": "demo.memory"}], "pure": false, "resources": {"device": "cpu"}},
+            {"id": "Delay", "version": "1.0", "title": "Delay", "category": "demo",
+             "description": "Waits its input in milliseconds, then passes it on.",
+             "inputs": [{"name": "ms", "ty": "Int"}], "outputs": [{"name": "ms", "ty": "Int"}],
+             "implementations": [{"worker": "rust", "entry": "demo.delay"}], "pure": false, "resources": {"device": "cpu"}},
+            {"id": "Record", "version": "1.0", "title": "Record value (output)", "category": "demo",
+             "description": "Appends its value to the demo's order log, as a numbering Save node would write its next file.",
+             "inputs": [{"name": "value", "ty": "Int"}], "outputs": [{"name": "receipt", "ty": "String"}],
+             "implementations": [{"worker": "rust", "entry": "demo.record"}], "output_node": true, "resources": {"device": "cpu"}},
             {"id": "ShowText", "version": "1.0", "title": "Show value", "category": "demo",
              "inputs": [{"name": "value", "ty": "T"}], "outputs": [],
              "implementations": [{"worker": "rust", "entry": "demo.show"}],
@@ -97,6 +109,34 @@ fn text_of(v: Option<&RValue>) -> String {
         Some(RValue::Handle { ty, .. }) => format!("<{ty} in a worker>"),
         None => "<nothing>".into(),
     }
+}
+
+pub fn order_log() -> PathBuf {
+    demo_dir().join("order.log")
+}
+
+fn delay(_: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    let ms = match inputs.0.get(&PortName::new("ms")) {
+        Some(RValue::Const(ConstValue::Int(ms))) => *ms,
+        _ => 0,
+    };
+    std::thread::sleep(std::time::Duration::from_millis(ms.max(0) as u64));
+    Ok([(PortName::new("ms"), RValue::Const(ConstValue::Int(ms)))].into())
+}
+
+fn record(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    let value = text_of(inputs.0.get(&PortName::new("value")));
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(order_log())?;
+    writeln!(f, "{value}")?;
+    say(format!("RECORD  {} {value}", ctx.node_path));
+    Ok([(
+        PortName::new("receipt"),
+        RValue::string(format!("recorded {value}")),
+    )]
+    .into())
 }
 
 pub fn notify_log() -> PathBuf {
@@ -144,11 +184,13 @@ fn memory(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RVa
 }
 
 fn show(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!(
-        "SHOW    {} = {}",
-        ctx.node_path,
-        text_of(inputs.0.get(&PortName::new("value")))
-    ));
+    if !QUIET.load(Ordering::Relaxed) {
+        say(format!(
+            "SHOW    {} = {}",
+            ctx.node_path,
+            text_of(inputs.0.get(&PortName::new("value")))
+        ));
+    }
     Ok(BTreeMap::new())
 }
 
@@ -179,6 +221,22 @@ static DEMO_NODES: LazyLock<Vec<(&'static str, RustNode)>> = LazyLock::new(|| {
             },
         ),
         (
+            "demo.delay",
+            RustNode {
+                spec: spec("Delay"),
+                run: delay,
+                want: None,
+            },
+        ),
+        (
+            "demo.record",
+            RustNode {
+                spec: spec("Record"),
+                run: record,
+                want: None,
+            },
+        ),
+        (
             "demo.show",
             RustNode {
                 spec: spec("ShowText"),
@@ -197,22 +255,25 @@ fn demo_node(entry: &str) -> Option<&'static RustNode> {
 /// disk-cached nodes need real models; this stands in for them so the disk cache can be shown on CPU).
 pub struct Specs {
     pub registry: NodeRegistry,
+    disk_source: bool,
 }
 
-fn disk_cached(plugin: &PluginName, s: Arc<NodeSpec>) -> Arc<NodeSpec> {
-    if plugin.as_str() == "graft.diag" && s.id == "TensorSource" {
-        let mut s = (*s).clone();
-        s.cache = CachePolicy::Disk;
-        return Arc::new(s);
+impl Specs {
+    fn disk_cached(&self, plugin: &PluginName, s: Arc<NodeSpec>) -> Arc<NodeSpec> {
+        if self.disk_source && plugin.as_str() == "graft.diag" && s.id == "TensorSource" {
+            let mut s = (*s).clone();
+            s.cache = CachePolicy::Disk;
+            return Arc::new(s);
+        }
+        s
     }
-    s
 }
 
 impl SpecSource for Specs {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let s = self.registry.spec(ty)?;
         match ty {
-            NodeTypeRef::Plugin { plugin, .. } => Some(disk_cached(plugin, s)),
+            NodeTypeRef::Plugin { plugin, .. } => Some(self.disk_cached(plugin, s)),
             NodeTypeRef::Subgraph(_) => Some(s),
         }
     }
@@ -222,7 +283,7 @@ impl SpecSource for Specs {
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         SpecSource::versions(&self.registry, plugin, name)
             .into_iter()
-            .map(|s| disk_cached(plugin, s))
+            .map(|s| self.disk_cached(plugin, s))
             .collect()
     }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
@@ -264,6 +325,12 @@ pub struct Options {
     pub approve_downloads: bool,
     pub run_order: RunOrder,
     pub ram_budget_mb: Option<u64>,
+    /// Print no events.
+    pub quiet: bool,
+    /// The diagnostic `TensorSource` is `cache: disk`.
+    pub disk_source: bool,
+    /// The result cache's limits, when not this machine's defaults.
+    pub results: Option<ResultLimits>,
 }
 
 pub struct Demo {
@@ -291,6 +358,7 @@ impl Demo {
         let pool = Arc::new(WorkerPool::new(wc, envs));
         let specs = Arc::new(Specs {
             registry: registry(),
+            disk_source: opts.disk_source,
         });
         let models = Arc::new(
             ModelRegistry::open(Vec::new(), demo_dir().join("model-index.json"))
@@ -298,6 +366,7 @@ impl Demo {
         );
         let mut cfg = RuntimeConfig::new(&demo_dir(), outputs_dir());
         cfg.run_order = opts.run_order;
+        cfg.results = opts.results.unwrap_or(cfg.results);
         let rt = Runtime::new(cfg, Arc::new(specs.registry.clone()), models, pool);
         rt.set_rust_nodes(demo_node);
         if opts.approve_downloads {
@@ -308,7 +377,12 @@ impl Demo {
         }
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
-        let printer = print_events(&rt);
+        QUIET.store(opts.quiet, Ordering::Relaxed);
+        let printer = if opts.quiet {
+            tokio::spawn(async {})
+        } else {
+            print_events(&rt)
+        };
         Self {
             rt,
             specs,

@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f1a2-ade5-7a1f-99ab-a1c62a9fe79d",
   "meta": {
-    "title": "LTX-2.5 distilled: video to audio",
-    "description": "Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video path is a placeholder: pick a file on Load video.",
+    "title": "LTX-2.5 video to audio",
+    "description": "Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video is input/driving.mp4; pick your own on Load video.",
     "tags": [
       "ltx",
       "video",
@@ -49,8 +49,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -158,7 +159,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "start_frame": {

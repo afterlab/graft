@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a07-9c21-6b0f1a2d3c07",
   "meta": {
-    "title": "FLUX.1 dev speed LoRA",
-    "description": "FLUX.1 dev with a published speed LoRA (Turbo or Hyper) at its step count: 8 Euler steps, distilled guidance 3.5, fixed seed.",
+    "title": "FLUX.1 dev text to image with a speed LoRA",
+    "description": "FLUX.1 dev with a published speed LoRA (a Turbo LoRA; pick a Hyper one by hand) at its step count: 8 Euler steps, distilled guidance 3.5, fixed seed.",
     "tags": [
       "flux",
       "dev",
@@ -204,7 +204,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "lora",
             "arch": "flux1"
           }
@@ -224,19 +224,19 @@
         "n_unet": {
           "pos": [
             0,
-            50
+            100
           ]
         },
         "n_te": {
           "pos": [
             0,
-            200
+            275
           ]
         },
         "n_ae": {
           "pos": [
             750,
-            775
+            850
           ]
         },
         "n_shift": {
@@ -248,19 +248,19 @@
         "n_pos": {
           "pos": [
             350,
-            250
+            325
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            625
+            700
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            875
+            1025
           ]
         },
         "n_base": {

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c03",
   "meta": {
-    "title": "FLUX dev union ControlNet + IP-Adapter, sequential offload",
+    "title": "FLUX.1 dev ControlNet Union and IP-Adapter for small cards",
     "description": "FLUX.1 dev (fp8) with a union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (CLIP ViT-L/14 encoder) on one conditioning, the transformer under sequential offload so it runs on a small card. Model names are placeholders: pick your own files.",
     "tags": [
       "flux",
@@ -108,7 +108,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/street.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -118,7 +118,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/style.png"
+            "path": "input/source.png"
           }
         }
       }
@@ -234,8 +234,9 @@
         },
         "clip_vision": {
           "value": {
-            "name": "*clip-vit-large*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_l"
           }
         },
         "images": {
@@ -520,7 +521,7 @@
         "n_prev_canny": {
           "pos": [
             825,
-            0
+            500
           ]
         }
       },

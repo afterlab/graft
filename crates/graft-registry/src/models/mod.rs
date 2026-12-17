@@ -18,7 +18,9 @@ mod index;
 mod open_slots;
 mod registry;
 pub mod sidecar;
+mod slot_needs;
 mod walk;
+mod wan;
 
 pub use declared::DeclaredEntry;
 pub(crate) use declared::folder_digest;
@@ -28,7 +30,7 @@ pub(crate) use detect_plugin::rules_fingerprint;
 pub use hash::{hash_file, hash_folder};
 pub use header::Header;
 pub(crate) use header::TensorMeta;
-pub use open_slots::fill_open_slots;
+pub use open_slots::{fill_open_slots, fill_open_values};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
 pub use walk::folder_files;

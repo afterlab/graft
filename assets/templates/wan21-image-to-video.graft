@@ -3,7 +3,7 @@
   "version": 1,
   "id": "378a7059-af9e-4665-a3c5-a6ce9b46b061",
   "meta": {
-    "title": "Wan 2.1 image to video (14B)",
+    "title": "Wan 2.1 image to video",
     "description": "Wan 2.1 I2V 14B (480p): the picture becomes the first frame of a 33-frame clip at 832x480, with its CLIP ViT-H features; 20 UniPC steps at CFG 5 (shift 5 from the file). The model streams block by block when it does not fit the card; the VRAM budget caps what stays on it.",
     "tags": [
       "wan",
@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.i2v14b"
           }
         },
         "expert": {
@@ -62,7 +62,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -131,7 +131,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "width": {

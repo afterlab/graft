@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 const DIAG: &str = "graft.diag@1.0";
 const STD: &str = "graft.std@1.0";
 const DEMO: &str = "graft.demo@1.0";
+const CORE: &str = "graft.core@1.0";
 
 fn doc(id: u32, title: &str, nodes: Value, subgraphs: Value) -> GraphDoc {
     let text = json!({
@@ -47,6 +48,21 @@ pub fn cache() -> GraphDoc {
             "n_show_src": show("n_src:sha256"),
             "n_show_digest": show("n_digest:sha256"),
             "n_show_noise": show("n_noise:hash"),
+        }),
+        json!({}),
+    )
+}
+
+/// A large picture from a seed, scaled, then digested: three worker tasks whose results stay in the worker.
+pub fn long(seed: usize, side: usize, factor: f64) -> GraphDoc {
+    doc(
+        22,
+        "A long session of large pictures",
+        json!({
+            "n_src": node(format!("{DIAG}/TensorSource"), json!({"seed": v(json!(seed)), "side": v(json!(side))})),
+            "n_scale": node(format!("{CORE}/ImageScale"), json!({"image": from("n_src:image"), "mode": v(json!("by_factor")), "factor": v(json!(factor)), "method": v(json!("bilinear"))})),
+            "n_digest": node(format!("{DIAG}/TensorDigest"), json!({"image": from("n_scale:image")})),
+            "n_show": show("n_digest:sha256"),
         }),
         json!({}),
     )
@@ -221,6 +237,32 @@ pub fn release_map(elements: u32) -> GraphDoc {
                 "nodes": {
                     "n_src": node(format!("{DIAG}/TensorSource"), json!({"seed": from("$in:seed"), "side": v(json!(64))})),
                     "n_digest": node(format!("{DIAG}/TensorDigest"), json!({"image": from("n_src:image")})),
+                }
+            }
+        }),
+    )
+}
+
+/// A map over delays whose body ends in an output node: the element with the longest delay is first
+/// in the list, so it finishes its work last; its output must still be recorded first.
+pub fn order_map(delays: &[i64]) -> GraphDoc {
+    doc(
+        21,
+        "Map element order of output nodes",
+        json!({
+            "n_list": node(format!("{STD}/MakeList"), items(delays.iter().map(|d| json!(d)))),
+            "n_map": {"type": "graft.flow@1.0/Map", "props": {"body": "sg_order", "over": ["ms"]},
+                      "inputs": {"ms": from("n_list:list")}},
+            "n_show": show("n_map:receipt"),
+        }),
+        json!({
+            "sg_order": {
+                "title": "Delay, then record",
+                "inputs": [{"name": "ms", "type": "Int"}],
+                "outputs": [{"name": "receipt", "type": "String", "from": "n_record:receipt"}],
+                "nodes": {
+                    "n_delay": node(format!("{DEMO}/Delay"), json!({"ms": from("$in:ms")})),
+                    "n_record": node(format!("{DEMO}/Record"), json!({"value": from("n_delay:ms")})),
                 }
             }
         }),

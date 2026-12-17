@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f1a2-9d41-7c6e-8b2f-5a1c3e7d9b10",
   "meta": {
-    "title": "HunyuanVideo 1.5: text to video (480p, cfg-distilled)",
+    "title": "HunyuanVideo 1.5 text to video, 20 steps",
     "description": "Text to video with the 480p cfg-distilled HunyuanVideo 1.5 transformer: 848x480, 49 frames at 24 fps, 20 Euler steps at CFG 1 (the cfg-distilled file needs no negative pass; the negative encode is only wired because the Sampler takes one), flow shift 5 from the file. The quoted sign text goes through the byT5 glyph encoder. The Qwen2.5-VL encoder unloads after encoding so the transformer has the card.",
     "tags": [
       "hunyuan",
@@ -47,8 +47,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen*2.5*vl*7b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "storage": {
@@ -67,8 +68,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*byt5*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
           }
         },
         "device": {
@@ -81,7 +83,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "*hunyuanvideo15*vae*",
+            "name": "*",
             "kind": "vae",
             "arch": "hunyuan_video15"
           }
@@ -104,7 +106,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height."
         }
       }
     },

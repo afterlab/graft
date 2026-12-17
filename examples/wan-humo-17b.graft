@@ -3,8 +3,8 @@
   "version": 1,
   "id": "8d2b4f6a-3c1e-4a9d-8f7b-5e0c1a3d9b62",
   "meta": {
-    "title": "HuMo 17B text, picture and audio to video",
-    "description": "HuMo 17B: input/source.png as the reference picture and input/speech.wav (4 s of speech, not shipped: put your own there) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 5, audio scale 5.5; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
+    "title": "Wan 2.1 HuMo 17B picture and speech to video, 30 steps",
+    "description": "HuMo 17B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 5, audio scale 5.5; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4.",
     "tags": [
       "wan",
       "humo",
@@ -29,7 +29,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.humo17b"
           }
         }
       }
@@ -58,7 +58,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -99,7 +99,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -141,7 +141,7 @@
           "value": {
             "name": "*",
             "kind": "audio_encoder",
-            "arch": "whisper"
+            "arch": "whisper_large"
           }
         },
         "references.0": {

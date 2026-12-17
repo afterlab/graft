@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-b100-7a10-8d11-5f0c2b7e4b10",
   "meta": {
-    "title": "SDXL group image, Detail Pass and Color Match",
+    "title": "SDXL group picture with face detail and colour match",
     "description": "A group portrait from SDXL; SAM 3 finds every person, Detail Pass redraws each at denoise 0.4 (crop, image to image, feathered paste back), and a 2x upscale is colour matched back to the detailed image. Saves the image before and after the pass and the matched upscale.",
     "tags": [
       "sdxl",

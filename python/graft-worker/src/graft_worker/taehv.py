@@ -12,8 +12,9 @@ Weights are looked up like the TAESD ones (`GRAFT_MODEL_DIRS`, the folder itself
 `taeltx2_3`. The shape of the network (latent channels, widths, temporal strides, patch size) is read
 from the file; the spatial upsample pattern is not stored in the weights and defaults to three 2x steps.
 A file that does not load strictly is refused and the preview falls back to the linear map. Nothing is
-downloaded here. Latents are fed as the sampler holds them (no scale or shift undone: UNCONFIRMED for
-every family until the batch compares a decode against the family VAE).
+downloaded here. Latents are fed as the sampler holds them (no scale or shift undone). Checked for MiniMax H3 against the
+family VAE: 32 dB for the first frame, 20 dB with the scale undone; UNCONFIRMED for the other families. A later
+frame decoded alone, without the two before it, is too bright (16 dB).
 """
 
 from __future__ import annotations
@@ -33,9 +34,7 @@ FAMILY_WEIGHTS = {
     "wan22": "taew2_2",
     "h3": "taeh3",
     "minimax_h3": "taeh3",
-    "hunyuan_video_15": "taehv1_5",
-    "hunyuanvideo15": "taehv1_5",
-    "hv15": "taehv1_5",
+    "hunyuan_video15": "taehv1_5",
     "ltx2": "taeltx2_3",
     "ltx23": "taeltx2_3",
 }

@@ -59,7 +59,7 @@ class Control:
 
 def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) -> int | None:
     """The union type index for a `control_type` input; None for single-type models (`auto` on a union
-    model is an error, a type on a single-type model is ignored with a log line). `modes` is the mode count of
+    model is an error, a type on a single-type model is not needed, which a log line says). `modes` is the mode count of
     a FLUX diffusers-layout union ControlNet (0 when it has no mode embedder: it reads the map as it is)."""
     name = (name or "auto").strip().lower()
     if family == "flux_diffusers" and modes:
@@ -69,8 +69,8 @@ def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) 
         return table[name]
     if family not in UNION_FAMILIES:
         if name != "auto" and log is not None:
-            why = "takes no control type (it reads the map itself)" if family == "flux_diffusers" else "has a single type"
-            log.info("control_type %s ignored: this ControlNet %s", name, why)
+            why = "tells the kind from the map itself" if family == "flux_diffusers" else "was trained for one kind of map"
+            log.info("control_type %s is not needed here: this ControlNet %s (only union ControlNets take a type)", name, why)
         return None
     if name == "auto":
         raise g.UserError(f"this union ControlNet needs a control_type, one of {sorted(UNION_TYPES)}")

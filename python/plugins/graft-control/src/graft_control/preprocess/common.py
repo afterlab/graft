@@ -158,9 +158,9 @@ def annotator_path(ctx: g.Context, ref: g.ModelFileRef) -> Path:
 
 
 def manager_entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Callable[[Path], Any], *, extra: str = "",
-                  residency: str = "auto"):
+                  residency: str = "auto", **kw: Any):
     """The model-manager entry of an annotator file: `build(path)` runs on first use only. `tag` names the
-    network family (the same file read as another family is another entry), `extra` any load option."""
+    network family (the same file read as another family is another entry), `extra` any load option, `kw` the manager's own."""
     path = annotator_path(ctx, ref)
     key = blake3("\0".join(("graft_control.annotator", tag, file_hash(path, ref.sha256), extra)).encode()).hexdigest()
-    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch=ARCH, residency=residency)
+    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch=ARCH, residency=residency, **kw)

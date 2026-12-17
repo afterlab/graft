@@ -2195,7 +2195,7 @@
       "version": "1.0",
       "title": "Normal map",
       "category": "control/preprocessors",
-      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours. Strength scales the relief; OpenGL has green up, DirectX green down. Runs on the CPU.",
+      "description": "Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours, by default those the normal-map ControlNets read. Strength scales the relief. Runs on the CPU.",
       "inputs": [
         {
           "name": "depth",
@@ -2231,9 +2231,10 @@
         {
           "name": "convention",
           "ty": "String",
-          "description": "opengl: green = up. directx: green = down.",
+          "description": "What the colours mean. controlnet: red = left, green = up, as the normal-map ControlNets were trained (normalbae). opengl: red = right, green = up. directx: red = right, green = down.",
           "constraints": {
             "choices": [
+              "controlnet",
               "opengl",
               "directx"
             ]
@@ -2241,19 +2242,19 @@
           "widget": {
             "select": {}
           },
-          "default": "opengl"
+          "default": "controlnet"
         },
         {
           "name": "smooth",
           "ty": "Float",
-          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first (removes 8-bit banding).",
+          "description": "Blur sigma in pixels at a 1024 short side, applied to the depth first. Depth networks leave a fine grain that a ControlNet reads as hatching; lower it for more relief detail.",
           "advanced": true,
           "constraints": {
             "min": 0.0,
             "max": 32.0,
             "step": 0.1
           },
-          "default": 1.0
+          "default": 6.0
         },
         {
           "name": "resolution",
@@ -3430,6 +3431,22 @@
       "description": "SD 1.x IP-Adapter (image embeds to tokens)"
     },
     {
+      "kind": "annotator",
+      "subtype": "depth_anything_3",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "backbone.pretrained.blocks.0.attn.qkv.weight"
+        },
+        {
+          "name": "head.projects.0.weight"
+        }
+      ],
+      "description": "Depth Anything 3 (DINOv2 backbone and DPT head)"
+    },
+    {
       "kind": "identity_adapter",
       "arch": "sdxl",
       "subtype": "pulid",
@@ -3462,7 +3479,13 @@
       "subtype": "eva02_clip",
       "tensors": [
         {
-          "name": "visual.patch_embed.proj.weight"
+          "name": "visual.patch_embed.proj.weight",
+          "shape": [
+            1024,
+            3,
+            14,
+            14
+          ]
         },
         {
           "name": "visual.blocks.0.attn.inner_attn_ln.weight"
@@ -3502,6 +3525,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "e8ec086172a76cf6e2301b1e5c1a058aa8c241225e407663b9ae0e38a87baa56",
-  "code_hash": "cb81e05329c74ab9ce9f4ae8bfd7741d9f697cbb54ee33d3b0d1929ae4a7c42a"
+  "manifest_hash": "28d983292dd6172103294068b110c05f52b032091bd129aee2f0325f1573c1a4",
+  "code_hash": "740038e0eccbe87084d9bf86c7d01a8db8781301ee76aedc53f7deb677978392"
 }

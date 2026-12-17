@@ -8,6 +8,11 @@
 //! Widget entities (input, slider and select states) live in [`WidgetCache`], keyed by node and
 //! input, created only for nodes drawn as live cards (every visible node at the full level of
 //! detail, the live ones at the compact level) and evicted least recently used.
+//!
+//! What a widget shows may differ from the value it stands for (a one-line field drops line breaks,
+//! a number is rounded for reading), so it is read back only after the widget reports an edit by the
+//! user. A difference alone is never an edit. The numbers of sliders and rows are typed in a field of their own
+//! (`number`), which follows the same rule.
 
 pub mod abc;
 pub mod bbox;
@@ -15,21 +20,24 @@ pub mod caption;
 pub mod crop;
 pub mod kit;
 pub mod lyrics;
+pub(crate) mod number;
 pub mod pose;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
 
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::select::SelectState;
-use gpui_kit::component::slider::{SliderState, SliderValue};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::select::{SelectEvent, SelectState};
+use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::IndexPath;
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::model::{CanvasGraph, InputRow, SEED_MAX, Value, WidgetKind, float_range};
+use crate::numeric;
+
+use super::model::{CanvasGraph, InputRow, SEED_MAX, Socket, Value, WidgetKind, float_range};
 
 /// Which control set node rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,7 +76,7 @@ fn id(prefix: &'static str, key: Key) -> ElementId {
 #[derive(Clone)]
 pub enum WidgetState {
     Input(Entity<InputState>),
-    /// A multi-line prompt field.
+    /// A field that keeps every character of its text: a prompt, or a text with line breaks or tabs.
     Area(Entity<TextareaState>),
     Slider(Entity<SliderState>),
     Select(Entity<SelectState<Vec<SharedString>>>),
@@ -91,7 +99,7 @@ pub enum RowAct {
     Download(u32, usize),
     /// Open the model picker for a model input (it opens under the input's field).
     PickModel(Key),
-    /// Open the file dialog for a file input.
+    /// Open the file dialog for a file input, the folder dialog for a folder input.
     PickFile(Key),
     /// Launch the mask painter for a mask input.
     PaintMask(Key),
@@ -107,6 +115,14 @@ pub enum RowAct {
     Region(Key, bbox::RegionAct),
     /// Open the model picker for row `n` of a repeat-rows input (`n` = the row count adds a row).
     PickRow(Key, usize),
+    /// A press on a "+" row: adds the next part, or opens what a new subgraph socket can be.
+    Add(Socket),
+    /// The remove button of a part or a subgraph socket.
+    Remove(Socket),
+    /// The menu button of a subgraph socket.
+    SocketMenu(Socket),
+    /// Type the number of a slider or of a repeat-rows cell.
+    EditNumber(number::Spot),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -127,6 +143,8 @@ pub struct RowActions {
     pub menu_open: Rc<Cell<Option<Key>>>,
     /// What prompt completions draw from (embeddings, LoRAs, wildcard banks) and their Settings toggle.
     pub prompt: Rc<crate::canvas::prompt::Sources>,
+    /// The number being typed, and where Tab stops.
+    pub(crate) numbers: Rc<number::Numbers>,
 }
 
 /// Everything one row's control needs.
@@ -143,7 +161,7 @@ pub struct RowCtx<'a> {
 
 fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
     match kind {
-        WidgetKind::Text
+        WidgetKind::Text { .. }
         | WidgetKind::Number { .. }
         | WidgetKind::Seed
         | WidgetKind::Prompt
@@ -154,7 +172,8 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Bbox { .. }
         | WidgetKind::Points { .. }
         | WidgetKind::Crop { .. }
-        | WidgetKind::File { .. } => true,
+        | WidgetKind::File { .. }
+        | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
         WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
     }
@@ -164,12 +183,45 @@ fn input_text(value: &Value, kind: &WidgetKind) -> SharedString {
     value.display(Some(kind))
 }
 
+/// Whether a text holds characters a one-line field drops or cannot show: line breaks and tabs.
+pub fn has_breaks(text: &str) -> bool {
+    text.contains(['\n', '\r', '\t', '\u{2028}', '\u{2029}'])
+}
+
+/// Whether a String input shows a field several lines tall: one declared multiline, or one whose
+/// text has line breaks or tabs.
+pub fn tall_text(kind: &WidgetKind, value: &Value) -> bool {
+    match (kind, value) {
+        (WidgetKind::Prompt, _) => true,
+        (WidgetKind::Text { multiline }, Value::Text(t)) => *multiline || has_breaks(t),
+        _ => false,
+    }
+}
+
+/// Whether a row's text needs the field that keeps every character.
+fn wants_area(kind: &WidgetKind, value: &Value) -> bool {
+    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. });
+    tall_text(kind, value) || (one_line && matches!(value, Value::Text(t) if has_breaks(t)))
+}
+
+/// Raises `edited` when the user changes an entity. The entities stay silent when their value is
+/// set from code, so creating, refilling or drawing one never raises it.
+fn watch(state: &WidgetState, edited: Rc<Cell<bool>>, cx: &mut App) -> Subscription {
+    match state {
+        WidgetState::Input(s) => cx.subscribe(s, move |_, e: &InputEvent, _| edited.set(edited.get() || matches!(e, InputEvent::Change))),
+        WidgetState::Area(s) => cx.subscribe(s, move |_, e: &InputEvent, _| edited.set(edited.get() || matches!(e, InputEvent::Change))),
+        WidgetState::Slider(s) => cx.subscribe(s, move |_, _: &SliderEvent, _| edited.set(true)),
+        WidgetState::Select(s) => cx.subscribe(s, move |_, _: &SelectEvent<Vec<SharedString>>, _| edited.set(true)),
+        WidgetState::Form(f) => cx.subscribe(f, move |_, _: &caption::FormChanged, _| edited.set(true)),
+    }
+}
+
 fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window, cx: &mut App) -> Option<WidgetState> {
     if !needs_state(set, kind) {
         return None;
     }
     Some(match kind {
-        WidgetKind::Slider { min, max, step } => {
+        WidgetKind::Slider { min, max, step, .. } => {
             let v = value.as_f64() as f32;
             let (lo, hi) = float_range(*min, *max);
             WidgetState::Slider(cx.new(|_| SliderState::new().min(lo as f32).max(hi as f32).step(*step as f32).default_value(v)))
@@ -186,18 +238,23 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             let text = input_text(value, kind);
             WidgetState::Form(cx.new(|cx| caption::Form::new(&text, window, cx)))
         }
-        WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } => {
+        WidgetKind::Abc | WidgetKind::Lyrics { .. } => {
+            let text = input_text(value, kind);
+            WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
+        }
+        _ if wants_area(kind, value) => {
             let text = input_text(value, kind);
             WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }
         _ => {
             let text = input_text(value, kind);
-            WidgetState::Input(cx.new(|cx| InputState::new(window, cx).default_value(text)))
+            let hint = if let WidgetKind::Folder { usual } = kind { usual.clone() } else { SharedString::default() };
+            WidgetState::Input(cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(text)))
         }
     })
 }
 
-/// The value a widget entity currently holds, read back into the canvas model.
+/// The value a widget entity currently holds (what an edit by the user made of it).
 fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Value {
     match (state, kind) {
         (WidgetState::Slider(s), _) => match s.read(cx).value() {
@@ -207,7 +264,7 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
         (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
-        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
+        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
             Value::Text(s.read(cx).value())
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
@@ -218,19 +275,38 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
                 return current.clone();
             }
             let (lo, hi) = float_range(*min, *max);
-            text.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
+            numeric::parse(&text).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
         }
         (WidgetState::Input(s), _) => {
             let (lo, hi) = int_range(kind);
-            s.read(cx).value().trim().parse::<i64>().map_or(current.clone(), |v| Value::Int(v.clamp(lo, hi)))
+            numeric::parse_whole(&s.read(cx).value()).map_or(current.clone(), |v| Value::Int(v.clamp(lo, hi)))
         }
     }
+}
+
+/// Whether a one-line field stands for a text it cannot hold: `ensure` replaces it, and until then it
+/// is neither read nor refilled.
+fn outgrown(state: &WidgetState, kind: &WidgetKind, value: &Value) -> bool {
+    matches!(state, WidgetState::Input(_)) && wants_area(kind, value)
 }
 
 struct Entry {
     kind_set: WidgetSet,
     state: WidgetState,
     used: u64,
+    /// The user changed the entity since it was read last.
+    edited: Rc<Cell<bool>>,
+    /// The model's value when the entity last followed it.
+    model: Value,
+    _edits: Subscription,
+}
+
+impl Entry {
+    fn new(kind_set: WidgetSet, state: WidgetState, model: Value, used: u64, cx: &mut App) -> Self {
+        let edited = Rc::new(Cell::new(false));
+        let _edits = watch(&state, edited.clone(), cx);
+        Self { kind_set, state, used, edited, model, _edits }
+    }
 }
 
 #[derive(Default)]
@@ -259,14 +335,39 @@ impl WidgetCache {
         self.evicted
     }
 
-    /// The widget entity for a row, created on first use.
+    /// The widget entity for a row, created on first use. A one-line field whose text got line breaks
+    /// (a paste, an edit elsewhere) is replaced by one that keeps them, with the cursor where it was;
+    /// the other way round waits until the field loses focus.
     pub fn ensure(&mut self, key: Key, set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window, cx: &mut App) -> Option<WidgetState> {
+        let area = wants_area(kind, value);
+        let mut cursor = None;
         if let Some(e) = self.entries.get_mut(&key).filter(|e| e.kind_set == set) {
-            e.used = self.frame;
-            return Some(e.state.clone());
+            let fits = match &e.state {
+                WidgetState::Input(_) => !outgrown(&e.state, kind, value),
+                WidgetState::Area(_) => area || focused(&e.state, window, cx),
+                _ => true,
+            };
+            if fits {
+                e.used = self.frame;
+                return Some(e.state.clone());
+            }
+            if let WidgetState::Input(s) = &e.state
+                && focused(&e.state, window, cx)
+            {
+                let s = s.read(cx);
+                cursor = Some(s.value().len().saturating_sub(s.selected_range().end));
+            }
         }
         let state = create(set, kind, value, window, cx)?;
-        self.entries.insert(key, Entry { kind_set: set, state: state.clone(), used: self.frame });
+        if let (Some(tail), WidgetState::Area(s)) = (cursor, &state) {
+            s.update(cx, |s, cx| {
+                let text = s.value();
+                let at = (0..=text.len().saturating_sub(tail)).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+                s.set_selected_range(at..at, cx);
+                s.focus(window, cx);
+            });
+        }
+        self.entries.insert(key, Entry::new(set, state.clone(), value.clone(), self.frame, cx));
         Some(state)
     }
 
@@ -281,10 +382,25 @@ impl WidgetCache {
         window.focus(&handle, cx);
     }
 
+    /// A whole text in a number field, as typed by the user (the arrow keys).
+    pub fn type_text(&self, key: Key, text: String, window: &mut Window, cx: &mut App) {
+        let Some(WidgetState::Input(s)) = self.entries.get(&key).map(|e| &e.state) else { return };
+        s.update(cx, |s, cx| {
+            s.set_value(text, window, cx);
+            s.select_all(window, cx);
+            cx.emit(InputEvent::Change);
+        });
+    }
+
     /// Whether a row still has its widget entity.
     #[cfg(feature = "dev")]
     pub fn contains(&self, key: Key) -> bool {
         self.entries.contains_key(&key)
+    }
+
+    #[cfg(test)]
+    pub fn state(&self, key: Key) -> Option<WidgetState> {
+        self.entries.get(&key).map(|e| e.state.clone())
     }
 
     /// The row whose widget entity holds focus, if any.
@@ -292,15 +408,18 @@ impl WidgetCache {
         self.entries.iter().find(|(_, e)| focused(&e.state, window, cx)).map(|(k, _)| *k)
     }
 
-    /// Rows whose widget entity holds a value other than the model's (typed, picked), with that
-    /// value: the canvas turns them into `SetInput` edits.
+    /// Rows whose widget entity the user changed (typed, pasted, picked) since the last call, with
+    /// the new value: the canvas turns them into `SetInput` edits.
     pub fn changes(&self, graph: &CanvasGraph, cx: &App) -> Vec<(Key, Value)> {
         let mut changed = Vec::new();
         for (key, e) in &self.entries {
+            if !e.edited.replace(false) {
+                continue;
+            }
             let Some(row) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)) else { continue };
             let Some(kind) = row.widget.as_ref() else { continue };
             let v = read(&e.state, kind, &row.value, cx);
-            if v != row.value {
+            if v != row.value && !outgrown(&e.state, kind, &row.value) {
                 changed.push((*key, v));
             }
         }
@@ -315,8 +434,8 @@ impl WidgetCache {
     }
 
     /// After the model was rebuilt from the document (an edit, undo, redo): keys follow their
-    /// rows through `remap` (rows that are gone lose their entity), and every entity that is not
-    /// being typed into shows the model's value again.
+    /// rows through `remap` (rows that are gone lose their entity), and every entity shows the model's
+    /// value again. A field being typed into keeps its text unless the value changed elsewhere.
     pub fn rebind(&mut self, remap: impl Fn(Key) -> Option<Key>, graph: &CanvasGraph, window: &mut Window, cx: &mut App) {
         let forced: Vec<Key> = std::mem::take(&mut self.resync).into_iter().filter_map(&remap).collect();
         let old = std::mem::take(&mut self.entries);
@@ -328,10 +447,14 @@ impl WidgetCache {
                 None => self.evicted += 1,
             }
         }
-        for (key, e) in &self.entries {
+        for (key, e) in &mut self.entries {
             let Some(row) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)) else { continue };
             let Some(kind) = row.widget.as_ref() else { continue };
-            if (focused(&e.state, window, cx) && !forced.contains(key)) || read(&e.state, kind, &row.value, cx) == row.value {
+            let same = e.model == row.value;
+            e.model = row.value.clone();
+            // Typed text not read yet becomes an edit in `changes`; a row a gesture just wrote shows the model.
+            let keep = !forced.contains(key) && (e.edited.get() || outgrown(&e.state, kind, &row.value) || (same && focused(&e.state, window, cx)));
+            if keep || read(&e.state, kind, &row.value, cx) == row.value {
                 continue;
             }
             match &e.state {
@@ -401,7 +524,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
         return bbox::control(set, row, window, cx);
     }
     if matches!(row.kind, WidgetKind::Rows { .. }) {
-        return repeat_rows::control(&row);
+        return repeat_rows::control(&row, window, cx);
     }
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
@@ -410,10 +533,10 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
 }
 
 /// A value held where its widget's bounds pin it (what the control would read back), so a
-/// document constant outside them shows as the control keeps it and is not re-sent as an edit.
+/// document constant outside them shows as the control keeps it; the document keeps its own.
 pub fn pin(kind: &WidgetKind, value: Value) -> Value {
     match (kind, value) {
-        (WidgetKind::Slider { min, max, .. } | WidgetKind::Number { min, max, integer: false, .. }, Value::Float(v)) => {
+        (WidgetKind::Slider { limits: (min, max), .. } | WidgetKind::Number { min, max, integer: false, .. }, Value::Float(v)) => {
             let (lo, hi) = float_range(*min, *max);
             Value::Float(v.clamp(lo, hi))
         }
@@ -446,7 +569,7 @@ pub fn stepped(kind: &WidgetKind, value: &Value, dir: f64) -> Value {
     match kind {
         WidgetKind::Number { min, max, step, integer: false } => {
             let (lo, hi) = float_range(*min, *max);
-            let v = value.as_f64() + dir * step;
+            let v = numeric::add(value.as_f64(), dir * step);
             Value::Float(if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0).min(hi) })
         }
         WidgetKind::Number { step, .. } => {

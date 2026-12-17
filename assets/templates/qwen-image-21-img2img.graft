@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "qwen_image21"
           }
@@ -338,19 +338,19 @@
         "n_model": {
           "pos": [
             0,
-            450
+            1200
           ]
         },
         "n_te": {
           "pos": [
             0,
-            650
+            1425
           ]
         },
         "n_vae": {
           "pos": [
             0,
-            850
+            1650
           ]
         },
         "n_enc": {

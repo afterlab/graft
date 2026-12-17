@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c71",
   "meta": {
-    "title": "MiniMax H3 text to video with sound",
-    "description": "MiniMax H3 (T2VA, guidance-distilled; GGUF or another single file) with the Qwen3-VL-32B text encoder (unloaded after the prompt): 448x256, 90 frames at 24 fps (3.75 s) with stereo 32 kHz sound, 8 steps at CFG 1 (video on a sigma shift of 12, sound on 3, one pass per step), decoded by the H3 video VAE and the H3 audio VAE into one MP4. No negative prompt.",
+    "title": "MiniMax H3 text to video with sound, small and short",
+    "description": "MiniMax H3 (T2VA, guidance-distilled; GGUF or another single file) with the Qwen3-VL-32B text encoder (unloaded after the prompt): 448x256, 90 frames at 24 fps (3.75 s) with stereo 32 kHz sound, 20 steps at CFG 1 (video on a sigma shift of 12, sound on 3, one pass per step), decoded by the H3 video VAE and the H3 audio VAE into one MP4. No negative prompt.",
     "tags": [
       "h3",
       "video",
@@ -129,7 +129,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -147,7 +147,7 @@
           }
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1

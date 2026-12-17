@@ -78,6 +78,7 @@ class UnetAdapter:
     latent's own size, no crop)."""
 
     batch_tokens = "repeat"
+    regional_attention = "cross"  # regional prompts couple at the cross-attention calls (sampling/ext/regional)
 
     def __init__(self, unet: torch.nn.Module, device: torch.device):
         self.unet, self.device = unet, device
@@ -100,6 +101,8 @@ class UnetAdapter:
 class FluxAdapter:
     """FLUX.1 transformer: T5 sequence [B, L, 4096], CLIP-L pooled [B, 768], the distilled guidance from the
     entry (dev only; schnell has no guidance embedder), latents packed 2x2 with image ids."""
+
+    regional_attention = "text_first"  # joint attention over [text, image (2x2 packed), references]
 
     def __init__(self, transformer: torch.nn.Module, device: torch.device, *, guidance: bool, dtype: torch.dtype = torch.bfloat16):
         self.transformer, self.device, self.guidance, self.dtype = transformer, device, guidance, dtype

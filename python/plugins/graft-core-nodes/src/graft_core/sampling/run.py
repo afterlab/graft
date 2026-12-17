@@ -53,9 +53,10 @@ from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from graft_core.sampling.models import adapter_for, compute_dtype
-from graft_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
+from graft_core.sampling.samplers import SAMPLERS, NoiseSource, drops_penultimate
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
+LORA_SHARE = 1.25  # of a call's estimate, with LoRAs that run beside the layers
 
 
 @dataclass
@@ -99,7 +100,7 @@ def sliced_sigmas(ms: ModelSampling, req: Request) -> torch.Tensor:
     if req.sigmas is not None:
         sigmas = wired_sigmas(req.sigmas)
     else:
-        sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise, discard_penultimate=req.sampler in DISCARD_PENULTIMATE)
+        sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise, discard_penultimate=drops_penultimate(req.sampler, ms.space))
     last = len(sigmas) - 1
     end = last if req.end_step is None else max(0, min(int(req.end_step), last))
     sigmas = sigmas[max(0, int(req.start_step)) : end + 1].clone()
@@ -228,6 +229,27 @@ def _free_vram(device: Any) -> int | None:
     return int(free + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev))
 
 
+def call_bytes(family: Any, shape: tuple[int, ...], descriptor: dict) -> int:
+    """The family's estimate of a call with one entry (0 without one), plus what LoRAs take that run beside the layers: a
+    quantised layer keeps its output and the LoRA's together (Wan 14B at 832x480x81 took 1.23x its plain call)."""
+    estimate = getattr(family, "activation", None)
+    need = 0 if estimate is None else int(estimate(shape, 1, descriptor))
+    return int(need * LORA_SHARE) if descriptor.get("patches") else need
+
+
+def idle_models_leave(ctx: Any, family: Any, shape: tuple[int, ...], descriptor: dict, device: Any, free: int | None = None) -> None:
+    """With the network placed (in use, so it stays): models of earlier nodes (a text encoder, a mask or vision model)
+    leave the card until 1.5x the family's estimate of a call with one entry is free."""
+    estimate = getattr(family, "activation", None)
+    trim = getattr(ctx.models, "trim", None)
+    free = _free_vram(device) if free is None else free
+    if estimate is None or trim is None or free is None:
+        return
+    want = int(1.5 * float(estimate(shape, 1, descriptor)))
+    if want > free:
+        trim(want)
+
+
 def cfg_batch(family: Any, shape: tuple[int, ...], descriptor: dict, device: Any, free: int | None = None, top: int = 4) -> int:
     """Entries per network call: `top`, halved until 1.5x the family's activation estimate fits the free VRAM (no
     estimate, or no accelerator: `top`)."""
@@ -328,7 +350,8 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        entry = held.enter_context(use_model(ctx, handle, joined=joined))
+        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, handle.descriptor)))
+        idle_models_leave(ctx, family, shape, handle.descriptor, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:
             info.network = entry.module

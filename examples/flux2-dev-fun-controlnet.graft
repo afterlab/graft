@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1b4-7c2a-7d10-9f42-5a8c3e6d2b19",
   "meta": {
-    "title": "FLUX.2 dev with Fun ControlNet Union (depth)",
+    "title": "FLUX.2 dev depth ControlNet",
     "description": "FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture.",
     "tags": [
       "flux2",
@@ -235,8 +235,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {

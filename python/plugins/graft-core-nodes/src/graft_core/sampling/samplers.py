@@ -254,16 +254,21 @@ UNI_PC_FINAL_SIGMA = 1e-3
 
 
 @torch.no_grad()
-def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE, order: int = 3,
-                  variant: str = "bh1"):
+def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE,
+                  order: int | None = None, variant: str | None = None):
     """UniPC, data prediction: multistep predictor plus corrector of order up to `order`, lower orders for
     the first and last steps. The corrector uses the model output at the predicted point, which is also
-    the next step's history, so it costs no extra model call. `variant` picks B(h): "bh1" (B(h) = -h, the
-    default, as in the established tools' `uni_pc`) or "bh2" (B(h) = expm1(-h)). A final sigma of 0 is
-    solved as UNI_PC_FINAL_SIGMA: the last step is a predictor step to that sigma (no model call there)
-    and the result is divided by its alpha. A non-zero final sigma (an end_step split with leftover noise)
-    returns the latent at that sigma unscaled, ready for the next sampler. Callers drop the second-to-last
-    scheduler sigma first (`DISCARD_PENULTIMATE`)."""
+    the next step's history, so it costs no extra model call. `variant` picks B(h): "bh1" (B(h) = -h) or
+    "bh2" (B(h) = expm1(-h)). Defaults: order 3 and bh1 in the VE space, as in the established tools'
+    `uni_pc`; order 2 and bh2 on flow models, as the releases sample (Wan's FlowUniPCMultistepScheduler). A flow
+    run starts at sigma 1, where the first step is about 5 wide in log-SNR: bh1's corrector adds five times too
+    much of the change in x0 there, which shows as streaks and burnt colours.
+    A final sigma of 0 is solved as UNI_PC_FINAL_SIGMA: the last step is a predictor step to that sigma (no
+    model call there) and the result is divided by its alpha. A non-zero final sigma (an end_step split with
+    leftover noise) returns the latent at that sigma unscaled, ready for the next sampler. In the VE space callers
+    drop the second-to-last scheduler sigma first (`drops_penultimate`)."""
+    order = order or (2 if space is FLOW else 3)
+    variant = variant or ("bh2" if space is FLOW else "bh1")
     if variant not in ("bh1", "bh2"):
         raise ValueError(f"variant must be bh1 or bh2, got {variant!r}")
     sigmas = sigmas.clone()
@@ -427,6 +432,14 @@ SAMPLERS = {
 DETERMINISTIC = frozenset({"euler", "dpmpp_2m", "ddim", "uni_pc", "res_multistep"})
 # Samplers whose schedule is built one step longer with the second-to-last sigma dropped.
 DISCARD_PENULTIMATE = frozenset({"uni_pc"})
+
+
+def drops_penultimate(sampler: str, space: Space) -> bool:
+    """Whether the schedule is built one step longer and loses its second-to-last sigma (UniPC in the VE space; the flow
+    releases run UniPC on the plain schedule)."""
+    return sampler in DISCARD_PENULTIMATE and space is not FLOW
+
+
 CALLS_PER_STEP = {"dpmpp_sde": 2}
 
 # Samplers written in the SMX lane's sampling/ext/guiders/solvers.py (heun, lcm), registered here (seam).

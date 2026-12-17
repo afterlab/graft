@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from graft_core.families.wan import inspect as wi
+from graft_core.families.wan.network import STORED, float32_regions
 from graft_core.families.wan.vace.network import VaceConfig, VaceWanModel, layers_for
 
 LOADER = "graft_core.wan_vace_dit"
@@ -78,7 +79,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     model = empty_module(lambda: VaceWanModel(info.base.config, info.config))
     prefix = info.base.prefix
     state = convert(read_quant_state(path, prefixes=[prefix] if prefix else None), info)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

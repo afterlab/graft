@@ -13,6 +13,9 @@ pub(super) enum Choice {
     Approve,
 }
 
+/// Answers kept for the record.
+const KEEP_ANSWERS: usize = 200;
+
 pub struct ApprovalCenter {
     pub(super) bridge: Entity<EngineBridge>,
     /// Requests waiting for the user, oldest first.
@@ -134,6 +137,9 @@ impl ApprovalCenter {
             engine.resolve_approval(&req.id, decision.clone());
         }
         self.answers.push((req.id.clone(), decision));
+        if self.answers.len() > KEEP_ANSWERS {
+            self.answers.remove(0);
+        }
         self.queue.retain(|r| r.id != req.id);
         self.remember = false;
         self.sync(cx);

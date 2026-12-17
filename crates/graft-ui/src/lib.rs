@@ -1,6 +1,7 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
-//! (the core session does). A menu row, workflow tabs, the graph canvas and one bottom dock (queue,
-//! outputs, log), plus the model browser dialog.
+//! (the core session does). The window is a menu row, a left sidebar (workflows, frames), the workspace
+//! (workflow tabs over the graph canvas), a right sidebar (outputs, models), a bottom panel (queue, log) and a
+//! status bar.
 use gpui_kit::*;
 use graft_core::{EngineApi, LocalEngine};
 use graft_tokens as tk;
@@ -30,6 +31,8 @@ mod display;
 mod docops;
 mod editor;
 mod file_dialog;
+mod folders;
+mod frame;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]
@@ -50,28 +53,30 @@ mod models;
 mod mounts;
 #[allow(dead_code)]
 mod notify;
+mod numeric;
 mod panels;
 #[allow(dead_code)]
 mod pick;
 mod plugins;
 #[allow(dead_code)]
-mod privacy;
+mod popup;
 #[allow(dead_code)]
 mod queue;
-#[allow(dead_code)]
 mod recipes;
+mod rows;
 mod rt;
 mod run_widget;
 mod runs;
 mod setup;
 mod shell;
-#[allow(dead_code)]
-mod sidebar;
+mod tab_store;
 mod theme_map;
 mod titlebar;
 mod unsaved;
 mod updates;
 mod widgets;
+mod workflows;
+mod workspace;
 
 #[cfg(feature = "dev")]
 pub use bridge::EngineBridge;
@@ -135,6 +140,7 @@ pub fn run_with(launch: Launch) {
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
+                engine.set_network(&graft_core::sources::NetworkSettings::load());
                 let media = engine
                     .config
                     .media
@@ -160,7 +166,8 @@ pub fn run_with(launch: Launch) {
             let (width, height) =
                 window_size.unwrap_or((tk::window::DEFAULT_WIDTH, tk::window::DEFAULT_HEIGHT));
             let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-            let options = WindowOptions {
+            #[allow(unused_mut)]
+            let mut options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
                 // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`, StartupWMClass=graft) maps it to the `graft` icon.
@@ -171,19 +178,29 @@ pub fn run_with(launch: Launch) {
                 }),
                 ..Default::default()
             };
+            // Windows: the menu row is the title bar (gpui-component's TitleBar draws the window controls).
+            #[cfg(target_os = "windows")]
+            {
+                options.titlebar = Some(TitlebarOptions {
+                    title: Some(about::PRODUCT.into()),
+                    ..gpui_kit::component::TitleBar::title_bar_options()
+                });
+                options.app_owns_titlebar_drag = true;
+            }
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let bridge = cx.new(|cx| Bridge::new(engine, events, cx));
                 cx.new(|cx| {
                     let mut shell = Shell::new(bridge, store, canvas, window, cx);
-                    if start_screen {
+                    // Documents already open in the engine (handed over from a headless session, or opened by an agent
+                    // before the window) get their tabs, then the workflows that were open last time.
+                    shell.graph_do(cx, |c, _| c.hold_notices());
+                    shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
+                    let restored = shell.restore_tabs(cx);
+                    if start_screen && restored == 0 {
                         shell.show_start_first(window, cx);
                     }
                     #[cfg(feature = "dev")]
                     at_launch.before_open(&mut shell, window, cx);
-                    // Documents already open in the engine (handed over from a headless session, or opened by an agent
-                    // before the window) get their tabs.
-                    shell.graph_do(cx, |c, _| c.hold_notices());
-                    shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     for path in open {
                         shell.open_any(path, cx);
                     }
