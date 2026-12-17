@@ -75,6 +75,11 @@ impl Shell {
         if sites.is_empty() {
             return false;
         }
+        // The Python setup dialog is open: one dialog at a time. The run is not started and nothing is asked;
+        // the question comes with the next Run, after setup is closed.
+        if self.setup.read(cx).is_open() {
+            return true;
+        }
         let title = if title.is_empty() {
             "This workflow".to_owned()
         } else {
@@ -352,6 +357,54 @@ mod tests {
                 "files.example.net:9000 (from variable UP_URL)".to_owned()
             ])
         );
+    }
+
+    /// Only one dialog shows: while the Python setup dialog is open, a Run from outside does not stack the
+    /// publishing question on top of it; the question comes with the next Run once setup is closed.
+    #[gpui_kit::test]
+    fn the_question_waits_while_the_python_setup_dialog_is_open(cx: &mut TestAppContext) {
+        let dir = Dir::new("setup");
+        let engine = LocalEngine::start(
+            Config {
+                data_dir: dir.0.join("data"),
+                outputs_dir: dir.0.join("out"),
+                ..Config::defaults()
+            },
+            true,
+        )
+        .unwrap();
+        let (shell, cx) = shell(&dir.0, engine, cx);
+        let path = dir.0.join("theirs.graft");
+        std::fs::write(
+            &path,
+            workflow(
+                "0193c6a8-0000-7000-8000-000000000005",
+                "https://api.example.com/upload",
+            ),
+        )
+        .unwrap();
+        shell.update(cx, |s, cx| {
+            s.graph_do(cx, |c, cx| {
+                c.open_workflow_path(path, cx);
+            })
+        });
+        cx.run_until_parked();
+        let setup = shell.read_with(cx, |s, _| s.setup.clone());
+        setup.update(cx, |s, cx| s.show(cx));
+        assert!(setup.read_with(cx, |s, _| s.is_open()));
+        let dialogs = |cx: &mut VisualTestContext| {
+            shell.read_with(cx, |s, cx| {
+                usize::from(s.publish_ask.is_some()) + usize::from(s.setup.read(cx).is_open())
+            })
+        };
+        // The run is held back (true) and the question is not opened on top of the setup dialog.
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert_eq!(dialogs(cx), 1, "setup and the question both open");
+        // Setup closed: the next Run asks.
+        setup.update(cx, |s, cx| s.close(cx));
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert_eq!(dialogs(cx), 1);
+        assert!(shell.read_with(cx, |s, _| s.publish_ask.is_some()));
     }
 
     /// What the rows editor saves: the rows text is the node's `fields` input as it was, and the wired values the
