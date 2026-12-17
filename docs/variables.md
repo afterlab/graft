@@ -6,17 +6,32 @@ and someone else's workflow gets nothing by naming a key it does not know the si
 
 ## Setting them
 
-Preferences > Variables lists them like a `.env` file: NAME, value, Secret on or off, and for a secret its
-"Only send to" sites. Paste or import a `.env` file to fill it. From the command line:
+Preferences > Variables lists them like a `.env` file: NAME, the value of a plain one, Secret on or off, and for a secret
+its "Only send to" sites, with whether it is set. Edit and Delete are on each row; the form under the list adds a new
+one or changes the one you picked with Edit.
+
+<p align="center">
+  <img src="images/variables-page.jpg" alt="Preferences on the page Variables: API_KEY, a secret only sent to api.example.com, and API_URL, a plain value, each with Edit and Delete, then the form to add or edit one and the .env import">
+</p>
+
+- A saved secret's value is never shown again. Editing it shows "Saved. Type to replace it.": leave the value empty to
+  keep it (and change only its sites), type a new one to replace it.
+- A secret needs at least one "Only send to" site before it can be saved.
+- **Paste .env** and **Import .env File…** read `NAME=value` lines. Plain names are saved as plain values. Names that
+  look like a key, token or password (`API_KEY`, `S3_SECRET_KEY`) become secrets for the sites typed in "Only send
+  to" in the form above; without a site they are left out and the page says which ones, so a key never lands in a
+  variable that can be sent anywhere. Nothing is shown or logged of the values.
+
+From the command line:
 
 ```sh
-graft vars set ISEKAI_URL https://isekai.example.com
-graft vars set ISEKAI_KEY --secret --send-to isekai.example.com    # the value is read from standard input
+graft vars set API_URL https://api.example.com
+graft vars set API_KEY --secret --send-to api.example.com    # the value is read from standard input
 graft vars list
-graft vars delete ISEKAI_KEY
+graft vars delete API_KEY
 ```
 
-A name is letters, digits and `_`, not starting with a digit (`ISEKAI_KEY`, `R2_SECRET_KEY`).
+A name is letters, digits and `_`, not starting with a digit (`API_KEY`, `R2_SECRET_KEY`).
 
 ## Plain and secret
 
@@ -27,9 +42,49 @@ A name is letters, digits and `_`, not starting with a digit (`ISEKAI_KEY`, `R2_
   [Upload to object storage](../crates/graft-std/docs/nodes/UploadObjectStorage.md): never a text, preview, save or
   prompt input. Its value is read at the moment a request is sent.
 
+## In a workflow
+
+The **Variable** node's Name field takes the NAME you type, or one picked from the list behind its caret, which says
+which names are secrets. A chip beside the name says "secret" or "plain", or "not saved: add" for a name nothing is stored
+under (a click opens Preferences > Variables with that name ready).
+
+<p align="center">
+  <img src="images/variable-picker.jpg" alt="A Variable node with the list of saved variables open under its Name field: API_KEY (secret) and API_URL">
+</p>
+
+The **fields** of an HTTP request are edited as rows, not as JSON: click the Fields row and the rows editor opens. Each row
+is a name, a value and a kind: Text, Yes / no (sent as true or false) or List (`a, b, c` is sent as a JSON list). A row can
+take its value from a wire instead of typing it: **Wired** makes it `{0}`, the node's first value input (the node adds that
+input for you). Rows are sent in order, before the file. The workflow file keeps the plain list it always had:
+`[{"name": "title", "value": "Sunset", "kind": "text"}]`.
+
+<p align="center">
+  <img src="images/fields-editor.jpg" alt="The rows editor of an HTTP request: the rows title, tags and isPublic with a Wired button, a kind and Remove on each, and Add field, Cancel and Save below">
+</p>
+
+The templates **Send a picture to an API** and **Upload to object storage** (Templates, group Publishing) are set up this
+way with the made-up names `API_URL`, `API_KEY`, `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`: add those
+variables with your own values and sites, and run.
+
+## A workflow from someone else
+
+A workflow you open from a file, a bundle or a picture's embedded workflow that this computer did not make or save, and that
+holds an HTTP request or an Upload to object storage node, asks once before its first run which sites it will contact: the
+host of each address, and for an address that comes from a Variable the variable's name. Run goes on and remembers the
+answer for that workflow (its id and those sites) in the data folder, so no later run, batch or picture asks again; Cancel
+sends nothing. It asks again only when the workflow later names a new site. A workflow you made, copied or saved on this
+computer never asks.
+
+<p align="center">
+  <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will send to the address in variable API_URL, with Cancel and Run">
+</p>
+
+This is separate from "Only send to": that decides where a secret may go whatever the workflow says; the question tells you
+where a workflow you did not write will send its pictures.
+
 ## Only send to
 
-Every secret names the sites it is for: a host (`isekai.example.com`), a host and port (`localhost:3000`) or an
+Every secret names the sites it is for: a host (`api.example.com`), a host and port (`localhost:3000`) or an
 address (its host is used). Graft refuses to send the secret anywhere else, before anything leaves the machine, and
 does not follow redirects for these requests. A secret without a site is never sent.
 
@@ -44,8 +99,9 @@ Graft never reads the system's own environment variables for this: a workflow fr
 
 ## When a variable is missing
 
-A Variable node whose name nothing is stored under stops the run with "ISEKAI_KEY is not set. Add it in
-Preferences > Variables." A secret marked Secret but without a saved value reads the same.
+A Variable node whose name nothing is stored under stops the run with "API_KEY is not set. Add it in
+Preferences > Variables." A secret marked Secret but without a saved value reads the same. The error in the Queue has a
+button, "Add API_KEY in Preferences…", that opens Preferences > Variables with that name already in the form.
 
 ## Known limits
 
