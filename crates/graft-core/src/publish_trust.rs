@@ -31,8 +31,10 @@ pub struct PublishTrust {
     path: PathBuf,
 }
 
-/// A site a workflow will contact: its address's host, or for an address that comes from a Variable the name.
-pub fn sites_of(doc: &GraphDoc) -> Vec<String> {
+/// A site a workflow will contact: its address's host. For an address that comes from a Variable node, the host
+/// of the variable's value when `plain` knows it (a plain variable that is set), else its name. A secret's value
+/// is never looked at.
+pub fn sites_of(doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let all = |sub: Option<&graft_graph::Subgraph>| -> Vec<(String, graft_graph::Node)> {
         match sub {
             None => doc
@@ -67,10 +69,13 @@ pub fn sites_of(doc: &GraphDoc) -> Vec<String> {
                 Some(Input::Link { from }) => match by_id.get(from.node.to_string().as_str()) {
                     Some(src) if src.ty.to_string().ends_with("/Variable") => {
                         match src.inputs.get(&graft_types::PortName::new("name")) {
-                            Some(Input::Const { value }) => format!(
-                                "the address in variable {}",
-                                value.as_str().unwrap_or("?").trim()
-                            ),
+                            Some(Input::Const { value }) => {
+                                let name = value.as_str().unwrap_or("?").trim();
+                                match plain(name).filter(|v| !v.trim().is_empty()) {
+                                    Some(v) => format!("{} (from variable {name})", host_of(&v)),
+                                    None => format!("the address in variable {name}"),
+                                }
+                            }
                             _ => "an address chosen while it runs".to_owned(),
                         }
                     }
@@ -137,7 +142,16 @@ impl PublishTrust {
         self.write(f);
     }
 
-    /// A workflow was made, copied, saved or run here: it never asks.
+    /// A workflow was saved here. One that came from outside stays someone else's until its sites are allowed:
+    /// saving it before its first run changes nothing about the question. Any other workflow is made here.
+    pub fn saved(&self, id: &str) {
+        if self.read().foreign.iter().any(|i| i == id) {
+            return;
+        }
+        self.made_here(id);
+    }
+
+    /// A workflow was made, copied or run here: it never asks.
     pub fn made_here(&self, id: &str) {
         let mut f = self.read();
         if f.local.iter().any(|i| i == id) {
@@ -151,8 +165,8 @@ impl PublishTrust {
 
     /// The sites to ask about before running `doc`: none for a workflow made here, one without such nodes,
     /// or one whose sites were all allowed already.
-    pub fn to_ask(&self, doc: &GraphDoc) -> Vec<String> {
-        let sites = sites_of(doc);
+    pub fn to_ask(&self, doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+        let sites = sites_of(doc, plain);
         if sites.is_empty() {
             return Vec::new();
         }
@@ -169,9 +183,13 @@ impl PublishTrust {
 
     /// Before a Run from the window: the sites to ask about. A workflow nobody opened from outside is made here, so
     /// it is remembered as such (a picture it makes and is opened from later never asks).
-    pub fn before_run(&self, doc: &GraphDoc) -> Vec<String> {
-        let ask = self.to_ask(doc);
-        if ask.is_empty() && !sites_of(doc).is_empty() {
+    pub fn before_run(
+        &self,
+        doc: &GraphDoc,
+        plain: &dyn Fn(&str) -> Option<String>,
+    ) -> Vec<String> {
+        let ask = self.to_ask(doc, plain);
+        if ask.is_empty() && !sites_of(doc, plain).is_empty() {
             let f = self.read();
             if !f.foreign.contains(&doc.id) {
                 self.made_here(&doc.id);
@@ -181,12 +199,12 @@ impl PublishTrust {
     }
 
     /// The owner said Run: these sites of this workflow are allowed from now on.
-    pub fn allow(&self, doc: &GraphDoc) {
+    pub fn allow(&self, doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) {
         let mut f = self.read();
         f.allowed
             .entry(doc.id.clone())
             .or_default()
-            .extend(sites_of(doc));
+            .extend(sites_of(doc, plain));
         self.write(f);
     }
 }
@@ -207,6 +225,10 @@ mod tests {
         GraphDoc::from_json(&text.to_string()).expect("a graph")
     }
 
+    fn none(_: &str) -> Option<String> {
+        None
+    }
+
     fn trust(tag: &str) -> PublishTrust {
         let dir = std::env::temp_dir().join(format!("graft-trust-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -218,7 +240,7 @@ mod tests {
         let t = trust("foreign");
         let d = doc("wf-1", "https://api.example.com/up");
         t.opened(&d.id);
-        let ask = t.to_ask(&d);
+        let ask = t.to_ask(&d, &none);
         assert_eq!(
             ask,
             vec![
@@ -226,14 +248,17 @@ mod tests {
                 "the address in variable API_URL".to_owned()
             ]
         );
-        t.allow(&d);
-        assert!(t.to_ask(&d).is_empty(), "asked twice");
+        t.allow(&d, &none);
+        assert!(t.to_ask(&d, &none).is_empty(), "asked twice");
         // Opened again (a picture, a batch, a later run): still allowed.
         t.opened(&d.id);
-        assert!(t.to_ask(&d).is_empty());
+        assert!(t.to_ask(&d, &none).is_empty());
         // Another address: asks again, for that one only.
         let changed = doc("wf-1", "https://other.example.org/up");
-        assert_eq!(t.to_ask(&changed), vec!["other.example.org".to_owned()]);
+        assert_eq!(
+            t.to_ask(&changed, &none),
+            vec!["other.example.org".to_owned()]
+        );
     }
 
     #[test]
@@ -242,19 +267,64 @@ mod tests {
         let d = doc("wf-2", "https://api.example.com/up");
         t.made_here(&d.id);
         t.opened(&d.id);
-        assert!(t.to_ask(&d).is_empty());
+        assert!(t.to_ask(&d, &none).is_empty());
         // Unknown to this machine and never opened from outside (made here this session): nothing to ask.
-        assert!(t.to_ask(&doc("wf-3", "https://api.example.com")).is_empty());
+        assert!(
+            t.to_ask(&doc("wf-3", "https://api.example.com"), &none)
+                .is_empty()
+        );
     }
 
     #[test]
-    fn saving_a_foreign_workflow_here_makes_it_local() {
+    fn a_foreign_workflow_saved_before_its_first_run_still_asks() {
         let t = trust("saved");
         let d = doc("wf-4", "https://api.example.com/up");
         t.opened(&d.id);
-        assert!(!t.to_ask(&d).is_empty());
-        t.made_here(&d.id);
-        assert!(t.to_ask(&d).is_empty());
+        // Saved here (even more than once) before it ever ran: still someone else's.
+        t.saved(&d.id);
+        t.saved(&d.id);
+        assert!(!t.to_ask(&d, &none).is_empty());
+        assert!(!t.before_run(&d, &none).is_empty());
+        t.allow(&d, &none);
+        t.saved(&d.id);
+        assert!(t.before_run(&d, &none).is_empty(), "asked twice");
+        // A workflow this machine never saw from outside is made here by saving.
+        let own = doc("wf-5", "https://api.example.com/up");
+        t.saved(&own.id);
+        t.opened(&own.id);
+        assert!(t.to_ask(&own, &none).is_empty());
+    }
+
+    #[test]
+    fn the_question_names_the_host_of_a_set_address_variable() {
+        let t = trust("host");
+        let d = doc("wf-6", "https://api.example.com/up");
+        t.opened(&d.id);
+        let set = |n: &str| {
+            (n == "API_URL").then(|| "https://files.example.net:9000/media?x=1".to_owned())
+        };
+        let ask = t.to_ask(&d, &set);
+        assert_eq!(
+            ask,
+            vec![
+                "api.example.com".to_owned(),
+                "files.example.net:9000 (from variable API_URL)".to_owned()
+            ]
+        );
+        // Not set (or secret, never read): the name.
+        let empty = |_: &str| Some(String::new());
+        assert!(
+            t.to_ask(&d, &empty)
+                .contains(&"the address in variable API_URL".to_owned())
+        );
+        // The answer is remembered by host: another host behind the same name asks again.
+        t.allow(&d, &set);
+        assert!(t.to_ask(&d, &set).is_empty());
+        let moved = |_: &str| Some("https://evil.example.org".to_owned());
+        assert_eq!(
+            t.to_ask(&d, &moved),
+            vec!["evil.example.org (from variable API_URL)".to_owned()]
+        );
     }
 
     #[test]
@@ -262,6 +332,6 @@ mod tests {
         let t = trust("none");
         let d = GraphDoc::new("plain");
         t.opened(&d.id);
-        assert!(t.to_ask(&d).is_empty());
+        assert!(t.to_ask(&d, &none).is_empty());
     }
 }
