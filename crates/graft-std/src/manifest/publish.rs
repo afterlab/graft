@@ -109,9 +109,13 @@ pub(crate) fn nodes() -> Vec<Value> {
             text(
                 "auth_header",
                 "",
-                json!({"label": "Header name", "description": "For sign-in header: X-API-Key."}),
+                json!({"label": "Header name", "advanced": true, "description": "For sign-in header: X-API-Key."}),
             ),
-            text("user", "", json!({"description": "For sign-in basic."})),
+            text(
+                "user",
+                "",
+                json!({"advanced": true, "description": "For sign-in basic."}),
+            ),
             with(
                 input("file", "File<*/*>"),
                 json!({"optional": true, "description": "The file to send (a list sends one request per file, in order)."}),
@@ -119,7 +123,7 @@ pub(crate) fn nodes() -> Vec<Value> {
             text(
                 "file_field",
                 "file",
-                json!({"label": "File field", "description": "The form field the file goes in."}),
+                json!({"label": "File field", "advanced": true, "description": "The form field the file goes in."}),
             ),
             text(
                 "fields",

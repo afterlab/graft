@@ -4,11 +4,13 @@
 //! effects ledger or any file of the data folder. The ledger skips an upload that already succeeded; a Secret
 //! output cannot be wired into a text input.
 
-mod support;
 #[path = "support/pictures.rs"]
 mod pictures;
+mod support;
 
-use graft_compile::{CompileOptions, InputDir, JsonSeedState, ModelResolver, ResolvedModel, Targets, compile};
+use graft_compile::{
+    CompileOptions, InputDir, JsonSeedState, ModelResolver, ResolvedModel, Targets, compile,
+};
 use graft_engine::*;
 use graft_graph::{GraphDoc, ModelTypes};
 use graft_publish::MemoryVariables;
@@ -79,9 +81,16 @@ impl Engine {
             cache: text("worker"),
             outputs: text("outputs"),
         });
-        let envs = Arc::new(EnvManager::new(UvLocator { explicit: None }, dir.to_path_buf()));
+        let envs = Arc::new(EnvManager::new(
+            UvLocator { explicit: None },
+            dir.to_path_buf(),
+        ));
         let registry = Arc::new(
-            NodeRegistry::load(vec![graft_std::std_manifest(), graft_std::flow_manifest()], &[]).unwrap(),
+            NodeRegistry::load(
+                vec![graft_std::std_manifest(), graft_std::flow_manifest()],
+                &[],
+            )
+            .unwrap(),
         );
         let rt = Runtime::new(
             RuntimeConfig::new(dir, dir.join("outputs")),
@@ -92,7 +101,12 @@ impl Engine {
         rt.set_rust_nodes(graft_publish::node);
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
-        Self { rt, registry, seeds, dir: dir.to_path_buf() }
+        Self {
+            rt,
+            registry,
+            seeds,
+            dir: dir.to_path_buf(),
+        }
     }
 
     fn plan(&self, doc: &GraphDoc) -> Result<graft_compile::Plan, graft_graph::Diagnostics> {
@@ -103,7 +117,7 @@ impl Engine {
             targets: Targets::AllOutputs,
             inputs: BTreeMap::new(),
             set: Vec::new(),
-            seeds: &*self.seeds,
+            seeds: &self.seeds,
             run_index: 0,
             models: &NoModels,
             files: &files,
@@ -146,7 +160,10 @@ fn files_holding(dir: &Path, needle: &str, found: &mut Vec<String>) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_secret_reaches_the_server_and_nothing_else() {
     let server = Server::start(|req, _| match req.path.as_str() {
-        "/api/comfyui/upload" => Reply::json(201, r#"{"deviationId": "dv_77", "status": "review", "message": "Uploaded"}"#),
+        "/api/comfyui/upload" => Reply::json(
+            201,
+            r#"{"deviationId": "dv_77", "status": "review", "message": "Uploaded"}"#,
+        ),
         // A server that puts the key it was given into its error.
         _ => Reply::json(401, &format!(r#"{{"error": "invalid API key {KEY}"}}"#)),
     });
@@ -168,22 +185,43 @@ async fn a_secret_reaches_the_server_and_nothing_else() {
     assert!(ok.error.is_none(), "{:?}", ok.error);
     assert_eq!(server.count(), 1);
     let req = &server.requests()[0];
-    assert_eq!(req.header("authorization"), Some(format!("Bearer {KEY}").as_str()));
-    assert!(pictures::contains(&req.body, "name=\"tags\"\r\n\r\n[\"sea\",\"dusk\"]"));
-    assert!(!pictures::contains(&req.body, "PROMPT-MARK"), "the picture went with its metadata");
-    let shown = ok.outputs.iter().find_map(|o| o.text.clone()).unwrap_or_default();
+    assert_eq!(
+        req.header("authorization"),
+        Some(format!("Bearer {KEY}").as_str())
+    );
+    assert!(pictures::contains(
+        &req.body,
+        "name=\"tags\"\r\n\r\n[\"sea\",\"dusk\"]"
+    ));
+    assert!(
+        !pictures::contains(&req.body, "PROMPT-MARK"),
+        "the picture went with its metadata"
+    );
+    let shown = ok
+        .outputs
+        .iter()
+        .find_map(|o| o.text.clone())
+        .unwrap_or_default();
     assert_eq!(shown, "dv_77");
 
     // Run 2: the same upload again is skipped by the effects ledger.
     let again = engine.run(&graph).await;
     assert!(again.error.is_none(), "{:?}", again.error);
-    assert_eq!(server.count(), 1, "the ledger did not skip an upload that already succeeded");
+    assert_eq!(
+        server.count(),
+        1,
+        "the ledger did not skip an upload that already succeeded"
+    );
     assert_eq!(engine.rt.ledger().len(), 1);
 
     // Run 3: a refused upload stops the run with the server's message, the key replaced by its name.
     let refused = engine.run(&upload_graph("/api/echo")).await;
     let err = refused.error.clone().expect("the run fails");
-    assert!(err.message.contains("answered 401") && err.message.contains("[ISEKAI_KEY]"), "{}", err.message);
+    assert!(
+        err.message.contains("answered 401") && err.message.contains("[ISEKAI_KEY]"),
+        "{}",
+        err.message
+    );
     assert_eq!(server.count(), 2);
 
     // Nothing but the server saw the key.
@@ -194,7 +232,17 @@ async fn a_secret_reaches_the_server_and_nothing_else() {
             seen.push(serde_json::to_string(&m).unwrap());
         }
     }
-    seen.push(serde_json::to_string(&engine.rt.ledger().iter().map(|e| (&e.key, &e.outputs)).collect::<Vec<_>>()).unwrap());
+    seen.push(
+        serde_json::to_string(
+            &engine
+                .rt
+                .ledger()
+                .iter()
+                .map(|e| (&e.key, &e.outputs))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap(),
+    );
     let mut n_events = 0;
     while let Ok(ev) = events.try_recv() {
         seen.push(format!("{ev:?}"));
@@ -231,7 +279,10 @@ fn a_secret_output_does_not_fit_a_text_input() {
             "n_dst": {"type": dst, "inputs": {port: {"from": "n_key:secret"}}},
             "n_end": {"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": format!("n_dst:{out}")}}},
         }));
-        let diags = engine.plan(&graph).err().unwrap_or_else(|| panic!("{dst}.{port} took a Secret"));
+        let diags = engine
+            .plan(&graph)
+            .err()
+            .unwrap_or_else(|| panic!("{dst}.{port} took a Secret"));
         let text = format!("{diags:?}");
         assert!(text.contains("graft.secret"), "{dst}: {text}");
     }

@@ -9,10 +9,10 @@ Sends one request to a web API: a file as a form (one request per file, in order
 - **method** (`String`, default "POST"): GET, POST, PUT, PATCH or DELETE.
 - **Sign-in** (`String`, default "none"): none; bearer: Authorization: Bearer <key>; header: the key in the header named below; basic: user and password.
 - **Key** (`Opaque<graft.secret>`, optional): The key or password the sign-in sends: a Variable's Secret. Graft refuses, before anything is sent, to send it to a site its "Only send to" does not name.
-- **Header name** (`String`, default ""): For sign-in header: X-API-Key.
-- **user** (`String`, default ""): For sign-in basic.
+- **Header name** (`String`, default "", advanced): For sign-in header: X-API-Key.
+- **user** (`String`, default "", advanced): For sign-in basic.
 - **file** (`File<*/*>`, optional): The file to send (a list sends one request per file, in order).
-- **File field** (`String`, default "file"): The form field the file goes in.
+- **File field** (`String`, default "file", advanced): The form field the file goes in.
 - **fields** (`String`, default "[]"): The rows: `[{"name": "title", "value": "Sunset", "kind": "text"}]`. kind text, yes-no (true / false) or list ("a, b, c" becomes ["a","b","c"]). A value {0} takes the wired value 0.
 - **values** (`String`): Wired values for the rows: {0}, {1} … The "Add value" row under the last one adds another (a click, a wire dropped on it, or Alt+A with the node selected); the x on a row takes it out and the ones below move up.
 - **body** (`String`, default "form"): form: the rows and the file as a multipart form; json: the template, or an object of the rows; text: the template; none.

@@ -410,7 +410,7 @@ pub fn send(req: &Request<'_>, env: &Env<'_>) -> Result<Outcome, Stop> {
                         &hidden,
                     ))
                 })
-                .and_then(|r| Ok(agent.run(r))),
+                .map(|r| agent.run(r)),
             Body::Bytes(bytes) => b
                 .body(bytes.as_slice())
                 .map_err(|e| {
@@ -419,7 +419,7 @@ pub fn send(req: &Request<'_>, env: &Env<'_>) -> Result<Outcome, Stop> {
                         &hidden,
                     ))
                 })
-                .and_then(|r| Ok(agent.run(r))),
+                .map(|r| agent.run(r)),
             Body::File(path) => {
                 let f = std::fs::File::open(path).map_err(|e| refuse(e.to_string()))?;
                 b.body(f)
@@ -429,7 +429,7 @@ pub fn send(req: &Request<'_>, env: &Env<'_>) -> Result<Outcome, Stop> {
                             &hidden,
                         ))
                     })
-                    .and_then(|r| Ok(agent.run(r)))
+                    .map(|r| agent.run(r))
             }
         }?;
         match sent {

@@ -1,9 +1,9 @@
 //! Upload to object storage against a local stand-in for S3 that checks every request's AWS Signature V4 the
 //! way a real service does: path-style addresses, the payload hash, no ACL header, numbered names, errors.
 
-mod support;
 #[path = "support/pictures.rs"]
 mod pictures;
+mod support;
 
 use graft_publish::{MemoryVariables, s3, sigv4, strip};
 use graft_std::{BankSource, NodeError, RValue, RustCtx};
@@ -42,7 +42,12 @@ fn bad_signature(req: &Seen) -> Option<String> {
             headers: &headers,
             payload_sha256: req.header("x-amz-content-sha256")?,
         },
-        &sigv4::Credentials { access_key: ACCESS, secret_key: SECRET, region: parts[2], service: "s3" },
+        &sigv4::Credentials {
+            access_key: ACCESS,
+            secret_key: SECRET,
+            region: parts[2],
+            service: "s3",
+        },
         date,
     );
     (expected != auth).then(|| "SignatureDoesNotMatch".into())
@@ -52,7 +57,9 @@ fn s3_error(status: u16, code: &str) -> Reply {
     Reply::new(
         status,
         "application/xml",
-        format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>{code}</Code><Message>{code} message</Message></Error>"),
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>{code}</Code><Message>{code} message</Message></Error>"
+        ),
     )
 }
 
@@ -75,7 +82,8 @@ fn fake_s3(store: Store, fail_first_puts: usize) -> Server {
                 false => Reply::new(404, "application/xml", Vec::new()),
             },
             "PUT" => {
-                if sigv4::sha256_hex(&req.body) != req.header("x-amz-content-sha256").unwrap_or("") {
+                if sigv4::sha256_hex(&req.body) != req.header("x-amz-content-sha256").unwrap_or("")
+                {
                     return s3_error(400, "XAmzContentSHA256Mismatch");
                 }
                 let mut f = failed.lock().unwrap();
@@ -98,7 +106,8 @@ struct Run {
 
 impl Run {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("graft-publish-s3-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("graft-publish-s3-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let vars = MemoryVariables::default();
@@ -110,12 +119,17 @@ impl Run {
     fn file(&self, name: &str, bytes: &[u8]) -> ConstValue {
         let p = self.dir.join(name);
         std::fs::write(&p, bytes).unwrap();
-        ConstValue::File(FileRef { path: p.to_string_lossy().into_owned(), sha256: None })
+        ConstValue::File(FileRef {
+            path: p.to_string_lossy().into_owned(),
+            sha256: None,
+        })
     }
 
     fn run(&self, inputs: &[(&str, ConstValue)]) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-        let map: BTreeMap<PortName, RValue> =
-            inputs.iter().map(|(k, v)| (PortName::new(k), RValue::from_const(v))).collect();
+        let map: BTreeMap<PortName, RValue> = inputs
+            .iter()
+            .map(|(k, v)| (PortName::new(k), RValue::from_const(v)))
+            .collect();
         let banks = BankSource::empty();
         let cancelled = || false;
         let ctx = RustCtx::new("n_upload", &banks, &cancelled);
@@ -154,19 +168,45 @@ fn uploads_signed_path_style_without_acl_and_metadata() {
     let png = pictures::png();
     let file = run.file("Leuchtturm 灯台 01.png", &png);
     let o = run.run(&base(&server, file)).unwrap();
-    let key = s3::object_name("{date}/{filename}", std::path::Path::new("Leuchtturm 灯台 01.png"), s3::now()).unwrap();
+    let key = s3::object_name(
+        "{date}/{filename}",
+        std::path::Path::new("Leuchtturm 灯台 01.png"),
+        s3::now(),
+    )
+    .unwrap();
     assert_eq!(out(&o, "key"), key);
-    let stored = store.lock().unwrap().get(&sigv4::uri_encode(&key, true)).cloned().expect("stored under its encoded name");
-    assert_eq!(stored, strip::strip(&png).unwrap().unwrap(), "the picture went without its metadata");
-    assert_eq!(out(&o, "address"), format!("{}/media/{}", server.url(), sigv4::uri_encode(&key, true)));
+    let stored = store
+        .lock()
+        .unwrap()
+        .get(&sigv4::uri_encode(&key, true))
+        .cloned()
+        .expect("stored under its encoded name");
+    assert_eq!(
+        stored,
+        strip::strip(&png).unwrap().unwrap(),
+        "the picture went without its metadata"
+    );
+    assert_eq!(
+        out(&o, "address"),
+        format!("{}/media/{}", server.url(), sigv4::uri_encode(&key, true))
+    );
     let reqs = server.requests();
     let put = reqs.iter().find(|r| r.method == "PUT").unwrap();
     assert_eq!(put.header("content-type"), Some("image/png"));
     assert!(put.header("x-amz-acl").is_none());
-    assert_eq!(put.header("content-length"), Some(stored.len().to_string().as_str()));
+    assert_eq!(
+        put.header("content-length"),
+        Some(stored.len().to_string().as_str())
+    );
     // A public address names the object there.
     let o = run
-        .run(&[base(&server, run.file("b.png", &png)), vec![("public_url", s("https://pub.example.com/"))]].concat())
+        .run(
+            &[
+                base(&server, run.file("b.png", &png)),
+                vec![("public_url", s("https://pub.example.com/"))],
+            ]
+            .concat(),
+        )
         .unwrap();
     assert!(out(&o, "address").starts_with("https://pub.example.com/"));
 }
@@ -179,18 +219,43 @@ fn a_taken_name_gets_a_number_unless_replacing() {
     let inputs = |replace: bool| {
         [
             base(&server, run.file("a.mp4", b"\x00\x00\x00\x18ftypmp42 clip")),
-            vec![("name", s("clips/{filename}")), ("replace", ConstValue::Bool(replace))],
+            vec![
+                ("name", s("clips/{filename}")),
+                ("replace", ConstValue::Bool(replace)),
+            ],
         ]
         .concat()
     };
     assert_eq!(out(&run.run(&inputs(false)).unwrap(), "key"), "clips/a.mp4");
-    assert_eq!(out(&run.run(&inputs(false)).unwrap(), "key"), "clips/a-2.mp4");
-    assert_eq!(out(&run.run(&inputs(false)).unwrap(), "key"), "clips/a-3.mp4");
-    let heads = server.requests().iter().filter(|r| r.method == "HEAD").count();
+    assert_eq!(
+        out(&run.run(&inputs(false)).unwrap(), "key"),
+        "clips/a-2.mp4"
+    );
+    assert_eq!(
+        out(&run.run(&inputs(false)).unwrap(), "key"),
+        "clips/a-3.mp4"
+    );
+    let heads = server
+        .requests()
+        .iter()
+        .filter(|r| r.method == "HEAD")
+        .count();
     assert_eq!(out(&run.run(&inputs(true)).unwrap(), "key"), "clips/a.mp4");
-    assert_eq!(server.requests().iter().filter(|r| r.method == "HEAD").count(), heads, "replace checks nothing");
+    assert_eq!(
+        server
+            .requests()
+            .iter()
+            .filter(|r| r.method == "HEAD")
+            .count(),
+        heads,
+        "replace checks nothing"
+    );
     assert_eq!(store.lock().unwrap().len(), 3);
-    let put = server.requests().into_iter().rfind(|r| r.method == "PUT").unwrap();
+    let put = server
+        .requests()
+        .into_iter()
+        .rfind(|r| r.method == "PUT")
+        .unwrap();
     assert_eq!(put.header("content-type"), Some("video/mp4"));
     assert_eq!(put.body, b"\x00\x00\x00\x18ftypmp42 clip");
 }
@@ -199,21 +264,45 @@ fn a_taken_name_gets_a_number_unless_replacing() {
 fn wrong_keys_and_missing_buckets_are_named_without_secrets() {
     let server = fake_s3(Arc::default(), 0);
     let run = Run::new("errors");
-    run.vars.set_secret("S3_SECRET", "not-the-secret-key-at-all", &["127.0.0.1"]);
-    let inputs = [base(&server, run.file("a.png", &pictures::png())), vec![("replace", ConstValue::Bool(true))]].concat();
+    run.vars
+        .set_secret("S3_SECRET", "not-the-secret-key-at-all", &["127.0.0.1"]);
+    let inputs = [
+        base(&server, run.file("a.png", &pictures::png())),
+        vec![("replace", ConstValue::Bool(true))],
+    ]
+    .concat();
     let err = run.run(&inputs).unwrap_err().to_string();
-    assert!(err.contains("403") && err.contains("SignatureDoesNotMatch"), "{err}");
-    assert!(!err.contains("not-the-secret-key-at-all") && !err.contains(ACCESS), "{err}");
+    assert!(
+        err.contains("403") && err.contains("SignatureDoesNotMatch"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("not-the-secret-key-at-all") && !err.contains(ACCESS),
+        "{err}"
+    );
     // Without replace the check of the name fails first, as clearly.
-    let err = run.run(&base(&server, run.file("a.png", &pictures::png()))).unwrap_err().to_string();
-    assert!(err.contains("403") && err.contains("access denied"), "{err}");
+    let err = run
+        .run(&base(&server, run.file("a.png", &pictures::png())))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("403") && err.contains("access denied"),
+        "{err}"
+    );
 
     run.vars.set_secret("S3_SECRET", SECRET, &["127.0.0.1"]);
-    let mut inputs = [base(&server, run.file("a.png", &pictures::png())), vec![("replace", ConstValue::Bool(true))]].concat();
+    let mut inputs = [
+        base(&server, run.file("a.png", &pictures::png())),
+        vec![("replace", ConstValue::Bool(true))],
+    ]
+    .concat();
     inputs.retain(|(k, _)| *k != "bucket");
     inputs.push(("bucket", s("nothere")));
     let err = run.run(&inputs).unwrap_err().to_string();
-    assert!(err.contains("NoSuchBucket") && err.contains("bucket name"), "{err}");
+    assert!(
+        err.contains("NoSuchBucket") && err.contains("bucket name"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -221,8 +310,20 @@ fn a_server_error_is_tried_again_with_the_same_name_and_bytes() {
     let store: Store = Arc::default();
     let server = fake_s3(store.clone(), 1);
     let run = Run::new("retry");
-    let o = run.run(&[base(&server, run.file("a.png", &pictures::png())), vec![("replace", ConstValue::Bool(true))]].concat()).unwrap();
-    let puts: Vec<Seen> = server.requests().into_iter().filter(|r| r.method == "PUT").collect();
+    let o = run
+        .run(
+            &[
+                base(&server, run.file("a.png", &pictures::png())),
+                vec![("replace", ConstValue::Bool(true))],
+            ]
+            .concat(),
+        )
+        .unwrap();
+    let puts: Vec<Seen> = server
+        .requests()
+        .into_iter()
+        .filter(|r| r.method == "PUT")
+        .collect();
     assert_eq!(puts.len(), 2);
     assert_eq!(puts[0].path, puts[1].path);
     assert_eq!(puts[0].body, puts[1].body);
@@ -234,13 +335,26 @@ fn a_server_error_is_tried_again_with_the_same_name_and_bytes() {
 fn keys_for_another_site_are_refused_before_any_request() {
     let server = fake_s3(Arc::default(), 0);
     let run = Run::new("site");
-    run.vars.set_secret("S3_SECRET", SECRET, &["account.r2.cloudflarestorage.com"]);
-    let err = run.run(&base(&server, run.file("a.png", &pictures::png()))).unwrap_err().to_string();
-    assert!(err.contains("S3_SECRET may only be sent to account.r2.cloudflarestorage.com"), "{err}");
+    run.vars
+        .set_secret("S3_SECRET", SECRET, &["account.r2.cloudflarestorage.com"]);
+    let err = run
+        .run(&base(&server, run.file("a.png", &pictures::png())))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("S3_SECRET may only be sent to account.r2.cloudflarestorage.com"),
+        "{err}"
+    );
     assert_eq!(server.count(), 0);
     // A plain variable is no key.
     run.vars.set_plain("S3_SECRET", SECRET);
-    let err = run.run(&base(&server, run.file("a.png", &pictures::png()))).unwrap_err().to_string();
-    assert!(err.contains("not a secret") && !err.contains(SECRET), "{err}");
+    let err = run
+        .run(&base(&server, run.file("a.png", &pictures::png())))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("not a secret") && !err.contains(SECRET),
+        "{err}"
+    );
     assert_eq!(server.count(), 0);
 }

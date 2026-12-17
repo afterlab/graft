@@ -7,7 +7,10 @@ use graft_publish::strip;
 use pictures::*;
 
 fn check(original: &[u8], kind: strip::Picture) {
-    assert!(contains(original, "PROMPT-MARK"), "the fixture carries the prompt");
+    assert!(
+        contains(original, "PROMPT-MARK"),
+        "the fixture carries the prompt"
+    );
     assert_eq!(strip::sniff(original), Some(kind));
     let stripped = strip::strip(original).unwrap().unwrap();
     for m in MARKS {
