@@ -70,10 +70,11 @@ variables with your own values and sites, and run.
 
 A workflow you open from a file, a bundle or a picture's embedded workflow that this computer did not make or save, and that
 holds an HTTP request or an Upload to object storage node, asks once before its first run which sites it will contact: the
-host of each address, and for an address that comes from a Variable the variable's name. Run goes on and remembers the
+host of each address; for an address that comes from a Variable node, the host of that variable's value when it is a plain variable that is set (`files.example.net (from variable API_URL)`), else the variable's name. Run goes on and remembers the
 answer for that workflow (its id and those sites) in the data folder, so no later run, batch or picture asks again; Cancel
-sends nothing. It asks again only when the workflow later names a new site. A workflow you made, copied or saved on this
-computer never asks.
+sends nothing. It asks again only when the workflow later names a new site (or a variable's address now points to another host).
+Saving a workflow from outside on this computer before its first run does not make it yours: it still asks until you
+have said Run. A workflow you made or copied here never asks.
 
 <p align="center">
   <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will send to the address in variable API_URL, with Cancel and Run">
