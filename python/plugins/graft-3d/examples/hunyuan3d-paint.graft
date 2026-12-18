@@ -54,7 +54,7 @@
           "from": "n_image:mask"
         },
         "mask_is": {
-          "value": "background"
+          "value": "object"
         }
       }
     },
@@ -155,7 +155,7 @@
           "from": "n_image:mask"
         },
         "mask_is": {
-          "value": "background"
+          "value": "object"
         },
         "seed": {
           "value": {
