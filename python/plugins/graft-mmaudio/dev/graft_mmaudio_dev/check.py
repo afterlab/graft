@@ -91,13 +91,31 @@ def run(tmp: Path) -> None:
     cx, sx = pl.clip_input(fr, 4.0, clip_seq), pl.sync_input(fr, 4.0, clip_seq)
     check(tuple(cx.shape) == (20, 3, 384, 384) and tuple(sx.shape) == (62, 3, 224, 224), "frame preparation shapes (20 CLIP frames, 62 sync frames)")
     check(float(sx.min()) >= -1.0 and float(sx.max()) <= 1.0 and bool(torch.isfinite(cx).all()), "frame values in range")
+    # the reference's Resize(224) and CenterCrop(224): long side int(224 * long / short), crop offset rounded half to even
+    check(pl.sync_size(352, 640) == (224, 407) and pl.sync_crop(224, 407) == (0, 92), "640 x 352: resized to 407 x 224, cropped from column 92")
+    check(pl.sync_size(640, 352) == (407, 224) and pl.sync_crop(407, 224) == (92, 0), "352 x 640 (portrait): cropped from row 92")
+    check(pl.sync_size(1080, 1920) == (224, 398) and pl.sync_crop(224, 398) == (0, 87) and pl.sync_size(500, 500) == (224, 224), "1920 x 1080 and square sizes")
+    # 8-bit frames as the reference reads them: resized pixels stay on the 1/255 grid
+    g8 = (sx * 0.5 + 0.5) * 255.0
+    check(float((g8 - g8.round()).abs().max()) < 1e-3 and tuple(pl.sync_input(frames(10, 352, 640), 4.0, clip_seq).shape) == (62, 3, 224, 224),
+          "Synchformer frames are resized as 8-bit pictures")
     # the reference's read_frames: for each output time the first source frame at or after it
     check(pl.pick_frames(torch.arange(10.0).view(10, 1, 1, 1), 4.0, 8.0, 6).flatten().tolist() == [0, 1, 1, 2, 2, 3], "frames picked by time (8 per second from 4 fps)")
-    p25 = pl.pick_frames(torch.arange(121.0).view(121, 1, 1, 1), 24.0, 25.0, 126).flatten().tolist()
-    want = [min(120, -(-k * 24 // 25)) for k in range(126)]  # ceil(k * 24 / 25) in integers
-    check(p25 == want and p25[:3] == [0, 1, 2] and p25[25] == 24 and p25[-1] == 120, "25 per second from a 24 fps clip: first frame at or after each time")
-    check(pl.pick_frames(torch.arange(8.0).view(8, 1, 1, 1), 1.0, 25.0, 30).flatten().tolist() == [0] + [1] * 25 + [2] * 4,
-          "stills at 1 fps: a still shows from its own time on")
+    def read_frames(n: int, fps: float, rate: float) -> list[int]:
+        """The reference's loop (mmaudio/data/av_utils.py read_frames) over frames at j / fps s: the next time grows by 1 / rate."""
+        out, nxt = [], 0.0
+        for j in range(n):
+            while j / fps >= nxt:
+                out.append(j)
+                nxt += 1 / rate
+        return out
+
+    ref25 = read_frames(121, 24.0, 25.0)
+    p25 = pl.pick_indices(121, 24.0, 25.0, 126)
+    check(p25[: len(ref25)] == ref25 and p25[24:26] == [24, 25] and p25[-1] == 120,
+          "25 per second from a 24 fps clip: as the reference reads it (at 1 s its summed time lands past frame 24, so frame 25)")
+    check(pl.pick_indices(8, 1.0, 25.0, 30) == read_frames(8, 1.0, 25.0)[:30] and pl.pick_indices(8, 1.0, 8.0, 64) == read_frames(8, 1.0, 8.0)[:57] + [7] * 7,
+          "stills at 1 fps: the frames the reference takes, and the last still past the end")
 
     # tiny flow transformers: both layouts through detect, build, load and a seeded sample
     for mode, v2 in (("16k", False), ("44k", True)):

@@ -15,8 +15,8 @@ could not finish. [Models](docs/models.md) lists what works out of the box.
 ### Known limits
 
 - **MMAudio, 16 kHz model:** on a slideshow of still pictures it gives about 4 seconds of sound and then silence
-  (the model's own answer to stills; footage with movement fills the whole clip). The shipped example now uses the 44.1 kHz
-  model, which fills all 8 seconds. MMAudio's sound is mono.
+  (the model's own answer to stills; footage with movement fills the whole clip). The shipped example and template sound a
+  moving clip of a barking dog with the 44.1 kHz model. MMAudio's sound is mono.
 - **Not for commercial use:** YuE2 and MMAudio (CC BY-NC 4.0), and the CLIP file MMAudio needs (research use only). ACE Music
   V1 Flash, Stable Audio 3 and MiniMax Music 3 have community licences with their own conditions. See
   [Models](docs/models.md#audio).
