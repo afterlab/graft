@@ -3853,7 +3853,7 @@ dependencies = [
 
 [[package]]
 name = "graft-publish"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 dependencies = [
  "graft-compile",
  "graft-engine",
