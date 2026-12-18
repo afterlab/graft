@@ -75,7 +75,7 @@ The same steps make a sound: the Templates list also has speech, music, stem sep
 **Kokoro text to speech** or **ACE-Step 1.5 song**). The result appears in the Save node and in **Outputs** with a waveform, and play, time and
 loop are on the bottom row of the viewer.
 
-A 3D model works the same way: pick an image-to-3D template, such as **TRELLIS.2 photo to textured 3D model**,<!-- N2: confirm after card run --> and turn the result in
+A 3D model works the same way: pick an image-to-3D template, such as **TRELLIS.2 photo to textured 3D model**, and turn the result in
 **Outputs** with the mouse.
 
 When a workflow needs a model you do not have, the node says which one in its field, the Models button in the status bar shows how
