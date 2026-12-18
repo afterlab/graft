@@ -94,7 +94,7 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     description="Load the Qwen3-VL-4B text encoder of FLUX 3 (bf16, fp8 or int8 safetensors, or GGUF). Only the 32 layers the "
                 "conditioning reads are built; the vision tower and lm_head are never loaded.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen3vl_4b")),
         In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
@@ -338,8 +338,8 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
                 "upsampler node; mmproj is its GGUF vision file, needed to upsample edits from reference pictures. The release's "
                 "system_prompts.json must be beside the model or the mmproj file.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
-        In("mmproj", "ModelFile<text_encoder>", optional=True, description="The upsampler's GGUF vision file (mmproj), for edits."),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen35_9b")),
+        In("mmproj", "ModelFile<text_encoder>", optional=True, widget=g.w.model("text_encoder", "qwen35_9b_mmproj"), description="The upsampler's GGUF vision file (mmproj), for edits."),
         In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
@@ -353,15 +353,21 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
     from graft_core.text.nodes import _bytes, _mmproj
+    from graft_core.text.kinds import Kind, refuse, subtype_label
     from graft_core.text.registry import NotAnEncoder, inspect
 
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}, got {device!r}")
     path = ctx.resolve_model(file)
+    needs = "the FLUX 3 prompt upsampler is a Qwen3.5-9B language model"
     try:
         info = inspect(path)
-    except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
+    except NotAnEncoder as err:
+        raise refuse(file.name or path.name, path, needs) from err
+    except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
+    if info.family != "qwen3_5":
+        raise refuse(file.name or path.name, path, needs, Kind(info.subtype, subtype_label(info.subtype)))
     vision = _mmproj(ctx, mmproj) if mmproj is not None else None
     nbytes = _bytes(path, info, info.layers, storage)
     tag = storage + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")

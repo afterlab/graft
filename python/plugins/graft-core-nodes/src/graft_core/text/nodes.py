@@ -19,6 +19,7 @@ from torch import nn
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.registry import TextSlot, families, find_family
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.kinds import Kind, describe, family_title, refuse, subtype_label
 from graft_core.text.registry import (
     FAMILIES,
     NotAnEncoder,
@@ -52,20 +53,23 @@ class TextTowers(nn.Module):
         setattr(self, slot, encoder)
 
 
+# Sub-type -> (encoder family, layers, hidden, vocabulary) of the releases the registry tells apart.
+RELEASES = {
+    "qwen3vl_32b": ("qwen3_vl", 64, 5120, 151936), "qwen3vl_32b_h3": ("qwen3_vl", 50, 5120, 151936),
+    "qwen3vl_8b": ("qwen3_vl", 36, 4096, 151936), "qwen3vl_4b": ("qwen3_vl", 36, 2560, 151936), "qwen3vl_2b": ("qwen3_vl", 28, 2048, 151936),
+    "qwen25vl_7b": ("qwen2_5_vl", 28, 3584, 152064), "qwen25vl_3b": ("qwen2_5_vl", 36, 2048, 151936),
+    "qwen35_9b": ("qwen3_5", 32, 4096, 248320), "qwen35_4b": ("qwen3_5", 32, 2560, 248320), "qwen35_2b": ("qwen3_5", 24, 2048, 248320),
+    "qwen3_32b": ("qwen3", 64, 5120, 151936), "qwen3_14b": ("qwen3", 40, 5120, 151936), "qwen3_8b": ("qwen3", 36, 4096, 151936),
+    "qwen3_4b": ("qwen3", 36, 2560, 151936), "qwen3_06b": ("qwen3", 28, 1024, 151936),
+}
+
+
 def _rules() -> None:
     """Header rules per known size: the vision tensor marks a VL release (rules for VL files come first, since their
     language model has the plain LLM's tensors); the last layer present marks the depth."""
-    sizes = {
-        "qwen3vl_32b": ("qwen3_vl", 64, 5120, 151936), "qwen3vl_32b_h3": ("qwen3_vl", 50, 5120, 151936),
-        "qwen3vl_8b": ("qwen3_vl", 36, 4096, 151936), "qwen3vl_4b": ("qwen3_vl", 36, 2560, 151936), "qwen3vl_2b": ("qwen3_vl", 28, 2048, 151936),
-        "qwen25vl_7b": ("qwen2_5_vl", 28, 3584, 152064), "qwen25vl_3b": ("qwen2_5_vl", 36, 2048, 151936),
-        "qwen35_9b": ("qwen3_5", 32, 4096, 248320), "qwen35_4b": ("qwen3_5", 32, 2560, 248320), "qwen35_2b": ("qwen3_5", 24, 2048, 248320),
-        "qwen3_32b": ("qwen3", 64, 5120, 151936), "qwen3_14b": ("qwen3", 40, 5120, 151936), "qwen3_8b": ("qwen3", 36, 4096, 151936),
-        "qwen3_4b": ("qwen3", 36, 2560, 151936), "qwen3_06b": ("qwen3", 28, 1024, 151936),
-    }
     marker = {"qwen3": "self_attn.q_norm.weight", "qwen3_vl": "self_attn.q_norm.weight", "qwen2_5_vl": "self_attn.q_proj.bias",
               "qwen3_5": "linear_attn.A_log"}
-    for subtype, (fam, layers, hidden, vocab) in sizes.items():
+    for subtype, (fam, layers, hidden, vocab) in RELEASES.items():
         def text(prefix: str) -> list[dict[str, Any]]:
             return [{"name": f"{prefix}embed_tokens.weight", "shape": [vocab, hidden]},
                     {"name": f"{prefix}layers.{layers - 1}.input_layernorm.weight", "shape": [hidden]},
@@ -111,51 +115,26 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
                     files=[{"path": _path, "size": _size, "sha256": _sha}])
 
 
-def _subtype_label(subtype: str) -> str:
-    """`qwen3vl_8b` -> `Qwen3-VL-8B`, `qwen3_06b` -> `Qwen3-0.6B`."""
-    fam = family_of_subtype(subtype)
-    if fam is None:
-        return subtype
-    size = subtype[len(FAMILIES[fam].short) + 1:].split("_")[0]
-    size = ("0." + size[1:] if size.startswith("0") else size).upper()
-    return f"{FAMILIES[fam].title}-{size}"
+def _needs(arch: str) -> str:
+    """"Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder", for a file of another kind."""
+    want = " or ".join(dict.fromkeys(subtype_label(s.subtype) for s in decoder_slots(arch)))
+    return f"{family_title(arch)} needs a {want} text encoder"
 
 
-# Text encoders of other runtimes, by a tensor only they have (any key prefix).
-_OTHER_KINDS = (("text_model.encoder.layers.", "a CLIP text encoder"), ("encoder.block.0.layer.0.SelfAttention.q.weight", "a T5 encoder"))
-
-
-def _refuse_other_kind(name: str, path: Path, family: str) -> None:
-    """A CLIP or T5 file picked for a decoder-LLM slot: say what the file is and which encoder the family needs."""
-    if path.suffix.lower() != ".safetensors":
-        return
-    try:
-        from safetensors import safe_open
-
-        with safe_open(str(path), "pt") as f:
-            keys = list(f.keys())
-    except Exception:  # noqa: BLE001 - not readable here: inspect() reports it
-        return
-    what = next((label for marker, label in _OTHER_KINDS if any(marker in k for k in keys)), None)
-    if what is None:
-        return
-    spec = find_family(family)
-    want = " or ".join(dict.fromkeys(_subtype_label(s.subtype) for s in decoder_slots(family))) or "a decoder-LLM"
-    raise g.UserError(f"{name} is {what}; {spec.title if spec else family} needs a {want} text encoder")
-
-
-def _slot_for(arch: str, info: EncoderInfo) -> TextSlot:
+def _slot_for(arch: str, info: EncoderInfo, name: str, path: Path) -> TextSlot:
     slots = decoder_slots(arch)
     if not slots:
         raise g.UserError(f"{arch} has no decoder-LLM text slot; LoadTextEncoder serves {', '.join(ARCHS) or 'no family yet'}")
     for slot in slots:
         if slot.subtype == info.subtype:
             return slot
+    # Another release of the slot's encoder family is another width: the model cannot take its states. A file of no
+    # known release (a cut or tiny one) is tried.
     for slot in slots:
-        if family_of_subtype(slot.subtype) == info.family:
+        same_width = info.subtype not in RELEASES or slot.subtype not in RELEASES or RELEASES[info.subtype][2] == RELEASES[slot.subtype][2]
+        if family_of_subtype(slot.subtype) == info.family and same_width:
             return slot
-    want = ", ".join(s.subtype for s in slots)
-    raise g.UserError(f"this is a {info.subtype} text encoder ({FAMILIES[info.family].title}); {arch} takes {want}")
+    raise refuse(name, path, _needs(arch), Kind(info.subtype, subtype_label(info.subtype)))
 
 
 def _layers(slot: TextSlot, info: EncoderInfo) -> int:
@@ -229,15 +208,20 @@ def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, stor
     if not family:
         raise g.UserError("choose the model family this text encoder is for")
     path = ctx.resolve_model(file)
-    _refuse_other_kind(file.name or path.name, path, family)
+    name = file.name or path.name
     slots = decoder_slots(family)
     prefer = family_of_subtype(slots[0].subtype) if slots else None
     try:
         info = inspect(path, prefer=prefer)
-    except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
-        raise g.Unsupported(f"{file.name or path.name}: {err}") from err
+    except NotAnEncoder as err:
+        raise refuse(name, path, _needs(family)) from err
+    except (WeightsFormatError, ValueError, KeyError) as err:
+        raise g.Unsupported(f"{name}: {err}") from err
+    other = describe(path)
+    if other is not None and family_of_subtype(other.id) is None:  # Gemma's layers read like a Qwen3 model's
+        raise refuse(name, path, _needs(family), other)
     vision_file = _mmproj(ctx, mmproj) if mmproj is not None else None
-    slot = _slot_for(family, info)
+    slot = _slot_for(family, info, name, path)
     if slot.subtype != info.subtype:
         ctx.log.warning("%s is %s, %s's %s slot expects %s", file.name or path.name, info.subtype, family, slot.name, slot.subtype)
     layers = _layers(slot, info)
@@ -282,7 +266,7 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
                 "small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. "
                 "Text encoder files of the same models load here too.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", tuple(s for s in RELEASES if s != "qwen3vl_32b_h3"))),
         In("storage", "String", default="auto", choices=LLM_STORAGE, advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
@@ -301,7 +285,9 @@ def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device:
     path = ctx.resolve_model(file)
     try:
         info = inspect(path)
-    except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
+    except NotAnEncoder as err:
+        raise refuse(file.name or path.name, path, "Load LLM needs a Qwen language model (Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)") from err
+    except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
     nbytes = _bytes(path, info, info.layers, storage)  # the whole file: every layer, lm_head when it has one
     desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=storage, arch="", nbytes=nbytes,

@@ -167,10 +167,13 @@ class w:
         return {"file": {"extensions": list(extensions)}}
 
     @staticmethod
-    def model(kind: str, arch: str | None = None, *, arch_from: tuple[str, dict[str, str]] | None = None) -> dict[str, Any]:
-        """The model picker for `kind`, filtered by `arch` (an architecture or a detected sub-type). `arch_from` =
-        (input, {value: arch}): the filter follows that input's value (a text encoder's `family`)."""
-        spec: dict[str, Any] = {"kind": kind, "arch": arch}
+    def model(kind: str, arch: str | tuple[str, ...] | None = None, *, arch_from: tuple[str, dict[str, str]] | None = None) -> dict[str, Any]:
+        """The model picker for `kind`, filtered by `arch` (an architecture or a detected sub-type, or a tuple of the
+        ones the input takes). `arch_from` = (input, {value: arch}): the filter follows that input's value (a text
+        encoder's `family`)."""
+        spec: dict[str, Any] = {"kind": kind, "arch": None if isinstance(arch, tuple) else arch}
+        if isinstance(arch, tuple):
+            spec["archs"] = list(arch)
         if arch_from:
             spec["arch_from"] = {"input": arch_from[0], "archs": dict(arch_from[1])}
         return {"model": spec}

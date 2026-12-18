@@ -10,6 +10,8 @@ mod detect_folder;
 mod detect_plugin;
 mod detect_text;
 pub mod download;
+#[cfg(test)]
+mod encoder_tests;
 mod fingerprint;
 mod hash;
 mod header;
@@ -30,7 +32,7 @@ pub(crate) use detect_plugin::rules_fingerprint;
 pub use hash::{hash_file, hash_folder};
 pub use header::Header;
 pub(crate) use header::TensorMeta;
-pub use open_slots::{fill_open_slots, fill_open_values};
+pub use open_slots::{fill_open_slots, fill_open_values, open_slot_edits};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
 pub use walk::folder_files;

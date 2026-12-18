@@ -26,10 +26,12 @@ def header_shapes(path: Path) -> dict[str, tuple[int, ...]]:
 
 
 def lm_config(path: Path) -> mlm.Config:
+    from graft_core.text.kinds import refuse
+
     try:
         shapes = header_shapes(path)
         if mlm.layout(shapes) == "unknown":
-            raise ValueError("no audio decoder or pruned head")
+            raise refuse(path.name, path, "MiniMax Music 3 needs its own text encoder file here")
         if "tokenizer_json" not in shapes:
             raise ValueError("the file carries no tokenizer (tokenizer_json)")
         return mlm.Config.from_shapes(mlm.canonical_shapes(shapes))

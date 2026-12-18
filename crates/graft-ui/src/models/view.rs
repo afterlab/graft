@@ -45,6 +45,14 @@ pub fn arch_label(id: &str) -> String {
         "clip_g" => Some("CLIP-G"),
         "t5xxl" => Some("T5-XXL"),
         "umt5_xxl" => Some("umT5-XXL"),
+        "qwen3vl_32b_h3" => Some("Qwen3-VL 32B (MiniMax H3)"),
+        "qwen35_9b_mmproj" => Some("Qwen3.5 9B vision (mmproj)"),
+        "gemma4u_12b" => Some("Gemma 4 12B"),
+        "gemma3_12b" => Some("Gemma 3 12B"),
+        "byt5_small" => Some("byT5 small"),
+        "t5gemma_b" => Some("T5Gemma"),
+        "minimax_music3" => Some("MiniMax Music 3"),
+        "ace_step" => Some("ACE-Step 1.5"),
         _ => None,
     };
     if let Some(name) = encoder {

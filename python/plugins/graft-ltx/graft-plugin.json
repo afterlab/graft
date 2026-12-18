@@ -1202,7 +1202,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "gemma4u_12b"
             }
           },
           "constraints": {}
@@ -1618,6 +1618,6 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
-  "manifest_hash": "779cf198a3b1a3d6b56354db90fcde7c0d6b3f5ef74f3ad3f0c2d160851f10ba",
-  "code_hash": "726b1d5823d95a0383f69fbef043cb0f96478c5d2f5c1aaeadb289b66a649c2d"
+  "manifest_hash": "55e018bdfc3b07c5d4509b6acd6f16152167f27c65b76ba366500f309fbb7911",
+  "code_hash": "c55b711ed5a0106cb79e8de71275c3ddcde162e2cb1134a20fa986d747aa3fd1"
 }

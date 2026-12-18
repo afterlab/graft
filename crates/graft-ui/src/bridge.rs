@@ -409,6 +409,9 @@ impl EngineBridge {
                 self.push_log(Severity::Info, "doc", "Closed a workflow")
             }
             EngineEvent::ModelsChanged => {
+                if let Some(engine) = &self.engine {
+                    engine.fill_open_docs();
+                }
                 self.push_log(Severity::Info, "models", "The model list changed")
             }
             EngineEvent::FoldersChanged => self.push_log(

@@ -75,6 +75,38 @@ impl DeclaredEntry {
     }
 }
 
+/// The declarations Graft offers, and one line (plugin, model id, reason) for each one it refuses: its own
+/// problems, or a model that would be installed over an earlier one.
+fn checked(models: Vec<(PluginName, DeclaredModel)>) -> (Vec<DeclaredEntry>, Vec<String>) {
+    let (mut list, mut refused) = (Vec::<DeclaredEntry>::new(), Vec::new());
+    for (plugin, model) in models {
+        let problems = model.problems();
+        if !problems.is_empty() {
+            // Each problem starts with the model's id, which the line has already.
+            let own = format!("model {}: ", model.id);
+            let why: Vec<&str> = problems
+                .iter()
+                .map(|p| p.strip_prefix(&own).unwrap_or(p))
+                .collect();
+            refused.push(format!(
+                "plugin {plugin}: {} is not offered for download: {}",
+                model.id,
+                why.join("; ")
+            ));
+            continue;
+        }
+        let entry = DeclaredEntry::new(plugin, model);
+        match list.iter().find(|e| e.name.eq_ignore_ascii_case(&entry.name)) {
+            Some(first) => refused.push(format!(
+                "plugin {}: {} is not offered for download: it would replace {} (both install as {})",
+                entry.plugin, entry.model.id, first.model.id, entry.name
+            )),
+            None => list.push(entry),
+        }
+    }
+    (list, refused)
+}
+
 pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
     let parts: Vec<String> = declared
         .iter()
@@ -93,12 +125,12 @@ pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
 impl ModelRegistry {
     /// Replaces the plugins' declared models; true when they changed (the next scan detects again, so
     /// a downloaded folder gets the kind and architecture its plugin declares).
+    /// A declaration Graft refuses is logged with its plugin, model id and reason.
     pub fn set_declared(&self, models: Vec<(PluginName, DeclaredModel)>) -> bool {
-        let list: Vec<DeclaredEntry> = models
-            .into_iter()
-            .filter(|(_, m)| m.problems().is_empty())
-            .map(|(p, m)| DeclaredEntry::new(p, m))
-            .collect();
+        let (list, refused) = checked(models);
+        for r in &refused {
+            tracing::warn!("{r}");
+        }
         let mut s = self.inner.state.write().expect("registry state");
         if *s.declared == list {
             return false;
@@ -204,4 +236,101 @@ pub(super) fn from_declaration(
     );
     det.arch = d.model.arch.clone();
     Some(det)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_types::PluginManifest;
+    use std::path::{Path, PathBuf};
+
+    /// The manifests of the packs in this repository.
+    fn committed() -> Vec<PluginManifest> {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files: Vec<PathBuf> = [
+            "python/plugins",
+            "python/graft-worker/plugins",
+            "examples/plugins",
+        ]
+        .iter()
+        .flat_map(|parent| std::fs::read_dir(repo.join(parent)).expect("a plugin folder"))
+        .flatten()
+        .map(|entry| entry.path().join("graft-plugin.json"))
+        .filter(|file| file.is_file())
+        .collect();
+        files.sort();
+        let read = |file: &PathBuf| {
+            let text = std::fs::read_to_string(file).expect("a manifest");
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        };
+        files.iter().map(read).collect()
+    }
+
+    fn registry(name: &str) -> (ModelRegistry, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("graft-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let models = ModelRegistry::open(Vec::new(), dir.join("index.json")).expect("a registry");
+        (models, dir)
+    }
+
+    #[test]
+    fn every_model_a_committed_manifest_declares_is_offered() {
+        let declared: Vec<(PluginName, DeclaredModel)> = committed()
+            .into_iter()
+            .flat_map(|m| {
+                let name = m.name.clone();
+                m.models.into_iter().map(move |model| (name.clone(), model))
+            })
+            .collect();
+        assert!(declared.len() >= 38, "only {} declared", declared.len());
+        let (offered, refused) = checked(declared.clone());
+        assert_eq!(refused, Vec::<String>::new());
+        assert_eq!(offered.len(), declared.len());
+
+        let (models, dir) = registry("declared-all");
+        models.set_declared(declared.clone());
+        let listed = models.declared();
+        for (plugin, model) in &declared {
+            assert!(
+                listed
+                    .iter()
+                    .any(|d| &d.plugin == plugin && d.model.id == model.id),
+                "{plugin}/{} is not listed",
+                model.id
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_declaration_says_which_and_why() {
+        let one = |id: &str, path: &str| {
+            let model = serde_json::from_value(serde_json::json!({
+                "id": id, "title": id, "kind": "vae",
+                "source": {"type": "hugging_face", "repo": "o/n", "revision": "c0"},
+                "files": [{"path": path, "size": 1, "sha256": "b".repeat(64)}]
+            }))
+            .expect("a declaration");
+            (PluginName::new("test.pack"), model)
+        };
+        let (offered, refused) = checked(vec![
+            one("good", "vae/a.safetensors"),
+            one("climbs", "../a.safetensors"),
+            one("same-file", "other/A.safetensors"),
+        ]);
+        assert_eq!(offered.len(), 1);
+        assert_eq!(refused.len(), 2, "{refused:?}");
+        assert!(
+            refused[0].starts_with("plugin test.pack: climbs is not offered for download: ")
+                && refused[0].contains("\"../a.safetensors\""),
+            "{}",
+            refused[0]
+        );
+        assert!(
+            refused[1].contains("same-file") && refused[1].contains("would replace good"),
+            "{}",
+            refused[1]
+        );
+    }
 }

@@ -2811,7 +2811,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "t5gemma_b"
             }
           },
           "constraints": {}
@@ -4699,6 +4699,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "5a4b659708eef60b6147eb1c778738ca67ad3ba7c5f461351b015c1f2dd82b18",
-  "code_hash": "7a6d4b387b32bd67a2636284d7057723140bdcd3d95bfb32dc5b046fd4d6a0d1"
+  "manifest_hash": "bea325ea8f60195269ea95b2c11bd36b7c76d33da4735ebe1322d3b971021159",
+  "code_hash": "40cdd342e205e6355eda084702c6e4d46b154b0ae84b7f885e602cfd1521fb77"
 }

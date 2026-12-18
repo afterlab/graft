@@ -14,6 +14,8 @@ use super::{
 pub(super) enum Need {
     /// Files of this architecture or sub-type only, whatever the reference says.
     Only(&'static str),
+    /// Files of one of these architectures or sub-types only.
+    AnyOf(&'static [&'static str]),
     /// Files of one of these variants (`wan21.i2v14b`) or sub-architectures only.
     Variants(&'static [&'static str]),
     /// Files without an architecture only (the first Segment Anything, not SAM 3).
@@ -24,6 +26,7 @@ impl Need {
     pub(super) fn met(self, e: &ModelEntry) -> bool {
         match self {
             Need::Only(a) => arch_fits(a, e),
+            Need::AnyOf(archs) => archs.iter().any(|a| arch_fits(a, e)),
             Need::Variants(ids) => {
                 let arch = e.detected.arch.as_ref().map(|a| a.as_str().to_owned());
                 let id = variant_id(e).or(arch);
@@ -104,10 +107,35 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("WanInfiniteTalkToVideo", "audio_encoder") => Need::Only("wav2vec2_base"),
         ("WanHuMoToVideo", "audio_encoder") => Need::Only("whisper_large"),
         ("HunyuanVideo15ImageToVideo", "image_encoder") => Need::Only("siglip"),
+        // Text encoder loaders of one family: another family's encoder never fills their slot.
         ("LoadHunyuanVideo15TextEncoder", "file") => Need::Only("qwen25vl_7b"),
         ("LoadHunyuanVideo15GlyphEncoder", "file") => Need::Only("byt5_small"),
+        ("LoadFluxTextEncoders", "clip_l") => Need::Only("clip_l"),
+        ("LoadFluxTextEncoders", "t5") => Need::Only("t5xxl"),
+        ("LoadFlux2TextEncoder", "file") => Need::Only("mistral3_24b"),
+        ("LoadFlux2KleinTextEncoder", "file") => Need::AnyOf(&["qwen3_4b", "qwen3_8b"]),
+        ("LoadFlux3TextEncoder", "file") => Need::Only("qwen3vl_4b"),
+        ("LoadFlux3Upsampler", "file") => Need::Only("qwen35_9b"),
+        ("LoadFlux3Upsampler", "mmproj") => Need::Only("qwen35_9b_mmproj"),
+        ("LoadLTXTextEncoder", "file") => Need::Only("gemma4u_12b"),
+        ("LoadWanTextEncoder", "file") => Need::Only("umt5_xxl"),
+        ("LoadMiniMaxMusic3", "text_encoder") => Need::Only("minimax_music3"),
+        ("LoadStableAudio3TextEncoder", "file") => Need::Only("t5gemma_b"),
+        ("LoadAceStepTextEncoder", "encoder") => Need::Only("ace_step"),
         _ => return None,
     })
+}
+
+/// The one architecture a text encoder slot of this node takes: its `family` input's, whatever the reference was
+/// written with (the family may have changed since), else its loader's.
+pub(super) fn encoder_arch(node: &Node, port: &PortName, kind: &str) -> Option<&'static str> {
+    if kind != "text_encoder" || port.as_str() == "mmproj" {
+        return None;
+    }
+    match family_need(node, kind).or_else(|| node_need(node, port))? {
+        Need::Only(arch) => Some(arch),
+        _ => None,
+    }
 }
 
 /// Whether a loader's `expert` input allows the file: the chosen expert of a Wan 2.2 A14B pair, never its sibling,

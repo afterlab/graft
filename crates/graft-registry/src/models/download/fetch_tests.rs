@@ -3,6 +3,10 @@
 //! covers; the first one is the Windows "Access is denied (os error 5)" failure of 0.1.0-alpha.1.
 
 use super::*;
+use crate::models::{
+    DeclaredEntry,
+    download::{download, plan},
+};
 use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -208,4 +212,34 @@ fn windows_refuses_to_truncate_an_append_only_handle() {
     write.set_len(0).expect("a write handle truncates");
     drop(write);
     let _ = fs::remove_dir_all(dir);
+}
+
+/// A single file that sits in a folder of its repo: fetched from there, installed by its file name.
+#[test]
+fn a_declared_file_in_a_repo_folder_is_installed_by_its_name() {
+    let data = body(40_000);
+    let server = serve(data.clone(), Mode::Ranges);
+    let dir = scratch("declared");
+    let model: graft_types::DeclaredModel = serde_json::from_value(serde_json::json!({
+        "id": "encoder", "title": "Encoder", "kind": "text_encoder", "source": {"type": "url"},
+        "files": [{"path": "split_files/text_encoders/te.safetensors", "size": data.len(), "sha256": sha(&data), "url": server.url}]
+    }))
+    .expect("a declaration");
+    let entry = DeclaredEntry::new(graft_types::PluginName::new("test.pack"), model);
+    let root = dir.join("models");
+    let never = AtomicBool::new(false);
+    let installed = download(&entry, &root, None, &never, &|_| {}).expect("download");
+    assert_eq!(
+        installed,
+        root.join("text_encoder/test.pack/te.safetensors")
+    );
+    assert_eq!(fs::read(&installed).expect("the file"), data);
+    assert!(plan(&entry, &root).installed);
+    let left: Vec<_> = fs::read_dir(installed.parent().unwrap())
+        .expect("folder")
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(left, ["te.safetensors"], "the staging folder is gone");
+    let _ = fs::remove_dir_all(&dir);
 }

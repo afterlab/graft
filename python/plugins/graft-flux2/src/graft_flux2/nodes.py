@@ -127,7 +127,7 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
                 "the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about "
                 "12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "mistral3_24b")),
         In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
            description="Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16."),
         In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
@@ -154,7 +154,7 @@ def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: st
                 "safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs "
                 "the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", ("qwen3_4b", "qwen3_8b"))),
         In("storage", "String", default="auto", choices=list(core_text.STORAGE), advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16."),
         In("device", "String", default="auto", choices=list(core_text.DEVICES), advanced=True,

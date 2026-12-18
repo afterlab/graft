@@ -7,13 +7,13 @@
 //! architecture or a sub-type), else what the node and its `family` input need. Among files that fit,
 //! the family's standard release comes before its variants (see [`rank`]).
 
-use graft_graph::{GraphDoc, Input, Node, NodeMap, for_each_node_mut};
-use graft_types::{InPortRef, ModelRef, PortName, needs_family};
+use graft_graph::{EditOp, GraphDoc, Input, Node, NodeMap, Scope, for_each_node_mut};
+use graft_types::{ArchId, InPortRef, ModelRef, PortName, needs_family};
 use std::path::PathBuf;
 
 use super::{
     FileFormat, ModelEntry,
-    slot_needs::{expert_fits, expert_wanted, family_need, node_need},
+    slot_needs::{encoder_arch, expert_fits, expert_wanted, family_need, node_need},
     wan::{Expert, expert_of, is_a14b, says_a14b, variant_id},
 };
 
@@ -227,7 +227,8 @@ fn lora_distance(lora: &ModelEntry, base: &Base) -> u8 {
 }
 
 /// Replaces every open slot of `graph` (and its subgraphs) with an installed model that fits it. A slot
-/// nothing fits stays as written, so the run reports what it needs. Returns how many slots were filled.
+/// nothing fits stays open, so the run reports what it needs (a text encoder's slot then names the encoder of
+/// its family). Returns how many slots were filled.
 pub fn fill_open_slots(graph: &mut GraphDoc, models: &[ModelEntry]) -> usize {
     // Every role of a file fills slots of its kind (a Stable Audio 3 checkpoint is its own autoencoder too).
     let models: Vec<ModelEntry> = models.iter().flat_map(ModelEntry::roles).collect();
@@ -250,6 +251,43 @@ pub fn fill_open_slots(graph: &mut GraphDoc, models: &[ModelEntry]) -> usize {
         }
     }
     filled
+}
+
+/// The edits that fill the open slots of `graph` an installed model fits now: a workflow opened before its model
+/// was downloaded takes it once it arrives.
+pub fn open_slot_edits(graph: &GraphDoc, models: &[ModelEntry]) -> Vec<EditOp> {
+    let mut filled = graph.clone();
+    if fill_open_slots(&mut filled, models) == 0 {
+        return Vec::new();
+    }
+    let mut ops = Vec::new();
+    let mut changed = |scope: Scope, before: &NodeMap, after: &NodeMap| {
+        for (id, node) in after {
+            let Some(old) = before.get(id) else { continue };
+            for (port, input) in &node.inputs {
+                if let Input::Const { value } = input
+                    && old.inputs.get(port) != Some(input)
+                    && !value["name"].as_str().is_some_and(is_pattern)
+                {
+                    ops.push(EditOp::SetInput {
+                        scope: scope.clone(),
+                        to: InPortRef {
+                            node: id.clone(),
+                            port: port.clone(),
+                        },
+                        value: value.clone(),
+                    });
+                }
+            }
+        }
+    };
+    changed(Scope::Root, &graph.nodes, &filled.nodes);
+    for (id, sub) in &graph.subgraphs {
+        if let Some(after) = filled.subgraphs.get(id) {
+            changed(Scope::Subgraph(id.clone()), &sub.nodes, &after.nodes);
+        }
+    }
+    ops
 }
 
 /// The same for values that override inputs of root nodes for one run (`graft run --set n:ckpt={"name":"*xl*",...}`): each
@@ -327,12 +365,12 @@ fn fill_node(
     used: &mut Vec<PathBuf>,
 ) -> usize {
     let wants_v = v_pred || node.inputs.get(&PortName::new("prediction")).is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|p| p.starts_with('v'))));
-    let mut picks = Vec::new();
+    let (mut picks, mut filled) = (Vec::new(), 0);
     for (port, input) in &node.inputs {
         let Input::Const { value } = input else {
             continue;
         };
-        let Ok(want) = serde_json::from_value::<ModelRef>(value.clone()) else {
+        let Ok(mut want) = serde_json::from_value::<ModelRef>(value.clone()) else {
             continue;
         };
         if want.sha256.is_some()
@@ -340,6 +378,13 @@ fn fill_node(
             || (want.kind.as_str() == "lora") != loras
         {
             continue;
+        }
+        let mut named = false;
+        if let Some(arch) = encoder_arch(node, port, want.kind.as_str())
+            && want.arch.as_ref().is_none_or(|a| a.as_str() != arch)
+        {
+            want.arch = Some(ArchId::new(arch));
+            named = true;
         }
         let only = node_need(node, port);
         let family = match want.arch {
@@ -379,7 +424,13 @@ fn fill_node(
                     && glob(&want.name, &m.name)
             })
             .min_by_key(|m| rank(m, &wish, used));
-        let Some(model) = best else { continue };
+        let Some(model) = best else {
+            if named && let Ok(v) = serde_json::to_value(&want) {
+                picks.push((port.clone(), v));
+            }
+            continue;
+        };
+        filled += 1;
         used.push(model.path.clone());
         let reference = ModelRef {
             sha256: model.sha256.clone(),
@@ -394,7 +445,6 @@ fn fill_node(
             picks.push((port.clone(), v));
         }
     }
-    let filled = picks.len();
     for (port, v) in picks {
         node.inputs.insert(port, Input::Const { value: v });
     }

@@ -11,7 +11,7 @@
 
 use super::SourceInput;
 use graft_graph::{GraphDoc, Input, for_each_node_mut};
-use graft_registry::{ModelEntry, ModelQuery, ModelRegistry, sidecar};
+use graft_registry::{DeclaredEntry, ModelEntry, ModelQuery, ModelRegistry, sidecar};
 use graft_types::{ModelRef, ModelSource};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
@@ -211,6 +211,8 @@ pub struct Need {
     pub model: ModelRef,
     pub state: NeedState,
     pub sources: Vec<ModelSource>,
+    /// For a slot with no file chosen yet ([`is_open`]): the model a plugin declares that fits it.
+    pub offer: Option<DeclaredEntry>,
 }
 
 impl Need {
@@ -273,10 +275,12 @@ pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
                 sources.push(s);
             }
         }
+        let offer = is_open(&m).then(|| models.declared_for(&m)).flatten();
         out.push(Need {
             model: m,
             state,
             sources,
+            offer,
         });
     });
     out

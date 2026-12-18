@@ -483,7 +483,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "byt5_small"
             }
           },
           "constraints": {}
@@ -713,7 +713,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "qwen25vl_7b"
             }
           },
           "constraints": {}
@@ -1147,6 +1147,6 @@
       "description": "HunyuanVideo 1.5 LoRA"
     }
   ],
-  "manifest_hash": "2bced31bc1f063a55223b8415a39dbc5c9847a5580e04703ae7f989b01bb376a",
-  "code_hash": "0597dd5f58bfd9bf52ed4060b5ec273ab56e6ab6ed25a17871c3b476449b1bca"
+  "manifest_hash": "1178820b1814c10d0dbd6887080142b8095df72a2547bdada218f3eccc1e752d",
+  "code_hash": "7eac6a84e20a1b18c9e0cd65e647235423f0eb157e4c3731c937c3cce1af5a00"
 }

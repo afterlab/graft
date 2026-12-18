@@ -43,3 +43,4 @@ pub use selection::*;
 pub use session::*;
 pub use sources::*;
 pub use typer::resolve_spec;
+pub use validate::model_archs;

@@ -128,7 +128,7 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
                 "tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
     type_params={"A": g.arch(from_input="family")},
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "umt5_xxl")),
         In("family", "String", default="wan21", choices=list(ARCHS), const_only=True,
            description="wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent)."),
         In("storage", "String", default="auto", choices=TE_STORAGE, advanced=True,
