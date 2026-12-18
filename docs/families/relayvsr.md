@@ -27,7 +27,8 @@ their metadata (or an `x2` in the file name).
 - **Load RelayVSR decoder** (`LoadRelayVSRDecoder`).
 - **RelayVSR upscale video** (`RelayVSRUpscaleVideo`): `window` (16: a reference every 15 frames; larger leaves more frames
   to the decoder alone), `seed` (the reference noise), `scale` (0 = native; a smaller factor resizes the native result).
-  Frame rate and audio are kept.
+  Advanced: **Window blend** (`blend`, 4) fades fine texture from the old reference to the new one over that many frames; 0 is the
+  release, where texture can jump at each reference. Frame rate and audio are kept.
 
 ## Defaults and limits
 
@@ -35,6 +36,7 @@ their metadata (or an `x2` in the file name).
 - Inputs are padded to 8 px (x4) or 16 px (x2) and cropped back. The reference model attends to the last 4 reference
   frames in a 22 x 40 token window (176 x 320 input px at x4), the decoder to its window's two references and the
   previous frame in 48 x 48 and 24 x 24 token windows; large frames cost linearly, not quadratically.
+- The 2x model leaves a faint 16 px grid on flat areas (less than 1 step of 255). It was not seen at 4x.
 - The clip is held in memory (frames in, frames out): load it with Load video clip in memory mode and keep long or very
   large clips to a range.
 - The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
@@ -45,6 +47,16 @@ their metadata (or an `x2` in the file name).
 - Template **RelayVSR video upscale** (`assets/templates/relayvsr-video-upscale.graft`): 4x; for 2x pick the x2 model and the x2 decoder.
 - `python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft`: 16 frames at 320 x 240 to 1280 x 960.
 
-## Checked
+## Measured
 
-<!-- N2: confirm after card run -->
+On an RTX 4090 (24 GB). Time is the upscale node alone; memory is the peak of Graft's worker on the card.
+
+| Run | Time | Memory | With a 12 GB budget |
+| --- | --- | --- | --- |
+| 4x, 16 frames 320x240 to 1280x960 | 2.9 s | 7.6 GB | not run |
+| 4x, 46 frames 320x192 to 1280x768 | 3.1 s | 7.5 GB | 3.6 s, 7.5 GB |
+| 2x, 46 frames 320x192 to 640x384 | 1.0 s | 6.0 GB | 1.0 s, 6.0 GB |
+
+Detail runs smoothly through the window ends with the default Window blend. With a 6 GB budget the 4x clip first ran out of memory,
+then finished by itself with the model streamed from system memory, in 4.1 s and with the same frames, bit for bit. The budgets were
+set on the 24 GB card; a smaller card was not tried.

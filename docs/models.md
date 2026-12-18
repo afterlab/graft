@@ -100,22 +100,23 @@ LoRAs come with licences of their own.
 ### 3D
 
 Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it.
+opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 11 seconds and the Pixal3D one 23;
+both models also ran with a 12 GB memory budget. Their family pages have the times and the memory.
 
 | Model | Workflows to start with | Licence |
 |---|---|---|
-| [TRELLIS.2](https://huggingface.co/microsoft/TRELLIS.2-4B)<!-- N2: confirm after card run --> | [photo to 3D](../assets/templates/trellis2-image-to-3d.graft), [finer, at 1024](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | MIT; its image encoder DINOv3 has Meta's [DINOv3 License](https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md) |
-| [Pixal3D](https://huggingface.co/TencentARC/Pixal3D)<!-- N2: confirm after card run --> | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
+| [TRELLIS.2](https://huggingface.co/microsoft/TRELLIS.2-4B) | [photo to 3D](../assets/templates/trellis2-image-to-3d.graft), [finer, at 1024](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | MIT; its image encoder DINOv3 has Meta's [DINOv3 License](https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md) |
+| [Pixal3D](https://huggingface.co/TencentARC/Pixal3D) | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1)<!-- N2: confirm after card run --> (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
 
 ### Restoration
 
 | Model | Workflows to start with | Licence |
 |---|---|---|
-| SeedVR2 [3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B)<!-- N2: confirm after card run --> and [7B](https://huggingface.co/ByteDance-Seed/SeedVR2-7B)<!-- N2: confirm after card run --> (pictures and video) | [a picture](../assets/templates/seedvr2-upscale.graft), [a clip](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | Apache 2.0 |
-| [RelayVSR](https://huggingface.co/kopper/RelayVSR)<!-- N2: confirm after card run --> (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2)<!-- N2: confirm after card run --> | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
-| [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN)<!-- N2: confirm after card run --> (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
-| [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus)<!-- N2: confirm after card run --> (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
+| SeedVR2 [3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B) and [7B](https://huggingface.co/ByteDance-Seed/SeedVR2-7B) (pictures and video) | [a picture](../assets/templates/seedvr2-upscale.graft), [a clip](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | Apache 2.0 |
+| [RelayVSR](https://huggingface.co/kopper/RelayVSR) (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2) | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
+| [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN) (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
+| [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus) (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
 
 The checks listed under [Known limits](#known-limits) apply. Models of these families that ran only as far as loading their files,
 such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other Qwen3-TTS sizes, are on their
@@ -148,8 +149,15 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 - There is no inpainting for the Wan models and FLUX 3.
 - Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. The other models give the size you ask
   for ([exact sizes](workflows.md#exact-sizes)).
-- The 3D models make one object per run. SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a
-  range.
+- The 3D models make one object per run, and guess the sides the photo does not show.
+- TRELLIS.2 is weak on fur: it comes out as loose sheets ([#159](https://github.com/afterlab/graft/issues/159)). Pixal3D made a clearly better fox
+  from the same photo.
+- Pixal3D needs the field of view of the photo. With a wrong one, loose parts can float beside the object; about 20 degrees suits product
+  pictures taken from a distance ([#160](https://github.com/afterlab/graft/issues/160)). Its models stand as the camera saw them, so a photo
+  taken from above gives a tilted one.
+- GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away.
+- SeedVR2 is a little softer in the few frames where two batches of a clip join. RelayVSR at 2x leaves a very faint grid on flat areas.
+- SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a range.
 - On Windows this release was tested by the automated tests only.
 - MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
   model there, or a clip with movement. Its sound is mono.

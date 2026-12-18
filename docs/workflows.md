@@ -424,8 +424,8 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`trellis2-image-to-glb-1024`](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | the same through the 1024 cascade, for finer shape and texture |
 | [`trellis2-decode-512`](../python/plugins/graft-3d/examples/trellis2-decode-512.graft) | the 512 pipeline up to the decoders: the full surface with its colours on the vertices |
 | [`trellis2-structure-512`](../python/plugins/graft-3d/examples/trellis2-structure-512.graft) | the first stages only: which voxels the object fills, saved as a blocky GLB |
-| [`pixal3d-image-1024`](../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | Pixal3D from one picture, through the 1024 cascade |
-| [`pixal3d-multiview-1024`](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | Pixal3D from four views of one object (the release's example views) |
+| [`pixal3d-image-1024`](../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | Pixal3D from one picture to a textured GLB, through the 1024 cascade |
+| [`pixal3d-multiview-1024`](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | the same from four views of one object (the release's example views) |
 | [`hunyuan3d-shape`](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Hunyuan3D 2.1: picture to an untextured GLB |
 | [`hunyuan3d-paint`](../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | Hunyuan3D 2.1: picture to shape, then painted from six views and baked to a textured GLB |
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
