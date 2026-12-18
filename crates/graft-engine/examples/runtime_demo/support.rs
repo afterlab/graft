@@ -280,6 +280,9 @@ impl SpecSource for Specs {
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
         self.registry.arch_parent(arch)
     }
+    fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
+        self.registry.latent(arch)
+    }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         SpecSource::versions(&self.registry, plugin, name)
             .into_iter()

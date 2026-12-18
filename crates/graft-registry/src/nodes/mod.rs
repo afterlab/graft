@@ -264,6 +264,18 @@ impl graft_graph::SpecSource for NodeRegistry {
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
         self.archs.parent(arch)
     }
+    fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
+        let mut at = Some(arch.clone());
+        // An id has at most a few dotted parts, so the chain of parents is short.
+        for _ in 0..8 {
+            let id = at?;
+            if let Some(l) = self.arch(&id).and_then(|a| a.latent.clone()) {
+                return Some(l);
+            }
+            at = self.archs.parent(&id);
+        }
+        None
+    }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         NodeRegistry::versions(self, plugin, name)
     }

@@ -156,6 +156,13 @@ pub struct TensorRuleSpec {
 pub struct LatentSpec {
     pub channels: u32,
     pub downscale: u32,
+    /// What a picture's sides must be a multiple of, in pixels, when that is more than `downscale`
+    /// (16 for FLUX.1, which packs its latent 2x2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<u32>,
+    /// The largest picture the family is made for, in pixels: a larger size preset is not offered for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pixels: Option<u64>,
     #[serde(default, skip_serializing_if = "LatentKind::is_image")]
     pub kind: LatentKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,6 +183,8 @@ impl LatentSpec {
         Self {
             channels,
             downscale,
+            size_step: None,
+            max_pixels: None,
             kind: LatentKind::Image,
             temporal: None,
             frames_rule: None,
@@ -183,6 +192,11 @@ impl LatentSpec {
             sample_rate: None,
             parts: BTreeMap::new(),
         }
+    }
+
+    /// What a picture's sides must be a multiple of, in pixels.
+    pub fn step(&self) -> u32 {
+        self.size_step.unwrap_or(self.downscale).max(1)
     }
 }
 

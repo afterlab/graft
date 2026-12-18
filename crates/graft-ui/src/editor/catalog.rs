@@ -225,6 +225,10 @@ impl SpecSource for Catalog {
             .or_else(|| arch.parent())
     }
 
+    fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
+        self.registry.latent(arch)
+    }
+
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         let real = SpecSource::versions(&*self.registry, plugin, name);
         if !real.is_empty() {
