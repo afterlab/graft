@@ -16,7 +16,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from graft_3d.hunyuan3d.config import DiTConfig
+from graft_3d.hunyuan3d.config import Conventions, DiTConfig
 from graft_core.components.attention import attention
 
 EPS = 1e-6
@@ -35,11 +35,17 @@ class RMSNorm(nn.Module):
 
 
 class Attention(nn.Module):
-    """Multi-head attention with separate q/k/v projections (no bias), per-head RMS norm of q and k, biased output."""
+    """Multi-head attention (no bias on q/k/v), per-head RMS norm of q and k, biased output.
 
-    def __init__(self, dim: int, heads: int, context: int | None = None):
+    The checkpoint names the projections `to_q`, `to_k` and `to_v`, but they are the thirds of one fused projection whose
+    output is split per head: every head owns 3 x head_dim neighbouring channels, its q, k and v in that order. So "to_q"
+    holds q, k and v of the first heads. Cross-attention fuses k and v the same way; its q is a projection of its own.
+    `conv.dit_fused_heads = False` reads the three as their names say (SOURCE.md tells how the layout shows in the weights).
+    """
+
+    def __init__(self, dim: int, heads: int, conv: Conventions, context: int | None = None):
         super().__init__()
-        self.heads = heads
+        self.heads, self.conv = heads, conv
         head_dim = dim // heads
         self.to_q = nn.Linear(dim, dim, bias=False)
         self.to_k = nn.Linear(context or dim, dim, bias=False)
@@ -51,10 +57,15 @@ class Attention(nn.Module):
     def forward(self, x: torch.Tensor, context: torch.Tensor | None = None) -> torch.Tensor:
         b, n, _ = x.shape
         ctx = x if context is None else context
-        q = self.q_norm(self.to_q(x).view(b, n, self.heads, -1))
-        k = self.k_norm(self.to_k(ctx).view(b, ctx.shape[1], self.heads, -1))
-        v = self.to_v(ctx).view(b, ctx.shape[1], self.heads, -1)
-        return self.out_proj(attention(q, k, v, layout="bshd").reshape(b, n, -1))
+        q, k, v = self.to_q(x), self.to_k(ctx), self.to_v(ctx)
+        if not self.conv.dit_fused_heads:
+            q, k, v = (t.view(b, t.shape[1], self.heads, -1) for t in (q, k, v))
+        elif context is None:
+            q, k, v = torch.cat([q, k, v], dim=-1).view(b, n, self.heads, -1).chunk(3, dim=-1)
+        else:
+            q = q.view(b, n, self.heads, -1)
+            k, v = torch.cat([k, v], dim=-1).view(b, ctx.shape[1], self.heads, -1).chunk(2, dim=-1)
+        return self.out_proj(attention(self.q_norm(q), self.k_norm(k), v, layout="bshd").reshape(b, n, -1))
 
 
 class MLP(nn.Module):
@@ -125,9 +136,9 @@ class Block(nn.Module):
         d = cfg.hidden
         self.conv = cfg.conv
         self.norm1 = nn.LayerNorm(d, eps=EPS)
-        self.attn1 = Attention(d, cfg.heads)
+        self.attn1 = Attention(d, cfg.heads, cfg.conv)
         self.norm2 = nn.LayerNorm(d, eps=EPS)
-        self.attn2 = Attention(d, cfg.heads, cfg.context)
+        self.attn2 = Attention(d, cfg.heads, cfg.conv, cfg.context)
         self.norm3 = nn.LayerNorm(d, eps=EPS)
         if index in cfg.moe_layers:
             self.moe = MoE(d, cfg.expert_hidden, cfg.num_experts, cfg.top_k, cfg.conv.moe_renorm)

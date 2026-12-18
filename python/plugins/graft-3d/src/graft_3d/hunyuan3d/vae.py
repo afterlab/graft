@@ -175,10 +175,15 @@ class ShapeVAE(nn.Module):
         self.transformer = Transformer(cfg, cfg.decoder_layers)
         self.geo_decoder = GeoDecoder(cfg, self.fourier_embedder)
 
-    def encode(self, points: torch.Tensor, feats: torch.Tensor, tokens: int) -> torch.Tensor:
-        """The mean latent `[B, tokens, embed_dim]` (VAE scale; multiply by the scale factor for the DiT)."""
-        moments = self.pre_kl(self.encoder(points, feats, tokens))
-        return moments[..., : self.cfg.embed_dim].float()
+    def encode(self, points: torch.Tensor, feats: torch.Tensor, tokens: int, generator: torch.Generator | None = None) -> torch.Tensor:
+        """The latent `[B, tokens, embed_dim]` (VAE scale; multiply by the scale factor for the DiT): the posterior mean, or
+        with a CPU `generator` a sample. The DiT knows samples only: their std is about 1, the mean's about a half."""
+        moments = self.pre_kl(self.encoder(points, feats, tokens)).float()
+        mean, logvar = moments.split(self.cfg.embed_dim, dim=-1)
+        if generator is None:
+            return mean
+        noise = torch.randn(mean.shape, generator=generator).to(mean.device)
+        return mean + (0.5 * logvar.clamp(-30.0, 20.0)).exp() * noise
 
     def tokens(self, latents: torch.Tensor) -> torch.Tensor:
         """Decoded tokens of VAE-scale latents (the keys and values every query point attends to)."""
