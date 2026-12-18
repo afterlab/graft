@@ -15,7 +15,7 @@ from typing import Callable
 
 import torch
 
-from graft_3d.mesh.clean import unique_edges
+from graft_3d.mesh.clean import add_at, unique_edges
 
 _BIG = torch.iinfo(torch.int64).max
 CHUNK = 1 << 20  # faces or edges worked out at once: their 4x4 matrices would fill the card on a surface of ten million
@@ -33,7 +33,7 @@ def quadrics(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
         plane = torch.cat([unit, -(unit * p[:, 0]).sum(dim=1, keepdim=True)], dim=1)
         k = (0.5 * twice)[:, :, None] * plane[:, :, None] * plane[:, None, :]
         for i in range(3):
-            q.index_add_(0, part[:, i], k)
+            add_at(q, part[:, i], k)
     return q
 
 
@@ -52,7 +52,7 @@ def border_quadrics(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor
     unit = n / n.norm(dim=1, keepdim=True).clamp(min=1e-300)
     plane = torch.cat([unit, -(unit * vertices[a].double()).sum(dim=1, keepdim=True)], dim=1)
     k = BORDER * (along * along).sum(dim=1)[:, None, None] * plane[:, :, None] * plane[:, None, :]
-    return q.index_add_(0, a, k).index_add_(0, b, k)
+    return add_at(add_at(q, a, k), b, k)
 
 
 def _cost(q: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
