@@ -399,6 +399,8 @@ impl OutputsPanel {
         let id = self.confirm_delete?;
         let item = self.item(id)?;
         let what = match item.manifest() {
+            // Its poster, and an OBJ's material and textures, go too.
+            Some(_) if item.media() == MediaKind::Mesh => format!("Delete {} and the files saved with it?", item.name),
             Some(_) => format!("Delete {} and its manifest?", item.name),
             None => format!("Delete {}?", item.name),
         };
