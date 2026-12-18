@@ -88,7 +88,9 @@ fn every_save_node_has_a_folder_that_shows_where_it_saves() {
         super::commit::show_save_folder(&mut graph, None, &editor);
         let row = graph.nodes[0].inputs.iter().find(|r| r.port.name.as_ref() == "folder");
         let row = row.unwrap_or_else(|| panic!("{ty} has no folder input"));
-        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.as_ref() == "Outputs folder"), "{ty}");
+        // The merge nodes save to `merges` inside the outputs folder when it is empty.
+        let want = if ty.to_string().ends_with("/MergeCheckpoints") || ty.to_string().ends_with("/BakeLoRA") { std::path::Path::new("Outputs folder").join("merges").display().to_string() } else { "Outputs folder".into() };
+        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.as_ref() == want), "{ty}");
     }
 }
 

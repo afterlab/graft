@@ -32,11 +32,17 @@ pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_co
     let doc = editor.doc();
     let nodes = doc.scope_nodes(editor.scope());
     let reads = |id: &str| nodes.and_then(|n| n.get(&NodeId::new(id))).and_then(|n| editor.instance_spec(&doc, n)).is_some_and(|s| !s.output_node);
+    // Merged and baked checkpoints go to `merges` inside it when the folder is empty.
+    let merges = |id: &str| nodes.and_then(|n| n.get(&NodeId::new(id))).and_then(|n| editor.instance_spec(&doc, n)).is_some_and(|s| matches!(s.id.as_str(), "MergeCheckpoints" | "BakeLoRA"));
     let mut folder: Option<SharedString> = None;
-    for row in graph.nodes.iter_mut().filter(|n| !reads(&n.id)).flat_map(|n| &mut n.inputs) {
-        if let Some(WidgetKind::Folder { usual }) = &mut row.widget {
-            let shown = || project().or_else(|| Some(engine?.outputs_folder())).map_or_else(|| "Outputs folder".into(), |d| d.display().to_string().into());
-            *usual = folder.get_or_insert_with(shown).clone();
+    for node in graph.nodes.iter_mut().filter(|n| !reads(&n.id)) {
+        let inside = merges(&node.id);
+        for row in &mut node.inputs {
+            if let Some(WidgetKind::Folder { usual }) = &mut row.widget {
+                let shown = || project().or_else(|| Some(engine?.outputs_folder())).map_or_else(|| "Outputs folder".into(), |d| d.display().to_string().into());
+                let base = folder.get_or_insert_with(shown).clone();
+                *usual = if inside { std::path::Path::new(base.as_ref()).join("merges").display().to_string().into() } else { base };
+            }
         }
     }
 }
