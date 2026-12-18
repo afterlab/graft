@@ -43,6 +43,18 @@ a click elsewhere; Escape puts the old one back.
 - One edit is one undo step, however many keys it took. Looking at a number, or leaving it without typing, changes
   nothing.
 
+### Exact sizes
+
+A model can only draw sizes whose sides are multiples of some number, 16 for FLUX.1 for example. You do not have to know it: ask for
+1920x1080 and you get 1920x1080. Graft draws the next size up (1920x1088) and crops the picture back around its centre.
+
+- It works for a size preset, for separate width and height on a node, for `--input size=1920x1080` and `--set` on the command line,
+  and for an agent's `run`.
+- A size input of a workflow takes any `WxH` within the limits of the node. Its list shows the presets the model is made for.
+- A workflow that draws a second time at a larger size (hires fix) crops at the end. A picture that is decoded, encoded and drawn
+  again on the way is not cropped.
+- Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop. Ask them for a size the model can make.
+
 ### Nodes that take a list
 
 String template, String concat, Switch, Make list, Path join, And, Or, Combine conditioning, Image batch, Batch latents
@@ -203,6 +215,9 @@ replace any file of that name.
 
 A new outputs folder in Preferences applies to the next run, without a restart.
 
+Merge checkpoints and Bake LoRAs into checkpoint save into `merges` inside the outputs folder. Graft searches that folder for models
+by itself, so the new file is in the pickers when the run ends.
+
 ## Running from the command line
 
 ```sh
@@ -304,6 +319,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `qwen-image-21-vae-alpha` | an image with alpha through the Qwen-Image 2.1 RGBA VAE |
 | `qwen-image-vae-round-trip` | a Qwen-Image VAE (Wan 2.1 architecture) encode and decode round trip |
 | `folder-batch` | Load Images from Folder: one run per image of a folder |
+| `model-merge` | two SDXL checkpoints merged half and half, and a LoRA baked into the first one; both new files land in `merges` in the outputs folder |
 | `image-scale-letterbox` | Scale Image to a size with letterbox bars |
 | `image-scale-megapixels` | Scale Image to a megapixel count |
 | `anima` | Anima base text to image at 1024x1024: Qwen3 0.6B prompt and negative, 30 er_sde steps, CFG 4.5 |
@@ -398,4 +414,31 @@ bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-so
 (`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
 `mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`) are in Library sidebar > Templates.
 
-The 3D and restoration packs bring `hunyuan3d-shape`, `hunyuan3d-paint`, `trellis2-structure-512`, `trellis2-decode-512` and `trellis2-image-to-glb-512` (`graft-3d`), and `seedvr2-upscale-image`, `seedvr2-upscale-video`, `relayvsr-upscale-video-x4` and `sdxl-face-restore` (`graft-restore`). The `relayvsr-video-upscale` template is in Library sidebar > Templates.
+### 3D and restoration
+
+The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
+
+| File | Shows |
+|---|---|
+| [`trellis2-image-to-glb-512`](../python/plugins/graft-3d/examples/trellis2-image-to-glb-512.graft) | TRELLIS.2 at 512: a PNG of an object with a transparent background to a textured GLB (500,000 faces, 2048 px textures) |
+| [`trellis2-image-to-glb-1024`](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | the same through the 1024 cascade, for finer shape and texture |
+| [`trellis2-decode-512`](../python/plugins/graft-3d/examples/trellis2-decode-512.graft) | the 512 pipeline up to the decoders: the full surface with its colours on the vertices |
+| [`trellis2-structure-512`](../python/plugins/graft-3d/examples/trellis2-structure-512.graft) | the first stages only: which voxels the object fills, saved as a blocky GLB |
+| [`pixal3d-image-1024`](../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | Pixal3D from one picture, through the 1024 cascade |
+| [`pixal3d-multiview-1024`](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | Pixal3D from four views of one object (the release's example views) |
+| [`hunyuan3d-shape`](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Hunyuan3D 2.1: picture to an untextured GLB |
+| [`hunyuan3d-paint`](../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | Hunyuan3D 2.1: picture to shape, then painted from six views and baked to a textured GLB |
+| [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
+| [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
+| [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`sdxl-face-restore`](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | an SDXL portrait made small and large again, then restored by GFPGAN v1.4 and by RestoreFormer++ |
+| [`video-cleanup`](../python/plugins/graft-restore/examples/video-cleanup.graft) | a clip with black bars, interlacing, grain, flicker and shake, cleaned in the order that works best; no model needed |
+| [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
+
+Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`
+and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+background is already transparent.
+
+<p align="center">
+  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a fox, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
+</p>

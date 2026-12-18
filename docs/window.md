@@ -48,26 +48,39 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 ## Outputs
 
-Outputs shows the selected picture, clip or sound in a box with its controls and its name, size, date (in your local time) and seed. Under it are
+Outputs shows the selected picture, clip, sound or 3D model in a box with its controls and its name, size, date (in your local time) and seed. Under it are
 all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
   as it arrives.
+- A 3D model (GLB, glTF or OBJ) turns when you drag, moves with a right-drag or Shift+drag, and comes closer with the wheel; the
+  button at the left end of the row below it puts it back. That row also has the number of triangles. The panel's ⋮ menu filters the
+  list to 3D.
 - To compare two pictures, clips or sounds, select one, then Ctrl+click the other (or right-click it and choose Compare with This). Sounds and clips
   switch between A and B on the same clock.
-
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
 - Press G for frame guides and scopes (histogram, waveform, vectorscope).
 - To get the workflow of a picture back, drop the picture on the canvas.
+
+<p align="center">
+  <img src="images/mesh-viewer.jpg" alt="The Outputs panel with a 3D model of a spotted cow, its triangle count, and the controls to turn, move and zoom it" width="60%">
+  <br><sub>The cow is <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/">Spot</a> by Keenan Crane (CC0).</sub>
+</p>
 
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
 what you can download: starter models, or a model by its link. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
+
+A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
+
+<p align="center">
+  <img src="images/model-offer.jpg" alt="A text encoder node without a file: its list says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence" width="60%">
+</p>
 
 ## Queue and Log
 

@@ -20,6 +20,7 @@ Add the `ComfyUI/models` folder in Edit > Preferences… > Models > Model folder
 never copies or moves them. The folder names (`checkpoints`, `loras`, `vae`, `diffusion_models`,
 `text_encoders`, `upscale_models`, `controlnet`, ...) tell Graft the kind of a file; the file header tells it
 the architecture.
+
 ## Node names
 
 | ComfyUI | Graft | Notes |
@@ -52,7 +53,6 @@ the architecture.
 | UpscaleModelLoader, ImageUpscaleWithModel | Load Upscale Model, Upscale with Model | tiled, blended across the overlap |
 | Ultimate SD Upscale | Tiled Upscale | |
 | FaceDetailer (Impact pack) | Face Detailer | a subgraph node of the `graft.detect` pack |
-
 ## What works differently
 
 - **Widgets are inputs.** A value you type on a node (steps, cfg, a prompt) is a constant on an input port. Wire
@@ -71,6 +71,11 @@ the architecture.
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
 - **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows and Templates tabs and the
   start screen open more.
+- **Any size.** Width and height need not be multiples of 8 or 16. Ask for 1920x1080 and the picture is 1920x1080
+  ([exact sizes](workflows.md#exact-sizes)).
+- **Missing models are named on the node.** It says which file it needs, and for many models its list has the download.
+- **Merging is one node.** Merge Checkpoints does what ModelMergeSimple or ModelMergeAdd and CheckpointSave do together, and Bake LoRAs
+  Into Checkpoint writes LoRAs into a file. The new checkpoint is in the pickers when the run ends.
 - **Run count.** The number between minus and plus in the Run widget queues that many runs, each with its own seeds.
 
 ## Where things are in the window
