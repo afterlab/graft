@@ -90,12 +90,32 @@ LoRAs come with licences of their own.
 | Qwen3-TTS 12Hz: [0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base), [1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) and [1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | [clone a voice](../assets/templates/qwen3-tts-clone.graft), [all three modes](../python/plugins/graft-tts/examples/qwen3-tts-voices.graft) | Apache 2.0 |
 | [Whisper large-v3 turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (speech to text, word timestamps) | [subtitles](../assets/templates/whisper-subtitles.graft) | MIT |
 | [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (turbo and base, 5 Hz language model) | [a song](../assets/templates/ace-step-song.graft), [repaint and extract](../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | MIT |
-| [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License&lt;sup&gt;R&lt;/sup&gt;: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
-| [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence&lt;sup&gt;R&lt;/sup&gt;: read it before you use the music for work |
-| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (44.1 kHz stereo) | [a song](../assets/templates/minimax-music3-song.graft) | MiniMax-Music3 Community License&lt;sup&gt;R&lt;/sup&gt;: "MiniMax-Music3" shown in a commercial product; written permission above 20 million USD yearly revenue |
-| [YuE2](https://huggingface.co/m-a-p/YuE2-3B) | [a song from lyrics, with an ABC score](../assets/templates/yue2-song.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt; |
+| [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License<sup>R</sup>: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
+| [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence<sup>R</sup>: read it before you use the music for work |
+| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (44.1 kHz stereo) | [a song](../assets/templates/minimax-music3-song.graft) | MiniMax-Music3 Community License<sup>R</sup>: "MiniMax-Music3" shown in a commercial product; written permission above 20 million USD yearly revenue |
+| [YuE2](https://huggingface.co/m-a-p/YuE2-3B) | [a song from lyrics, with an ABC score](../assets/templates/yue2-song.graft) | CC BY-NC 4.0<sup>NC</sup> |
 | Stem separation: BS-RoFormer (ep 317), Mel-Band RoFormer ([safetensors copy](https://huggingface.co/Kijai/MelBandRoFormer_comfy)) and [Demucs](https://github.com/facebookresearch/demucs) htdemucs, htdemucs_ft and htdemucs_6s | [vocals](../assets/templates/stems-vocals.graft), [karaoke](../assets/templates/stems-demucs-karaoke.graft) | MIT for Demucs and Mel-Band RoFormer; the BS-RoFormer file states none |
-| [MMAudio](https://huggingface.co/hkchengrex/MMAudio) (sound for a video: small 16 kHz and large 44.1 kHz) | [sound for a video](../assets/templates/mmaudio-sound-for-video.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt;; its CLIP file (Apple DFN5B) is for research only |
+| [MMAudio](https://huggingface.co/hkchengrex/MMAudio) (sound for a video: small 16 kHz and large 44.1 kHz) | [sound for a video](../assets/templates/mmaudio-sound-for-video.graft) | CC BY-NC 4.0<sup>NC</sup>; its CLIP file (Apple DFN5B) is for research only |
+
+### 3D
+
+Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
+opens in [Outputs](window.md#outputs), where you can turn it.
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [TRELLIS.2](https://huggingface.co/microsoft/TRELLIS.2-4B)<!-- N2: confirm after card run --> | [photo to 3D](../assets/templates/trellis2-image-to-3d.graft), [finer, at 1024](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | MIT; its image encoder DINOv3 has Meta's [DINOv3 License](https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md) |
+| [Pixal3D](https://huggingface.co/TencentARC/Pixal3D)<!-- N2: confirm after card run --> | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
+| [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1)<!-- N2: confirm after card run --> (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
+
+### Restoration
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| SeedVR2 [3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B)<!-- N2: confirm after card run --> and [7B](https://huggingface.co/ByteDance-Seed/SeedVR2-7B)<!-- N2: confirm after card run --> (pictures and video) | [a picture](../assets/templates/seedvr2-upscale.graft), [a clip](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | Apache 2.0 |
+| [RelayVSR](https://huggingface.co/kopper/RelayVSR)<!-- N2: confirm after card run --> (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2)<!-- N2: confirm after card run --> | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
+| [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN)<!-- N2: confirm after card run --> (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
+| [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus)<!-- N2: confirm after card run --> (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
 
 The checks listed under [Known limits](#known-limits) apply. Models of these families that ran only as far as loading their files,
 such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other Qwen3-TTS sizes, are on their
@@ -110,6 +130,8 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 | Keep a face | InstantID for SDXL, PuLID for SDXL and FLUX.1 dev<sup>NC</sup> (the InsightFace face models they need are for non-commercial research) | [InstantID](../examples/sdxl-instantid.graft), [PuLID SDXL](../examples/sdxl-pulid.graft), [PuLID FLUX](../examples/flux-pulid.graft) |
 | Select and cut out | SAM 3, BiRefNet, ultralytics detectors | [select by name](../examples/sam3-segment.graft), [follow in a clip](../examples/sam3-track-video.graft), [remove a background](../examples/birefnet-remove-background.graft) |
 | Upscale and repair | upscale models such as RealESRGAN, face detailer | [upscale](../assets/templates/recipe-upscale.graft), [face fix](../assets/templates/recipe-face-fix.graft) |
+| Clean up footage and photos | none: deinterlace, denoise, deflicker, stabilise, crop black bars, straighten a page or a building | [clean up a clip](../python/plugins/graft-restore/examples/video-cleanup.graft), [straighten](../python/plugins/graft-restore/examples/perspective-correct.graft) |
+| Merge and bake | two checkpoints of one family, LoRAs | [merge two and bake a LoRA](../examples/model-merge.graft) |
 | Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
 | Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
 
@@ -124,6 +146,11 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 - InfiniteTalk tends to hold a smile in the pauses of the speech.
 - HunyuanVideo 1.5 turns small, distant lettering into scribble.
 - There is no inpainting for the Wan models and FLUX 3.
+- Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. The other models give the size you ask
+  for ([exact sizes](workflows.md#exact-sizes)).
+- The 3D models make one object per run. SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a
+  range.
+- On Windows this release was tested by the automated tests only.
 - MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
   model there, or a clip with movement. Its sound is mono.
 - Speech and music were measured and read from spectrograms against reference runs; how they sound varies with the voice,
@@ -136,7 +163,11 @@ The pages in [families](families/) have the files, settings and limits of each m
 
 The **Models** tab on the right of the window lists what is installed, what the open workflow still needs and what you can
 download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea dev, Qwen-Image 2.1 Turbo and Krea 2 Turbo,
-each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link. For the other models,
+each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
+
+When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
+for 44 models, among them every 3D and restoration model, all speech models and several text encoders, it has a **Download** with
+the size and the licence. The Models tab offers the same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
 
 Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
@@ -174,10 +205,10 @@ This table says which files the loaders read. It names more variants than the li
 | Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts`; [family page](families/whisper.md) |
 | Hunyuan3D 2.1 | the shape DiT (ShapeVAE and DINOv2 inside the file) and the paint model for PBR textures; image to a textured 3D mesh; pack `graft-3d`; [family page](families/hunyuan3d.md) |
 | TRELLIS.2 | the sparse-structure, shape and texture flows (512 and 1024 cascade), the SC-VAE decoders and the DINOv3 image encoder; image to a game-ready GLB; pack `graft-3d`; [family page](families/trellis2.md) |
-| Pixal3D | pixel-aligned image to 3D, single and multi-view, through the 1024 cascade; pack `graft-3d` |
+| Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
-| Face restoration | GFPGAN v1.4 and RestoreFormer++ networks (detection with YuNet, feathered paste-back); pack `graft-restore` |
+| Face restoration | GFPGAN v1.4 and RestoreFormer++ networks (detection with YuNet, feathered paste-back); pack `graft-restore`; [family page](families/face-restore.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |
@@ -209,7 +240,7 @@ layout = "flat"
 | Key | Meaning |
 |---|---|
 | `path` | the folder; everything below it is indexed |
-| `layout` | `comfy` (default): the folder name at the top, or one folder down when the root holds one models folder per family (`ltx/vae`), hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `frame_interpolation`, `luts`). `flat`: the header alone decides |
+| `layout` | `comfy` (default): the folder name at the top, or one folder down when the root holds one models folder per family (`ltx/vae`), hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `frame_interpolation`, `facerestore_models`, `mesh_models`, `luts`). `flat`: the header alone decides |
 | `read_only` | `true` (default); Graft never writes to a model folder either way |
 
 The header decides the architecture in both layouts; the folder only decides the kind of files whose format is
@@ -218,7 +249,8 @@ never parsed (pickles, `.cube` files) and of files no rule recognises.
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
 downloaded models go. In the app, an empty Models panel or model picker has Open folder for it (the
 subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
-where the folders are listed. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
+where the folders are listed. The `merges` folder in the outputs folder is indexed too: merged and baked checkpoints are in the pickers
+as soon as they are saved. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
 A text encoder node (Load text encoder) lists only the files its family takes (Qwen3-VL-8B for Qwen-Image 2.1, and
@@ -283,8 +315,8 @@ graft models declared
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
-`graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
-built-in packs declares a model, so this matters only with plugins that do.
+`graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. The built-in
+packs declare 44 models this way; `graft models declared` lists them.
 
 ## Memory
 

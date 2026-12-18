@@ -49,9 +49,13 @@ Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
 ### Tell Graft where your models are
 
-Open Edit > Preferences… > Models (Ctrl+,) and add your folder under Model folders. A ComfyUI `models` folder works as it is,
+Open Edit > Preferences… > Models (Ctrl+,) and add your folder under Model folders. The folders are searched from top to bottom, and you can reorder or remove them. A ComfyUI `models` folder works as it is,
 with its `checkpoints`, `loras`, `vae`, `diffusion_models` and `text_encoders` folders. Graft reads the files where they are
 and never moves or copies them. A file it cannot run is listed with the reason.
+
+<p align="center">
+  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the list of model folders with Up, Down and Remove, Add Folder, and the download folder">
+</p>
 
 ## Make your first picture
 
@@ -71,8 +75,11 @@ The same steps make a sound: the Templates list also has speech, music, stem sep
 **Kokoro text to speech** or **ACE-Step 1.5 song**). The result appears in the Save node and in **Outputs** with a waveform, and play, time and
 loop are on the bottom row of the viewer.
 
-When a workflow needs a model you do not have, the Models button in the status bar shows how many are missing, and the Models
-tab lists them.
+A 3D model works the same way: pick an image-to-3D template, such as **TRELLIS.2 photo to textured 3D model**,<!-- N2: confirm after card run --> and turn the result in
+**Outputs** with the mouse.
+
+When a workflow needs a model you do not have, the node says which one in its field, the Models button in the status bar shows how
+many are missing, and the Models tab lists them. For many models the node's list and the Models tab have the download.
 
 ## Build your own
 

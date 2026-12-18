@@ -37,6 +37,14 @@ their metadata (or an `x2` in the file name).
   previous frame in 48 x 48 and 24 x 24 token windows; large frames cost linearly, not quadratically.
 - The clip is held in memory (frames in, frames out): load it with Load video clip in memory mode and keep long or very
   large clips to a range.
-- The RelayVSR model files carry the Wan 2.2 TI2V-5B layout, so the model list may also show plain Wan 2.2 5B files; those
-  are refused with a message (they have no low-quality projection).
-- Example: `examples/relayvsr-upscale-video-x4.graft` (16 frames at 320 x 240 to 1280 x 960). Template: RelayVSR video upscale.
+- The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
+  lists only RelayVSR files and the Wan loaders do not take them.
+
+## Workflows
+
+- Template **RelayVSR video upscale** (`assets/templates/relayvsr-video-upscale.graft`): 4x; for 2x pick the x2 model and the x2 decoder.
+- `python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft`: 16 frames at 320 x 240 to 1280 x 960.
+
+## Checked
+
+<!-- N2: confirm after card run -->

@@ -6,7 +6,8 @@ running an example fills each one with an installed file of that kind (pick anot
 The examples read their pictures and clips from `input/`: a drawn fox (`source.png`), a photo-like fox (`fox.jpg`), a
 person in full view (`character.jpg`), a person at a desk (`speaker.jpg`) and a short dance (`driving.mp4`). The people do
 not exist: the last four were generated with Graft (Z-Image Turbo, and Wan 2.2 I2V A14B for the dance, both Apache-2.0).
-`character-close.jpg` and `driving-close.mp4` are their upper halves, enlarged.
+`character-close.jpg` and `driving-close.mp4` are their upper halves, enlarged. `speaker-low-res.jpg` and `speaker-degraded.jpg` are `speaker.jpg`
+made small, and made soft and blocky, for the restoration templates.
 `fox-walk.mp4`, a fox in the snow, and `dog-bark.mp4`, a small dog barking (5 s, no sound), come from Wan 2.2 TI2V 5B (Apache-2.0), and `depth.mp4` is the depth map of the dance
 (Depth Anything 3 Small, Apache-2.0). The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0); the
 drum beat (`drums.flac`, 5 s) is computed from sine waves and noise.
@@ -49,6 +50,7 @@ drum beat (`drums.flac`, 5 s) is computed from sine waves and noise.
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |
 | `sdxl-pick` | four SDXL candidates stop at `Pick`; pick by number and run again, the upstream comes from the cache |
 | `folder-batch` | Load images from a folder, then SDXL image to image over every picture with `Map` |
+| `model-merge` | two SDXL checkpoints merged half and half, and a LoRA baked into the first one; both new files land in `merges` in the outputs folder |
 | `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
 | `qwen-image` | Qwen-Image 2512 (Q4_K_M GGUF) at 1024x1024, 30 steps, true CFG 4, the transformer at a 12 GB VRAM budget |

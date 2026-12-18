@@ -557,6 +557,25 @@ bundle keeps the commits the workflow records, whatever is installed; "Export Wo
 (`graft graph export --vendor-plugins`) also carries those commits' files from the store, so it opens and installs
 offline (a recorded commit missing from the store refuses the export: `graft plugin sync` fetches it).
 
+### Separate plugins
+
+Two plugins of the Graft project live in repositories of their own, because they bring something that should not be in every copy of
+Graft: a library with other licence terms, or a model you have to ask for.
+
+| Plugin | What it does | What to know |
+|---|---|---|
+| [graft-heic](https://github.com/afterlab/graft-heic) | **Load image (HEIC)**: HEIC and HEIF photos, as phones save them, with their colour profile converted to sRGB | its libraries are LGPL, and HEVC is covered by patents; it joins the shared Python environment and needs no graphics card |
+| [graft-diarize](https://github.com/afterlab/graft-diarize) | **Speaker diarization (pyannote)**: who speaks when, and the speaker's name before each subtitle of Whisper | its model is free (CC-BY-4.0), but you accept its terms on Hugging Face and download it yourself; it has a Python environment of its own (about 3 GB with CUDA) |
+
+```sh
+graft plugin add https://github.com/afterlab/graft-heic
+graft plugin add https://github.com/afterlab/graft-diarize
+```
+
+Or paste the address in Window > Plugins. Each repository has an example workflow with its input files.
+
+### What an author commits
+
 For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest names one) so an installed copy works
 as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and
 nothing in a repository runs while Graft resolves or fetches it; the plugin's code runs only in its worker, once
