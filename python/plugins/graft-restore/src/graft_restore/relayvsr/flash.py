@@ -11,6 +11,8 @@ the current frame. The output is a bicubic upscale of the frame plus a pixel-shu
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -85,6 +87,13 @@ class Block(nn.Module):
         self.feed_forward_norm = nn.RMSNorm(cfg.dim, eps=cfg.eps)
         self.feed_forward = FeedForward(cfg)
 
+    def forward(self, x: torch.Tensor, attend: Callable, condition: bool) -> tuple[torch.Tensor, tuple]:
+        """`attend(q, k, v)` -> (the attention's result, what the caller keeps of k and v)."""
+        a = self.attention
+        out, keep = attend(*a.project(self.attention_norm(x), condition=condition))
+        x = x + a.output(out.transpose(1, 2).flatten(2))
+        return x + self.feed_forward(self.feed_forward_norm(x)), keep
+
 
 class Backbone(nn.Module):
     def __init__(self, cfg: FlashConfig):
@@ -126,9 +135,6 @@ class RelayFlash(nn.Module):
         self.residual_projection = nn.Linear(cfg.head_dim_out, out)
         self.condition_rgb_projection = nn.Linear(cfg.head_dim_out, out)  # training-time head, kept to load the file strictly
 
-    def _ff(self, block: Block, x: torch.Tensor) -> torch.Tensor:
-        return x + block.feed_forward(block.feed_forward_norm(x))
-
     @torch.no_grad()
     def prime(self, latent: torch.Tensor) -> list[tuple[torch.Tensor, torch.Tensor]]:
         """A reference latent `[1, C, h, w]` -> per block its normalised, unrotated condition keys and values."""
@@ -138,13 +144,13 @@ class RelayFlash(nn.Module):
         x = self.condition_encoder(latent.to(dt)) + self.condition_type_embedding
         table = rope((0,), h, w, cfg.rope_theta, x.device, x.dtype)
         caches = []
+
+        def attend(q, k, v):
+            return local_attention(apply_rope(q, table), apply_rope(k, table), v, h=h, w=w, windows=(cfg.condition_window,), mode="centered"), (k, v)
+
         for block in self.backbone.blocks:
-            a = block.attention
-            q, k, v = a.project(block.attention_norm(x), condition=True)
-            out = local_attention(apply_rope(q, table), apply_rope(k, table), v, h=h, w=w, windows=(cfg.condition_window,), mode="centered")
-            x = x + a.output(out.transpose(1, 2).flatten(2))
-            x = self._ff(block, x)
-            caches.append((k, v))
+            x, keep = block(x, attend, True)
+            caches.append(keep)
         return caches
 
     @torch.no_grad()
@@ -163,20 +169,16 @@ class RelayFlash(nn.Module):
         keep = (cfg.history - 1) * h * w
         new_history = []
         for i, block in enumerate(self.backbone.blocks):
-            a = block.attention
-            q, k, v = a.project(block.attention_norm(x), condition=False)
-            parts_k, parts_v = [start[i][0], end[i][0]], [start[i][1], end[i][1]]
-            if history is not None:
-                parts_k.append(history[i][0])
-                parts_v.append(history[i][1])
-            keys = torch.cat([*parts_k, k], dim=2)
-            values = torch.cat([*parts_v, v], dim=2)
-            out = local_attention(apply_rope(q, q_rope), apply_rope(keys, k_rope), values, h=h, w=w, windows=windows, mode="centered")
-            x = x + a.output(out.transpose(1, 2).flatten(2))
-            x = self._ff(block, x)
-            video_k = torch.cat([*parts_k[2:], k], dim=2)
-            video_v = torch.cat([*parts_v[2:], v], dim=2)
-            new_history.append((video_k[:, :, -keep:], video_v[:, :, -keep:]) if keep else None)
+            def attend(q, k, v, i=i):
+                video_k = k if history is None else torch.cat([history[i][0], k], dim=2)
+                video_v = v if history is None else torch.cat([history[i][1], v], dim=2)
+                keys = apply_rope(torch.cat([start[i][0], end[i][0], video_k], dim=2), k_rope)
+                values = torch.cat([start[i][1], end[i][1], video_v], dim=2)
+                out = local_attention(apply_rope(q, q_rope), keys, values, h=h, w=w, windows=windows, mode="centered")
+                return out, ((video_k[:, :, -keep:], video_v[:, :, -keep:]) if keep else None)
+
+            x, kept = block(x, attend, False)
+            new_history.append(kept)
         pixels = self.residual_projection(self.spatial_head(x))
         pixels = pixels.transpose(1, 2).reshape(1, -1, h, w)
         residual = F.pixel_shuffle(pixels, cfg.shuffle)

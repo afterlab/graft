@@ -18,7 +18,9 @@ Ported (no code vendored as-is) from:
   native x2 geometry (the reference model pixel-unshuffles the frame by 8 without the 4x upsample; the decoder's third
   encoder conv has stride 2; the same 16x pixel-shuffle head; inputs padded to 16 px).
 
-Changes: original Wan parameter names (the repackaged Comfy-Org/RelayVSR files) with a rename of the release's
+Beyond the release: `blend` (node input "Window blend", 4) decodes the frames after a window end also with the references and
+history of the window before and fades over, because the release's change of references is visible as a one-frame jump of fine
+texture; `blend = 0` gives the release's frames. Changes: original Wan parameter names (the repackaged Comfy-Org/RelayVSR files) with a rename of the release's
 diffusers names; RoPE angles in float32 (the release builds the Wan tables in float64 and rounds the rotated result to
 the compute dtype); no FlexAttention, Triton or torch.compile; one video per call (batch 1, as the release streams);
 frames come in as 0..1 floats instead of uint8, so they are not rounded to 8 bits before the model; the reference noise
