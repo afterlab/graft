@@ -16,11 +16,24 @@ Graft makes images, video, music, speech and 3D models with AI on your own compu
 browser tab, no server to start and no Python to install: download it, let it set itself up, open a ready workflow and
 press Run. It is free and open source.
 
-**119 ready workflows for 33 model families** come with it.<!-- N2: confirm after card run --> Each is a graph of nodes you can open, change and make
+**119 ready workflows for 33 model families** come with it. Each is a graph of nodes you can open, change and make
 your own.
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window: a finished workflow that grades a photo of a mountain lake, with the result in its Save node and in the Outputs panel, above thumbnails of earlier pictures and a clip" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/images/photo-to-3d.jpg" alt="A photo of a leather hiking boot, and beside it the 3D model made from it, seen from the side in the photo and from the other side" width="100%">
+  <br><sub><b>A photo becomes a textured 3D model</b> in 11 seconds on an RTX 4090 (15 on the first run) with the
+  <a href="docs/families/trellis2.md">TRELLIS.2</a> template. Left the photo, then the model from two sides; the photo never showed the last one.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/face-restored.jpg" alt="Before and after: a blurred, blocky photo of a woman in front of a bookshelf, and the same photo with her face sharp again" width="75%">
+  <br><sub><b>A blurred face made sharp again</b> with the <a href="docs/families/face-restore.md">face restoration</a> template and its example
+  photo, which was made this bad on purpose. The step takes about half a second. For a whole picture or a clip there are
+  <a href="docs/families/seedvr2.md">SeedVR2</a> and <a href="docs/families/relayvsr.md">RelayVSR</a>.</sub>
 </p>
 
 ## Why try it
@@ -45,6 +58,7 @@ your own.
 ## Models
 
 These work out of the box: each one was run with a workflow that ships with Graft, and the result was looked at.
+<sup>NC</sup> and <sup>R</sup> mark licences with limits; they are explained under the lists.
 
 | Makes | Models |
 |---|---|
@@ -59,8 +73,8 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
-| **3D from a picture** | TRELLIS.2<!-- N2: confirm after card run --> · Pixal3D, from one picture or several views<!-- N2: confirm after card run --> · Hunyuan3D 2.1, shape and textures<sup>R</sup><!-- N2: confirm after card run --> |
-| **Restoration** | Pictures and video: SeedVR2 3B and 7B<!-- N2: confirm after card run --> · Video, 2x and 4x: RelayVSR<!-- N2: confirm after card run --> · Faces: GFPGAN v1.4<!-- N2: confirm after card run --> and RestoreFormer++<!-- N2: confirm after card run --> |
+| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Hunyuan3D 2.1, shape and textures<sup>R</sup><!-- N2: confirm after card run --> |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video, 2x and 4x: RelayVSR · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
 
@@ -91,6 +105,8 @@ to the card block by block, only for as long as it is needed. That is slower tha
   [ready workflow](examples/wan21-i2v-14b-streamed.graft) that keeps 10 GB of the model there and streams the rest.
 - **A 26 GB text encoder that never has to fit.** The full-size encoder of [LTX-2.5](docs/families/ltx-2.5.md) streams block by
   block from its file.
+- **3D and restoration fit too.** Held to 12 GB, [TRELLIS.2](docs/families/trellis2.md) makes a textured 3D model in 15 seconds and peaks at
+  9.7 GB. [SeedVR2](docs/families/seedvr2.md) 7B, an 8.2 GB file, restores a picture held to 6 GB, and the result is the same bit for bit.
 - **Music needs less than you think.** Measured peaks: 7.2 GB for [Stable Audio 3](docs/families/stable-audio-3.md), 7.8 GB for a
   song with [YuE2](docs/families/yue2.md), 12.1 GB for a 60 second song with [ACE Music V1 Flash](docs/families/ace-flash.md).
 - **Small files welcome.** GGUF, fp8, int8 and 4-bit versions of a model load as they are.
@@ -140,8 +156,9 @@ an AI Agent shows the configuration to paste.
 | **Linux** | [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage) |
 
 You need a 64-bit system, an **NVIDIA graphics card** with a current driver, and free disk space: PyTorch and the
-models take many gigabytes. Video and sound also need ffmpeg: on Windows the setup offers it, on Linux it comes from your
-package manager. Graft keeps itself up to date.
+models take many gigabytes. The video workflows are sized for a card with 24 GB; smaller cards run the smaller models, and some of the
+large ones [more slowly](#large-models-on-smaller-cards). Video and sound also need ffmpeg: on Windows the setup offers it, on Linux it
+comes from your package manager. Graft keeps itself up to date.
 
 - **Windows:** this alpha is not code-signed yet, so SmartScreen says "Windows protected your PC". Choose **More
   info**, then **Run anyway**.
