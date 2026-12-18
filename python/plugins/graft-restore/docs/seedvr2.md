@@ -16,6 +16,16 @@ The transformer files must carry the release's text embeddings (`positive_condit
 the repackaged single files do; the release's own `.pth` pickles are not read. The int8 ConvRot, nvfp4 and mxfp8 files of
 the same repository load through the quantised-weights loader and keep their storage; fp8 linears are cast per call.
 
+Graft offers these files on the nodes that miss them. Start with the 3B in fp8; the 7B gives more detail and needs more memory.
+<!-- N2: confirm after card run -->
+
+## Workflows
+
+- Template **SeedVR2 restore and upscale a picture** (`assets/templates/seedvr2-upscale.graft`): 2x with the 3B model, the scale and the
+  model on the workflow's interface.
+- `python/plugins/graft-restore/examples/seedvr2-upscale-image.graft`: 2x beside a plain bicubic 2x, to compare.
+- `python/plugins/graft-restore/examples/seedvr2-upscale-video.graft`: 16 frames of a clip at 480 px, 2x, with its sound.
+
 ## Nodes
 
 - **Load SeedVR2 model** (`LoadSeedVR2Model`), **Load SeedVR2 VAE** (`LoadSeedVR2VAE`): `dtype` auto = bf16 on a GPU (the
@@ -36,6 +46,6 @@ the release's negative embedding; 1 = off, one pass).
   1 + 4n frames by repeating the last frame; the padding is dropped from the result.
 - Memory: the transformer's window attention keeps its cost about linear in the number of pixels; the VAE is the peak
   for large frames, hence the tiles. VAE tiling changes the result slightly (group norms and the VAE's attention see one
-  tile); frames up to the tile size are processed whole. The 7B in fp8 runs with sequential offload on smaller cards.
+  tile); frames up to the tile size are processed whole. The 7B in fp8 runs with sequential offload on smaller cards.<!-- N2: confirm after card run -->
 - Temporal batches restart the VAE's causal state; the overlap cross-fade hides the seam, a larger `batch_frames` gives
   more temporal consistency for more memory.

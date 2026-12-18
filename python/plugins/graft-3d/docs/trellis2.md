@@ -21,7 +21,8 @@ xatlas; no CUDA mesh library and no nvdiffrast).
 The registry recognises the checkpoints by their tensors in any folder (kind `mesh_model`, arch `trellis2`, sub-types
 `ss_flow`, `ss_decoder`, `shape_flow`, `tex_flow`, `shape_decoder`, `tex_decoder`) and the DINOv3 folder by its `config.json` (kind `image_encoder`,
 arch `dinov3`). Configs come from the tensor shapes; the release's sibling `.json` files are optional. The DINOv3 weights
-carry Meta's DINOv3 licence, shown on the download.
+carry Meta's DINOv3 licence, shown on the download. TRELLIS and TRELLIS.2 are MIT. Graft offers each file on the node that
+misses it.
 
 ## Nodes
 
@@ -40,9 +41,13 @@ carry Meta's DINOv3 licence, shown on the download.
 | Clean up mesh | the same clean-up and simplification for any untextured mesh (vertex colours and attributes follow) | 200,000 faces |
 | Voxels to mesh, Render mesh preview, Save mesh | look at the structure or surface, save it as GLB / OBJ with a poster | |
 
-Examples: `examples/trellis2-structure-512.graft` (structure and latents), `examples/trellis2-decode-512.graft` (the
-whole 512 pipeline to the decoded, vertex-coloured surface) and `examples/trellis2-image-to-glb-512.graft` (image to a
-textured GLB: the decoders, then TRELLIS.2 textured mesh and Save mesh). The 1024 cascade is
+Template: **TRELLIS.2 photo to textured 3D model** (`assets/templates/trellis2-image-to-3d.graft`), which starts from an ordinary
+photo: BiRefNet cuts the object out, then the 512 pipeline to a textured GLB.
+
+Examples (in `python/plugins/graft-3d/examples/`, from a PNG with a transparent background): `trellis2-structure-512.graft`
+(structure and latents), `trellis2-decode-512.graft` (the whole 512 pipeline to the decoded, vertex-coloured surface),
+`trellis2-image-to-glb-512.graft` (image to a textured GLB: the decoders, then TRELLIS.2 textured mesh and Save mesh) and
+`trellis2-image-to-glb-1024.graft` (the same through the 1024 cascade, for finer shape and texture). The 1024 cascade is
 encode at 512 and 1024, sparse structure (grid 32), shape latent with the 512 flow, upsample structure, shape latent with
 the 1024 flow on the 1024 conditioning, texture latent with the 1024 flow, then both decoders.
 
@@ -57,10 +62,10 @@ the 1024 flow on the 1024 conditioning, texture latent with the 1024 flow, then 
   keeping boundary edges. UV unwrapping (xatlas) always runs on the CPU and takes the most time at 500,000 faces; lower
   the face target for a quicker, lighter asset.
 - Sparse convolutions are a PyTorch gather (no FlexGEMM / spconv build needed); at 1024 the shape decoder works on a few
-  million cells, so it needs several GB of VRAM in fp16.
+  million cells, so it needs several GB of VRAM in fp16.<!-- N2: confirm after card run -->
 - One object per run (batch 1); background removal is a separate node (the prompt takes the object's mask).
 - Each stage takes its own seed; the sparse structure's noise equals the release's for the same seed, later stages draw
   their own.
 - Sparse attention is PyTorch SDPA per object (no flash-attention or xformers needed); the 1024 shape stage can reach
-  about 50k tokens.
+  about 50k tokens.<!-- N2: confirm after card run -->
 - Watermark: the release applies none, so neither does Graft.

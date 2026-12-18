@@ -4,6 +4,19 @@ Image to 3D mesh: Tencent's Hunyuan3D 2.1 shape model. One image of an object go
 (y-up, inside [-1.01, 1.01]^3). Texturing is the second stage, Hunyuan3D paint (below): PBR textures (base colour,
 metallic-roughness) painted from the same image.
 
+The template **Hunyuan3D 2.1 photo to textured 3D model** (`assets/templates/hunyuan3d-image-to-3d.graft`) does both from an
+ordinary photo: BiRefNet cuts the object out, then shape, paint, upscale and bake.
+
+## Licence
+
+All weights of Hunyuan3D 2.1 are under the **Tencent Hunyuan 3D 2.1 Community License**. Read it before you use the model:
+
+- It does not apply in the European Union, the United Kingdom and South Korea: there is no licence to use the model there.
+- If your products had more than 1 million monthly active users, you have to ask Tencent for a licence.
+- The model and its output may not be used to improve any other AI model.
+
+DINOv2 is Apache-2.0 and Real-ESRGAN is BSD-3-Clause. The upstream pipeline adds no watermark and neither does Graft.
+
 ## Files
 
 | File | Size | Notes |
@@ -13,8 +26,7 @@ metallic-roughness) painted from the same image.
 
 Put the file in `mesh_models/` of a model folder; it is detected as kind `mesh_model`, architecture `hunyuan3d`. The
 safetensors file is known in any model folder by its tensors, the `.ckpt` only in `mesh_models/`, by its name or its
-folder's (it is never opened to find out). Licence: Tencent Hunyuan 3D 2.1 Community License (not for use in the EU, the
-UK or South Korea; see the licence). The upstream pipeline adds no watermark and neither does Graft.
+folder's (it is never opened to find out).
 
 ## Nodes
 
@@ -33,7 +45,8 @@ Example: `examples/hunyuan3d-shape.graft` (image -> GLB with a poster).
 - One image per run (a batch is refused; map over a list for several).
 - VRAM: the DiT is 3.3 B parameters (6.6 GB in fp16); the three networks load one at a time. Decoding cost grows with
   the cube of `resolution`; `chunk` trades speed for memory.
-- No mesh simplification or floater removal: the mesh is the raw marching-cubes surface (about 0.3-1 M faces at 256).
+- The mesh is the raw marching-cubes surface (about 0.3-1 M faces at 256).<!-- N2: confirm after card run --> **Clean up mesh** after decode shape removes loose
+  parts and simplifies it to a face count you set; do that before the paint stage, because it takes meshes without textures.
 - The DiT and VAE are a clean-room implementation; the conventions the weight layout leaves open are listed in
   `src/graft_3d/hunyuan3d/SOURCE.md` and checked on real weights with `python -m graft_3d.hunyuan3d.probe <file>`.
 
@@ -43,13 +56,12 @@ Example: `examples/hunyuan3d-shape.graft` (image -> GLB with a poster).
 
 | Files | Size | Notes |
 |---|---|---|
-| the release folder `hunyuan3d-paintpbr-v2-1/` (tencent/Hunyuan3D-2.1) | 4.3 GB used | `model_index.json`, `unet/` (`config.json`, `diffusion_pytorch_model.bin`: multi-view UNet + reference UNet, fp16), `vae/` (`config.json`, `diffusion_pytorch_model.bin`), `scheduler/`. Its `text_encoder/`, `image_encoder/` and `tokenizer/` are not read and may be left out; never copy the folder's `.py` files, Graft does not use them |
+| the release folder `hunyuan3d-paintpbr-v2-1/` (declared download `hunyuan3d-paintpbr-v2-1`, tencent/Hunyuan3D-2.1) | 4.3 GB | `model_index.json`, `unet/` (`config.json`, `diffusion_pytorch_model.bin`: multi-view UNet + reference UNet, fp16), `vae/` (`config.json`, `diffusion_pytorch_model.bin`), `scheduler/`. The download has only these files. In a copy of your own, `text_encoder/`, `image_encoder/`, `tokenizer/` and the `.py` files are not read |
 | DINOv2 ViT-g/14 folder (declared download `dinov2-giant`, facebook/dinov2-giant, Apache-2.0) | 4.5 GB | `config.json`, `model.safetensors` |
-| a Real-ESRGAN x4 model (optional, `upscale_models/`) | 64 MB | upscales the painted views before the bake |
+| a Real-ESRGAN x4 model (declared download `realesrgan-x4plus`, `upscale_models/`) | 67 MB | upscales the painted views before the bake; without it, bake the painted views as they are |
 
 Put both folders in a model folder (`mesh_models/` works): the paint folder is detected as kind `mesh_model`,
-architecture `hunyuan3d_paint`; the DINOv2 folder as `image_encoder`, `dinov2`. The paint weights carry the same Tencent
-Hunyuan 3D 2.1 Community License as the shape model.
+architecture `hunyuan3d_paint`; the DINOv2 folder as `image_encoder`, `dinov2`.
 
 ### Nodes
 
@@ -71,7 +83,8 @@ Example: `examples/hunyuan3d-paint.graft` (image -> shape -> paint -> Real-ESRGA
 
 - VRAM: the two UNets (about 2 B parameters together, fp16), the VAE and DINOv2 load one at a time; six views and two
   materials run as one batch of 12 per pass (two passes per step with CFG). The release quotes about 21 GB for texturing.
-- The mesh is not simplified before unwrapping; the raw shape mesh (0.3-1 M faces) unwraps in tens of seconds.
+  <!-- N2: confirm after card run -->
+- The mesh is not simplified before unwrapping; the raw shape mesh (0.3-1 M faces) unwraps in tens of seconds.<!-- N2: confirm after card run -->
 - No texture inpainting model: texels no view sees (deep concavities) are filled from their neighbours.
 - Clean-room implementation from the reports and the weight layout; the conventions the layout leaves open are listed in
   `src/graft_3d/hunyuan3d/SOURCE.md` and checked on real weights with `python -m graft_3d.hunyuan3d.paint.probe`.
