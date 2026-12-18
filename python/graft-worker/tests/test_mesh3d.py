@@ -5,6 +5,7 @@ Run in a worker environment: `python -m unittest discover -s python/graft-worker
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -12,6 +13,7 @@ PLUGINS = Path(__file__).parents[2] / "plugins"
 sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-3d" / "src")]
 
 import torch
+from PIL import Image
 
 from graft_3d.bake import UVMaps, box_unwrap, fill_surface, uv_maps, uv_unwrap
 from graft_3d.hunyuan3d.config import Conventions
@@ -24,6 +26,7 @@ from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, parse_views, render, v
 from graft_3d.mesh import clean
 from graft_3d.mesh.glb import unit_normals
 from graft_3d.mesh.mesh import Mesh
+from graft_3d.mesh.obj import write_obj
 from graft_3d.mesh.simplify import simplify
 from graft_3d.mesh.voxels import Voxels, voxel_mesh
 from graft_3d.trellis2.nodes import _pool
@@ -89,6 +92,20 @@ class Normals(unittest.TestCase):
         n = unit_normals(mesh)
         self.assertTrue(torch.allclose(n.norm(dim=1), torch.ones(3)))
         self.assertTrue(torch.allclose(n[:, 2].abs(), torch.ones(3)))
+
+
+class Obj(unittest.TestCase):
+    def test_metal_and_roughness_are_pictures_of_their_own(self):
+        packed = torch.tensor([0.0, 0.2, 0.8]).expand(4, 4, 3)
+        mesh = Mesh(torch.eye(3), torch.tensor([[0, 1, 2]]), uvs=torch.rand(3, 2), textures={"base_color": packed, "metallic_roughness": packed})
+        with tempfile.TemporaryDirectory() as folder:
+            written = [p.name for p in write_obj(mesh, Path(folder) / "m.obj")]
+            self.assertEqual(written, ["m.obj", "m.mtl", "m_base_color.png", "m_metallic.png", "m_roughness.png"])
+            lines = (Path(folder) / "m.mtl").read_text(encoding="utf-8").splitlines()
+            for key, level in (("metallic", 204), ("roughness", 51)):
+                self.assertIn(f"{'map_Pm' if key == 'metallic' else 'map_Pr'} m_{key}.png", lines)
+                with Image.open(Path(folder) / f"m_{key}.png") as picture:
+                    self.assertEqual(picture.convert("RGB").getpixel((1, 1)), (level,) * 3)
 
 
 class Simplify(unittest.TestCase):
@@ -196,7 +213,7 @@ class Hunyuan3D(unittest.TestCase):
         model_mr = torch.where(views.mask[..., None], torch.tensor([0.75, 0.25, 0.0]), torch.full((3,), 0.5))
         mesh, summary = bake(Mesh(vertices, faces), views, painted, gltf_metallic_roughness(model_mr), size=256)
         self.assertLess(summary["charts"], len(faces) // 4)
-        for slot, want in (("base_color", [0.2, 0.6, 0.9]), ("metallic_roughness", [1.0, 0.25, 0.75])):  # glTF: G rough, B metal
+        for slot, want in (("base_color", [0.2, 0.6, 0.9]), ("metallic_roughness", [0.0, 0.25, 0.75])):  # glTF: G rough, B metal
             off = (mesh.textures[slot] - torch.tensor(want)).abs().amax(-1)
             self.assertGreater(float((off < 0.05).float().mean()), 0.97, slot)  # silhouettes may mix in some background
 

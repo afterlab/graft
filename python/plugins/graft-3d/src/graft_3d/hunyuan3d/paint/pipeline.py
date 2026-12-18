@@ -78,8 +78,8 @@ def decode(vae: nn.Module, latents: torch.Tensor, chunk: int = 4) -> torch.Tenso
 
 def gltf_metallic_roughness(images: torch.Tensor) -> torch.Tensor:
     """The model's metallic-roughness views (red metallic, green roughness, blue empty) in glTF packing (green roughness, blue
-    metallic; red, the occlusion of packed textures, at 1)."""
-    return torch.stack([torch.ones_like(images[..., 0]), images[..., 1], images[..., 0]], dim=-1)
+    metallic, red unused)."""
+    return torch.stack([torch.zeros_like(images[..., 0]), images[..., 1], images[..., 0]], dim=-1)
 
 
 def geometry(vae: nn.Module, views: PaintViews, conv: Conventions) -> torch.Tensor:
