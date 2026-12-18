@@ -204,7 +204,7 @@ impl OutputsPanel {
 
     pub(super) fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.items.is_empty() {
-            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips and sounds appear here." }, tk::ColorRole::Faint)
+            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips, sounds and 3D models appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
         }
         if let Some((_, _, media, mode)) = self.media_pair() {

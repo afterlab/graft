@@ -109,6 +109,9 @@ pub fn mime_for(path: &Path) -> &'static str {
         Some("mov") => "video/quicktime",
         Some("mkv") => "video/x-matroska",
         Some("avi") => "video/x-msvideo",
+        Some("glb") => "model/gltf-binary",
+        Some("gltf") => "model/gltf+json",
+        Some("obj") => "model/obj",
         Some("txt") => "text/plain",
         Some("abc") => "text/vnd.abc",
         Some("json") => "application/json",
@@ -120,6 +123,43 @@ pub fn sidecar_of(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(SIDECAR_SUFFIX);
     PathBuf::from(name)
+}
+
+/// The preview Save Mesh writes beside a mesh: `cup.glb.png`.
+fn poster_of(mesh: &Path) -> PathBuf {
+    let mut name = mesh.as_os_str().to_owned();
+    name.push(".png");
+    PathBuf::from(name)
+}
+
+/// The texture maps Save Mesh writes beside an OBJ, as `cup_base_color.png`.
+const MESH_MAPS: [&str; 5] = ["base_color", "metallic_roughness", "normal", "occlusion", "emissive"];
+
+/// The files Save Mesh writes beside a mesh: its poster, and the material and the maps of an OBJ. None for other outputs.
+pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
+    let mime = mime_for(path);
+    if !crate::media::mesh::MIMES.contains(&mime) {
+        return Vec::new();
+    }
+    let mut files = vec![poster_of(path)];
+    if mime == "model/obj" {
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        files.push(path.with_extension("mtl"));
+        files.extend(MESH_MAPS.iter().map(|map| path.with_file_name(format!("{stem}_{map}.png"))));
+    }
+    files
+}
+
+/// Whether the picture `path` belongs to a mesh beside it, so it is no output of its own.
+fn belongs_to_mesh(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(stem) = name.strip_suffix(".png") else { return false };
+    let mesh = |name: &str| crate::media::mesh::MIMES.contains(&mime_for(Path::new(name))) && path.with_file_name(name).exists();
+    mesh(stem)
+        || MESH_MAPS
+            .iter()
+            .filter_map(|map| stem.strip_suffix(map)?.strip_suffix('_'))
+            .any(|model| mesh(&format!("{model}.obj")))
 }
 
 /// RGBA pixels to a GPUI image (BGRA in memory).
@@ -255,6 +295,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     if item.media() == super::route::MediaKind::Video {
         video_poster(&mut item);
     }
+    if item.media() == super::route::MediaKind::Mesh {
+        item.thumb = decode_rgba(&poster_of(&item.path)).ok().map(|rgba| thumbnail(&rgba));
+    }
     if item.media().readable() {
         item.preview = super::route::text_preview(&item.path);
     }
@@ -268,8 +311,8 @@ pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
     load_item(0, path, None).thumb
 }
 
-/// The output files in `dir` (not below it), newest first: every image, clip and sound, and any other file
-/// that has a sidecar manifest. Sidecars themselves and mask folders are skipped.
+/// The output files in `dir` (not below it), newest first: every image, clip, sound and mesh, and any other file
+/// that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask folders are skipped.
 pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
         .iter()
@@ -282,9 +325,9 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio
+                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
             );
-            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours) || sidecar_of(p).exists())
+            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
         .filter_map(|(p, _)| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
@@ -294,7 +337,8 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PathBuf, load_item};
+    use super::{PathBuf, load_item, scan_dirs};
+    use crate::viewer::route::Group;
     use std::{fs, path::Path};
 
     /// A one-second test clip, or none where ffmpeg is not installed.
@@ -319,6 +363,32 @@ mod tests {
             assert_eq!((item.width, item.height), (Some(160), Some(90)));
             assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
             assert!(item.modified.is_some());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A saved mesh is one output with its poster as the thumbnail: neither the poster nor the textures of an OBJ
+    /// are listed. A picture of the person's own stays.
+    #[test]
+    fn a_mesh_is_listed_once_with_its_poster() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-mesh-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["cup.glb", "cup.obj", "cup.mtl", "scene.gltf"] {
+            fs::write(dir.join(name), b"x").unwrap();
+        }
+        for name in ["cup.glb.png", "cup.obj.png", "cup_base_color.png", "mine_base_color.png", "cup.png"] {
+            image::RgbImage::new(8, 8).save(dir.join(name)).unwrap();
+        }
+        let mut names: Vec<_> = scan_dirs(&[(dir.clone(), false)])
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["cup.glb", "cup.obj", "cup.png", "mine_base_color.png", "scene.gltf"]);
+        for (name, poster) in [("cup.glb", true), ("cup.obj", true), ("scene.gltf", false)] {
+            let item = load_item(1, dir.join(name), None);
+            assert_eq!(Group::of(item.media()), Group::Mesh, "{name} is under 3D");
+            assert_eq!(item.thumb.is_some(), poster, "{name}");
         }
         fs::remove_dir_all(&dir).unwrap();
     }

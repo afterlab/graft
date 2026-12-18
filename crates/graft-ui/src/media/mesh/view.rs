@@ -15,22 +15,30 @@ use crate::canvas::viewport::Lod;
 
 /// The picture's bounds at the last paint and the window's scale then.
 type Stage = (Bounds<Pixels>, f32);
+use crate::icons::{Icon, icon_rem};
 use crate::media::{
+    RowExtra,
     kind::MediaSource,
     pool,
-    widgets::{button, label},
+    widgets::{button, label, same_extra},
 };
+use crate::popup;
 use crate::theme::{self, StyledExt};
 
 /// Longest side of a rendered picture, in device pixels.
 const MAX_SIDE: f32 = 2048.0;
+/// A full-size picture that takes longer than this (ms) is drawn at half its size while the pointer drags:
+/// 30 pictures per second, with room for showing them.
+const SMOOTH_MS: f32 = 25.0;
+/// So is a picture with more pixels than this, however quickly it draws: handing it to the screen takes the time then.
+const DRAG_PIXELS: u32 = 1_500_000;
 /// The smallest picture height, in design px.
 const MIN_PICTURE: f32 = 48.0;
 /// A node-body picture is this much as tall as it is wide.
 const NODE_ASPECT: f32 = 0.75;
 
 /// Where the viewer sits: its width and tallest picture in design px, whether it is the dock size
-/// (interactive, with a facts row), and the whole height when its node was sized by hand.
+/// (interactive, with a control row), and the whole height when its node was sized by hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeshLayout {
     pub width: f32,
@@ -58,6 +66,15 @@ impl MeshLayout {
             dock: true,
             fill: None,
         }
+    }
+}
+
+/// The size to draw at while the pointer drags, when the full `size` takes `full_ms`.
+fn drag_size(size: (u32, u32), full_ms: f32) -> (u32, u32) {
+    if full_ms > SMOOTH_MS || size.0 * size.1 > DRAG_PIXELS {
+        (size.0.div_ceil(2), size.1.div_ceil(2))
+    } else {
+        size
     }
 }
 
@@ -99,7 +116,10 @@ pub struct MeshViewer {
     /// The camera and device size of the picture shown.
     shown: Option<(Camera, (u32, u32))>,
     rendering: bool,
-    millis: Option<f32>,
+    /// How long the last full-size picture took to draw (ms).
+    full_ms: f32,
+    /// An element for the end of the control row.
+    extra: Option<RowExtra>,
     /// The picture's bounds at the last paint (logical px) and the window's scale then.
     stage: Rc<Cell<Option<Stage>>>,
     drag: Option<(Drag, Point<Pixels>)>,
@@ -130,7 +150,8 @@ impl MeshViewer {
             picture: None,
             shown: None,
             rendering: false,
-            millis: None,
+            full_ms: 0.0,
+            extra: None,
             stage: Rc::default(),
             drag: None,
             retired: Vec::new(),
@@ -153,7 +174,8 @@ impl MeshViewer {
         self.generation += 1;
         self.retire();
         self.camera = Camera::default();
-        self.millis = None;
+        self.full_ms = 0.0;
+        self.drag = None;
         self.state = State::Empty;
         self.source = source.clone();
         if let Some(source) = source {
@@ -168,6 +190,14 @@ impl MeshViewer {
             }
         }
         cx.notify();
+    }
+
+    /// An element for the end of the control row (`None` removes it).
+    pub fn set_row_extra(&mut self, extra: Option<RowExtra>, cx: &mut Context<Self>) {
+        if !same_extra(&self.extra, &extra) {
+            self.extra = extra;
+            cx.notify();
+        }
     }
 
     pub fn set_layout(&mut self, layout: MeshLayout, cx: &mut Context<Self>) {
@@ -223,7 +253,7 @@ impl MeshViewer {
         self.shown = None;
     }
 
-    /// Height of the facts row under the picture (dock only).
+    /// Height of the control row under the picture (dock only).
     pub fn overhead(&self) -> f32 {
         if self.layout.dock {
             tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0
@@ -265,7 +295,10 @@ impl MeshViewer {
                 self.rendering = false;
                 if generation == self.generation && self.visible && self.lod != Lod::Silhouette {
                     let size = (frame.width, frame.height);
-                    self.millis = Some(frame.millis);
+                    if Some(size) == self.target_size() {
+                        self.full_ms = frame.millis;
+                    }
+                    tracing::debug!(target: "graft_ui::media", "mesh picture {} x {} in {:.1} ms", size.0, size.1, frame.millis);
                     if let Some(image) =
                         image::RgbaImage::from_raw(frame.width, frame.height, frame.bgra)
                     {
@@ -306,9 +339,13 @@ impl MeshViewer {
         if self.rendering || !self.visible || self.lod == Lod::Silhouette {
             return;
         }
-        let Some(size) = self.target_size() else {
+        let Some(mut size) = self.target_size() else {
             return;
         };
+        // The full size follows when the pointer lets go.
+        if self.drag.is_some() {
+            size = drag_size(size, self.full_ms);
+        }
         if self.shown == Some((self.camera, size)) {
             return;
         }
@@ -343,6 +380,12 @@ impl MeshViewer {
         }
         let drag = if e.modifiers.shift { Drag::Pan } else { drag };
         self.drag = Some((drag, e.position));
+        cx.notify();
+    }
+
+    fn pointer_up(&mut self, cx: &mut Context<Self>) {
+        self.drag = None;
+        cx.notify();
     }
 
     fn pointer_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -350,8 +393,7 @@ impl MeshViewer {
             return;
         };
         if e.pressed_button.is_none() {
-            self.drag = None;
-            return;
+            return self.pointer_up(cx);
         }
         let (dx, dy) = (
             f32::from(e.position.x - last.x),
@@ -396,8 +438,10 @@ impl MeshViewer {
 
     fn picture(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let (stage, view) = (self.stage.clone(), cx.entity().downgrade());
+        let (dragging, dragged) = (self.drag.is_some(), view.clone());
         let mut picture = div()
             .id("mesh-picture")
+            .debug_selector(|| "mesh-picture".into())
             .relative()
             .w(theme::rem_of(width))
             .h(theme::rem_of(self.picture_height(width)))
@@ -416,7 +460,23 @@ impl MeshViewer {
                             });
                         }
                     },
-                    |_, _, _, _| {},
+                    move |_, (), window, _| {
+                        if !dragging {
+                            return;
+                        }
+                        // While dragging, follow the pointer anywhere in the window.
+                        let on_move = dragged.clone();
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                let _ = on_move.update(cx, |v, cx| v.pointer_move(e, cx));
+                            }
+                        });
+                        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                let _ = dragged.update(cx, |v, cx| v.pointer_up(cx));
+                            }
+                        });
+                    },
                 )
                 .absolute()
                 .size_full(),
@@ -471,54 +531,49 @@ impl MeshViewer {
                 MouseButton::Middle,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| this.pointer_down(Drag::Pan, e, cx)),
             )
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.pointer_move(e, cx)))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up(
-                MouseButton::Middle,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| this.wheel(e, window, cx)))
     }
 
-    /// The row under the dock picture: what the mesh holds, the render time, reset and a hint.
-    fn facts_row(&self, cx: &mut Context<Self>) -> Div {
-        let mut facts = match &self.state {
+    /// The row under the dock picture: reset, what the mesh holds, the pointer's uses where there is room, and
+    /// the panel's own button.
+    fn controls(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let facts = match &self.state {
             State::Ready(mesh) => mesh.facts(),
             _ => String::new(),
         };
-        if let Some(ms) = self.millis {
-            facts.push_str(&format!(" \u{b7} {ms:.0} ms per frame"));
-        }
+        let roomy = self.layout.width >= tk::size(tk::Size::PanelMinWidth) * 3.0;
+        let hint = roomy.then(|| {
+            label(
+                "drag: orbit \u{b7} right-drag or Shift+drag: pan \u{b7} scroll: zoom",
+                tk::ColorRole::Faint,
+            )
+            .flex_none()
+        });
+        let extra = self.extra.clone().map(|f| f(window, cx));
         div()
+            .debug_selector(|| "mesh-controls".into())
             .flex_none()
             .w_full()
             .h(theme::rem_of(self.overhead()))
+            .px(theme::rem_space(tk::Space::Xs))
             .flex()
             .items_center()
-            .gap(theme::rem_space(tk::Space::S))
+            .gap(theme::rem_space(tk::Space::Xs))
             .child(
                 button("mesh-reset", false)
-                    .child(label("Reset view", tk::ColorRole::Foreground))
+                    .child(icon_rem(Icon::Fit, tk::Size::IconSmall, tk::ColorRole::Foreground))
+                    .aria_label("Reset view")
+                    .tooltip(|window, cx| popup::tooltip("Reset view", window, cx))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reset(cx))),
             )
-            .child(label(facts, tk::ColorRole::Muted).flex_none())
-            // The hint gives way first when the dock is narrow.
             .child(
-                div().flex_1().min_w_0().child(
-                    label(
-                        "drag: orbit \u{b7} right-drag or Shift+drag: pan \u{b7} scroll: zoom \u{b7} double-click: reset",
-                        tk::ColorRole::Faint,
-                    )
-                    .truncate(),
-                ),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(label(facts, tk::ColorRole::Muted).truncate()),
             )
+            .children(hint)
+            .children(extra)
     }
 }
 
@@ -535,15 +590,29 @@ impl Render for MeshViewer {
             .h(theme::rem_of(self.preferred_height(width)))
             .flex()
             .flex_col()
-            .overflow_hidden();
+            .overflow_hidden()
+            .bg(theme::color(tk::ColorRole::SurfaceSunken));
         if self.lod == Lod::Silhouette {
-            return root.bg(theme::color(tk::ColorRole::SurfaceSunken));
+            return root;
         }
         let root = root.child(self.picture(width, cx));
         if self.layout.dock {
-            root.child(self.facts_row(cx))
+            root.child(self.controls(window, cx))
         } else {
             root
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::drag_size;
+
+    /// A mesh that draws slowly turns with fewer pixels, and so does a very large picture; others keep them all.
+    #[test]
+    fn a_heavy_mesh_drags_at_half_the_size() {
+        assert_eq!(drag_size((1281, 900), 8.0), (1281, 900));
+        assert_eq!(drag_size((1281, 900), 40.0), (641, 450));
+        assert_eq!(drag_size((2048, 1172), 8.0), (1024, 586));
     }
 }

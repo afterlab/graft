@@ -208,6 +208,13 @@ fn is_obj(path: &Path, mime: &str) -> bool {
 
 /// Read the mesh file at `path` (`mime` as the record gives it, empty when unknown).
 pub fn load(path: &Path, mime: &str) -> Result<Mesh, String> {
+    // The glTF reader trusts the lengths a file states and panics on a wrong one: that is a damaged file, not a fault here.
+    std::panic::catch_unwind(|| read(path, mime)).unwrap_or_else(|_| Err(DAMAGED.into()))
+}
+
+const DAMAGED: &str = "the file is damaged";
+
+fn read(path: &Path, mime: &str) -> Result<Mesh, String> {
     let length = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if length > MAX_FILE_BYTES {
         return Err("the file is larger than the mesh viewer accepts".into());
@@ -308,18 +315,28 @@ const COMPRESSED: [&str; 3] = [
     "KHR_mesh_quantization",
 ];
 
+fn compressed(ext: &str) -> String {
+    format!("the file is compressed ({ext}), which the viewer cannot read; export it without compression to see it here")
+}
+
+/// Whether an index in the file points past the list it is for (the reader would panic on it).
+fn has_bad_index(document: &gltf::Document) -> bool {
+    use gltf::json::validation::{Error, Validate};
+    let (root, mut bad) = (document.as_json(), false);
+    root.validate(root, gltf::json::Path::new, &mut |_, e| bad |= e == Error::IndexOutOfBounds);
+    bad
+}
+
 fn load_gltf(path: &Path) -> Result<Mesh, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice_without_validation(&bytes)
-        .map_err(|e| format!("not a readable glTF file: {e}"))?;
+        .map_err(|_| "the file is damaged or not a glTF file")?;
     drop(bytes);
-    if let Some(ext) = document
-        .extensions_required()
-        .find(|e| COMPRESSED.contains(e))
-    {
-        return Err(format!(
-            "the file uses {ext}, which the mesh viewer does not read"
-        ));
+    if let Some(ext) = document.extensions_required().find(|e| COMPRESSED.contains(e)) {
+        return Err(compressed(ext));
+    }
+    if has_bad_index(&document) {
+        return Err(DAMAGED.into());
     }
     let base = path.parent();
     let buffers = gltf::import_buffers(&document, base, blob)
@@ -381,7 +398,9 @@ fn load_gltf(path: &Path) -> Result<Mesh, String> {
             }
         }
     }
-    b.finish()
+    // A file may name its compression without requiring it, and then holds no plain triangles.
+    let ext = document.extensions_used().find(|e| COMPRESSED.contains(e));
+    b.finish().map_err(|e| ext.map_or(e, compressed))
 }
 
 fn texture_from_gltf(data: gltf::image::Data) -> Option<Texture> {
@@ -446,6 +465,10 @@ fn add_gltf_mesh(
         }
         let reader = prim.reader(|buffer| buffers.get(buffer.index()).map(|d| &d.0[..]));
         let Some(positions) = reader.read_positions() else {
+            // Positions that are stored but cannot be read: the file states more than it holds.
+            if prim.get(&gltf::Semantic::Positions).is_some_and(|a| a.view().is_some()) {
+                return Err(DAMAGED.into());
+            }
             continue;
         };
         let start = b.mesh.positions.len();
@@ -580,7 +603,9 @@ fn read_mtl(path: &Path, mesh: &mut Mesh) -> HashMap<String, u32> {
 }
 
 fn load_obj(path: &Path) -> Result<Mesh, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    // Names and comments may be in any encoding; the numbers are plain text.
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&bytes);
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut b = Builder::new();
     let mut v: Vec<[f32; 3]> = Vec::new();
@@ -619,7 +644,8 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
                     vc.push([1.0; 4]);
                 }
             }
-            Some("vt") => vt.push([parse(words.next()), parse(words.next())]),
+            // OBJ counts v from the bottom of the picture, glTF and the rasteriser from the top.
+            Some("vt") => vt.push([parse(words.next()), 1.0 - parse(words.next())]),
             Some("vn") => vn.push(normalize([
                 parse(words.next()),
                 parse(words.next()),
@@ -717,4 +743,122 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
         b.mesh.colors.clear();
     }
     b.finish()
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::{Mesh, load};
+    use std::path::{Path, PathBuf};
+
+    /// A 2 x 2 picture: red and green above, blue and white below.
+    fn texture() -> Vec<u8> {
+        let mut png = Vec::new();
+        let pixels = vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
+        image::RgbImage::from_raw(2, 2, pixels)
+            .unwrap()
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        png
+    }
+
+    /// A square facing +z with that picture on it, as glTF JSON (changed by `edit`) and its binary part.
+    fn glb(edit: impl Fn(String) -> String) -> Vec<u8> {
+        let mut bin = Vec::new();
+        for v in [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0] {
+            bin.extend(v.to_le_bytes());
+        }
+        for v in [0.0f32, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0] {
+            bin.extend(v.to_le_bytes());
+        }
+        for i in [0u16, 1, 2, 0, 2, 3] {
+            bin.extend(i.to_le_bytes());
+        }
+        let png = texture();
+        let json = format!(
+            r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"TEXCOORD_0":1}},"indices":2,"material":0}}]}}],
+            "materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}}}}],
+            "textures":[{{"source":0}}],"images":[{{"bufferView":3,"mimeType":"image/png"}}],
+            "accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-1,-1,0],"max":[1,1,0]}},
+            {{"bufferView":1,"componentType":5126,"count":4,"type":"VEC2"}},{{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}}],
+            "bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":48}},{{"buffer":0,"byteOffset":48,"byteLength":32}},
+            {{"buffer":0,"byteOffset":80,"byteLength":12}},{{"buffer":0,"byteOffset":92,"byteLength":{}}}],"buffers":[{{"byteLength":{}}}]}}"#,
+            png.len(),
+            bin.len() + png.len()
+        );
+        bin.extend(png);
+        let mut json = edit(json).into_bytes();
+        json.resize(json.len().next_multiple_of(4), b' ');
+        bin.resize(bin.len().next_multiple_of(4), 0);
+        let mut out = b"glTF".to_vec();
+        for n in [2, 12 + 8 + json.len() + 8 + bin.len(), json.len(), 0x4E4F_534A] {
+            out.extend((n as u32).to_le_bytes());
+        }
+        out.extend(json);
+        for n in [bin.len(), 0x004E_4942] {
+            out.extend((n as u32).to_le_bytes());
+        }
+        out.extend(bin);
+        out
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("graft-mesh-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The same square as a GLB and as an OBJ with its material file and picture.
+    pub fn squares(dir: &Path) -> [Mesh; 2] {
+        std::fs::write(dir.join("square.glb"), glb(|json| json)).unwrap();
+        std::fs::write(dir.join("square.png"), texture()).unwrap();
+        std::fs::write(dir.join("square.mtl"), "newmtl skin\nKd 1 1 1\nmap_Kd square.png\n").unwrap();
+        let obj = "# caf\u{e9}\nmtllib square.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl skin\nf 1/1 2/2 3/3 4/4\n";
+        // The comment in Latin-1, which is not UTF-8.
+        let obj: Vec<u8> = obj.chars().map(|c| c as u8).collect();
+        std::fs::write(dir.join("square.obj"), obj).unwrap();
+        ["square.glb", "square.obj"].map(|f| load(&dir.join(f), "").unwrap())
+    }
+
+    /// GLB counts a picture's rows from the top and OBJ from the bottom: both put red at the top left.
+    #[test]
+    fn a_glb_and_an_obj_show_the_texture_the_same_way_up() {
+        let dir = folder("same");
+        for mesh in squares(&dir) {
+            assert_eq!((mesh.triangles.len(), mesh.textures.len()), (2, 1));
+            let corner = |p: [f32; 2]| {
+                let at = mesh.positions.iter().position(|q| q[0] == p[0] && q[1] == p[1]).unwrap();
+                let [u, v] = mesh.uvs[at];
+                mesh.textures[0].sample(u.clamp(0.1, 0.9), v.clamp(0.1, 0.9))
+            };
+            assert_eq!(corner([-1.0, 1.0]), [255, 0, 0, 255]);
+            assert_eq!(corner([1.0, 1.0]), [0, 255, 0, 255]);
+            assert_eq!(corner([-1.0, -1.0]), [0, 0, 255, 255]);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A broken or compressed file ends in a sentence for the viewer, never in a panic.
+    #[test]
+    fn a_broken_or_compressed_file_says_so() {
+        let dir = folder("broken");
+        let whole = glb(|json| json);
+        let says = |name: &str, bytes: &[u8]| {
+            std::fs::write(dir.join(name), bytes).unwrap();
+            load(&dir.join(name), "").err().unwrap_or_else(|| panic!("{name} loads"))
+        };
+        assert!(says("cut.glb", &whole[..whole.len() / 2]).contains("damaged"));
+        assert!(says("text.glb", b"not a mesh").contains("damaged"));
+        assert_eq!(says("material.glb", &glb(|j| j.replace(r#""material":0"#, r#""material":7"#))), "the file is damaged");
+        assert_eq!(says("count.glb", &glb(|j| j.replace(r#""count":4"#, r#""count":4000"#))), "the file is damaged");
+        for key in ["extensionsRequired", "extensionsUsed"] {
+            let plain = r#""attributes":{"POSITION":0,"TEXCOORD_0":1}"#;
+            let draco = glb(|j| j.replace(plain, r#""attributes":{}"#).replacen('{', &format!(r#"{{"{key}":["KHR_draco_mesh_compression"],"#), 1));
+            let why = says("draco.glb", &draco);
+            assert!(why.contains("compressed (KHR_draco_mesh_compression)"), "{key}: {why}");
+        }
+        assert_eq!(says("empty.obj", b"v 0 0 0\n"), "the file has no triangles");
+        assert!(says("face.obj", b"v 0 0 0\nf 1 2 3\n").contains("vertex that does not exist"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

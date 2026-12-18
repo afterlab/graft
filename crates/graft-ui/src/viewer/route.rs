@@ -66,17 +66,19 @@ pub enum Group {
     Images,
     Video,
     Audio,
+    Mesh,
     Other,
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [Group::Images, Group::Video, Group::Audio, Group::Other];
+    pub const ALL: [Group; 5] = [Group::Images, Group::Video, Group::Audio, Group::Mesh, Group::Other];
 
     pub fn of(kind: MediaKind) -> Group {
         match kind {
             MediaKind::Image => Group::Images,
             MediaKind::Video => Group::Video,
             MediaKind::Audio => Group::Audio,
+            MediaKind::Mesh => Group::Mesh,
             _ => Group::Other,
         }
     }
@@ -86,6 +88,7 @@ impl Group {
             Group::Images => "Images",
             Group::Video => "Video",
             Group::Audio => "Audio",
+            Group::Mesh => "3D",
             Group::Other => "Text and Values",
         }
     }
