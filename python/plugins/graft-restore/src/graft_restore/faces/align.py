@@ -36,9 +36,10 @@ def apply(m: np.ndarray, pts: np.ndarray) -> np.ndarray:
 
 
 def crop(image: np.ndarray, kps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The aligned 512 x 512 face of float32 RGB `image` and the affine map (image -> crop) used."""
+    """The aligned 512 x 512 face of float32 RGB `image` and the affine map (image -> crop) used. Where the crop reaches past the
+    image it sees the image mirrored, as FFHQ's alignment does: a flat fill bleeds into the result as a rim along the image."""
     m = similarity(kps, TEMPLATE)
-    face = cv2.warpAffine(image, m, (FACE_SIZE, FACE_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0.53, 0.52, 0.5))
+    face = cv2.warpAffine(image, m, (FACE_SIZE, FACE_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
     return face, m
 
 
@@ -58,8 +59,8 @@ def paste(base: np.ndarray, face: np.ndarray, m: np.ndarray, scale: float, opaci
     (original image -> crop) is scaled to the base and inverted; `opacity` 1 is the full network result, 0 leaves `base`."""
     h, w = base.shape[:2]
     ms = m.copy()
-    ms[:, :2] /= scale  # base pixel -> original pixel -> crop
-    ms[:, 2] = m[:, 2]
+    ms[:, :2] /= scale  # base pixel -> original pixel -> crop, by pixel centres: x = (X + 0.5) / scale - 0.5
+    ms[:, 2] = m[:, 2] + m[:, :2].sum(1) * (0.5 / scale - 0.5)
     full = np.vstack([ms, [0, 0, 1]])
     inv = np.linalg.inv(full)[:2]
     warped = cv2.warpAffine(face, inv, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)

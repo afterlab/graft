@@ -1029,6 +1029,18 @@
           "default": 16
         },
         {
+          "name": "blend",
+          "ty": "Int",
+          "label": "Window blend",
+          "description": "Frames after each reference over which the old detail fades into the new one, so that texture does not jump there (0 = off, as the release).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 4
+        },
+        {
           "name": "seed",
           "ty": "Seed",
           "widget": {
@@ -1309,7 +1321,7 @@
         {
           "name": "tile_size",
           "ty": "Int",
-          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole.",
+          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole; smaller tiles are taken when the card cannot hold this size.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -1476,7 +1488,7 @@
         {
           "name": "tile_size",
           "ty": "Int",
-          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole.",
+          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole; smaller tiles are taken when the card cannot hold this size.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -2259,6 +2271,6 @@
       }
     }
   ],
-  "manifest_hash": "faea56ff68e0df27bcf18be49b679dfa0262ea58cbebee7c6981f414fc4b5c0e",
-  "code_hash": "f09afba1e817a205f098fd027935b0efd3a1e034d01147fc951c496c761437e5"
+  "manifest_hash": "7bd99db460db4181d8fdfdaf1967ecb60264dce053846c23862c241242ff85cc",
+  "code_hash": "5a11d33377e04a6b0f5fb7552e9a03a242ed829de303209c5f9f5567a08d4be9"
 }

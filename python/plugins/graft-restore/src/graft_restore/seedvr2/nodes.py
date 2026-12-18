@@ -7,6 +7,7 @@ latent from noise in a single Euler step; the result is decoded and its colours 
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 import graft as g
@@ -109,7 +110,8 @@ def _common_inputs() -> list[In]:
            description="wavelet: keep the input's low-frequency colours under the restored detail (the release's); adain: match "
                        "each channel's mean and spread; none: the model's colours."),
         In("tile_size", "Int", default=1024, min=0, max=8192, step=64, advanced=True,
-           description="VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole."),
+           description="VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole; "
+                       "smaller tiles are taken when the card cannot hold this size."),
         In("tile_overlap", "Int", default=128, min=0, max=1024, step=16, advanced=True, description="Overlap of VAE tiles in px."),
         In("input_noise", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="Noise mixed into the encoded input before the step (0 = the release; a little can soften heavy artefacts)."),
@@ -123,17 +125,31 @@ def _run(ctx: g.Context, model, vae, frames: torch.Tensor, *, scale, resolution,
     """One clip `[F, H, W, 3]` 0..1 -> restored at the target size."""
     th, tw = pipeline.target_size(frames.shape[1], frames.shape[2], float(scale), int(resolution))
     resized = pipeline.resize(frames.float(), th, tw)
-    tile = int(tile_size) if int(tile_size) and max(th, tw) > int(tile_size) else 0
+    d_entry, v_entry = ctx.models.materialize(model), ctx.models.materialize(vae)
+    itemsize = loaders.DTYPES[vae.descriptor["dtype"]].itemsize
+    fits = getattr(ctx.models, "fits", None)
+    asked = int(tile_size) if 0 < int(tile_size) < max(th, tw) else 0
+    tile = asked if fits is None else pipeline.fit_tile(th, tw, frames.shape[0], asked, lambda size: fits(size, v_entry), itemsize)
+    if tile != asked and index == 0:
+        ctx.log.info("a %dx%d frame%s does not fit this card in %s: the VAE runs in %d px tiles", tw, th, "" if frames.shape[0] == 1 else " batch",
+                     f"{asked} px tiles" if asked else "one piece", tile)
     base = int(seed) + 7919 * index
     salt = {"sample": 0, "vae": 1, "input": 2}
 
     def noise(shape, purpose):
         return ctx.noise(base + salt[purpose], shape)
 
-    d_entry, v_entry = ctx.models.materialize(model), ctx.models.materialize(vae)
-    with ctx.models.use(d_entry, v_entry):
-        out = pipeline.restore(d_entry.module, v_entry.module, resized, noise=noise, guidance=float(guidance), input_noise=float(input_noise),
-                               tile=tile, overlap=int(tile_overlap) if tile else 0, on_stage=lambda _s: ctx.check_cancelled())
+    work = pipeline.workspace(min(th, tile or th), min(tw, tile or tw), pipeline.pad_frames(frames.shape[0]), itemsize)
+
+    @contextmanager
+    def stage(name: str):  # one network at a time: the transformer may leave the card for the decode
+        ctx.check_cancelled()
+        entry = d_entry if name == "transformer" else v_entry
+        with ctx.models.use(entry, workspace=0 if entry is d_entry else work):
+            yield entry.module
+
+    out = pipeline.restore(stage, resized, noise=noise, guidance=float(guidance), input_noise=float(input_noise), tile=tile,
+                           overlap=min(int(tile_overlap), tile // 2))
     return pipeline.color_fix(out, resized, color_fix)
 
 

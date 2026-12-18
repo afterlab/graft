@@ -112,6 +112,8 @@ class Block(nn.Module):
         c = self.cross_attn
         n = self._ln(x, affine=True).to(x.dtype)
         q = c.split(c.norm_q(c.q(n))).transpose(1, 2)
+        if stream.cross[index] is None:  # once per stream, here: a streamed block has its weights only during its own call
+            stream.cross[index] = self.cross_kv(stream.context_tokens)
         ck, cv = stream.cross[index]
         x = x + c.o(attention(q, ck, cv).transpose(1, 2).flatten(2))
         n = (self._ln(x) * (1 + c_scale) + c_shift).to(x.dtype)
@@ -163,7 +165,8 @@ class Stream:
 
     e: torch.Tensor  # [1, 6, dim] block modulation from the timestep
     temb: torch.Tensor  # [1, dim]
-    cross: list[tuple[torch.Tensor, torch.Tensor]]
+    context_tokens: torch.Tensor  # [1, L, dim] the projected prompt
+    cross: list[tuple[torch.Tensor, torch.Tensor] | None]  # per block the prompt's keys and values
     context: int
     window: tuple[int, int]
     frame: int = 0
@@ -215,8 +218,7 @@ class RelayWan(nn.Module):
         temb = self.time_embedding(t.to(dt)).to(dt)
         e = self.time_projection(temb).unflatten(1, (6, cfg.dim))
         context = self.text_embedding(prompt.to(device=device, dtype=dt)[None])
-        cross = [b.cross_kv(context) for b in self.blocks]
-        return Stream(e=e, temb=temb, cross=cross, context=cfg.context, window=tuple(cfg.window))
+        return Stream(e=e, temb=temb, context_tokens=context, cross=[None] * len(self.blocks), context=cfg.context, window=tuple(cfg.window))
 
     def lq_input(self, lr: torch.Tensor) -> torch.Tensor:
         """The low-quality projection's input from a padded frame `[1, 3, H, W]` in -1..1: x4 bilinear-upsamples it 4x and

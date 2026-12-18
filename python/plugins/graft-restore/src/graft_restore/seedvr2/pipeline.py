@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 
 import torch
 import torch.nn.functional as F
 
 from graft_restore.seedvr2.config import TIMESTEP, VAE_SCALE, VAE_SPATIAL, VAE_TEMPORAL
+from graft_restore.seedvr2.vae import workspace
 
 COLOR_FIX = ("wavelet", "adain", "none")
+TILES = (1024, 896, 768, 640, 512, 384, 256)  # VAE tiles tried when the asked size does not fit the card
 NoiseFn = Callable[[tuple[int, ...], str], torch.Tensor]  # (shape, purpose) -> float32 CPU noise
 
 
@@ -75,6 +78,21 @@ def shift_timestep(t: float, latent_shape: tuple[int, int, int]) -> float:
 
 
 # ------------------------------------------------------------------------------------------------------------- tiled VAE
+
+
+def fit_tile(height: int, width: int, frames: int, tile: int, fits: Callable[[int], bool], itemsize: int = 2) -> int:
+    """The VAE tile for a clip: `tile` (0 = whole frames) when `fits(activation bytes)` says so, else the largest of
+    `TILES` that fits, at worst the smallest."""
+    h, w, t = height + (-height) % 16, width + (-width) % 16, pad_frames(frames)
+
+    def size(n: int) -> int:
+        return workspace(min(h, n or h), min(w, n or w), t, itemsize)
+
+    tile = tile if 0 < tile < max(h, w) else 0
+    if fits(size(tile)):
+        return tile
+    smaller = [n for n in TILES if n < (tile or max(h, w))]
+    return next((n for n in smaller if fits(size(n))), smaller[-1] if smaller else tile)
 
 
 def _spans(n: int, tile: int, overlap: int) -> list[tuple[int, int]]:
@@ -174,34 +192,33 @@ def _device(module) -> torch.device:
 # --------------------------------------------------------------------------------------------------------------- one step
 
 
-def restore(dit, vae, frames: torch.Tensor, *, noise: NoiseFn, guidance: float = 1.0, input_noise: float = 0.0, tile: int = 0,
-            overlap: int = 128, on_stage: Callable[[str], None] | None = None) -> torch.Tensor:
-    """One clip `[F, th, tw, 3]` 0..1, already at the target size -> the restored clip, same shape, 0..1 (before colour fix)."""
+def restore(stage: Callable[[str], AbstractContextManager], frames: torch.Tensor, *, noise: NoiseFn, guidance: float = 1.0, input_noise: float = 0.0, tile: int = 0,
+            overlap: int = 128) -> torch.Tensor:
+    """One clip `[F, th, tw, 3]` 0..1, already at the target size -> the restored clip, same shape, 0..1 (before colour fix).
+    `stage("encode" | "transformer" | "decode")` gives the network of that step (the VAE, the transformer, the VAE) for the
+    length of a `with` block, so a small card holds one of them at a time."""
     f, th, tw, _ = frames.shape
-    stage = on_stage or (lambda _s: None)
-    x = to_model(frames)
-    stage("encode")
-    cond = encode(vae, x, noise, tile, overlap)
+    with stage("encode") as vae:
+        cond = encode(vae, to_model(frames), noise, tile, overlap)
     lt, lh, lw, lc = cond.shape
     if input_noise > 0:
         t = shift_timestep(TIMESTEP * float(input_noise), (lt, lh, lw))
         aug = noise(tuple(cond.shape), "input").to(cond.device)
         cond = (1 - t / TIMESTEP) * cond + (t / TIMESTEP) * aug
-    device = _device(dit)
-    x_t = noise((lt, lh, lw, lc), "sample").to(device)
-    cond = cond.to(device)
-    vid = torch.cat([x_t, cond, torch.ones(lt, lh, lw, 1, device=device)], dim=-1)
-    stage("transformer")
-    pos = dit.positive.to(device)
-    pred = dit(vid, pos, TIMESTEP).float()
-    if guidance != 1.0:
-        neg = dit(vid, dit.negative.to(device), TIMESTEP).float()
-        pred = neg + guidance * (pred - neg)
-    x0 = x_t - pred  # v = x_T - x_0 at t = T
-    stage("decode")
-    y = decode(vae, x0, tile, overlap)[0]  # [3, T, H, W]
-    y = y[:, :f, :th, :tw].permute(1, 2, 3, 0)
-    return ((y + 1.0) / 2.0).clamp(0, 1).cpu()
+    with stage("transformer") as dit:
+        device = _device(dit)
+        x_t = noise((lt, lh, lw, lc), "sample").to(device)
+        vid = torch.cat([x_t, cond.to(device), torch.ones(lt, lh, lw, 1, device=device)], dim=-1)
+        pred = dit(vid, dit.positive.to(device), TIMESTEP).float()
+        if guidance != 1.0:
+            neg = dit(vid, dit.negative.to(device), TIMESTEP).float()
+            pred = neg + guidance * (pred - neg)
+        x0 = x_t - pred  # v = x_T - x_0 at t = T
+        del vid, pred, cond
+    with stage("decode") as vae:
+        y = decode(vae, x0, tile, overlap)[0]  # [3, T, H, W]
+        y = y[:, :f, :th, :tw].permute(1, 2, 3, 0)
+        return ((y + 1.0) / 2.0).clamp(0, 1).cpu()
 
 
 # ------------------------------------------------------------------------------------------------------------- colour fix

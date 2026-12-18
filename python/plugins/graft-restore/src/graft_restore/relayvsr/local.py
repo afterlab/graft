@@ -88,6 +88,11 @@ def plan(h: int, w: int, windows: tuple[tuple[int, int], ...], mode: str, device
     return out
 
 
+def clear_plans() -> None:
+    """Drop the masks kept for the clip that has ended (they sit on the accelerator)."""
+    _plans.clear()
+
+
 def local_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, h: int, w: int, windows: tuple[tuple[int, int], ...],
                     mode: str) -> torch.Tensor:
     """q `[1, Hq, h*w, D]`, k / v `[1, Hk, P*h*w, D]` (P = len(windows) planes, plane order = windows order) -> `[1, Hq, h*w, D]`."""

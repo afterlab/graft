@@ -100,7 +100,7 @@ def restore_faces(ctx: g.Context, *, image, model, face_detector, fidelity, upsc
             device = next(net.parameters()).device
             out, n = restore_frame(ctx, sess, net, device, frame, fidelity=fidelity, upscale=upscale, only_center=only_center_face, opacity=paste_blend)
             if n == 0:
-                ctx.log.warning("image %d: no face found", i)
+                ctx.log.warning("image %d: no face found, it passes through%s", i, "" if upscale == 1.0 else " resized only")
             total += n
             results.append(torch.from_numpy(out))
             ctx.progress(i + 1, frames.shape[0], "restore faces")

@@ -5,6 +5,10 @@ the reference model denoises one latent frame from noise in one step, conditione
 frames before it (its KV cache spans the whole video). The decoder then runs over each window of `window` frames, from
 one reference to the next, with fresh frame history per window; the first frame of a later window repeats the previous
 window's last frame, so it only refreshes the history and is not emitted twice.
+
+Beyond the release: a new window brings a new pair of references, so fine texture changes from one frame to the next there
+(a pulse every `window - 1` frames on still footage, strongest with the x2 files). `blend` frames after each window end are
+therefore also decoded with the references and the history of the window before and faded into the new ones; 0 is the release.
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from collections.abc import Callable
 import torch
 import torch.nn.functional as F
 
+from graft_restore.relayvsr import local
 from graft_restore.relayvsr.flash import RelayFlash
 from graft_restore.relayvsr.wan import RelayWan
 
@@ -39,8 +44,16 @@ def keyframes(total: int, window: int) -> list[tuple[int, int]]:
 
 
 def upscale(wan: RelayWan, flash: RelayFlash, frames: torch.Tensor, *, window: int, noise: Callable[[int, tuple[int, ...]], torch.Tensor],
-            prompt: torch.Tensor, device: torch.device, on_frame: Callable[[int], None] | None = None) -> torch.Tensor:
-    """`frames` `[F, H, W, 3]` 0..1 -> `[F, sH, sW, 3]` 0..1 (float32, on the CPU); `noise(k, shape)` gives reference k's noise."""
+            prompt: torch.Tensor, device: torch.device, on_frame: Callable[[int], None] | None = None, blend: int = 0) -> torch.Tensor:
+    """`frames` `[F, H, W, 3]` 0..1 -> `[F, sH, sW, 3]` 0..1 (float32, on the CPU); `noise(k, shape)` gives reference k's noise;
+    `blend` frames after a window end fade from the window before into the new one."""
+    try:
+        return _upscale(wan, flash, frames, window, noise, prompt, device, on_frame, blend)
+    finally:
+        local.clear_plans()
+
+
+def _upscale(wan, flash, frames, window, noise, prompt, device, on_frame, blend) -> torch.Tensor:
     if wan.cfg.scale != flash.cfg.scale:
         raise ValueError(f"the reference model is x{wan.cfg.scale} and the decoder x{flash.cfg.scale}")
     scale, stride = wan.cfg.scale, wan.cfg.stride
@@ -63,15 +76,25 @@ def upscale(wan: RelayWan, flash: RelayFlash, frames: torch.Tensor, *, window: i
 
     spans = keyframes(total, max(2, int(window)))
     start_ref = reference(0)
+    before = None  # the window before: its start and end references and the decoder's history
     for n, (a, b) in enumerate(spans):
         end_ref = start_ref if b == a else reference(b)
         history = None
         for i in range(a, b + 1):
-            y, history = flash.decode(lr(i), start_ref, end_ref, history)
-            if n == 0 or i > a:
-                rgb = ((y[0, :, :h * scale, :w * scale].float() + 1) / 2).clamp(0, 1)
-                out[i] = rgb.permute(1, 2, 0).cpu()
-                if on_frame is not None:
-                    on_frame(i)
+            x = lr(i)
+            y, history = flash.decode(x, start_ref, end_ref, history)
+            if n > 0 and i == a:
+                continue
+            if before is not None and i - a <= blend:
+                old, kept = flash.decode(x, *before)
+                before = (before[0], before[1], kept)
+                y = torch.lerp(old.float(), y.float(), (i - a) / (blend + 1))
+            else:
+                before = None
+            rgb = ((y[0, :, :h * scale, :w * scale].float() + 1) / 2).clamp(0, 1)
+            out[i] = rgb.permute(1, 2, 0).cpu()
+            if on_frame is not None:
+                on_frame(i)
+        before = (start_ref, end_ref, history) if blend > 0 else None
         start_ref = end_ref
     return out
