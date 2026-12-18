@@ -18,6 +18,7 @@ from graft_3d.mesh.mesh import Mesh
 
 MAX_SAMPLES = 6_000_000
 MAX_GRID = 512
+ID_BITS = 40  # of the z-buffer's 63: the sample id below 22 bits of depth. Millions of faces give tens of millions of samples
 
 
 def _rotation(yaw: float, pitch: float) -> torch.Tensor:
@@ -93,11 +94,11 @@ def render(mesh: Mesh, *, width: int = 512, height: int = 512, yaw: float = 30.0
     bary = torch.cat(bary_all)
     key = torch.cat(key_all)
     sample = torch.arange(tri.numel(), device=device)
-    composite = (torch.cat(zq_all) << 24) | sample
+    composite = (torch.cat(zq_all) << ID_BITS) | sample
     best = torch.full((height * width,), torch.iinfo(torch.int64).max, dtype=torch.int64, device=device)
     best.scatter_reduce_(0, key, composite, reduce="amin")
     hit = best != torch.iinfo(torch.int64).max
-    win = best[hit] & ((1 << 24) - 1)
+    win = best[hit] & ((1 << ID_BITS) - 1)
     wt, wb = tri[win], bary[win]
 
     base = torch.tensor(mesh.material["base_color_factor"][:3], dtype=torch.float32, device=device)
