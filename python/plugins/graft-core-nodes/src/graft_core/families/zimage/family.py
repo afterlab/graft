@@ -13,7 +13,7 @@ from graft_core.families.zimage.config import VARIANTS
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
 
 ARCH = "zimage"
-g.arch_spec(ARCH, "Z-Image", latent={"channels": 16, "downscale": 8})
+g.arch_spec(ARCH, "Z-Image", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 2048 * 2048})
 
 # Header rules: tensors every Z-Image file keeps unquantised (pad tokens, per-head q norm 128 wide, 30 layers of a
 # 3840-wide model; Lumina 2 shares the names but has 2304-wide, 96-wide-head layers). Original and diffusers naming.

@@ -26,7 +26,8 @@
       "title": "SDXL",
       "latent": {
         "channels": 4,
-        "downscale": 8
+        "downscale": 8,
+        "max_pixels": 1048576
       }
     },
     {
@@ -34,7 +35,9 @@
       "title": "FLUX.1",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 2097152
       }
     },
     {
@@ -77,7 +80,9 @@
       "title": "Anima",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 2359296
       }
     },
     {
@@ -86,6 +91,7 @@
       "latent": {
         "channels": 24,
         "downscale": 16,
+        "size_step": 32,
         "kind": "av",
         "temporal": 4,
         "frames_rule": "17n+5->5n+2",
@@ -114,7 +120,9 @@
       "title": "MiniMax H3-Image",
       "latent": {
         "channels": 24,
-        "downscale": 16
+        "downscale": 16,
+        "size_step": 32,
+        "max_pixels": 16777216
       }
     },
     {
@@ -122,7 +130,9 @@
       "title": "Krea 2",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 2097152
       }
     },
     {
@@ -130,7 +140,8 @@
       "title": "MOSS-Image",
       "latent": {
         "channels": 128,
-        "downscale": 16
+        "downscale": 16,
+        "max_pixels": 4194304
       }
     },
     {
@@ -138,7 +149,9 @@
       "title": "Qwen-Image",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 1763584
       }
     },
     {
@@ -147,7 +160,9 @@
       "parent": "qwen_image",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 1763584
       }
     },
     {
@@ -155,7 +170,9 @@
       "title": "Qwen-Image 2.1",
       "latent": {
         "channels": 64,
-        "downscale": 16
+        "downscale": 16,
+        "size_step": 32,
+        "max_pixels": 4227072
       }
     },
     {
@@ -163,7 +180,8 @@
       "title": "SD 1.5",
       "latent": {
         "channels": 4,
-        "downscale": 8
+        "downscale": 8,
+        "max_pixels": 1048576
       }
     },
     {
@@ -172,6 +190,8 @@
       "latent": {
         "channels": 16,
         "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 1048576,
         "kind": "video",
         "temporal": 4,
         "frames_rule": "4n+1"
@@ -183,6 +203,8 @@
       "latent": {
         "channels": 48,
         "downscale": 16,
+        "size_step": 32,
+        "max_pixels": 1048576,
         "kind": "video",
         "temporal": 4,
         "frames_rule": "4n+1"
@@ -228,7 +250,9 @@
       "title": "Z-Image",
       "latent": {
         "channels": 16,
-        "downscale": 8
+        "downscale": 8,
+        "size_step": 16,
+        "max_pixels": 4194304
       }
     },
     {
@@ -3530,7 +3554,7 @@
       "version": "1.0",
       "title": "Empty latent",
       "category": "latent/empty",
-      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height. A size off the family's pixel step (8, 16 for FLUX) is sampled at the next valid size up; the VAE decode's `crop_to` crops it back (an interface size input sets it).",
+      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A preset sets the size; `custom` uses width and height. Any size comes out exactly: one the family cannot sample directly (its sides are multiples of 8, 16 or 32) is sampled at the next valid size and the decoder crops it back.",
       "inputs": [
         {
           "name": "arch",
@@ -3565,6 +3589,7 @@
         {
           "name": "preset",
           "ty": "String",
+          "description": "The largest size offered per family: 1920x1080 flux1, krea2 and anima; 2560x1440 moss, qwen_image21 and zimage; 3840x2160 h3_image; the others stop at about 1 megapixel. `custom` takes any size.",
           "constraints": {
             "choices": [
               "1024x1024",
@@ -15982,7 +16007,7 @@
         {
           "name": "crop_to",
           "ty": "String",
-          "description": "WxH: crop the image (centred) to this size, for sizes sampled at the next valid size up. An interface size input sets it.",
+          "description": "WxH: crop the picture (centred) to this size. Leave it empty: a size the family cannot sample directly is cropped back by itself.",
           "advanced": true,
           "constraints": {},
           "default": ""
@@ -16063,6 +16088,14 @@
           "name": "latent",
           "ty": "Latent<A>",
           "constraints": {}
+        },
+        {
+          "name": "crop_to",
+          "ty": "String",
+          "description": "WxH: crop the picture (centred) to this size. Leave it empty: a size the family cannot sample directly is cropped back by itself.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -16196,6 +16229,14 @@
             "max": 1024
           },
           "default": 0
+        },
+        {
+          "name": "crop_to",
+          "ty": "String",
+          "description": "WxH: crop the picture (centred) to this size. Leave it empty: a size the family cannot sample directly is cropped back by itself.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -23764,6 +23805,6 @@
       }
     }
   ],
-  "manifest_hash": "49eb8102c6e3f6f4fd87beba403f789059042e51ffa1e38ffecbeacd1717f6fb",
-  "code_hash": "f2c56a318154e7e0e7b4a4a7fd854d07bbb7b33c0dabada379840e51a4266db3"
+  "manifest_hash": "93acb8b1de0afc620a012b26cf8d5b159cf3f4fe4b250dbf854bc64002e9ebaa",
+  "code_hash": "78719ad48121d7e7f59e9cbd2ab6524092919f678de46bb248c215fc59e64473"
 }

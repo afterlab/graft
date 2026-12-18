@@ -9,7 +9,7 @@ import graft as g
 
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
 
-g.arch_spec("sd15", "SD 1.5", latent={"channels": 4, "downscale": 8})
+g.arch_spec("sd15", "SD 1.5", latent={"channels": 4, "downscale": 8, "max_pixels": 1024 * 1024})
 
 
 def _inspect(path: Path) -> Any:
