@@ -387,3 +387,50 @@ fn shade(mesh: &Mesh, projected: &[Projected], hits: &[Hit], out: &mut [u8], bg:
         ];
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Camera, render};
+    use crate::media::mesh::load::tests::squares;
+
+    /// Which of the texture's colours a pixel shows (the brightest channels win), or none for the background.
+    fn colour(bgra: &[u8], width: usize, x: usize, y: usize) -> Option<&'static str> {
+        let [b, g, r] = [0, 1, 2].map(|k| bgra[(y * width + x) * 4 + k] > 100);
+        match (r, g, b) {
+            (true, false, false) => Some("red"),
+            (false, true, false) => Some("green"),
+            (false, false, true) => Some("blue"),
+            (true, true, true) => Some("white"),
+            _ => None,
+        }
+    }
+
+    /// Both formats draw the same picture, and orbit, pan and zoom move it the way the pointer goes.
+    #[test]
+    fn the_square_turns_moves_and_grows() {
+        let dir = std::env::temp_dir().join(format!("graft-mesh-raster-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let front = Camera { yaw: 0.0, pitch: 0.0, ..Camera::default() };
+        for mesh in squares(&dir) {
+            let draw = |camera: &Camera| render(&mesh, camera, 100, 100, [0.0; 3]).bgra;
+            let seen = |camera: &Camera, at: [(usize, usize); 4]| at.map(|(x, y)| colour(&draw(camera), 100, x, y));
+            let corners = [(35, 35), (65, 35), (35, 65), (65, 65)];
+            assert_eq!(seen(&front, corners), [Some("red"), Some("green"), Some("blue"), Some("white")]);
+            assert_eq!(colour(&draw(&front), 100, 5, 50), None, "background beside the mesh");
+            // Half a turn: the back, mirrored.
+            let mut back = front;
+            back.orbit(100.0, 0.0, 100.0);
+            assert_eq!(seen(&back, corners), [Some("green"), Some("red"), Some("white"), Some("blue")]);
+            // To the right and down: what was in the middle is now there.
+            let mut moved = front;
+            moved.pan_by(20.0, 20.0, 100.0);
+            let shifted = draw(&moved);
+            assert_eq!(colour(&shifted, 100, 55, 55), Some("red"));
+            assert_eq!(colour(&shifted, 100, 5, 5), None);
+            let mut near = front;
+            near.zoom_by(8.0);
+            assert_eq!(seen(&near, [(5, 5), (95, 5), (5, 95), (95, 95)]), [Some("red"), Some("green"), Some("blue"), Some("white")]);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
