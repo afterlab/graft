@@ -60,7 +60,7 @@
       "version": "1.0",
       "title": "Deflicker",
       "category": "restore/prepass",
-      "description": "Even out frame-to-frame brightness flicker (ffmpeg deflicker). Each frame's brightness is pulled toward the average over the `window` surrounding frames; a batch shorter than the window uses all of it.",
+      "description": "Even out frame-to-frame brightness flicker. Each frame's mean brightness is pulled to the average over the `window` frames around it (the frame itself in the middle; fewer at the ends, and a batch shorter than the window uses all of it) by multiplying the frame. Random flicker shrinks with the square root of the window; a window longer than the brightness changes the footage really has (a fade, a light going on) smooths those too.",
       "inputs": [
         {
           "name": "frames",
@@ -76,27 +76,27 @@
             "max": 129,
             "step": 1
           },
-          "default": 5
+          "default": 15
         },
         {
           "name": "mode",
           "ty": "String",
-          "description": "Averaging used for the target: pm power mean, am arithmetic, gm geometric, hm harmonic, qm quadratic, cm cubic, median.",
+          "description": "Averaging used for the target: am arithmetic, gm geometric, hm harmonic, qm quadratic, cm cubic, pm power mean (exponent 5, leans to the brighter frames), median.",
           "constraints": {
             "choices": [
-              "pm",
               "am",
               "gm",
               "hm",
               "qm",
               "cm",
+              "pm",
               "median"
             ]
           },
           "widget": {
             "select": {}
           },
-          "default": "pm"
+          "default": "am"
         }
       ],
       "outputs": [
@@ -806,7 +806,7 @@
       "version": "1.0",
       "title": "Perspective correct",
       "category": "restore/perspective",
-      "description": "Flatten a tilted rectangle (a document, a screen, a building face) to a straight-on view. Give its four corners as fractions of the image (0,0 is the top-left of the picture, 1,1 the bottom-right), clockwise from the top-left corner. The result is the rectangle only. With `auto` size the output keeps the pixel scale of the longer opposite edges; custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0).",
+      "description": "Flatten a tilted rectangle (a document, a screen, a building face) to a straight-on view. Give its four corners as fractions of the image (0,0 is the top-left of the picture, 1,1 the bottom-right), clockwise from the top-left corner. The result is the rectangle only. With `auto` size the width is the longer of the top and bottom edges and the height follows from the true shape of the rectangle, which the four corners reveal when the picture was taken by an ordinary camera (a page photographed at an angle comes out with the page's own proportions); where they do not, the longer of the left and right edges. custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0).",
       "inputs": [
         {
           "name": "image",
@@ -2194,6 +2194,6 @@
       }
     }
   ],
-  "manifest_hash": "357e087289f7b84dd3d459db4c098a1c8d3c355d5bfaa7de30af2a2628c25fea",
-  "code_hash": "c0b9dd3cb02963386e848617f4a5c90843619def514d1a4a0f314ce8d2191258"
+  "manifest_hash": "faea56ff68e0df27bcf18be49b679dfa0262ea58cbebee7c6981f414fc4b5c0e",
+  "code_hash": "0c132d7eb48592b78d85ced17fae096d9a76769c104ae0cdca597c4092c40923"
 }

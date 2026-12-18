@@ -1,0 +1,190 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a0-3c5d-7b21-8e4f-6a7b8c9d0e11",
+  "meta": {
+    "title": "Clean up a video: crop, deinterlace, denoise, deflicker, stabilize",
+    "description": "Takes the black bars off a clip, removes interlacing combs, reduces grain, evens out brightness flicker and steadies the camera, in the order that works best, and saves the clean clip at the frame rate it came with. The clip (input/cleanup-clip.mp4, 24 frames) was drawn for this example with every one of those faults; the nodes are ffmpeg filters on the CPU. Pick your own clip on the Load video node and switch off the steps it does not need.",
+    "tags": [
+      "restore",
+      "video",
+      "cleanup",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/cleanup-clip.mp4"
+          }
+        }
+      }
+    },
+    "n_crop": {
+      "type": "graft.restore@1.0/DetectCropBars",
+      "inputs": {
+        "frames": {
+          "from": "n_video:frames"
+        },
+        "limit": {
+          "value": 0.1
+        },
+        "round": {
+          "value": 2
+        },
+        "crop": {
+          "value": true
+        }
+      }
+    },
+    "n_deint": {
+      "type": "graft.restore@1.0/Deinterlace",
+      "inputs": {
+        "frames": {
+          "from": "n_crop:frames"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "method": {
+          "value": "bwdif"
+        },
+        "double_rate": {
+          "value": false
+        },
+        "parity": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_denoise": {
+      "type": "graft.restore@1.0/TemporalDenoise",
+      "inputs": {
+        "frames": {
+          "from": "n_deint:frames"
+        },
+        "method": {
+          "value": "hqdn3d"
+        },
+        "strength": {
+          "value": 0.4
+        }
+      }
+    },
+    "n_deflicker": {
+      "type": "graft.restore@1.0/Deflicker",
+      "inputs": {
+        "frames": {
+          "from": "n_denoise:frames"
+        },
+        "window": {
+          "value": 15
+        },
+        "mode": {
+          "value": "am"
+        }
+      }
+    },
+    "n_stab": {
+      "type": "graft.restore@1.0/Stabilize",
+      "inputs": {
+        "frames": {
+          "from": "n_deflicker:frames"
+        },
+        "smoothing": {
+          "value": 10
+        },
+        "shakiness": {
+          "value": 5
+        },
+        "zoom": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_stab:frames"
+        },
+        "fps": {
+          "from": "n_deint:fps"
+        },
+        "filename_prefix": {
+          "value": "cleanup"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_crop": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_deint": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_denoise": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_deflicker": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_stab": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

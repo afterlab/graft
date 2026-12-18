@@ -260,6 +260,9 @@ pub struct SinkCtx {
     pub graph_json: String,
     pub output_dir: String,
     pub filename_prefix: String,
+    /// The folders searched for models when the task was sent (a merge node tells where its file can be picked).
+    #[serde(default)]
+    pub model_roots: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

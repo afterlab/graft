@@ -1,11 +1,13 @@
 """Merge Checkpoints and Bake LoRA: write a new checkpoint file into the run's output folder.
 
-The result goes to `<outputs>/merges/<name>_NNNNN.safetensors`, or into the folder set on the node. Add that folder as a
-model folder in the settings to pick the result in a loader.
+The result goes to `<outputs>/merges/<name>_NNNNN.safetensors`, or into the folder set on the node. The default `merges` folder is a
+model folder of Graft's own (the host searches it and rescans it when the run ends), so the file is in the loaders' pickers right
+away. A folder chosen on the node is only searched when it is, or lies in, one of the model folders; the report says so when it is not.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import graft as g
@@ -14,6 +16,7 @@ from graft import In, Out
 from graft_core.image.save import next_path, safe_prefix
 from graft_utils.merge import ops
 
+DEFAULT_FOLDER = "merges"
 STORES = ["keep", "fp16", "bf16", "fp32", "fp8"]
 STORE_HELP = ("How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 "
               "with seeded stochastic rounding, the rest in 16 bit).")
@@ -25,20 +28,49 @@ FOLDER = In("folder", "String", default="", widget=g.w.folder(),
                         "folder is inside the outputs folder, and a missing one is made.")
 
 
-def _target(ctx: g.Context, filename: str, chosen: str) -> Path:
+@dataclass(frozen=True)
+class Target:
+    path: Path
+    # Set when the folder is the default one: the host makes it a model folder of its own.
+    own_root: Path | None
+    # What to tell the user when the file cannot be picked in a loader (a chosen folder outside the model folders).
+    note: str
+
+
+def _inside(folder: Path, roots: list[str]) -> bool:
+    try:
+        here = folder.resolve()
+    except OSError:
+        here = folder
+    for root in roots:
+        try:
+            there = Path(root).resolve()
+        except OSError:
+            there = Path(root)
+        if here == there or there in here.parents:
+            return True
+    return False
+
+
+def _target(ctx: g.Context, filename: str, chosen: str) -> Target:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("this node is an output node; the host gave it no output folder")
     sub, stem = safe_prefix(filename, "merged")
     # The engine resolves a folder set on the node into output_dir.
-    folder = Path(sink["output_dir"]) if str(chosen or "").strip() else Path(sink["output_dir"]) / "merges"
-    if sub:
-        folder = folder / sub
-    path = next_path(folder, stem, "safetensors")
-    return path
+    base = Path(sink["output_dir"])
+    default = not str(chosen or "").strip()
+    root = base / DEFAULT_FOLDER if default else base
+    note = ""
+    if not default and not _inside(root, list(sink.get("model_roots") or [])):
+        note = (f"{root} is not one of the model folders, so loaders do not list the file. To pick it there, add the folder in "
+                "Preferences > Models > Model folders (Add Folder), or save to the default folder by leaving the folder field empty.")
+    folder = root / sub if sub else root
+    return Target(next_path(folder, stem, "safetensors"), root if default else None, note)
 
 
-def _finish(ctx: g.Context, path: Path, plan: ops.Plan, value, info: dict, seed: int, report: list[str]) -> dict:
+def _finish(ctx: g.Context, target: Target, plan: ops.Plan, value, info: dict, seed: int, report: list[str]) -> dict:
+    path = target.path
     try:
         size = ops.write_plan(path, plan, value, ops.meta(info), seed=seed, check=ctx.check_cancelled)
     except BaseException:
@@ -46,15 +78,20 @@ def _finish(ctx: g.Context, path: Path, plan: ops.Plan, value, info: dict, seed:
         path.with_name(path.name + ".partial").unlink(missing_ok=True)
         raise
     report.append(f"saved {path.name} ({size / 2**30:.2f} GiB, {len(plan.specs)} tensors)")
+    report.append(f"in {target.own_root}: a model folder of Graft's own, so the file is in the pickers" if target.own_root else target.note or
+                  f"in {path.parent}, a model folder, so the file is in the pickers")
     for line in report:
         ctx.log.info(line)
-    return {"file": ctx.emit_file(path, "application/octet-stream", meta={"bytes": size, "name": path.name}), "report": "\n".join(report)}
+    # `model_file` makes the host scan the model folders before the run is seen to end; `model_root` names the default folder it adds.
+    meta = {"bytes": size, "name": path.name, "model_file": True, **({"model_root": str(target.own_root)} if target.own_root else {})}
+    return {"file": ctx.emit_file(path, "application/octet-stream", meta=meta), "report": "\n".join(report)}
 
 
 @g.node(
     id="MergeCheckpoints", version="1.0", title="Merge checkpoints", category="models/merge",
     keywords=["merge", "model merge", "ModelMergeSimple", "add difference", "ModelMergeAdd", "checkpoint save", "CheckpointSave"],
-    description="Merge two checkpoints of the same family into a new safetensors file in the output folder. weighted: A * (1 - ratio) + B * ratio. "
+    description="Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); "
+                "`merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. "
                 "add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large "
                 "checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and "
                 "pickled files are not merged.",
@@ -101,7 +138,8 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
 @g.node(
     id="BakeLoRA", version="1.0", title="Bake LoRAs into checkpoint", category="models/merge",
     keywords=["bake", "merge lora", "lora into checkpoint", "LoraSave", "checkpoint save"],
-    description="Add up to three LoRAs permanently to a checkpoint and save the result in the output folder (LoRA, LoCon, LoHa, LoKr, full diff "
+    description="Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own "
+                "(or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff "
                 "and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); "
                 "adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 "
                 "and the result is stored as chosen.",

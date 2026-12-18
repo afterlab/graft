@@ -73,14 +73,26 @@ def temporal_denoise(ctx: g.Context, *, frames, method, strength) -> dict:
     if s <= 0.0:
         return {"frames": g.ImageValue(src)}
     if method == "hqdn3d":
-        luma, chroma = 12.0 * s, 9.0 * s
+        luma, chroma = 20.0 * s, 15.0 * s  # 1.0 is for heavy grain (about 25 levels of 255), 0.4 for ordinary film grain
         vf = f"hqdn3d={luma:.3f}:{chroma:.3f}:{luma * 1.5:.3f}:{chroma * 1.5:.3f}"
     elif method == "atadenoise":
         thr = 0.02 + 0.28 * s  # per-pixel difference above which a frame is not averaged in
         vf = f"atadenoise=0a={thr:.4f}:0b={thr * 2:.4f}:1a={thr:.4f}:1b={thr * 2:.4f}:2a={thr:.4f}:2b={thr * 2:.4f}:s=9"
     else:
-        vf = f"nlmeans=s={1.0 + 9.0 * s:.3f}:p=7:r=15"
+        vf = f"nlmeans=s={max(1.0, 14.0 * s):.3f}:p=7:r=15"  # s is about half the noise in levels of 255
     return {"frames": g.ImageValue(ff.filter_frames(ctx, src, vf, what=method))}
+
+
+# Averages of the brightness of the frames in a window: the level each frame is pulled to.
+_MEANS = {
+    "am": lambda b: b.mean(),
+    "gm": lambda b: b.clamp_min(1e-6).log().mean().exp(),
+    "hm": lambda b: 1.0 / (1.0 / b.clamp_min(1e-6)).mean(),
+    "qm": lambda b: b.pow(2).mean().sqrt(),
+    "cm": lambda b: b.pow(3).mean().pow(1.0 / 3.0),
+    "pm": lambda b: b.pow(5).mean().pow(0.2),
+    "median": lambda b: b.median(),
+}
 
 
 @g.node(
@@ -89,20 +101,27 @@ def temporal_denoise(ctx: g.Context, *, frames, method, strength) -> dict:
     title="Deflicker",
     category=CATEGORY,
     keywords=["deflicker", "flicker", "brightness pumping", "old film", "timelapse"],
-    description="Even out frame-to-frame brightness flicker (ffmpeg deflicker). Each frame's brightness is pulled toward the "
-                "average over the `window` surrounding frames; a batch shorter than the window uses all of it.",
+    description="Even out frame-to-frame brightness flicker. Each frame's mean brightness is pulled to the average over the `window` "
+                "frames around it (the frame itself in the middle; fewer at the ends, and a batch shorter than the window uses all of it) "
+                "by multiplying the frame. Random flicker shrinks with the square root of the window; a window longer than the "
+                "brightness changes the footage really has (a fade, a light going on) smooths those too.",
     inputs=[
         In("frames", "Image"),
-        In("window", "Int", default=5, min=2, max=129, step=1, description="Frames averaged (2-129)."),
-        In("mode", "String", default="pm", choices=["pm", "am", "gm", "hm", "qm", "cm", "median"],
-           description="Averaging used for the target: pm power mean, am arithmetic, gm geometric, hm harmonic, qm quadratic, cm cubic, median."),
+        In("window", "Int", default=15, min=2, max=129, step=1, description="Frames averaged (2-129)."),
+        In("mode", "String", default="am", choices=list(_MEANS),
+           description="Averaging used for the target: am arithmetic, gm geometric, hm harmonic, qm quadratic, cm cubic, pm power mean (exponent 5, leans to the brighter frames), median."),
     ],
     outputs=[Out("frames", "Image")],
     device="cpu",
 )
 def deflicker(ctx: g.Context, *, frames, window, mode) -> dict:
     src = _frames(frames)
-    return {"frames": g.ImageValue(ff.filter_frames(ctx, src, f"deflicker=size={int(window)}:mode={mode}", what="deflicker"))}
+    n = src.shape[0]
+    bright = (src[..., 0] * 0.2126 + src[..., 1] * 0.7152 + src[..., 2] * 0.0722).flatten(1).mean(dim=1).double()
+    mean, win = _MEANS[mode], max(2, int(window))
+    target = torch.stack([mean(bright[max(0, i - win // 2):i + (win + 1) // 2]) for i in range(n)])
+    gain = (target / bright.clamp_min(1e-6)).clamp(0.2, 5.0).float()
+    return {"frames": g.ImageValue((src * gain.view(n, 1, 1, 1)).clamp(0.0, 1.0))}
 
 
 @g.node(
@@ -130,7 +149,7 @@ def stabilize(ctx: g.Context, *, frames, smoothing, shakiness, zoom) -> dict:
         return {"frames": g.ImageValue(src)}
     if not (ff.has_filter("vidstabdetect") and ff.has_filter("vidstabtransform")):
         ctx.log.info("this ffmpeg has no vidstab; using deshake")
-        out = ff.filter_frames(ctx, src, "deshake=edge=mirror:rx=32:ry=32", what="deshake")
+        out = ff.filter_frames(ctx, src, "deshake=edge=mirror:rx=32:ry=32:contrast=20", what="deshake")
         return {"frames": g.ImageValue(out)}
     with tempfile.TemporaryDirectory(prefix="graft-stab-") as tmp:  # relative file names keep filter escaping out of it
         ff.run_discard(ctx, src, f"format=rgb24,vidstabdetect=shakiness={int(shakiness)}:accuracy=9:result=t.trf", what="vidstab analysis", cwd=tmp)

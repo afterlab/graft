@@ -14,8 +14,15 @@ pub(crate) struct Folders {
     listed: Vec<ModelRoot>,
     /// Where workflows are kept.
     workflows: PathBuf,
+    /// The outputs folder in use: its `merges` folder is searched for models.
+    outputs: PathBuf,
+    /// The `merges` folders of other outputs folders (a project's) that merged checkpoints were saved into.
+    merges: Vec<PathBuf>,
     problems: FolderProblems,
 }
+
+/// Where Merge Checkpoints and Bake LoRAs save when their folder is empty: `merges` in the outputs folder.
+pub const MERGES_FOLDER: &str = "merges";
 
 /// Why a configured folder is not the one in use: it could not be opened at the start, so Graft's own one is.
 #[derive(Clone, Debug, Default)]
@@ -51,12 +58,18 @@ impl Folders {
             downloads: config.download_folder(),
             listed: config.models.roots.clone(),
             workflows: config.workflows_folder(),
+            outputs: config.outputs_dir.clone(),
+            merges: save_folders::merge_folders(&config.ui_folder()),
             problems,
         }
     }
 
     pub fn roots(&self, config: &Config) -> Vec<ModelRoot> {
-        config.model_roots(&self.listed, &self.downloads)
+        let usual = self.outputs.join(MERGES_FOLDER);
+        let merges: Vec<PathBuf> = std::iter::once(usual)
+            .chain(self.merges.iter().cloned())
+            .collect();
+        config.model_roots(&self.listed, &self.downloads, &merges)
     }
 }
 
@@ -74,7 +87,12 @@ impl LocalEngine {
     /// Outputs panel keeps listing the folder before it.
     pub fn set_outputs_folder(&self, dir: PathBuf) {
         let before = self.outputs_folder();
-        lock(&self.folders).problems.outputs = None;
+        {
+            let mut folders = lock(&self.folders);
+            folders.problems.outputs = None;
+            folders.outputs = dir.clone();
+        }
+        self.search_model_folders();
         if before == dir {
             return;
         }
@@ -151,10 +169,57 @@ impl LocalEngine {
     }
 
     fn search_model_folders(&self) {
+        self.use_model_roots();
+        self.spawn_model_scan();
+    }
+
+    fn use_model_roots(&self) {
         let roots = lock(&self.folders).roots(&self.config);
         self.models.set_roots(roots);
         self.watch_models();
-        self.spawn_model_scan();
+    }
+
+    /// A job ended: when it saved checkpoints (a merge node says so in the file's metadata, `model_file`), the model
+    /// folders are scanned before this returns, and the default `merges` folder (`model_root`) joins them.
+    pub(crate) async fn checkpoints_saved(&self, outputs: &[graft_engine::OutputRecord]) {
+        let made = |o: &&graft_engine::OutputRecord| {
+            o.kind == graft_engine::OutputKind::Saved
+                && o.meta.get("model_file").is_some_and(|v| v == true)
+        };
+        if !outputs.iter().any(|o| made(&o)) {
+            return;
+        }
+        let roots: std::collections::BTreeSet<PathBuf> = outputs
+            .iter()
+            .filter(made)
+            .filter_map(|o| Some(PathBuf::from(o.meta.get("model_root")?.as_str()?)))
+            .collect();
+        self.use_merged_checkpoints(&roots.into_iter().collect::<Vec<_>>())
+            .await;
+    }
+
+    /// Merged or baked checkpoints were saved: their `merges` folders (`dirs`, when the node used its default)
+    /// are searched for models from now on and kept for the next start, and the folders are scanned before this
+    /// returns, so the files are in the pickers when the run is seen to end.
+    pub(crate) async fn use_merged_checkpoints(&self, dirs: &[PathBuf]) {
+        for dir in dirs {
+            let new = {
+                let mut folders = lock(&self.folders);
+                let new = !folders.merges.iter().any(|d| folder::same(d, dir));
+                if new {
+                    folders.merges.push(dir.clone());
+                }
+                new
+            };
+            if new && let Err(e) = save_folders::remember_merges(&self.config.ui_folder(), dir) {
+                tracing::warn!("the merge folders: {e}");
+            }
+        }
+        // The folder may have been made by this very run.
+        self.use_model_roots();
+        if let Err(e) = self.scan_models().await {
+            tracing::warn!("model scan: {e}");
+        }
     }
 }
 

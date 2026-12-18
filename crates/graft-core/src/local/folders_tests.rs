@@ -160,6 +160,64 @@ fn a_download_folder_that_is_a_model_folder_stays_in_the_list() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A checkpoint file with one tensor, as a merge node writes it.
+fn write_checkpoint(path: &Path) {
+    let header = br#"{"w":{"dtype":"F16","shape":[2],"data_offsets":[0,4]}}"#;
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend_from_slice(header);
+    bytes.extend_from_slice(&[0, 0, 0, 0]);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merged_checkpoint_is_listed_after_the_run_in_the_outputs_folder_and_a_projects() {
+    let dir = temp("merges");
+    let engine = start(config(&dir));
+    let listed = |engine: &LocalEngine| -> Vec<PathBuf> {
+        engine
+            .models()
+            .list(&Default::default())
+            .into_iter()
+            .map(|m| m.path)
+            .collect()
+    };
+    assert!(listed(&engine).is_empty());
+
+    // The default folder of the Preferences outputs folder: not made yet, a model folder of Graft's own once it is.
+    let usual = engine.outputs_folder().join("merges");
+    assert!(!engine.models().roots().iter().any(|r| r.path == usual));
+    let first = usual.join("merge_00001.safetensors");
+    write_checkpoint(&first);
+    engine
+        .use_merged_checkpoints(std::slice::from_ref(&usual))
+        .await;
+    assert_eq!(listed(&engine), std::slice::from_ref(&first));
+    assert!(
+        engine.model_folders().is_empty(),
+        "the folder is not one the user listed"
+    );
+
+    // The `merges` folder of a project's outputs folder, which Preferences knows nothing about.
+    let project = dir.join("project").join("outputs").join("merges");
+    let second = project.join("baked_00001.safetensors");
+    write_checkpoint(&second);
+    engine
+        .use_merged_checkpoints(std::slice::from_ref(&project))
+        .await;
+    assert_eq!(listed(&engine).len(), 2);
+    assert!(engine.model_folders().is_empty());
+    drop(engine);
+
+    // It is still searched at the next start.
+    let engine = start(config(&dir));
+    assert!(engine.models().roots().iter().any(|r| r.path == project));
+    engine.scan_models().await.unwrap();
+    assert_eq!(listed(&engine).len(), 2);
+    drop(engine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_folder_that_cannot_be_opened_does_not_stop_the_start() {
     let dir = temp("gone");
