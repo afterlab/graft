@@ -79,8 +79,8 @@ def load_hunyuan3d(ctx: g.Context, *, file, dtype, residency: str = "auto") -> d
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
         In("mask_is", "String", default="object", choices=["object", "background"],
-           description="object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a "
-                       "PNG's transparency."),
+           description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
+                       "background: 1 = background."),
         In("border_ratio", "Float", default=0.15, min=0.0, max=0.5, step=0.01, advanced=True,
            description="Empty margin around the object, as a fraction of the square input."),
     ],

@@ -26,7 +26,8 @@ Changes from upstream:
   with MoGe-2 when none is given, which is not part of this port. Multi-view cameras are given as azimuths and
   elevations on one orbit instead of a transforms.json.
 - Background removal (BiRefNet in the release) is not part of the prompt node: it takes the object's mask.
-- The release seeds the global generator once per run; here each stage takes its own seed.
+- The release seeds the global generator once per run; here each stage takes its own seed and skips what the stages before it
+  drew, so the same seed on every stage gives the release's noise.
 - The 1024 / 1536 cascade's upsampling step and the latent decoders are the TRELLIS.2 stages' (`graft_3d.trellis2`).
 
 Watermark: neither the Pixal3D pipelines nor `inference.py`, `inference_mv.py` and `app.py` apply a watermark to meshes,

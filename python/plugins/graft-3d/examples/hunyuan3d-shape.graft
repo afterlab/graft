@@ -53,7 +53,7 @@
           "from": "n_image:mask"
         },
         "mask_is": {
-          "value": "background"
+          "value": "object"
         }
       }
     },

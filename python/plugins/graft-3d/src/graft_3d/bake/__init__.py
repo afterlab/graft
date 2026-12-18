@@ -14,7 +14,7 @@ from .camera import Camera, look_at, orbit_cameras, orthographic, perspective
 from .project import UVMaps, back_project, fill_holes, pad_seams, uv_maps
 from .raster import interpolate, rasterize
 from .render import Views, render_views, sample_texture, vertex_normals
-from .unwrap import Unwrap, uv_unwrap
+from .unwrap import Unwrap, box_unwrap, uv_unwrap
 
 __all__ = [
     "Camera",
@@ -22,6 +22,7 @@ __all__ = [
     "Unwrap",
     "Views",
     "back_project",
+    "box_unwrap",
     "fill_holes",
     "interpolate",
     "look_at",

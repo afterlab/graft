@@ -1,7 +1,7 @@
 """Triangle-mesh clean-up in plain torch (CPU or CUDA tensors; every function follows the device of its inputs).
 
 The steps of the TRELLIS.2 GLB export (o-voxel `postprocess.to_glb`, MIT, whose CUDA mesh library is replaced here):
-drop degenerate and duplicate faces, repair edges shared by more than two faces, make the winding consistent across
+drop degenerate and duplicate faces, take sheets apart at edges shared by more than two faces, make the winding consistent across
 every manifold edge and point it outwards, fill small holes, and remove small floating parts. `vertices` are [V, 3]
 float, `faces` [F, 3] long. Functions return new tensors; unused vertices are kept until `compact`.
 """
@@ -46,23 +46,32 @@ def drop_duplicates(faces: torch.Tensor) -> torch.Tensor:
     return faces[first.sort().values]
 
 
-def repair_nonmanifold_edges(faces: torch.Tensor, n_vertices: int) -> torch.Tensor:
-    """Keep the first two faces (by index) on every edge that more than two faces share; drop the others."""
+def split_nonmanifold(vertices: torch.Tensor, faces: torch.Tensor, *attrs: torch.Tensor | None) -> tuple[torch.Tensor | None, ...]:
+    """Take apart what more than two faces share an edge of: the sheets that meet there each get their own copy of its
+    vertices (as the release's mesh library does), so every face stays and no edge has more than two. Faces keep sharing a
+    vertex when a fan of ordinary edges around it joins them. Returns (vertices, faces, *attrs) with the copies appended."""
+    nv = vertices.shape[0]
     if faces.shape[0] == 0:
-        return faces
-    _, corner_edge, counts = unique_edges(faces, n_vertices)
+        return vertices, faces, *attrs
+    _, corner_edge, counts = unique_edges(faces, nv)
     if int(counts.max()) <= 2:
-        return faces
-    n = faces.shape[0]
+        return vertices, faces, *attrs
     edge = corner_edge.reshape(-1)
-    face = torch.arange(n, device=faces.device).repeat_interleave(3)
-    order = torch.argsort(edge * n + face)
-    sorted_edge = edge[order]
-    start = torch.searchsorted(sorted_edge, sorted_edge, right=False)
-    rank = torch.empty_like(edge)
-    rank[order] = torch.arange(edge.numel(), device=faces.device) - start
-    drop = (rank.view(-1, 3) >= 2).any(dim=1)
-    return faces[~drop]
+    shared = torch.nonzero(counts[edge] == 2).squeeze(1)
+    one, two = shared[torch.argsort(edge[shared], stable=True)].view(-1, 2).unbind(1)  # the half-edges of each ordinary edge
+    after = lambda c: c - c % 3 + (c + 1) % 3  # noqa: E731  the next corner of the same face
+    corner = faces.reshape(-1)
+    same = corner[one] == corner[two]  # both faces run along the edge the same way
+    ends = torch.cat([one, after(one)]), torch.cat([torch.where(same, two, after(two)), torch.where(same, after(two), two)])
+    fan = connected(*ends, corner.numel())
+    fans, slot = torch.unique(fan, return_inverse=True)
+    owner = corner[fans]
+    first = torch.full((nv,), fans.numel(), dtype=torch.long, device=faces.device)
+    first.scatter_reduce_(0, owner, torch.arange(fans.numel(), device=faces.device), reduce="amin")
+    copy = first[owner] != torch.arange(fans.numel(), device=faces.device)  # the first fan keeps the vertex
+    index = torch.where(copy, nv + torch.cumsum(copy, 0) - 1, owner)
+    return torch.cat([vertices, vertices[owner[copy]]]), index[slot].view(-1, 3), *(
+        None if a is None else torch.cat([a, a[owner[copy]]]) for a in attrs)
 
 
 def compact(vertices: torch.Tensor, faces: torch.Tensor, *attrs: torch.Tensor) -> tuple[torch.Tensor, ...]:
@@ -187,15 +196,16 @@ def boundary_loops(vertices: torch.Tensor, faces: torch.Tensor) -> tuple[torch.T
 def fill_holes(vertices: torch.Tensor, faces: torch.Tensor, max_perimeter: float, attrs: torch.Tensor | None = None
                ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
     """Close every simple boundary loop whose perimeter is at most `max_perimeter` with a fan around a new vertex at its
-    centroid (wound like the faces around it; per-vertex `attrs` [V, k] get the loop's mean there). Needs a
+    centroid (wound like the faces around it; per-vertex `attrs` [V, k] get the loop's mean there), unless the loop is the
+    outline of a small loose sheet. Needs a
     consistently wound mesh (`unify_orientation`). Returns vertices, faces and attrs."""
     if faces.shape[0] == 0 or max_perimeter <= 0:
         return vertices, faces, attrs
     half, label, closed = boundary_loops(vertices, faces)
     if not bool(closed.any()):
         return vertices, faces, attrs
+    h = half.shape[0]  # labels index all the half-edges, also those of loops left open
     half, label = half[closed], label[closed]
-    h = half.shape[0]
     seg = (vertices[half[:, 1]] - vertices[half[:, 0]]).double().norm(dim=1)
     perimeter = torch.zeros(h, dtype=torch.float64, device=faces.device).index_add_(0, label, seg)
     size = torch.bincount(label, minlength=h)
@@ -210,8 +220,15 @@ def fill_holes(vertices: torch.Tensor, faces: torch.Tensor, max_perimeter: float
         s = torch.zeros(loops.numel(), t.shape[1], dtype=torch.float64, device=faces.device).index_add_(0, slot, t[half[:, 0]].double())
         return (s / count).to(t.dtype)
 
-    fan = torch.stack([half[:, 1], half[:, 0], vertices.shape[0] + slot], dim=1)
-    return torch.cat([vertices, mean(vertices)]), torch.cat([faces, fan]), None if attrs is None else torch.cat([attrs, mean(attrs)])
+    n = vertices.shape[0]
+    vertices, attrs = torch.cat([vertices, mean(vertices)]), None if attrs is None else torch.cat([attrs, mean(attrs)])
+    fan = torch.stack([half[:, 1], half[:, 0], n + slot], dim=1)
+    # The rim of a scrap (a hair card, a lone triangle) is a loop as well; closing it would only give the scrap a back.
+    part = connected(faces.reshape(-1), faces.roll(-1, dims=1).reshape(-1), vertices.shape[0])
+    total = lambda f, at, size: torch.zeros(size, dtype=torch.float64, device=faces.device).index_add_(0, at, face_areas(vertices, f))  # noqa: E731
+    part_area, cap_area = total(faces, part[faces[:, 0]], vertices.shape[0]), total(fan, slot, loops.numel())
+    hole = part_area[part[half[:, 0]]] > 4 * cap_area[slot]
+    return vertices, torch.cat([faces, fan[hole]]), attrs
 
 
 def boundary_edge_count(faces: torch.Tensor, n_vertices: int) -> int:
@@ -221,9 +238,10 @@ def boundary_edge_count(faces: torch.Tensor, n_vertices: int) -> int:
     return int((counts == 1).sum())
 
 
-def clean(vertices: torch.Tensor, faces: torch.Tensor, *, min_area: float = 0.0) -> torch.Tensor:
-    """Degenerate, duplicate and over-shared (non-manifold) faces removed, then floaters below `min_area`."""
+def clean(vertices: torch.Tensor, faces: torch.Tensor, *attrs: torch.Tensor | None, min_area: float = 0.0) -> tuple[torch.Tensor | None, ...]:
+    """Degenerate and duplicate faces removed, sheets that meet at an over-shared (non-manifold) edge taken apart, then floaters
+    below `min_area` removed. Returns (vertices, faces, *attrs)."""
     faces = drop_degenerate(vertices, faces)
     faces = drop_duplicates(faces)
-    faces = repair_nonmanifold_edges(faces, vertices.shape[0])
-    return remove_small_parts(vertices, faces, min_area)
+    vertices, faces, *attrs = split_nonmanifold(vertices, faces, *attrs)
+    return vertices, remove_small_parts(vertices, faces, min_area), *attrs

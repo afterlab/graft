@@ -55,7 +55,7 @@
           "from": "n_image:mask"
         },
         "mask_is": {
-          "value": "background"
+          "value": "object"
         },
         "resolution": {
           "value": 512
@@ -76,7 +76,7 @@
           "from": "n_image:mask"
         },
         "mask_is": {
-          "value": "background"
+          "value": "object"
         },
         "resolution": {
           "value": 1024

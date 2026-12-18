@@ -6,7 +6,7 @@ rescale 0.7, interval 0.6-1.0, time warp 5) and its decoder give a 64^3 occupanc
 1.0, interval 0.6-0.9, warp 3) samples 32 more from the normalised shape latent. The SC-VAE decoders turn the shape latent
 into an O-Voxel (and its dual-grid surface) on a 16x finer grid and the texture latent into PBR attributes on the same
 cells. The 1024 cascade samples the shape at 512, grows its cells with the shape decoder and samples again with the 1024
-flow. Each stage takes its own seed. The textured mesh node is the release's GLB export: clean-up, simplification, UV
+flow. Each stage takes its own seed and draws its noise after the stages before it, so one seed for all gives the release's noise. The textured mesh node is the release's GLB export: clean-up, simplification, UV
 atlas and PBR texture bake from the O-Voxel.
 """
 
@@ -27,7 +27,7 @@ from graft_3d.trellis2.ovoxel import OVoxel, to_mesh
 from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.sc_vae import shape_fields
 from graft_3d.trellis2.sparse import Sparse
-from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent
+from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent, draw
 from graft_core.image.tensors import mask_of, rgb_of
 
 MODEL = "Model<trellis2>"
@@ -137,8 +137,8 @@ def load_dinov3(ctx: g.Context, *, folder, dtype, residency: str = "auto") -> di
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
         In("mask_is", "String", default="object", choices=["object", "background"],
-           description="object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a "
-                       "PNG's transparency."),
+           description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
+                       "background: 1 = background."),
         In("resolution", "Int", default=512, min=512, max=1024, step=512, description="512 for the 512 stages, 1024 for the 1024 ones."),
         In("crop", "Bool", default=True, advanced=True, description="Crop to the mask's bounding box (alpha > 0.8)."),
     ],
@@ -227,7 +227,7 @@ def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, se
         raise g.UserError("the sparse structure is empty (no occupied cell); try another seed or a clearer object image")
     ctx.log.info("sparse structure: %d of %d^3 cells occupied (decoder %d^3, latent mean %.4f std %.4f)", coords.shape[0], resolution, size,
                  float(z.mean()), float(z.std()))
-    return {"voxels": Voxels(coords, int(resolution)), "count": int(coords.shape[0])}
+    return {"voxels": Voxels(coords, int(resolution), drawn=noise.numel()), "count": int(coords.shape[0])}
 
 
 def _sparse_std(x: torch.Tensor) -> torch.Tensor:
@@ -279,10 +279,10 @@ def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, s
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
     cfg = flow.descriptor["config"]
-    noise = ctx.noise(int(seed), (len(voxels), int(cfg["in_channels"])))
+    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(cfg["in_channels"]))
     feats = _slat(ctx, flow, conditioning, voxels.coords, noise, None, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     mean, std = _norm("shape", torch.device("cpu"))
-    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution)
+    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn, voxels.up)
     ctx.log.info("%s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}
 
@@ -316,10 +316,10 @@ def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, 
     extra = int(cfg["in_channels"]) - shape_norm.shape[1]
     if extra <= 0:
         raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
-    noise = ctx.noise(int(seed), (len(shape), extra))
+    noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
     feats = _slat(ctx, flow, conditioning, shape.coords, noise, shape_norm, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     t_mean, t_std = _norm("tex", torch.device("cpu"))
-    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution)
+    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn, shape.up)
     ctx.log.info("%s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}
 
@@ -362,7 +362,7 @@ def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
     if len(h) == 0:
         raise g.UserError("the shape decoder kept no cell; the latent does not describe a surface")
     dual, crossed, split = shape_fields(h.feats, cfg.voxel_margin)
-    ov = OVoxel(h.coords, resolution, dual, crossed, split, latent_coords=latent.coords, subdivisions=subs)
+    ov = OVoxel(h.coords, resolution, dual, crossed, split, latent_coords=latent.coords, subdivisions=subs, up=latent.up)
     mesh = to_mesh(ov, device)
     ctx.log.info("O-Voxel: %d cells of %d^3 from %d latent tokens; surface %d vertices, %d faces", len(ov), resolution, len(latent),
                  mesh.num_vertices, mesh.num_faces)
@@ -408,6 +408,13 @@ def trellis2_decode_texture(ctx: g.Context, *, decoder, latent, shape) -> dict:
     return {"ovoxel": ov, "mesh": mesh}
 
 
+def _pool(fine: torch.Tensor, lr: int, grid: int, up: str) -> torch.Tensor:
+    """The cells of a `grid`^3 lattice that hold the cells `fine [N, 3]` of an `lr`^3 one. TRELLIS.2 numbers the cell a point
+    falls into; Pixal3D's lattice (y up) has its points from face to face of the cube and takes the nearest."""
+    at = (fine.float() + 0.5) / lr
+    return ((at * (grid - 1)).round() if up == "y" else at * grid).int().unique(dim=0)
+
+
 @g.node(
     id="Trellis2UpsampleStructure",
     version="1.0",
@@ -445,14 +452,14 @@ def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, 
     lr = latent.grid * up
     hr = resolution
     while True:
-        coords = ((fine + 0.5) / lr * (hr // up)).int().unique(dim=0)
+        coords = _pool(fine, lr, hr // up, latent.up)
         if coords.shape[0] < int(max_tokens) or hr == 1024:
             break
         hr -= 128
     if hr != resolution:
         ctx.log.warning("too many cells for %d: the resolution is reduced to %d", resolution, hr)
     ctx.log.info("cascade: %d latent cells at %d grow to %d cells at %d (grid %d)", len(latent), latent.resolution, coords.shape[0], hr, hr // up)
-    return {"voxels": Voxels(coords.cpu(), hr // up), "resolution": hr, "count": int(coords.shape[0])}
+    return {"voxels": Voxels(coords.cpu(), hr // up, up=latent.up, drawn=latent.drawn), "resolution": hr, "count": int(coords.shape[0])}
 
 
 @g.node(
@@ -461,9 +468,9 @@ def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, 
     title="TRELLIS.2 textured mesh",
     category="3d/trellis2",
     keywords=["glb export", "uv unwrap", "texture bake", "pbr textures", "simplify", "decimate", "fill holes", "trellis"],
-    description="The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate, duplicate and "
-                "non-manifold faces, floating parts), wound consistently and outwards, small holes are filled, and it is simplified "
-                "to the target face count; then it is UV-unwrapped into one atlas (xatlas) and the O-Voxel's PBR attributes are "
+    description="The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate and duplicate "
+                "faces, floating parts), taken apart where more than two faces share an edge, wound consistently and outwards, small holes are filled, and it is simplified "
+                "to the target face count; then it is UV-unwrapped into one atlas (xatlas; surfaces of many loose sheets, such as fur, by box projection) and the O-Voxel's PBR attributes are "
                 "baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without "
                 "PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured.",
     inputs=[
@@ -490,6 +497,8 @@ def trellis2_textured_mesh(ctx: g.Context, *, ovoxel, target_faces, texture_size
     opts = export.ExportOptions(target_faces=int(target_faces), texture_size=int(texture_size), fill_holes=float(fill_holes),
                                 min_part_area=float(min_part_area), double_sided=bool(double_sided))
     device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
+    if device.type != "cpu":
+        ctx.models.trim(export.workspace(ovoxel, opts))
     try:
         with torch.no_grad():
             mesh = export.textured_mesh(ovoxel, opts, device, log=ctx.log.info, check=ctx.check_cancelled)

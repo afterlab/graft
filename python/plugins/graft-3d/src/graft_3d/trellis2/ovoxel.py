@@ -1,7 +1,7 @@
 """`Opaque<graft.mesh3d.ovoxel>`: a TRELLIS.2 O-Voxel, the decoded form of a structured latent, and its surface as a `Mesh`.
 
 The shape part (from the shape decoder) is, for every occupied cell `coords [M, 3]` of a `resolution`^3 grid spanning the
-unit cube `[-0.5, 0.5]^3` (z up): its flexible-dual-grid vertex `dual [M, 3]` (position inside the cell, in cell units,
+unit cube `[-0.5, 0.5]^3` (`up` names the axis that points up, see `Voxels`): its flexible-dual-grid vertex `dual [M, 3]` (position inside the cell, in cell units,
 may reach half a cell outside), which of its three positive edges the surface crosses `intersected [M, 3]`, and the
 quad split weight `split [M, 1]`. It also keeps the latent's cells and the shape decoder's subdivision masks, which the
 texture decoder follows. The texture part (from the texture decoder) is `attrs [M, 6]` on the same cells, 0..1:
@@ -42,10 +42,11 @@ def _cpu(t: torch.Tensor | None, dtype: torch.dtype) -> torch.Tensor | None:
 @g.opaque(KIND)
 class OVoxel:
     def __init__(self, coords: torch.Tensor, resolution: int, dual: torch.Tensor, intersected: torch.Tensor, split: torch.Tensor, *,
-                 attrs: torch.Tensor | None = None, latent_coords: torch.Tensor | None = None, subdivisions: list[torch.Tensor] | None = None):
+                 attrs: torch.Tensor | None = None, latent_coords: torch.Tensor | None = None, subdivisions: list[torch.Tensor] | None = None,
+                 up: str = "z"):
         self.coords = _cpu(coords, torch.int32)
         m = self.coords.shape[0]
-        self.resolution = int(resolution)
+        self.resolution, self.up = int(resolution), up
         self.dual = _cpu(dual, torch.float32)
         self.intersected = _cpu(intersected, torch.bool)
         self.split = _cpu(split, torch.float32).reshape(m, 1)
@@ -67,7 +68,7 @@ class OVoxel:
 
     def with_attrs(self, attrs: torch.Tensor) -> "OVoxel":
         return OVoxel(self.coords, self.resolution, self.dual, self.intersected, self.split, attrs=attrs, latent_coords=self.latent_coords,
-                      subdivisions=self.subdivisions)
+                      subdivisions=self.subdivisions, up=self.up)
 
     def to_bundle(self) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
         t = {"coords": self.coords, "dual": self.dual, "intersected": self.intersected.to(torch.uint8), "split": self.split}
@@ -77,13 +78,14 @@ class OVoxel:
             t["latent_coords"] = self.latent_coords
         for i, s in enumerate(self.subdivisions):
             t[f"sub{i}"] = s.to(torch.uint8)
-        return t, {"resolution": self.resolution, "levels": len(self.subdivisions)}
+        return t, {"resolution": self.resolution, "levels": len(self.subdivisions), "up": self.up}
 
     @classmethod
     def from_bundle(cls, tensors: dict[str, Any], meta: dict[str, Any]) -> "OVoxel":
         subs = [tensors[f"sub{i}"].to(torch.bool) for i in range(int(meta.get("levels", 0)))]
         return cls(tensors["coords"], int(meta["resolution"]), tensors["dual"], tensors["intersected"].to(torch.bool), tensors["split"],
-                   attrs=tensors.get("attrs"), latent_coords=tensors.get("latent_coords"), subdivisions=subs)
+                   attrs=tensors.get("attrs"), latent_coords=tensors.get("latent_coords"), subdivisions=subs,
+                   up=str(meta.get("up", "z")))
 
 
 def dual_grid_mesh(ov: OVoxel, device: torch.device | str = "cpu") -> tuple[torch.Tensor, torch.Tensor]:
@@ -109,7 +111,7 @@ def _linear(srgb: torch.Tensor) -> torch.Tensor:
 
 
 def to_mesh(ov: OVoxel, device: torch.device | str = "cpu") -> Mesh:
-    """The surface as a z-up `Mesh` without unused vertices; with PBR attributes, the base colour (linear) and alpha become
+    """The surface as a `Mesh` without unused vertices; with PBR attributes, the base colour (linear) and alpha become
     vertex colours and metallic / roughness vertex attributes."""
     verts, faces = dual_grid_mesh(ov, device)
     used = torch.unique(faces.reshape(-1)) if faces.numel() else torch.zeros(0, dtype=torch.long)
@@ -121,4 +123,4 @@ def to_mesh(ov: OVoxel, device: torch.device | str = "cpu") -> Mesh:
         (c0, c1), (a0, a1) = PBR_LAYOUT["base_color"], PBR_LAYOUT["alpha"]
         colors = torch.cat([_linear(a[:, c0:c1]), a[:, a0:a1]], dim=1)
         attributes = {name: a[:, s:e] for name, (s, e) in PBR_LAYOUT.items() if name in ("metallic", "roughness")}
-    return Mesh(verts[used], remap[faces], colors=colors, attributes=attributes, up="z", name="trellis2")
+    return Mesh(verts[used], remap[faces], colors=colors, attributes=attributes, up=ov.up, name="trellis2")

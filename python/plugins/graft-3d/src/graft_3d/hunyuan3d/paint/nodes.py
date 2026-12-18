@@ -158,8 +158,8 @@ def hunyuan3d_paint_views(ctx: g.Context, *, mesh: Mesh, views, front, resolutio
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
         In("mask_is", "String", default="object", choices=["object", "background"],
-           description="object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a "
-                       "PNG's transparency."),
+           description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
+                       "background: 1 = background."),
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=30, min=2, max=100, widget=g.w.slider()),
         In("guidance", "Float", default=3.0, min=1.0, max=10.0, step=0.1, label="CFG",

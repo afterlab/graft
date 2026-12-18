@@ -4,8 +4,9 @@ TRELLIS.2 GLB export).
 Garland-Heckbert quadrics (area-weighted face planes, summed per vertex and carried through collapses), collapsed in
 parallel rounds: every round ranks the edges by their quadric cost, takes the cheapest ones that are each the cheapest
 edge touching all faces around both ends (so no two collapses of a round share a face), and drops a collapse that
-would break the link condition (non-manifold result) or turn a surviving face over. Boundary and non-manifold edges
-keep their vertices. Works on CPU and CUDA tensors.
+would break the link condition (non-manifold result) or turn a surviving face over; a dropped edge steps aside so the
+next cheapest around it gets its turn. Open borders shrink along themselves, held in place by extra quadrics across
+them; edges of more than two faces keep their vertices. Works on CPU and CUDA tensors.
 """
 
 from __future__ import annotations
@@ -17,20 +18,41 @@ import torch
 from graft_3d.mesh.clean import unique_edges
 
 _BIG = torch.iinfo(torch.int64).max
+CHUNK = 1 << 20  # faces or edges worked out at once: their 4x4 matrices would fill the card on a surface of ten million
+BORDER = 10.0  # weight of the planes that hold an open border in place, against the area weight of the faces
 
 
 def quadrics(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     """[V, 4, 4] float64: the sum over each vertex's faces of area * plane plane^T."""
-    p = vertices[faces].double()
-    n = torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    twice = n.norm(dim=1, keepdim=True)
-    unit = n / twice.clamp(min=1e-300)
-    plane = torch.cat([unit, -(unit * p[:, 0]).sum(dim=1, keepdim=True)], dim=1)
-    k = (0.5 * twice)[:, :, None] * plane[:, :, None] * plane[:, None, :]
     q = torch.zeros(vertices.shape[0], 4, 4, dtype=torch.float64, device=vertices.device)
-    for i in range(3):
-        q.index_add_(0, faces[:, i], k)
+    for part in faces.split(CHUNK):
+        p = vertices[part].double()
+        n = torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        twice = n.norm(dim=1, keepdim=True)
+        unit = n / twice.clamp(min=1e-300)
+        plane = torch.cat([unit, -(unit * p[:, 0]).sum(dim=1, keepdim=True)], dim=1)
+        k = (0.5 * twice)[:, :, None] * plane[:, :, None] * plane[:, None, :]
+        for i in range(3):
+            q.index_add_(0, part[:, i], k)
     return q
+
+
+def border_quadrics(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
+    """[V, 4, 4] float64: for every open edge, the plane through it across its face, added to both ends."""
+    q = torch.zeros(vertices.shape[0], 4, 4, dtype=torch.float64, device=vertices.device)
+    _, corner_edge, counts = unique_edges(faces, vertices.shape[0])
+    half = torch.nonzero(counts[corner_edge.reshape(-1)] == 1).squeeze(1)
+    if half.numel() == 0:
+        return q
+    face = faces[half // 3]
+    a, b = faces.reshape(-1)[half], faces.roll(-1, dims=1).reshape(-1)[half]
+    p = vertices[face].double()
+    along = vertices[b].double() - vertices[a].double()
+    n = torch.linalg.cross(along, torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]))
+    unit = n / n.norm(dim=1, keepdim=True).clamp(min=1e-300)
+    plane = torch.cat([unit, -(unit * vertices[a].double()).sum(dim=1, keepdim=True)], dim=1)
+    k = BORDER * (along * along).sum(dim=1)[:, None, None] * plane[:, :, None] * plane[:, None, :]
+    return q.index_add_(0, a, k).index_add_(0, b, k)
 
 
 def _cost(q: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
@@ -80,7 +102,7 @@ def _common_neighbours(edges: torch.Tensor, u: torch.Tensor, w: torch.Tensor, nv
 
 
 def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs: torch.Tensor | None = None, pool: float = 0.5,
-             min_cos: float = 0.2, max_rounds: int = 400, check: Callable[[int, int], None] | None = None
+             min_cos: float = 0.2, max_rounds: int = 1000, check: Callable[[int, int], None] | None = None
              ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
     """Collapse edges until at most `target` faces remain (or nothing more can collapse).
 
@@ -93,7 +115,9 @@ def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs:
     f = faces.detach().long().clone()
     a = None if attrs is None else attrs.detach().clone().double()
     nv = v.shape[0]
-    q = quadrics(v, f)
+    q = quadrics(v, f) + border_quadrics(v, f)
+    aside = torch.zeros(0, dtype=torch.long, device=f.device)  # edges that could not collapse since the last restart
+    gained = False  # whether anything collapsed since then
     for rnd in range(max_rounds):
         nf = f.shape[0]
         if check is not None:
@@ -102,16 +126,31 @@ def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs:
             break
         edges, _, counts = unique_edges(f, nv)
         locked = torch.zeros(nv, dtype=torch.bool, device=f.device)
-        locked[edges[counts != 2].reshape(-1)] = True
-        free = torch.nonzero(~locked[edges[:, 0]] & ~locked[edges[:, 1]]).squeeze(1)
+        locked[edges[counts > 2].reshape(-1)] = True
+        open_edge = counts == 1
+        border = torch.bincount(edges[open_edge].reshape(-1), minlength=nv)
+        locked |= border > 2  # borders that touch here
+        on = border > 0
+        # An inner edge between two border vertices would pinch the surface there.
+        ok = ~locked[edges[:, 0]] & ~locked[edges[:, 1]] & (open_edge | ~(on[edges[:, 0]] & on[edges[:, 1]]))
+        keys = edges[:, 0] * nv + edges[:, 1]
+        if aside.numel():
+            ok &= ~torch.isin(keys, aside)
+        free = torch.nonzero(ok).squeeze(1)
         if free.numel() == 0:
-            break
-        u, w = edges[free, 0], edges[free, 1]
-        x, cost = _placement(q[u] + q[w], v[u], v[w])
-        need = (nf - target + 1) // 2
+            if not gained:
+                break
+            aside, gained = aside[:0], False
+            continue
+        u, w, gone, keys = edges[free, 0], edges[free, 1], counts[free], keys[free]
+        parts = [_placement(q[cu] + q[cw], v[cu], v[cw]) for cu, cw in zip(u.split(CHUNK), w.split(CHUNK))]
+        x, cost = torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
+        del parts
+        inner = gone == 2  # an inner edge that ends on the border collapses onto it
+        x = torch.where((inner & on[u])[:, None], v[u], torch.where((inner & on[w])[:, None], v[w], x))
         k = max(1, min(free.numel(), int(pool * free.numel())))
         order = torch.argsort(cost, stable=True)[:k]
-        u, w, x = u[order], w[order], x[order]
+        u, w, x, gone, keys = u[order], w[order], x[order], gone[order], keys[order]
         rank = torch.arange(k, device=f.device)
         vmin = torch.full((nv,), _BIG, dtype=torch.long, device=f.device)
         vmin.scatter_reduce_(0, u, rank, reduce="amin")
@@ -120,10 +159,11 @@ def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs:
         vfm = torch.full((nv,), _BIG, dtype=torch.long, device=f.device)
         vfm.scatter_reduce_(0, f.reshape(-1), fmin.repeat_interleave(3), reduce="amin")
         ok = torch.minimum(vfm[u], vfm[w]) == rank
-        u, w, x, rank = u[ok], w[ok], x[ok], rank[ok]
-        # link condition: an interior edge's ends share exactly the two vertices opposite it
-        link = _common_neighbours(edges, u, w, nv) == 2
-        u, w, x, rank = u[link], w[link], x[link], rank[link]
+        u, w, x, rank, gone, keys = u[ok], w[ok], x[ok], rank[ok], gone[ok], keys[ok]
+        # link condition: an edge's ends share exactly the vertices opposite it (two, or one on a border)
+        link = _common_neighbours(edges, u, w, nv) == gone
+        refused = [keys[~link]]
+        u, w, x, rank, gone, keys = u[link], w[link], x[link], rank[link], gone[link], keys[link]
         # no surviving face turns over
         slot = torch.full((nv,), -1, dtype=torch.long, device=f.device)
         ids = torch.arange(u.numel(), device=f.device)
@@ -142,12 +182,15 @@ def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs:
             reject = torch.zeros(u.numel(), dtype=torch.bool, device=f.device)
             reject[ss.max(dim=1).values[bad]] = True
             keep = ~reject
-            u, w, x, rank = u[keep], w[keep], x[keep], rank[keep]
-        if u.numel() > need:
-            first = torch.argsort(rank)[:need]
-            u, w, x = u[first], w[first], x[first]
+            refused.append(keys[reject])
+            u, w, x, rank, gone = u[keep], w[keep], x[keep], rank[keep], gone[keep]
+        aside = torch.cat([aside, *refused])
+        first = torch.argsort(rank)
+        first = first[torch.cumsum(gone[first], 0) - gone[first] < nf - target]
+        u, w, x = u[first], w[first], x[first]
         if u.numel() == 0:
-            break
+            continue
+        gained = True
         if a is not None:
             pu, pw = v[u], v[w]
             d = pw - pu
