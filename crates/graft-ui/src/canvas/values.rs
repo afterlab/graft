@@ -35,7 +35,7 @@ fn extensions(items: &[String]) -> Rc<[String]> {
     items.iter().cloned().collect::<Rc<[_]>>()
 }
 
-fn choices(items: &[String]) -> WidgetKind {
+pub(super) fn choices(items: &[String]) -> WidgetKind {
     WidgetKind::Select { options: items.iter().map(|s| SharedString::from(s.clone())).collect::<Rc<[_]>>() }
 }
 

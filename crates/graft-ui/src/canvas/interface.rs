@@ -109,8 +109,18 @@ impl CanvasView {
             _ => None,
         });
         let name = self.unique_name(port, id.as_str(), false);
+        let mut constraints = p.constraints.clone();
+        // A size input offers what the node's family is made for (any other size can still be given as WxH).
+        if let Some(node) = doc.node(self.editor.scope(), &id)
+            && let Some(sizes) = graft_graph::size::offered_sizes(&spec, p, &**self.editor.catalog(), |q| match node.inputs.get(&q.name) {
+                Some(Input::Const { value }) => Some(value),
+                _ => q.default.as_ref(),
+            })
+        {
+            constraints.choices = sizes;
+        }
         let input = InterfaceInput {
-            port: InterfacePort { name: PortName::new(name.as_str()), ty: p.ty.clone(), default: current.or_else(|| p.default.clone()), label: p.label.clone(), widget: None, constraints: p.constraints.clone(), group: None },
+            port: InterfacePort { name: PortName::new(name.as_str()), ty: p.ty.clone(), default: current.or_else(|| p.default.clone()), label: p.label.clone(), widget: None, constraints, group: None },
             bind: vec![InPortRef { node: id.clone(), port: p.name.clone() }],
         };
         self.interface_edit(EditOp::ExposeInput { input }, format!("Expose input {name}"), cx);

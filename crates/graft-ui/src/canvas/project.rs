@@ -97,6 +97,12 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     {
                         *arch = Some(SharedString::from(a.as_str().to_owned()));
                     }
+                    // A size preset offers the sizes the node's family is made for.
+                    if matches!(widget, Some(WidgetKind::Select { .. }))
+                        && let Some(sizes) = graft_graph::size::offered_sizes(spec, p, &**editor.catalog(), |q| constant(node, &q.name).or(q.default.as_ref()))
+                    {
+                        widget = Some(values::choices(&sizes));
+                    }
                     let empty = matches!(edit, RowEdit::Part { .. }) && json.is_none();
                     let value = match &widget {
                         // A blank field, not a 0 the node does not have.
