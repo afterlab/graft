@@ -149,8 +149,8 @@ pub enum WidgetKind {
     Crop { image_port: Option<SharedString>, min: f64, max: f64, step: f64 },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
-    /// `arch`: the input takes only files of this architecture (the picker lists only those).
-    Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
+    /// `archs`: the input takes only files of these architectures (the picker lists only those); empty: any.
+    Model { kind: SharedString, folder: bool, archs: Vec<SharedString> },
     /// ABC notation: the lead sheet over the editable text, with a sine audition.
     Abc,
     /// Song lyrics: section tags highlighted and checked, an outline, insert-section, counts against limits.

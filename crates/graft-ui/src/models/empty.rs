@@ -40,14 +40,14 @@ impl ModelsPanel {
         let picker = self.is_picker();
         let own = self.bridge.read(cx).engine().map(|e| e.download_folder());
         let (headline, where_to) = match &self.mode {
-            Mode::Picker { kind, arch, .. } => {
-                let what = match arch {
-                    Some(a) => format!(
-                        "{} {}",
-                        super::arch_label(a),
-                        crate::display::words(kind).to_lowercase()
-                    ),
-                    None => crate::display::words(kind).to_lowercase(),
+            Mode::Picker { kind, archs, .. } => {
+                let kind_words = crate::display::words(kind).to_lowercase();
+                // A language model input takes many sizes: no list of them all.
+                let what = if archs.is_empty() || archs.len() > 3 {
+                    kind_words
+                } else {
+                    let names: Vec<String> = archs.iter().map(|a| super::arch_label(a)).collect();
+                    format!("{} {kind_words}", names.join(" or "))
                 };
                 (
                     format!("No {what} files yet."),

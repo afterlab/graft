@@ -6,8 +6,8 @@ use crate::{
     util::{io_err, lock, other, short_id, write_atomic},
 };
 use graft_graph::{
-    Applied, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session, SpecSource,
-    Transaction,
+    Applied, EditOp, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session,
+    SpecSource, Transaction,
 };
 use std::{
     collections::BTreeMap,
@@ -78,6 +78,30 @@ impl LocalEngine {
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
         graph
+    }
+
+    /// Open documents take the models that arrived since they were opened (a download the node or the Models
+    /// panel offered): each slot still open that an installed file fits now is filled, as one edit per document.
+    pub fn fill_open_docs(&self) {
+        let models = self.models.list(&graft_registry::ModelQuery::default());
+        let edits: Vec<(DocId, Vec<EditOp>)> = {
+            let t = lock(&self.docs);
+            let of = |(id, e): (&DocId, &DocEntry)| {
+                let ops = graft_registry::open_slot_edits(&e.session.snapshot(), &models);
+                (!ops.is_empty()).then(|| (id.clone(), ops))
+            };
+            t.docs.iter().filter_map(of).collect()
+        };
+        for (doc, ops) in edits {
+            let tx = Transaction {
+                ops,
+                label: Some("Use the installed models".into()),
+                coalesce: None,
+            };
+            if let Err(e) = self.edit(&doc, tx, None, Origin::System) {
+                tracing::warn!("open model slots: {e}");
+            }
+        }
     }
 
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {

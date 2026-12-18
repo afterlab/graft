@@ -91,11 +91,9 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     let json = constant(node, &name).or(p.default.as_ref());
                     let adds = matches!(edit, RowEdit::Add(_));
                     let mut widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
-                    // A picker whose architecture follows another input (a text encoder's family) filters by that input's value.
-                    if let (Some(WidgetKind::Model { arch, .. }), Some(WidgetHint::Model { arch_from: Some(from), .. })) = (widget.as_mut(), p.widget.as_ref())
-                        && let Some(a) = constant(node, &from.input).or_else(|| spec.input_port(&from.input).and_then(|q| q.default.as_ref())).and_then(|v| v.as_str()).and_then(|v| from.archs.get(v))
-                    {
-                        *arch = Some(SharedString::from(a.as_str().to_owned()));
+                    // What a model picker lists, which may follow another input (a text encoder's family).
+                    if let Some(WidgetKind::Model { archs, .. }) = widget.as_mut() {
+                        *archs = graft_graph::model_archs(spec, node, p).iter().map(|a| SharedString::from(a.to_string())).collect();
                     }
                     let empty = matches!(edit, RowEdit::Part { .. }) && json.is_none();
                     let value = match &widget {

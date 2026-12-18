@@ -95,7 +95,7 @@ impl AtLaunch {
                 theme::px_size(tk::Size::PanelMinWidth),
                 theme::px_space(tk::Space::Xxl),
             );
-            shell.show_model_picker(&kind, None, folder, None, at, None, window, cx);
+            shell.show_model_picker(&kind, Vec::new(), folder, None, at, None, window, cx);
         }
     }
 }

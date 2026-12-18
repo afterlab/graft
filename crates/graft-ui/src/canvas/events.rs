@@ -40,7 +40,7 @@ impl std::fmt::Display for ModelName {
 #[derive(Clone, Debug)]
 pub enum CanvasEvent {
     /// A model input was clicked: open the picker for this kind of file at a window position.
-    PickModel { target: InputTarget, kind: String, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
+    PickModel { target: InputTarget, kind: String, archs: Vec<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
     /// An HTTP request's fields were clicked: the shell opens the rows editor on this text.
     EditFields { target: InputTarget, node: String, text: String },
     /// "Model Info" on a node that holds a model: show it in the Models panel.

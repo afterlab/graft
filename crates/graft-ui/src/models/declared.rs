@@ -19,13 +19,18 @@ impl ModelsPanel {
             .iter()
             .filter(|d| match &self.mode {
                 Mode::Picker {
-                    kind, arch, folder, ..
+                    kind,
+                    archs,
+                    folder,
+                    ..
                 } => {
                     d.model.kind.as_str() == kind
                         && d.model.folder == *folder
-                        && arch
-                            .as_ref()
-                            .is_none_or(|a| d.model.arch.as_ref().is_some_and(|m| m.as_str() == a))
+                        && (archs.is_empty()
+                            || d.model
+                                .arch
+                                .as_ref()
+                                .is_some_and(|m| archs.iter().any(|a| m.as_str() == a)))
                 }
                 Mode::Browser => true,
             })
