@@ -3,12 +3,12 @@
 use crate::{
     args::{self, parse},
     call::Call,
-    reply::{Reply, ToolResult, bad_args},
+    reply::{Reply, ToolResult, bad_args, type_key},
 };
 use graft_core::{
     DocSource, GraphSource, ModelQuery, NodeQuery,
     graph::{EditOp, SelectOp, Transaction},
-    types::{NodeSpec, NodeTypeRef},
+    types::{NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
 use serde_json::{Map, Value, json};
 
@@ -35,41 +35,43 @@ pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
         .await
         .map_err(|e| bad_args("describe_node", e))?;
     let spec = c.engine.describe_node(ty.clone()).await?;
-    let add = add_node_op(&ty, &spec);
+    let (add, needs) = add_node_op(&ty, &spec);
     let mut v = serde_json::to_value(&spec).map_err(|e| Reply::error(e.to_string()))?;
+    // Types are `type` here, as in graph documents and interface ports (a manifest says `ty`).
+    type_key(&mut v);
     if let Some(o) = v.as_object_mut() {
-        // Port types are `type` here, as in graph documents and interface ports.
-        for side in ["inputs", "outputs"] {
-            for p in o
-                .get_mut(side)
-                .and_then(Value::as_array_mut)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(p) = p.as_object_mut()
-                    && let Some(t) = p.remove("ty")
-                {
-                    p.insert("type".into(), t);
-                }
-            }
-        }
         o.insert("type".into(), json!(ty.to_string()));
         o.insert("add_node".into(), add);
+        if !needs.is_empty() {
+            o.insert("needs".into(), Value::Object(needs));
+        }
     }
     Ok(Reply::json(&v))
 }
 
-/// A ready `add_node` op for the type with its default inputs (constants only).
-fn add_node_op(ty: &NodeTypeRef, spec: &NodeSpec) -> Value {
-    let inputs: Map<String, Value> = spec
-        .inputs
-        .iter()
-        .filter(|p| p.variadic.is_none() && !p.link_only)
-        .filter_map(|p| {
-            let d = p.default.clone().filter(|d| !d.is_null())?;
-            Some((p.name.to_string(), json!({"value": d})))
-        })
-        .collect();
+/// A ready `add_node` op for the type with its default inputs (constants only), and the inputs it still
+/// needs: a placeholder for each, in the form `add_node` takes it.
+fn add_node_op(ty: &NodeTypeRef, spec: &NodeSpec) -> (Value, Map<String, Value>) {
+    let (mut inputs, mut needs) = (Map::new(), Map::new());
+    for p in &spec.inputs {
+        match p.default.clone().filter(|d| !d.is_null()) {
+            Some(d) if p.variadic.is_none() && !p.link_only => {
+                inputs.insert(p.name.to_string(), json!({"value": d}));
+            }
+            Some(_) => {}
+            None if p.optional => {}
+            None => {
+                let least = p.variadic.map_or(1, |v| v.min);
+                for i in 0..least {
+                    let name = match p.variadic {
+                        Some(_) => format!("{}.{i}", p.name),
+                        None => p.name.to_string(),
+                    };
+                    needs.insert(name, placeholder(&p.ty, p.link_only));
+                }
+            }
+        }
+    }
     let mut id = String::new();
     for (i, ch) in spec.id.chars().enumerate() {
         if ch.is_uppercase() && i > 0 {
@@ -77,7 +79,30 @@ fn add_node_op(ty: &NodeTypeRef, spec: &NodeSpec) -> Value {
         }
         id.extend(ch.to_lowercase());
     }
-    json!({"op": "add_node", "scope": "root", "id": id, "type": ty.to_string(), "inputs": inputs})
+    // A node id has at most 32 characters: the last words of a long name go.
+    while id.len() > 32 {
+        let cut = id.rfind('_').unwrap_or(32);
+        id.truncate(cut.min(32));
+    }
+    let op = json!({"op": "add_node", "scope": "root", "id": id, "type": ty.to_string(), "inputs": inputs});
+    (op, needs)
+}
+
+/// How an input without a default is given, with words in angle brackets for what the agent fills in.
+fn placeholder(ty: &TypeExpr, link_only: bool) -> Value {
+    match ty.concrete().filter(|_| !link_only) {
+        Some(Type::ModelFile(kind)) => {
+            json!({"value": {"name": "<name from list_models>", "kind": kind}})
+        }
+        Some(Type::ModelDir(kind)) => {
+            json!({"value": {"name": "<name from list_models>", "kind": kind, "folder": true}})
+        }
+        Some(Type::File(_)) => json!({"value": {"path": "<file>"}}),
+        Some(t @ (Type::Int | Type::Float | Type::String | Type::Bool | Type::Seed)) => {
+            json!({"value": format!("<{t}>")})
+        }
+        _ => json!({"from": format!("<node:port of type {ty}>")}),
+    }
 }
 
 pub async fn list_documents(c: &Call<'_>, a: Args) -> ToolResult {

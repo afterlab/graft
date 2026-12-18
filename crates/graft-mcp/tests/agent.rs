@@ -1,0 +1,438 @@
+//! The MCP server as an agent meets it: JSON-RPC against an engine with the shipped node catalog, and
+//! nothing but the tool list to go by.
+
+use graft_core::{Config, LocalEngine};
+use graft_mcp::GraftMcp;
+use rmcp::ServiceExt;
+use serde_json::{Map, Value, json};
+use std::path::PathBuf;
+use tokio::io::{
+    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
+};
+
+struct Agent {
+    read: Lines<BufReader<ReadHalf<DuplexStream>>>,
+    write: WriteHalf<DuplexStream>,
+    id: u64,
+    dir: PathBuf,
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Agent {
+    async fn connect(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("graft-agent-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = Config {
+            data_dir: dir.join("data"),
+            outputs_dir: dir.join("outputs"),
+            ..Config::defaults()
+        };
+        let engine = LocalEngine::start(config, true).unwrap();
+        let (ours, theirs) = tokio::io::duplex(1 << 20);
+        tokio::spawn(async move {
+            let server = GraftMcp::new(engine, false).serve(theirs).await.unwrap();
+            let _ = server.waiting().await;
+        });
+        let (read, write) = tokio::io::split(ours);
+        let mut agent = Self {
+            read: BufReader::new(read).lines(),
+            write,
+            id: 0,
+            dir,
+        };
+        let hello = json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}});
+        agent.ask("initialize", hello).await;
+        agent
+            .send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+            .await;
+        agent
+    }
+
+    async fn send(&mut self, message: Value) {
+        let line = format!("{message}\n");
+        self.write.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Value {
+        self.id += 1;
+        let id = self.id;
+        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+            .await;
+        loop {
+            let line = self.read.next_line().await.unwrap().expect("an answer");
+            let mut v: Value = serde_json::from_str(&line).unwrap();
+            if v["id"] == json!(id) {
+                assert!(v.get("error").is_none(), "{method}: {v}");
+                return v["result"].take();
+            }
+        }
+    }
+
+    async fn tools(&mut self) -> Vec<Value> {
+        let list = self.ask("tools/list", json!({})).await;
+        list["tools"].as_array().unwrap().clone()
+    }
+
+    /// A tool's answer: whether it is an error, and its text blocks as JSON (or as text).
+    async fn call(&mut self, tool: &str, args: Value) -> (bool, Vec<Value>) {
+        let r = self
+            .ask("tools/call", json!({"name": tool, "arguments": args}))
+            .await;
+        let blocks = r["content"].as_array().unwrap().iter();
+        let texts = blocks.filter_map(|b| b["text"].as_str());
+        let values = texts
+            .map(|t| serde_json::from_str(t).unwrap_or_else(|_| json!(t)))
+            .collect();
+        (r["isError"] == json!(true), values)
+    }
+
+    async fn ok(&mut self, tool: &str, args: Value) -> Value {
+        let (error, mut blocks) = self.call(tool, args).await;
+        assert!(!error, "{tool}: {blocks:?}");
+        blocks.swap_remove(0)
+    }
+}
+
+/// Every path at which an object has the key `ty`.
+fn ty_keys(v: &Value, at: &str, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, v) in o {
+                let at = format!("{at}/{k}");
+                if k == "ty" {
+                    out.push(at.clone());
+                }
+                ty_keys(v, &at, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|v| ty_keys(v, at, out)),
+        _ => {}
+    }
+}
+
+fn examples(description: &str) -> Vec<Value> {
+    let lines = description.lines().filter(|l| l.starts_with('{'));
+    lines.map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+/// The examples of `edit_graph` are one edit that works on an empty document, as they stand.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_examples_of_edit_graph_work_on_an_empty_document() {
+    let mut agent = Agent::connect("examples").await;
+    let tools = agent.tools().await;
+    let edit = tools.iter().find(|t| t["name"] == "edit_graph").unwrap();
+    let ops = examples(edit["description"].as_str().unwrap());
+    assert!(ops.len() >= 6);
+    agent.ok("open_graph", json!({"new_title": "fox"})).await;
+    let one = agent.ok("edit_graph", json!({"ops": ops})).await;
+    assert_eq!(one["revision"], 1);
+    // One op a call works too: each builds only on the ones before it.
+    agent.ok("open_graph", json!({"new_title": "again"})).await;
+    for op in &ops {
+        agent.ok("edit_graph", json!({"ops": [op]})).await;
+    }
+    let graph = agent.ok("get_graph", json!({})).await;
+    let nodes = graph["graph"]["nodes"].as_object().unwrap();
+    assert_eq!(nodes["sampler"]["inputs"]["steps"], json!({"value": 20}));
+    assert_eq!(
+        nodes["sampler"]["inputs"]["latent"],
+        json!({"from": "latent:latent"})
+    );
+    assert_eq!(graph["graph"]["interface"]["inputs"][0]["name"], "prompt");
+    assert_eq!(
+        graph["graph"]["interface"]["outputs"][0]["from"],
+        "decode:image"
+    );
+}
+
+/// A text-to-image graph from what describe_node returns: its op, and what it says is still needed.
+#[tokio::test(flavor = "multi_thread")]
+async fn describe_node_gives_an_op_that_works() {
+    let mut agent = Agent::connect("describe").await;
+    agent.ok("open_graph", json!({"new_title": "fox"})).await;
+    let wires: &[(&str, &str, &[(&str, &str)])] = &[
+        ("ckpt", "LoadCheckpoint", &[]),
+        ("pos", "TextEncodeSDXL", &[("clip", "ckpt:clip")]),
+        ("neg", "TextEncodeSDXL", &[("clip", "ckpt:clip")]),
+        ("latent", "EmptyLatent", &[]),
+        (
+            "sampler",
+            "Sampler",
+            &[
+                ("model", "ckpt:model"),
+                ("positive", "pos:conditioning"),
+                ("negative", "neg:conditioning"),
+                ("latent", "latent:latent"),
+            ],
+        ),
+        (
+            "decode",
+            "VAEDecode",
+            &[("vae", "ckpt:vae"), ("latent", "sampler:latent")],
+        ),
+        ("save", "SaveImage", &[("images", "decode:image")]),
+    ];
+    for (id, ty, links) in wires {
+        let spec = agent.ok("describe_node", json!({"type": ty})).await;
+        let mut op = spec["add_node"].clone();
+        assert_eq!(op["type"], spec["type"]);
+        op["id"] = json!(id);
+        for (port, from) in *links {
+            op["inputs"][port] = json!({"from": from});
+        }
+        // Whatever else the node needs, in the form it was given with the blanks filled in.
+        for (port, form) in spec["needs"].as_object().unwrap_or(&Map::new()) {
+            if op["inputs"].get(port).is_none() {
+                let mut form = form.clone();
+                let value = form
+                    .get_mut("value")
+                    .unwrap_or_else(|| panic!("{id}:{port} is not wired"));
+                match value {
+                    Value::Object(v) => drop(v.insert("name".into(), json!("model.safetensors"))),
+                    _ => *value = json!("a red fox"),
+                }
+                op["inputs"][port] = form;
+            }
+        }
+        agent.ok("edit_graph", json!({"ops": [op]})).await;
+    }
+    let checked = agent.ok("validate_graph", json!({})).await;
+    let codes: Vec<&str> = checked["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["severity"] == "error")
+        .map(|d| d["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        codes,
+        ["model.missing"],
+        "only the model file is not there: {checked}"
+    );
+}
+
+/// Every node type the catalog has describes itself with an op the server reads.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_add_node_op_is_taken() {
+    let mut agent = Agent::connect("catalog").await;
+    agent.ok("open_graph", json!({"new_title": "all"})).await;
+    let all = agent.ok("search_nodes", json!({"query": ""})).await;
+    let all = all.as_array().unwrap();
+    assert!(all.len() > 300, "{} types", all.len());
+    let mut refused = Vec::new();
+    for hit in all {
+        let spec = agent
+            .ok("describe_node", json!({"type": hit["type"]}))
+            .await;
+        let (error, why) = agent
+            .call("edit_graph", json!({"ops": [spec["add_node"]]}))
+            .await;
+        if error {
+            refused.push(format!("{}: {why:?}", hit["type"]));
+            continue;
+        }
+        // Two plugins may have a node of the same name, and so suggest the same id.
+        let gone = json!([{"op": "remove_nodes", "ids": [spec["add_node"]["id"]]}]);
+        agent.ok("edit_graph", json!({"ops": gone})).await;
+    }
+    assert!(refused.is_empty(), "{refused:#?}");
+}
+
+/// The node type is `type` in what every tool takes and gives; `ty` is still read.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_node_type_is_called_type_everywhere() {
+    let mut agent = Agent::connect("type").await;
+    let mut found = Vec::new();
+    let tools = agent.tools().await;
+    for t in &tools {
+        let name = t["name"].as_str().unwrap();
+        ty_keys(&t["inputSchema"], name, &mut found);
+        let words = t["description"].as_str().unwrap();
+        let old = words.split(|c: char| !c.is_alphanumeric() && c != '_');
+        assert!(old.into_iter().all(|w| w != "ty"), "{name}: {words}");
+    }
+    let out = agent.dir.join("bundle.zip");
+    let saved = agent.dir.join("text.graft");
+    // A graph of Rust nodes runs without a Python environment.
+    let ops = json!([
+        {"op": "add_node", "scope": "root", "id": "words", "ty": "graft.std@1.0/String", "inputs": {"value": {"value": "hello"}}},
+        {"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "words:value"}}},
+        {"op": "expose_input", "input": {"name": "text", "type": "String", "bind": ["words:value"]}}
+    ]);
+    let calls: Vec<(&str, Value)> = vec![
+        ("open_graph", json!({"new_title": "words"})),
+        ("edit_graph", json!({"ops": ops})),
+        ("search_nodes", json!({"query": "sampler"})),
+        ("search_nodes", json!({"produces": "Image", "limit": 5})),
+        ("describe_node", json!({"type": "Sampler"})),
+        ("describe_node", json!({"ty": "Sampler"})),
+        ("describe_node", json!({"type": "FaceDetailer"})),
+        ("describe_node", json!({"type": "NoSuchNode"})),
+        (
+            "edit_graph",
+            json!({"ops": [{"op": "add_node", "type": "graft.core@1.0/NoSuchNode"}]}),
+        ),
+        (
+            "edit_graph",
+            json!({"ops": [{"op": "connect", "from": "words:value", "to": "show:nothing"}]}),
+        ),
+        ("list_documents", json!({})),
+        ("get_graph", json!({"include_layout": true})),
+        ("set_selection", json!({"op": "all", "items": "root"})),
+        ("validate_graph", json!({})),
+        ("save_graph", json!({"path": saved})),
+        ("run", json!({"inputs": {"text": "a fox"}, "wait": true})),
+        ("export_workflow", json!({"path": out})),
+        ("list_plugins", json!({})),
+        ("reload_plugins", json!({"regenerate": false})),
+        ("plugin_versions", json!({"source": "file:///no/such/repo"})),
+        (
+            "plugin_capabilities",
+            json!({"source": "file:///no/such/repo"}),
+        ),
+        ("plugin_gc", json!({})),
+        ("check_plugins", json!({})),
+        ("install_plugin", json!({"source": "file:///no/such/repo"})),
+        ("sync_plugins", json!({})),
+        ("list_models", json!({})),
+        ("list_variables", json!({})),
+        ("list_declared_models", json!({})),
+        ("download_models", json!({"plugin": "no.such"})),
+        ("set_active_document", json!({})),
+    ];
+    let mut called: Vec<String> = Vec::new();
+    let mut job = None;
+    for (tool, args) in calls {
+        let (error, blocks) = agent.call(tool, args.clone()).await;
+        let expect_error = args.to_string().contains("o/such")
+            || args.to_string().contains("NoSuch")
+            || args.to_string().contains("nothing")
+            || args.to_string().contains("no.such");
+        assert_eq!(error, expect_error, "{tool} {args}: {blocks:?}");
+        for b in &blocks {
+            ty_keys(b, tool, &mut found);
+        }
+        match tool {
+            "search_nodes" => {
+                let hits = blocks[0].as_array().unwrap();
+                assert!(hits.iter().all(|h| h["type"].is_string()));
+            }
+            "describe_node" if !error => {
+                assert!(blocks[0]["type"].is_string() && blocks[0]["add_node"]["type"].is_string());
+                let ports = blocks[0]["inputs"].as_array().unwrap();
+                assert!(ports.iter().all(|p| p["type"].is_string()));
+            }
+            "run" => job = Some(blocks[0]["job_ids"][0].clone()),
+            _ => {}
+        }
+        called.push(tool.to_owned());
+    }
+    let job = job.unwrap();
+    for tool in ["job_status", "get_outputs", "cancel_job"] {
+        let (_, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        for b in &blocks {
+            ty_keys(b, tool, &mut found);
+        }
+        if tool == "get_outputs" {
+            assert_eq!(blocks[0]["outputs"][0]["text"], "a fox", "{blocks:?}");
+        }
+        called.push(tool.to_owned());
+    }
+    agent.ok("close_document", json!({})).await;
+    called.push("close_document".into());
+    let missed: Vec<&Value> = (tools.iter().map(|t| &t["name"]))
+        .filter(|n| !called.iter().any(|c| *n == c))
+        .collect();
+    assert!(missed.is_empty(), "not called: {missed:?}");
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+/// A size input takes any size the node takes, through `run` and through the recipe's own tool: what is
+/// then missing is the model, not the size (`graft-compile/tests/sizes.rs` has what is sampled).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_size_input_takes_any_size() {
+    let mut agent = Agent::connect("size").await;
+    let template = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/flux-dev.graft"
+    );
+    agent.ok("open_graph", json!({"path": template})).await;
+    let graph = agent.ok("get_graph", json!({})).await;
+    let mut meta = graph["graph"]["meta"].clone();
+    meta["recipe"] = json!({"slug": "flux", "description": "A picture", "publish": true});
+    agent
+        .ok(
+            "edit_graph",
+            json!({"ops": [{"op": "set_meta", "meta": meta}]}),
+        )
+        .await;
+    let tools = agent.tools().await;
+    let recipe = tools.iter().find(|t| t["name"] == "recipe_flux").unwrap();
+    let mut found = Vec::new();
+    ty_keys(recipe, "recipe_flux", &mut found);
+    assert!(found.is_empty(), "{found:?}");
+    let size = &recipe["inputSchema"]["properties"]["size"];
+    assert!(size["enum"].is_null(), "{size}");
+    let shown: Vec<&str> = (size["examples"].as_array().unwrap().iter())
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(
+        shown.contains(&"1920x1080") && shown.contains(&"1080x1920"),
+        "{shown:?}"
+    );
+    for (size, wrong) in [
+        ("1920x1080", false),
+        ("1000x600", false),
+        ("99999x64", true),
+        ("big", true),
+    ] {
+        for (tool, args) in [
+            ("run", json!({"inputs": {"size": size}, "wait": true})),
+            ("recipe_flux", json!({"size": size})),
+        ] {
+            let (error, blocks) = agent.call(tool, args).await;
+            assert!(error, "there is no model here: {blocks:?}");
+            blocks.iter().for_each(|b| ty_keys(b, tool, &mut found));
+            let said = json!(blocks).to_string();
+            assert_eq!(said.contains("input size"), wrong, "{tool} {size}: {said}");
+            assert_eq!(
+                said.contains("type.mismatch"),
+                wrong,
+                "{tool} {size}: {said}"
+            );
+            assert!(said.contains("model.missing"), "{tool} {size}: {said}");
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// Every MCP client loads the tool list into its context.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tool_list_stays_short() {
+    let mut agent = Agent::connect("short").await;
+    let tools = agent.tools().await;
+    let size = |t: &Value| t.to_string().len();
+    let total: usize = tools.iter().map(size).sum();
+    let edit = tools.iter().find(|t| t["name"] == "edit_graph").unwrap();
+    println!(
+        "{} tools, {total} bytes, edit_graph {}",
+        tools.len(),
+        size(edit)
+    );
+    assert!(total < 45_000, "{total} bytes");
+    // What is left out of the schema is left out whole: every definition it names is there.
+    let text = edit["inputSchema"].to_string();
+    for name in text
+        .split("#/$defs/")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+    {
+        assert!(edit["inputSchema"]["$defs"].get(name).is_some(), "{name}");
+    }
+}
