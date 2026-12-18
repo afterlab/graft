@@ -67,7 +67,7 @@ def build(path: Path, name: str) -> FaceNet:
                                f"({type(exc).__name__}{': ' + str(exc)[:160] if str(exc) else ''})") from exc
     arch = descriptor.architecture.id
     if arch not in SUPPORTED:
-        raise g.Unsupported(f"{name} is a {arch} network; face restoration supports GFPGAN v1.4 and RestoreFormer++ (CodeFormer comes as a separate plugin)")
+        raise g.Unsupported(f"{name} is a {arch} network; face restoration supports GFPGAN v1.4 and RestoreFormer++")
     if descriptor.input_channels != 3 or descriptor.output_channels != 3:
         raise g.Unsupported(f"{name} takes {descriptor.input_channels} and returns {descriptor.output_channels} channels; only 3 -> 3 is supported")
     return FaceNet(descriptor.eval().model, arch, name)
