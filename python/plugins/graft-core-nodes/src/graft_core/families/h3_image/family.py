@@ -19,7 +19,7 @@ ARCH = "h3_image"
 TITLE = "MiniMax H3-Image"
 LAYOUT = LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.CANVAS_MULTIPLE)
 
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.CANVAS_MULTIPLE, "max_pixels": C.MAX_AREA})
 
 RULES = [
     g.model_rule("vae", arch="h3_image", capabilities=["encoder"], description="MiniMax H3-Image VAE (3-D encoder, 2-D ViT decoder)",

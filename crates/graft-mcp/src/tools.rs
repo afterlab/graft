@@ -4,7 +4,7 @@ use graft_core::graph::{Item, Transaction};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use schemars::JsonSchema;
 use serde_json::{Map, Value, json};
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 pub(crate) fn schema_object(v: Value) -> Arc<JsonObject> {
     match v {
@@ -33,6 +33,33 @@ fn schema_of<T: JsonSchema>(defs: &mut Map<String, Value>) -> Value {
     v
 }
 
+/// What an agent reads before it writes its first edit. The examples build on each other from an empty
+/// document (`tests/agent.rs` sends them as they stand).
+const EDIT_GRAPH: &str = r#"Edit a document: the ops run in order as one undoable step, all or nothing (a refusal names the op and changes nothing). The user sees the edit live.
+scope is the graph an op works in: "root" (the top graph) or a subgraph id. Every op takes it, except expose_*, unexpose_*, set_meta and the subgraph ops that take an id.
+A port is "node:port". A node input is {"value": v} or {"from": "node:port"}. Choose the node ids yourself; later ops can use them, in the same call too. describe_node gives a type's ports and a ready add_node op; list_models gives the name of a model input. Positions may be left out. A graph makes something when it ends in an output node (SaveImage).
+Returns revision, id_map (the ids given), changes and diagnostics (what is still missing).
+Examples:
+{"op":"add_node","scope":"root","id":"ckpt","type":"graft.core@1.0/LoadCheckpoint","inputs":{"ckpt":{"value":{"name":"NAME","kind":"checkpoint"}}}}
+{"op":"add_node","scope":"root","id":"pos","type":"graft.core@1.0/TextEncodeSDXL","inputs":{"clip":{"from":"ckpt:clip"},"text":{"value":"a red fox"}}}
+{"op":"add_node","scope":"root","id":"latent","type":"graft.core@1.0/EmptyLatent","inputs":{"arch":{"value":"sdxl"}}}
+{"op":"add_node","scope":"root","id":"sampler","type":"graft.core@1.0/Sampler","inputs":{"model":{"from":"ckpt:model"},"positive":{"from":"pos:conditioning"}}}
+{"op":"connect","scope":"root","from":"latent:latent","to":"sampler:latent"}
+{"op":"set_input","scope":"root","to":"sampler:steps","value":20}
+{"op":"add_node","scope":"root","id":"decode","type":"graft.core@1.0/VAEDecode","inputs":{"vae":{"from":"ckpt:vae"},"latent":{"from":"sampler:latent"}}}
+{"op":"add_node","scope":"root","id":"save","type":"graft.core@1.0/SaveImage","inputs":{"images":{"from":"decode:image"}}}
+{"op":"expose_input","input":{"name":"prompt","type":"String","bind":["pos:text"]}}
+{"op":"expose_output","output":{"name":"image","from":"decode:image"}}"#;
+
+/// Ops only the app sends. They are read here too, but every client loads this schema, so it leaves them out.
+const APP_OPS: &[&str] = &[
+    "paste",
+    "restore",
+    "set_requires",
+    "set_run_count",
+    "set_viewport",
+];
+
 const DOC: &str = "Document id (see list_documents). Default: the document the user has active.";
 
 fn object(props: Value, required: &[&str]) -> Value {
@@ -46,6 +73,7 @@ fn edit_graph_schema() -> Value {
         .pointer("/properties/ops")
         .cloned()
         .unwrap_or_else(|| json!({"type": "array", "items": {"type": "object"}}));
+    shorten(&mut defs);
     let mut s = object(
         json!({
             "doc": {"type": "string", "description": DOC},
@@ -57,6 +85,72 @@ fn edit_graph_schema() -> Value {
     );
     s["$defs"] = Value::Object(defs);
     s
+}
+
+/// Cuts the edit schema down to what an agent writes: the app's own ops, the widget of an interface
+/// input (it follows from the type) and null defaults go, then every definition nothing names any more.
+fn shorten(defs: &mut Map<String, Value>) {
+    if let Some(ops) = defs
+        .get_mut("EditOp")
+        .and_then(|e| e.get_mut("oneOf"))
+        .and_then(Value::as_array_mut)
+    {
+        ops.retain(|op| {
+            let name = op.pointer("/properties/op/const").and_then(Value::as_str);
+            !name.is_some_and(|n| APP_OPS.contains(&n))
+        });
+    }
+    for port in ["InterfaceInput", "InterfacePort"] {
+        if let Some(p) = defs
+            .get_mut(port)
+            .and_then(|p| p.get_mut("properties"))
+            .and_then(Value::as_object_mut)
+        {
+            p.remove("widget");
+        }
+    }
+    defs.values_mut().for_each(drop_nulls);
+    let mut used = BTreeSet::new();
+    let mut next = vec!["EditOp".to_owned()];
+    while let Some(name) = next.pop() {
+        if let Some(d) = defs.get(&name).filter(|_| used.insert(name.clone())) {
+            refs(d, &mut next);
+        }
+    }
+    defs.retain(|name, _| used.contains(name));
+}
+
+/// Drops `"default": null` and number formats: they say nothing about what to send.
+fn drop_nulls(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            if o.get("default").is_some_and(Value::is_null) {
+                o.remove("default");
+            }
+            if o.get("format").is_some_and(Value::is_string) {
+                o.remove("format");
+            }
+            o.values_mut().for_each(drop_nulls);
+        }
+        Value::Array(a) => a.iter_mut().for_each(drop_nulls),
+        _ => {}
+    }
+}
+
+/// The definitions a schema names.
+fn refs(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(name) =
+                (o.get("$ref").and_then(Value::as_str)).and_then(|r| r.strip_prefix("#/$defs/"))
+            {
+                out.push(name.to_owned());
+            }
+            o.values().for_each(|v| refs(v, out));
+        }
+        Value::Array(a) => a.iter().for_each(|v| refs(v, out)),
+        _ => {}
+    }
 }
 
 fn set_selection_schema() -> Value {
@@ -80,14 +174,14 @@ pub(crate) fn static_tools() -> Vec<Tool> {
     vec![
         tool(
             "search_nodes",
-            "Find node types by title, id or category; filter by an accepted or produced port type. Each hit: type (the full type id for add_node), title, category, description, port signature.",
+            "Find node types by title, id or category; filter by an accepted or produced port type. Each hit: type (the id describe_node and add_node take), title, category, description, port signature.",
             object(
                 json!({
                     "query": {"type": "string", "description": "Fuzzy text; empty lists everything (use limit)."},
                     "category": {"type": "string"},
                     "accepts": {"type": "string", "description": "Only nodes with an input accepting this type, e.g. 'Latent<flux1>'."},
                     "produces": {"type": "string", "description": "Only nodes with an output of this type."},
-                    "limit": {"type": "integer", "minimum": 1},
+                    "limit": {"type": "integer", "minimum": 1, "description": "The best hits first; 10 is usually enough."},
                 }),
                 &[],
             ),
@@ -95,7 +189,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "describe_node",
-            "The full spec of one node type: ports (name, type, default, constraints, widget), docs, and add_node: a ready edit_graph op for it with its default inputs (set id and values, then send it). Read it before setting inputs.",
+            "The full spec of one node type: its ports (name, type, default, constraints), docs, add_node (a ready edit_graph op with the default inputs: set its id and values and send it) and needs (the inputs to add to it, each in the form edit_graph takes). Read it before you add a node.",
             object(
                 json!({"type": {"type": "string", "description": "Full type id ('graft.core@1.0/Sampler') or a unique short one ('Sampler')."}}),
                 &["type"],
@@ -126,22 +220,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
             ),
             true,
         ),
-        tool(
-            "edit_graph",
-            concat!(
-                "Apply edit ops to a document as one atomic, undoable transaction (all or nothing; a refusal names the failing op and changes nothing). ",
-                "Every op is {\"op\": name, ...}. Node ops take scope: \"root\" (the top graph) or a subgraph id; omitted means \"root\". ",
-                "Ports are \"node:port\"; a node input is {\"value\": v} or {\"from\": \"node:port\"}. Later ops may use ids earlier ops chose. ",
-                "Returns revision, id_map, changes, diagnostics; the user sees the edit live. Examples:\n",
-                "{\"op\":\"add_node\",\"scope\":\"root\",\"id\":\"latent\",\"type\":\"graft.core@1.0/EmptyLatent\",\"inputs\":{\"arch\":{\"value\":\"flux1\"}}}\n",
-                "{\"op\":\"connect\",\"scope\":\"root\",\"from\":\"latent:latent\",\"to\":\"sampler:latent\"}\n",
-                "{\"op\":\"set_input\",\"scope\":\"root\",\"to\":\"sampler:steps\",\"value\":20}\n",
-                "{\"op\":\"expose_input\",\"input\":{\"name\":\"steps\",\"type\":\"Int\",\"bind\":[\"sampler:steps\"]}}\n",
-                "{\"op\":\"expose_output\",\"output\":{\"name\":\"image\",\"from\":\"decode:image\"}}"
-            ),
-            edit_graph_schema(),
-            false,
-        ),
+        tool("edit_graph", EDIT_GRAPH, edit_graph_schema(), false),
         tool(
             "set_selection",
             "Select nodes, reroutes, frames or links in the editor to point the user at something. Not an edit: not recorded in undo history.",
@@ -173,7 +252,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
                 json!({
                     "doc": {"type": "string", "description": DOC},
                     "graph": graph_arg,
-                    "inputs": {"type": "object", "description": "Interface input values by name. A size input takes \"WxH\" (\"1920x1080\") as well as its presets."},
+                    "inputs": {"type": "object", "description": "Interface input values by name, e.g. {\"prompt\": \"a red fox\"}. A size input takes any \"WxH\" (\"1920x1080\"), not only its presets; the picture comes out at exactly that size."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
                     "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
@@ -199,7 +278,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_outputs",
-            "The outputs of a job: first a JSON text block {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}, then one PNG image block per image output, a preview no larger than max_side (image_block is its index). The full-size file is at path; other media come by path only.",
+            "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview no larger than max_side (image_block is its index among them), not the full picture. The full-size file is at path, the settings it was made with at manifest; video, audio and other files come by path only.",
             object(
                 json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}),
                 &["job_id"],
@@ -295,7 +374,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_models",
-            "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed; a folder's is the content hash over its files), folder. Use the name in ModelRef inputs (ModelFile<kind> ports take files, ModelDir<kind> ports folders).",
+            "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed; a folder's is the content hash over its files), folder. As a node input: {\"value\": {\"name\": name, \"kind\": kind}} for a ModelFile<kind> port, with \"folder\": true for a ModelDir<kind> port.",
             object(
                 json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}, "folder": {"type": "boolean", "description": "true: only model folders; false: only files."}}),
                 &[],

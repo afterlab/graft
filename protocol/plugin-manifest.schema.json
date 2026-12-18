@@ -587,6 +587,15 @@
         "kind": {
           "$ref": "#/$defs/LatentKind"
         },
+        "max_pixels": {
+          "description": "The largest picture the family is made for, in pixels: a larger size preset is not offered for it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "parts": {
           "type": "object",
           "additionalProperties": {
@@ -594,6 +603,15 @@
           }
         },
         "sample_rate": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "size_step": {
+          "description": "What a picture's sides must be a multiple of, in pixels, when that is more than `downscale`\n(16 for FLUX.1, which packs its latent 2x2).",
           "type": [
             "integer",
             "null"

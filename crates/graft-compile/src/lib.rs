@@ -2,8 +2,8 @@
 //! own module: resolve and override (`prepare`, `inline`) → inline subgraphs and resolve named wires
 //! (Set/Get become direct links, `inline`) → modes
 //! (`modes`) → type and capability check (`check`) → seeds and `auto` constants (`seeds`) → constant
-//! folding (`fold`) → pruning (`prune`) → implicit-map lifting (`maps`) → plan assembly with cache
-//! keys and placement (`assemble`, `hash`, `place`). Flow bodies run the same steps (`pipeline`).
+//! folding (`fold`) → pruning (`prune`) → exact output sizes (`sizes`) → implicit-map lifting (`maps`) →
+//! plan assembly with cache keys and placement (`assemble`, `hash`, `place`). Flow bodies run the same steps (`pipeline`).
 
 mod assemble;
 mod check;
@@ -26,6 +26,7 @@ mod prune;
 mod resolved;
 mod seed_state;
 mod seeds;
+mod sizes;
 
 pub use files::InputDir;
 pub use hash::element_key;

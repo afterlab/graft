@@ -53,10 +53,10 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/EmptyLatent | `arch: String (sdxl\|flux1)`, `preset: String` (SDXL/FLUX buckets, e.g. 1024×1024, 832×1216, 1216×832, 896×1152, 1344×768, custom), `width, height, batch: Int` | `latent: Latent<A>` | `A := from_input(arch)` |
+| core/EmptyLatent | `arch: String` (an image family), `preset: String` (buckets such as 1024×1024 and 832×1216, then 1920×1080, 2560×1440, 3840×2160 and their portrait forms, and custom), `width, height, batch: Int` | `latent: Latent<A>` | `A := from_input(arch)`; the app offers the presets up to the family's `max_pixels` |
 | core/LatentUpscale | `latent: Latent<A>`, `method: nearest\|bilinear\|bicubic\|area`, `mode: by_factor\|to_size`, `factor, width, height` | `latent: Latent<A>` | hires-fix building block |
 | core/VAEEncode | `vae: Vae<A>` (`requires: [encoder]`), `image: Image`, `tiled: Bool`, `tile_size: Int` | `latent: Latent<A>` | a truly decoder-only VAE is a compile-time error (`vae.no_encoder`) |
-| core/VAEDecode | `vae: Vae<A>`, `latent: Latent<A>`, `tiled: Bool`, `tile_size, overlap: Int` | `image: Image` | tiling sets diffusers `AutoencoderKL`'s tile size, latent tile size and overlap factor (square tiles of `tile_size` px overlapping by `overlap` px; encode uses `tile_size`, overlap ¼) for the call and restores them |
+| core/VAEDecode | `vae: Vae<A>`, `latent: Latent<A>`, `tiled: Bool`, `tile_size, overlap: Int`, `crop_to: String` (empty, or WxH) | `image: Image` | `crop_to` crops the centre; the compiler sets it for a size the family cannot sample; tiling sets diffusers `AutoencoderKL`'s tile size, latent tile size and overlap factor (square tiles of `tile_size` px overlapping by `overlap` px; encode uses `tile_size`, overlap ¼) for the call and restores them |
 | core/SetLatentNoiseMask | `latent: Latent<A>`, `mask: Mask` | `latent: Latent<A>` | inpaint |
 | core/LatentBatch | `items: Latent<A>…` | `latent: Latent<A>` | batch concat (resizes to the first) |
 

@@ -18,9 +18,10 @@ LAYERED = f"{ARCH}.layered"
 LAYERED_TITLE = "Qwen-Image-Layered"
 PATCH_POINTS = ("qwen_image.pre_blocks", "qwen_image.blocks", "qwen_image.post_blocks")
 
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+_LATENT = {"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 1328 * 1328}
+g.arch_spec(ARCH, TITLE, latent=_LATENT)
 # Layered samples layers + 1 frames of one picture as the latent's batch rows; its RGBA VAE (components/vae) has this arch.
-g.arch_spec(LAYERED, LAYERED_TITLE, parent=ARCH, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+g.arch_spec(LAYERED, LAYERED_TITLE, parent=ARCH, latent=_LATENT)
 
 _PREFIXES = ["", "model.diffusion_model.", "diffusion_model.", "transformer."]
 _SHARED = [{"name": "txt_norm.weight", "shape": [None]}, {"name": "transformer_blocks.0.txt_mod.1.weight", "shape": [None, None]},

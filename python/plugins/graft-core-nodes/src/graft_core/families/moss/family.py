@@ -21,7 +21,7 @@ SHIFT = 5.0
 UNCOND_SKIP = (22,)
 STEPS, CFG = 50, 3.0
 
-g.arch_spec(ARCH, "MOSS-Image", latent={"channels": 128, "downscale": 16})
+g.arch_spec(ARCH, "MOSS-Image", latent={"channels": 128, "downscale": 16, "max_pixels": 2048 * 2048})
 
 _PREFIXES = ["model.diffusion_model.", "diffusion_model.", ""]
 RULES = [

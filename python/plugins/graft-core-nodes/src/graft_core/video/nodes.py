@@ -19,6 +19,7 @@ from graft import In, Out
 from graft_core.components.vae.registry import vae_for
 from graft_core.family.registry import families, find_family
 from graft_core.family.descriptor import derive
+from graft_core.latent.size import crop_input, crop_to as crop_back
 from graft_core.sampling import extensions
 from graft_core.video import context, frames as vf
 from graft_core.video.guides import KIND as GUIDES, ROLES, FrameGuides, Guide
@@ -344,13 +345,14 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
         In("overlap", "Int", default=64, min=0, max=1024, step=8, advanced=True, description="Tile overlap in pixels."),
         In("temporal_chunk", "Int", default=0, min=0, max=1024, advanced=True,
            description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory."),
+        crop_input(),
     ],
     outputs=[Out("video", "Video")],
     device="gpu",
     models=["vae"],
 )
 def vae_decode_video(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, fps: float, tiled: bool, tile_size: int,
-                     overlap: int, temporal_chunk: int, audio: g.AudioValue | None = None) -> dict:
+                     overlap: int, temporal_chunk: int, crop_to: str = "", audio: g.AudioValue | None = None) -> dict:
     _video_vae(vae)
     samples = latent.samples
     if samples.ndim != 5:
@@ -369,5 +371,6 @@ def vae_decode_video(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
     if out.ndim != 5:
         raise g.UserError(f"this VAE decoded a {out.ndim}-D result; it is not a video VAE")
     rate = float(fps) or float(latent.fps or 0.0) or 24.0
-    frames = out[0, :3].permute(1, 2, 3, 0).float().cpu().clamp_(0.0, 1.0)
+    out = crop_back(ctx, out[0, :3], crop_to, vae.arch)  # [3, F, H, W]
+    frames = out.permute(1, 2, 3, 0).float().cpu().clamp_(0.0, 1.0)
     return {"video": _clip(frames, rate, audio)}

@@ -69,8 +69,9 @@ impl From<CoreError> for Reply {
     }
 }
 
-/// Type fields are `type` in every MCP result, as in graph documents (the core's errors say `ty`).
-fn type_key(v: &mut serde_json::Value) {
+/// Type fields are `type` in every MCP result, as in graph documents (the core's errors and node specs
+/// say `ty`).
+pub(crate) fn type_key(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::Object(o) => {
             if !o.contains_key("type")

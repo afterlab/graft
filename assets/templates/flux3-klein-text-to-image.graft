@@ -251,7 +251,7 @@
         },
         "constraints": {
           "min": 256,
-          "max": 2048,
+          "max": 2560,
           "step": 16
         }
       },
@@ -271,7 +271,7 @@
         },
         "constraints": {
           "min": 256,
-          "max": 2048,
+          "max": 2560,
           "step": 16
         }
       },
