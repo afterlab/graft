@@ -41,5 +41,5 @@ specific language governing permissions and limitations under the License.
 
 ## Example views
 
-`examples/input/mv/*.png` are the release's example views (`assets/mv_images/example`, MIT, above), reduced to 512 px.
-`examples/input/object.png` is the synthetic object of the TRELLIS.2 example.
+The plugin's `examples/input/mv/*.png` (beside `examples/pixal3d-multiview-1024.graft`) are the release's example views (`assets/mv_images/example`, MIT, above), reduced to 512 px.
+The plugin's `examples/input/object.png` is the synthetic object of the TRELLIS.2 example.

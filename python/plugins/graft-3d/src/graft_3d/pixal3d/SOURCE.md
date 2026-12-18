@@ -15,7 +15,7 @@ is Apache-2.0 except `src/layers/rope.py` (DINOv3 License header), which is not 
 | `naf.py` | NAF `src/model/naf.py`, `src/layers/{attentions,convolutions}.py`; the rotary embedding written from its description | Apache-2.0 |
 | `nodes.py` | the cascade of Pixal3D `pipelines/pixal3d_image_to_3d.py` and `pixal3d_mv_image_to_3d.py`, the preparation of `preprocess_image` and `inference_mv.py` (`to_cond_tensor`), the stage settings of `IMAGE_COND_CONFIGS` | MIT |
 | `configs/pipeline.json` | the sampler parameters and latent normalisation of the release's `pipeline.json` (`pipeline_mv.json` is identical) | MIT |
-| `examples/input/mv/` | the release's `assets/mv_images/example` views, 512 px | MIT |
+| plugin `examples/input/mv/` | the release's `assets/mv_images/example` views, 512 px | MIT |
 
 Changes from upstream:
 - Projected features are computed only at the occupied cells (the release builds the whole `grid`^3 map, then indexes
