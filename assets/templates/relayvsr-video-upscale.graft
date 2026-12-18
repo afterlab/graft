@@ -56,7 +56,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.mp4"
+            "path": "input/fox-walk.mp4"
           }
         },
         "start_frame": {

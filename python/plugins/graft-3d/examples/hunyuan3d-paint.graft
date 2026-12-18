@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-7d31-7b52-a4e1-5b7e2c9d4f37",
   "meta": {
-    "title": "Hunyuan3D 2.1: image to textured mesh",
+    "title": "Hunyuan3D 2.1 image to textured mesh",
     "description": "The shape graph (DINOv2 image prompt, 50-step shape latent, 256^3 marching cubes) followed by Hunyuan3D 2.1 paint: the mesh is rendered from six orthographic views as normal and position maps, the multi-view PBR model paints albedo and metallic-roughness views (30 DDIM steps, CFG 3), Real-ESRGAN x4 upscales them to 2048 px, and they are baked into 2048 px UV textures saved as a PBR GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
     "tags": [
       "3d",
@@ -248,79 +248,79 @@
         "n_image": {
           "pos": [
             0,
-            0
+            150
           ]
         },
         "n_model": {
           "pos": [
             0,
-            300
+            425
           ]
         },
         "n_cond": {
           "pos": [
-            380,
-            80
+            350,
+            300
           ]
         },
         "n_latent": {
           "pos": [
-            760,
-            200
+            700,
+            300
           ]
         },
         "n_mesh": {
           "pos": [
-            1120,
-            200
+            1050,
+            300
           ]
         },
         "n_paint_model": {
           "pos": [
-            1120,
-            520
+            1400,
+            0
           ]
         },
         "n_views": {
           "pos": [
-            1480,
-            200
+            1400,
+            300
           ]
         },
         "n_paint": {
           "pos": [
-            1840,
-            300
+            1750,
+            25
           ]
         },
         "n_upscaler": {
           "pos": [
-            1840,
-            700
+            1750,
+            525
           ]
         },
         "n_up_albedo": {
           "pos": [
-            2200,
-            240
+            2100,
+            175
           ]
         },
         "n_up_mr": {
           "pos": [
-            2200,
-            480
+            2100,
+            450
           ]
         },
         "n_bake": {
           "pos": [
-            2560,
-            300
+            2450,
+            275
           ]
         },
         "n_save": {
           "pos": [
-            2920,
-            300
+            2800,
+            275
           ]
         }
       }

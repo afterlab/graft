@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e2b1-7a4e-7c31-9d62-4f1a2b3c4d71",
   "meta": {
-    "title": "RelayVSR: upscale a video clip 4x",
+    "title": "RelayVSR video upscale 4x, 16 frames",
     "description": "Loads 16 frames of a clip at 320x240 and upscales them 4x (1280x960) with RelayVSR in one streaming pass: one reference frame from the Wan-based model at the first and the last frame, every frame from the small decoder. Frame rate and sound are kept. The clip path is a placeholder: pick a file on the Load video clip node.",
     "tags": [
       "restore",

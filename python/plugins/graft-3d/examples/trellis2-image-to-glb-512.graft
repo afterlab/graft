@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-7d31-7b52-a4e1-3d0a2f6c9c41",
   "meta": {
-    "title": "TRELLIS.2: image to textured GLB (512)",
+    "title": "TRELLIS.2 image to textured GLB (512)",
     "description": "The whole TRELLIS.2 512 pipeline to a game-ready asset: DINOv3 encoding of an object image (a PNG with a transparent background), sparse structure, shape and texture latents, the SC-VAE shape and texture decoders, then the textured mesh export (clean-up, hole filling, simplification to 500,000 faces, UV atlas, 2048 px base colour and metallic-roughness textures baked from the O-Voxel). Saves a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
     "tags": [
       "3d",
@@ -259,96 +259,96 @@
         "n_image": {
           "pos": [
             0,
-            0
+            50
           ]
         },
         "n_dino": {
           "pos": [
             0,
-            260
+            325
           ]
         },
         "n_cond": {
           "pos": [
-            360,
-            120
+            350,
+            150
           ]
         },
         "n_ss_flow": {
           "pos": [
-            360,
-            420
+            350,
+            475
           ]
         },
         "n_ss_dec": {
           "pos": [
-            360,
-            560
+            350,
+            700
           ]
         },
         "n_shape_flow": {
           "pos": [
-            360,
-            700
+            700,
+            175
           ]
         },
         "n_tex_flow": {
           "pos": [
-            360,
-            840
+            1050,
+            50
           ]
         },
         "n_ss": {
           "pos": [
-            760,
-            160
+            700,
+            400
           ]
         },
         "n_shape": {
           "pos": [
-            1120,
-            300
+            1050,
+            275
           ]
         },
         "n_tex": {
           "pos": [
-            1480,
-            300
+            1400,
+            0
           ]
         },
         "n_shape_dec": {
           "pos": [
-            360,
-            980
+            1050,
+            650
           ]
         },
         "n_tex_dec": {
           "pos": [
-            360,
-            1120
+            1400,
+            375
           ]
         },
         "n_dec_shape": {
           "pos": [
-            1840,
-            160
+            1400,
+            600
           ]
         },
         "n_dec_tex": {
           "pos": [
-            2200,
+            1750,
+            350
+          ]
+        },
+        "n_glb": {
+          "pos": [
+            2100,
             300
           ]
         },
         "n_save": {
           "pos": [
-            2920,
-            300
-          ]
-        },
-        "n_glb": {
-          "pos": [
-            2560,
+            2450,
             300
           ]
         }

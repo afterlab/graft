@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-9e41-7c25-b8d2-5a1f7e3c4d62",
   "meta": {
-    "title": "Pixal3D: four posed views to textured mesh (1024 cascade)",
+    "title": "Pixal3D four views to textured mesh (1024 cascade)",
     "description": "Four views of one object at azimuths 0, 90, 180 and 270 degrees (20 degree field of view, camera distance 3.12, the framing of the Pixal3D release example) as the multi-view prompt, through the multi-view all-stages Pixal3D file and the release 1024 cascade (TRELLIS.2 upsampling and decoders); saved as a GLB with a poster. The example views are from the Pixal3D release (MIT), reduced to 512 px.",
     "tags": [
       "3d",
@@ -375,121 +375,121 @@
         "n_view1": {
           "pos": [
             0,
-            160
+            275
           ]
         },
         "n_view2": {
           "pos": [
             0,
-            320
+            550
           ]
         },
         "n_view3": {
           "pos": [
             0,
-            480
+            825
           ]
         },
         "n_prompt": {
           "pos": [
-            0,
-            640
+            350,
+            225
           ]
         },
         "n_enc": {
           "pos": [
-            360,
-            0
+            350,
+            25
           ]
         },
         "n_ss_flow": {
           "pos": [
-            360,
-            160
+            350,
+            875
           ]
         },
         "n_shape_flow": {
           "pos": [
-            360,
-            320
+            700,
+            325
           ]
         },
         "n_shape_hr_flow": {
           "pos": [
-            360,
-            480
+            1400,
+            400
           ]
         },
         "n_tex_flow": {
           "pos": [
-            360,
-            640
+            1750,
+            200
           ]
         },
         "n_ss_dec": {
           "pos": [
-            720,
-            0
+            350,
+            1150
           ]
         },
         "n_shape_dec": {
           "pos": [
-            720,
-            160
+            1050,
+            850
           ]
         },
         "n_tex_dec": {
           "pos": [
-            720,
-            320
+            2100,
+            0
           ]
         },
         "n_ss": {
           "pos": [
-            720,
-            480
+            700,
+            600
           ]
         },
         "n_shape": {
           "pos": [
-            720,
-            640
+            1050,
+            450
           ]
         },
         "n_grow": {
           "pos": [
-            1080,
-            0
+            1400,
+            675
           ]
         },
         "n_shape_hr": {
           "pos": [
-            1080,
-            160
+            1750,
+            475
           ]
         },
         "n_tex": {
           "pos": [
-            1080,
-            320
+            2100,
+            225
           ]
         },
         "n_dec_shape": {
           "pos": [
-            1080,
-            480
+            2100,
+            625
           ]
         },
         "n_dec_tex": {
           "pos": [
-            1080,
-            640
+            2450,
+            300
           ]
         },
         "n_save": {
           "pos": [
-            1440,
-            0
+            2800,
+            250
           ]
         }
       }

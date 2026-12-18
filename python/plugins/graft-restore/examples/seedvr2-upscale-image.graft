@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e2b1-5d3c-7e21-8f55-7b2c3d4e5f60",
   "meta": {
-    "title": "SeedVR2: restore and upscale an image 2x",
+    "title": "SeedVR2 restore and upscale a picture 2x",
     "description": "Loads a picture, brings it to about 0.26 megapixels (512 px for a square) and upscales it 2x with SeedVR2 3B in one step, saved next to a plain bicubic 2x for comparison. The input path is a placeholder: pick a file on the Load image node.",
     "tags": [
       "restore",

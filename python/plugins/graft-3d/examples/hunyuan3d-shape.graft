@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-7d31-7b52-a4e1-5b7e2c9d4f21",
   "meta": {
-    "title": "Hunyuan3D 2.1: image to mesh",
+    "title": "Hunyuan3D 2.1 image to mesh",
     "description": "Encodes an object image (a PNG with a transparent background) with DINOv2, samples the Hunyuan3D 2.1 shape latent (50 steps, CFG 5), decodes it on a 256^3 grid with marching cubes and saves the mesh as a GLB with a poster. The image path and the model file are placeholders that resolve to installed files.",
     "tags": [
       "3d",

@@ -3,11 +3,11 @@
   "version": 1,
   "id": "0193e1a0-4c2b-7d10-9e44-6a1b2c3d4e5f",
   "meta": {
-    "title": "SDXL portrait, degraded and face-restored",
+    "title": "Face restoration of an SDXL portrait",
     "description": "An SDXL portrait scaled down 4x and back up, then run through GFPGAN v1.4 and RestoreFormer++ (Restore faces, YuNet detector) and saved next to the degraded picture for comparison.",
     "tags": [
       "restore",
-      "face",
+      "face_restore",
       "example"
     ]
   },
@@ -280,91 +280,91 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            500
           ],
           "width": 300
         },
         "n_pos": {
           "pos": [
             375,
-            0
+            250
           ],
           "width": 300
         },
         "n_neg": {
           "pos": [
             375,
-            250
+            550
           ],
           "width": 300
         },
         "n_latent": {
           "pos": [
             375,
-            500
+            825
           ],
           "width": 300
         },
         "n_samp": {
           "pos": [
-            800,
-            100
+            750,
+            425
           ],
           "width": 300
         },
         "n_dec": {
           "pos": [
-            1175,
-            100
+            1125,
+            575
           ],
           "width": 300
         },
         "n_down": {
           "pos": [
             1500,
-            100
+            200
           ],
           "width": 300
         },
         "n_up": {
           "pos": [
-            1825,
-            100
+            1875,
+            200
           ],
           "width": 300
         },
         "n_gfp": {
           "pos": [
-            2150,
+            2250,
             0
           ],
           "width": 300
         },
         "n_rf": {
           "pos": [
-            2150,
-            300
+            2250,
+            475
           ],
           "width": 300
         },
         "n_s0": {
           "pos": [
-            2150,
-            600
+            2250,
+            950
           ],
           "width": 300
         },
         "n_s1": {
           "pos": [
-            2525,
-            0
+            2625,
+            50
           ],
           "width": 300
         },
         "n_s2": {
           "pos": [
-            2525,
-            300
+            2625,
+            550
           ],
           "width": 300
         }

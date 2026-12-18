@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-7d31-7b52-a4e1-3d0a2f6c9b14",
   "meta": {
-    "title": "TRELLIS.2: image to sparse structure and latents (512)",
+    "title": "TRELLIS.2 image to sparse structure and latents (512)",
     "description": "Encodes an object image (a PNG with a transparent background) with DINOv3, samples the TRELLIS.2 sparse structure, shape latent and texture latent at 512, and saves the occupied voxels as a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
     "tags": [
       "3d",
@@ -204,73 +204,73 @@
         "n_image": {
           "pos": [
             0,
-            0
+            75
           ]
         },
         "n_dino": {
           "pos": [
             0,
-            260
+            350
           ]
         },
         "n_cond": {
           "pos": [
-            360,
-            120
+            350,
+            175
           ]
         },
         "n_ss_flow": {
           "pos": [
-            360,
-            420
+            350,
+            500
           ]
         },
         "n_ss_dec": {
           "pos": [
-            360,
-            560
+            350,
+            725
           ]
         },
         "n_shape_flow": {
           "pos": [
-            360,
-            700
+            700,
+            200
           ]
         },
         "n_tex_flow": {
           "pos": [
-            360,
-            840
+            1050,
+            0
           ]
         },
         "n_ss": {
           "pos": [
-            760,
-            160
+            700,
+            425
           ]
         },
         "n_shape": {
           "pos": [
-            1120,
-            300
+            1050,
+            225
           ]
         },
         "n_tex": {
           "pos": [
-            1480,
-            300
+            1400,
+            75
           ]
         },
         "n_mesh": {
           "pos": [
-            1120,
-            40
+            1050,
+            600
           ]
         },
         "n_save": {
           "pos": [
-            1480,
-            40
+            1400,
+            500
           ]
         }
       }
