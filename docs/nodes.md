@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 436 nodes in 14 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (70), `graft.mmaudio` (1), `graft.music` (31), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (44). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 482 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (70), `graft.mesh3d` (29), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (15), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -26,6 +26,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Sweep](#sweep)
 - [Publish and Web](#publish-and-web)
 - [Utilities](#utilities)
+- [Models](#models)
+- [3D](#3d)
+- [Restoration](#restoration)
 
 ## Loaders
 
@@ -125,6 +128,26 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | FLUX 3 VAE | `graft.flux2@1.0/Flux3VAE` | Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 latents so VAE encode / decode connect to FLUX 3's sampler and references. |
 | Load VAE | `graft.core@1.0/LoadVAE` | Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used. |
 
+### 3D models
+
+| Node | Type | What it does |
+|---|---|---|
+| Load DINOv3 encoder | `graft.mesh3d@1.0/LoadDINOv3` | Read a DINOv3 ViT image encoder folder (Hugging Face layout: config.json and one safetensors file), the image conditioner of TRELLIS.2 (ViT-L/16). |
+| Load Hunyuan3D 2.1 | `graft.mesh3d@1.0/LoadHunyuan3D` | Read a Hunyuan3D 2.1 shape model file: the flow-matching DiT, the ShapeVAE and the DINOv2 image encoder are all in it (single-file safetensors, or the release's .ckpt read weights-only). auto computes in fp16 on a GPU and fp32 on a CPU-only machine. The weights carry the Tencent Hunyuan community licence. |
+| Load Hunyuan3D 2.1 paint | `graft.mesh3d@1.0/LoadHunyuan3DPaint` | Read the Hunyuan3D 2.1 paint folder (hunyuan3d-paintpbr-v2-1: the multi-view PBR UNet with its reference UNet, and the VAE; its text and image encoder folders are not used) and the DINOv2 ViT-g/14 folder the paint model reads the image prompt with. auto computes in fp16 on a GPU and fp32 on a CPU-only machine. The paint weights carry the Tencent Hunyuan community licence. |
+| Load Pixal3D encoder | `graft.mesh3d@1.0/LoadPixal3DEncoder` | Read the Pixal3D image encoder: DINOv3 ViT-L/16 with the NAF feature upsampler in one safetensors file (dino_v3_L_naf). A DINOv3 file without NAF only serves the sparse-structure stage. |
+| Load Pixal3D model | `graft.mesh3d@1.0/LoadPixal3DModel` | Read one Pixal3D stage: the sparse-structure flow, the shape flow (512 or 1024) or the texture flow (1024). A repackaged file holds all four stages; choose one. Multi-view checkpoints load the same way. `auto` computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load TRELLIS.2 model | `graft.mesh3d@1.0/LoadTrellis2Model` | Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, a shape or texture flow (512 or 1024), or the shape or texture decoder (SC-VAE). The stage and network size come from the file. `auto` keeps the release's compute precision (bf16 flows, fp16 decoders) on a GPU and uses fp32 on a CPU-only machine. |
+
+### Restoration models
+
+| Node | Type | What it does |
+|---|---|---|
+| Load RelayVSR decoder | `graft.restore@1.0/LoadRelayVSRDecoder` | Read the RelayVSR decoder (the small streaming network, x4 or x2 as its file says). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load RelayVSR model | `graft.restore@1.0/LoadRelayVSRModel` | Read the RelayVSR reference model (Wan 2.2 TI2V-5B adapted for super-resolution, x4 or x2) from a single file that carries its prompt embedding. int8 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
+| Load SeedVR2 model | `graft.restore@1.0/LoadSeedVR2Model` | Read a SeedVR2 transformer (3B, 7B or 7B sharp) from a single-file checkpoint that carries the release's text embeddings. fp8, int8 and fp4 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
+| Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+
 ## Sampling
 
 ### General
@@ -138,11 +161,11 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Audio-video part sampling | `graft.core@1.0/AVPartSampling` | Sampling settings for one part of a joint audio-video model: its denoise (times the Sampler's; 0 keeps the part as it is while the other part is generated) and, when above 0, its sigma shift. Changes the descriptor only. |
-| Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. |
+| Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Pictures can differ slightly from uncompiled ones at the same seed: each step rounds a little differently, and few-step (turbo) models turn that into visible changes in small and background details. Compiled runs repeat exactly. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
 | Context windows | `graft.core@1.0/ContextWindows` | Sample a clip longer than the model's length in overlapping windows whose predictions are blended every step. Window and overlap are in pixel frames, rounded to the family's frames rule. Looped windows wrap around so the clip loops. Changes the model's descriptor only. |
 | Model attention | `graft.core@1.0/ModelAttention` | Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. A call the backend cannot take (mask, fp32, head size, CPU) runs on sdpa. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
 | Sampler (advanced) | `graft.core@1.3/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
-| Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. |
+| Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped. |
 | Variation seed | `graft.core@1.0/VariationSeed` | Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed. |
 
 ### Guidance
@@ -188,9 +211,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. |
-| Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. |
-| Conditioning set mask | `graft.core@1.0/ConditioningSetMask` | Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. |
+| Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
+| Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
+| Conditioning set mask | `graft.core@1.0/ConditioningSetMask` | Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the mask's bounding box only on other models (more detail for small regions); default lets it see the whole picture. |
 
 ### Combine and Concat
 
@@ -277,7 +300,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Image to video (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo` | Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty (length 4n+1, 24 fps). Use an I2V model file. |
 | LTX duration from the prompt | `graft.ltx@1.0/LTXDuration` | Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of its own): the prompt's text features go through the model's text connectors, the head gives seconds, and frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames into Empty LTX-2.5 latent. |
-| LTX frame guides | `graft.ltx@1.0/LTXApplyGuides` | Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (wire the model with its IC-LoRA to take the factor the LoRA records). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take. |
+| LTX frame guides | `graft.ltx@1.1/LTXApplyGuides` | Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide at frame 0 replaces the first frames (image to video), one at a later frame (or -1, the last) is added as a keyframe at that time, each with its strength; control and reference guides are the in-context (IC-LoRA) videos shown beside the clip, at 1/downscale of its size (wire the model with its IC-LoRA to take the factor the LoRA records). Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained (0 skips it). Wire the latent the sampler will take. |
 | MiniMax H3 reference (Ref2VA) | `graft.core@1.0/MiniMaxH3Reference` | Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length. |
 | SCAIL-2 animate | `graft.core@1.0/ScailAnimate` | Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose (DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion into the picture (pose_video is the driving clip and driving_person the person to replace). Sides are multiples of 32. |
 | Super-resolution (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15SuperResolution` | Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 (1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the picture; the prompt conditionings may be the ones the first pass used. |
@@ -307,7 +330,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Canvas (MiniMax H3-Image) | `graft.core@1.0/MiniMaxH3ImageCanvas` | The empty latent MiniMax H3-Image generates on. An image smaller than min_megapixels is generated on a larger canvas of the same aspect (the release renders at 4 MP and more) and resized back: scale the decoded image to width x height (the outputs) with Scale image. Canvas sides are multiples of 32. |
 | Empty audio-video latent | `graft.core@1.0/EmptyAVLatent` | A zero latent for a joint audio-video family (video of `frames` at `fps`, with audio of the same length) or for an audio family (`seconds`). The family's latent layout sets the sizes. |
-| Empty latent | `graft.core@1.0/EmptyLatent` | A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX). |
+| Empty latent | `graft.core@1.0/EmptyLatent` | A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height. A size off the family's pixel step (8, 16 for FLUX) is sampled at the next valid size up; the VAE decode's `crop_to` crops it back (an interface size input sets it). |
 | Empty latent (FLUX 3) | `graft.flux2@1.0/EmptyFlux3Latent` | A zero FLUX 3 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16). |
 | Empty latent (FLUX.2) | `graft.flux2@1.0/EmptyFlux2Latent` | A zero FLUX.2 latent for text to image: 128 channels at 1/16 of the image size (sides multiples of 16). |
 | Empty latent (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/EmptyHunyuanVideo15Latent` | A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (length - 1) / 4 + 1 latent frames (length 4n+1), 24 fps. 480p is 848x480, 720p 1280x720. |
@@ -337,7 +360,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): a list of images and a list of their alphas (1 = opaque). |
+| Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB. |
 | VAE decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE). |
 | VAE decode video | `graft.core@1.0/VAEDecodeVideo` | Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles. |
 | VAE decode with alpha | `graft.core@1.0/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
@@ -533,7 +556,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Line art | `graft.control@1.0/Lineart` | Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Pickle and safetensors weights both load, with no approval. |
 | Line art (anime) | `graft.control@1.0/LineartAnime` | Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval. |
 | Line segments (M-LSD) | `graft.control@1.0/MLSD` | Straight line segment map for the MLSD ControlNet (rooms, buildings, furniture): white lines on black, from the M-LSD large network. Raise score_thr or dist_thr to keep fewer, longer lines. |
-| Normal map | `graft.control@1.0/NormalMap` | Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours, by default those the normal-map ControlNets read. Strength scales the relief. |
+| Normal map | `graft.control@1.0/NormalMap` | Normal map from a depth map (the output of a depth preprocessor, near = white): Sobel slopes of the depth drawn as colours, by default those the normal-map ControlNets read. Strength scales the relief. Runs on the CPU. |
 | OpenPose (DWPose) | `graft.control@1.0/OpenPose` | Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). Also returns the keypoints as OpenPose JSON. Runs on onnxruntime: the CPU unless its CUDA provider is installed. |
 | Preprocessor | `graft.control@1.0/Preprocessor` | Every control preprocessor behind one mode switch: canny, depth, lineart, lineart_anime, openpose, softedge, tile, normal, scribble, mlsd, seg. Each mode runs with its node's defaults; weights go in model (openpose also pose_model). Use the single nodes for their other settings. |
 | Scribble | `graft.control@1.0/Scribble` | Scribble map for ControlNets: white strokes on black. hed and pidinet use soft-edge weights (HED or PiDiNet) and the reference non-maximum suppression; xdog needs no weights. Thin keeps one-pixel lines. |
@@ -848,8 +871,6 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 ## Sweep
 
-### 
-
 | Node | Type | What it does |
 |---|---|---|
 | XY sweep: CFG and steps | `graft.utils@1.0/XYCfg` | One image per CFG scale (x) and step count (y) in a labelled grid. Sweep values are numbers separated by commas. |
@@ -859,14 +880,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 ## Publish and Web
 
-### 
-
 | Node | Type | What it does |
 |---|---|---|
 | HTTP request | `graft.std@1.0/HttpRequest` | Sends one request to a web API: a file as a form (one request per file, in order), JSON or text. Sign-in with a Bearer key, a key in a header of your choice, or a user and password; the key is a Secret from a Variable. Redirects are not followed. Pictures go without their metadata (the workflow and prompt Graft writes into them) unless Strip metadata is off. Retried only when no connection was made or the server says too many requests (429, waiting as long as it asks); never after a timeout. |
 | JSON value | `graft.std@1.0/JsonValue` | Reads one value out of JSON text by its path: data.0.url is the url of the first item of data. Text comes out as it is, anything else as JSON; found is false when the path leads nowhere. |
 | Upload to object storage | `graft.std@1.0/UploadObjectStorage` | Puts a file into an S3-compatible bucket (Cloudflare R2, AWS S3, SeaweedFS, MinIO …) with one signed PUT (AWS Signature V4, path-style address, up to 5 GB, streamed). No ACL header is sent. An object of the same name is kept and the new one gets -2, -3 … unless Replace is on. Pictures go without their metadata unless Strip metadata is off. |
-| Variable | `graft.std@1.0/Variable` | A value from Preferences > Variables, by its NAME. A plain variable gives its text on Text; a secret gives a Secret on Secret, which fits only the Secret inputs of HTTP request and Upload to object storage. Only the name is kept in the workflow, its files and its records; a secret's value is read from the system keychain at the moment a request is sent, and only to the sites its "Only send to" names. See [Variables and secrets](variables.md). |
+| Variable | `graft.std@1.0/Variable` | A value from Preferences > Variables, by its NAME. A plain variable gives its text on Text; a secret gives a Secret on Secret, which fits only the Secret inputs of HTTP request and Upload to object storage. Only the name is kept in the workflow, its files and its records; a secret's value is read from the system keychain at the moment a request is sent, and only to the sites its "Only send to" names. |
 
 ## Utilities
 
@@ -934,3 +953,95 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Int | `graft.std@1.0/Int` | A constant Int. |
 | Seed | `graft.std@1.0/Seed` | A seed: fixed, random for every run, or incrementing; the compiler fixes it and records the value. |
 | String | `graft.std@1.0/String` | A constant String. |
+
+## Models
+
+### Merge
+
+| Node | Type | What it does |
+|---|---|---|
+| Bake LoRAs into checkpoint | `graft.utils@1.0/BakeLoRA` | Add up to three LoRAs permanently to a checkpoint and save the result in the output folder (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen. |
+| Merge checkpoints | `graft.utils@1.0/MergeCheckpoints` | Merge two checkpoints of the same family into a new safetensors file in the output folder. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and pickled files are not merged. |
+
+## 3D
+
+### Mesh
+
+| Node | Type | What it does |
+|---|---|---|
+| Clean up mesh | `graft.mesh3d@1.0/CleanMesh` | Repair and lighten a generated mesh: drop degenerate, duplicate and non-manifold faces, wind every face the same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh before it is UV-mapped and textured: one with UVs or textures is refused. |
+| Render mesh preview | `graft.mesh3d@1.0/RenderMesh` | Render a quick preview of a mesh: one poster (`frames` 1) or a turntable of `frames` views around the up axis, as an image batch plus the coverage mask. Two-sided Lambert shading over the base colour texture, vertex colours or material colour; a preview, not a physically based render. |
+| Save mesh | `graft.mesh3d@1.0/SaveMesh` | Write a mesh to `<prefix>_NNNNN.glb` (glTF binary with embedded PNG textures and a PBR material) or `.obj` (with a .mtl and one PNG per texture) in the output folder. With `poster`, a PNG preview of the mesh is written beside it. A z-up mesh (TRELLIS) is turned to y-up, as glTF expects. |
+| Voxels to mesh | `graft.mesh3d@1.0/VoxelsToMesh` | The blocky surface of a voxel set: one quad per exposed cell face, flat normals, cell colours when the voxels carry them. Useful to look at a sparse structure before decoding a full mesh. |
+
+### Hunyuan3D
+
+| Node | Type | What it does |
+|---|---|---|
+| Hunyuan3D bake texture | `graft.mesh3d@1.0/Hunyuan3DBakeTexture` | Bake painted views into UV textures on the mesh they were rendered from: xatlas unwrap, depth-tested back-projection of every view (views facing the surface weigh more), unseen texels filled from their neighbours, seams padded. The views may be upscaled first. The result carries a base-colour texture and, when given, a metallic-roughness texture (glTF PBR). |
+| Hunyuan3D decode shape | `graft.mesh3d@1.0/Hunyuan3DDecodeShape` | Decode a Hunyuan3D shape latent to a triangle mesh: the ShapeVAE evaluates the shape's field on a cubic grid over [-1.01, 1.01]^3 and marching cubes extracts the surface at the iso level. 256 cells per side is the default; 384 or 512 give finer detail for more time and memory. |
+| Hunyuan3D encode image | `graft.mesh3d@1.0/Hunyuan3DEncodeImage` | The image prompt of Hunyuan3D 2.1: DINOv2 tokens of the object. With a mask the object is cropped, centred on white with a border and resized, as the release prepares it; without one the whole image is the object, so remove the background first (a background-removal node gives the mask). |
+| Hunyuan3D paint | `graft.mesh3d@1.0/Hunyuan3DPaint` | Paint the views of a mesh from an image prompt with the Hunyuan3D 2.1 multi-view PBR model: albedo and metallic-roughness (glTF packing: G roughness, B metallic) per view, in the views' order. With a mask the object is cropped and centred on white, as for the shape model; without one the whole image is the object. |
+| Hunyuan3D paint views | `graft.mesh3d@1.0/Hunyuan3DPaintViews` | Render the views the paint model textures: orthographic cameras around the mesh (fitted to [-1, 1]^3), with its normal and position maps. Views are azimuth:elevation pairs in degrees; azimuth 0 looks at the side named by front (the side the image prompt shows). The default is front, right, back, left, top and bottom. |
+| Hunyuan3D shape latent | `graft.mesh3d@1.0/Hunyuan3DShapeLatent` | Sample the shape latent (4096 tokens) from the image conditioning with the Hunyuan3D 2.1 DiT: flow-matching Euler steps with classifier-free guidance against an all-zero negative. |
+
+### Pixal3D
+
+| Node | Type | What it does |
+|---|---|---|
+| Pixal3D image prompt | `graft.mesh3d@1.0/Pixal3DImagePrompt` | One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, with the camera Pixal3D projects through. The field of view is the photo's horizontal one; the release's default 49.13 degrees suits most product shots, a narrow one (about 11 degrees) removes perspective distortion of telephoto shots. Remove the background first (a background-removal node gives the mask). |
+| Pixal3D multi-view prompt | `graft.mesh3d@1.0/Pixal3DMultiViewPrompt` | Several posed views of one object as the Pixal3D prompt, for the multi-view checkpoints. The first view is the main (front) one; each view sits on an orbit around the object at its azimuth (degrees about the up axis; 90 = seen from the object's right) and elevation, all with the same field of view and distance. The views are used as framed (square images, the object centred), premultiplied by their mask. |
+| Pixal3D shape latent | `graft.mesh3d@1.0/Pixal3DShapeLatent` | Sample the TRELLIS.2 shape latent on the occupied cells with a Pixal3D shape flow: 512 on the 32^3 sparse structure, 1024 on the upsampled cells of a 512 shape (64^3 to 96^3). The result is denormalised, ready for the TRELLIS.2 shape decoder. |
+| Pixal3D sparse structure | `graft.mesh3d@1.0/Pixal3DSparseStructure` | Sample the coarse occupancy of the object, aligned with the prompt's pixels: the sparse-structure flow denoises a 16^3 latent conditioned on the back-projected features, TRELLIS's decoder turns it into 64^3 occupancy, max-pooled to `resolution` (32, as the release). |
+| Pixal3D texture latent | `graft.mesh3d@1.0/Pixal3DTextureLatent` | Sample the TRELLIS.2 texture (PBR) latent from a shape latent with the Pixal3D texture flow (trained for the 1024 cascade's cells). The result is denormalised, ready for the TRELLIS.2 texture decoder. |
+
+### TRELLIS.2
+
+| Node | Type | What it does |
+|---|---|---|
+| TRELLIS.2 decode shape | `graft.mesh3d@1.0/Trellis2DecodeShape` | Decode a shape latent with the shape decoder (SC-VAE) into an O-Voxel on a grid 16 times finer (512 or 1024): which cells the surface passes through, a dual vertex per cell and the quads joining them. The mesh output is that surface, untextured and not yet cleaned (no hole filling or simplification). The O-Voxel feeds the texture decoder. |
+| TRELLIS.2 decode texture | `graft.mesh3d@1.0/Trellis2DecodeTexture` | Decode a texture latent with the texture decoder (SC-VAE) into PBR attributes (base colour, metallic, roughness, alpha) on the cells of the shape's O-Voxel; the decoder follows the shape decoder's subdivisions, so the texture latent must come from this shape latent. The mesh output is the shape's surface with the base colour and alpha as vertex colours and metallic / roughness as vertex attributes. |
+| TRELLIS.2 encode image | `graft.mesh3d@1.0/Trellis2EncodeImage` | The image prompt of TRELLIS.2: DINOv3 tokens of the object. With a mask (alpha, 1 = object) the image is cropped to the object, square, and premultiplied, as the release does; without one it is used whole, so remove the background first (a background-removal node gives the mask). 512 px feeds the 512 stages, 1024 the 1024 ones. |
+| TRELLIS.2 shape latent | `graft.mesh3d@1.0/Trellis2ShapeLatent` | Sample the shape latent on the occupied cells with the shape flow (512 for a 32^3 structure, 1024 for 64^3). The result is denormalised, ready for the shape decoder. |
+| TRELLIS.2 sparse structure | `graft.mesh3d@1.0/Trellis2SparseStructure` | Sample the coarse occupancy of the object: the sparse-structure flow denoises a 16^3 latent, the decoder turns it into 64^3 occupancy, max-pooled to `resolution` (32 for the 512 stages, 64 for 1024). |
+| TRELLIS.2 texture latent | `graft.mesh3d@1.0/Trellis2TextureLatent` | Sample the texture (PBR) latent from the shape latent with the texture flow of the same resolution. The result is denormalised, ready for the texture decoder. |
+| TRELLIS.2 textured mesh | `graft.mesh3d@1.0/Trellis2TexturedMesh` | The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate, duplicate and non-manifold faces, floating parts), wound consistently and outwards, small holes are filled, and it is simplified to the target face count; then it is UV-unwrapped into one atlas (xatlas) and the O-Voxel's PBR attributes are baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured. |
+| TRELLIS.2 upsample structure | `graft.mesh3d@1.0/Trellis2UpsampleStructure` | The first step of the release's 1024 / 1536 cascade: the shape decoder grows the cells of a 512 shape latent and they are pooled to the grid of the target resolution (64 for 1024, 96 for 1536). Sample the shape latent again on them with the 1024 shape flow and 1024 conditioning. For 1536, the resolution steps down by 128 while the cells exceed max_tokens (never below 1024). |
+
+## Restoration
+
+### Video pre-pass
+
+| Node | Type | What it does |
+|---|---|---|
+| Deflicker | `graft.restore@1.0/Deflicker` | Even out frame-to-frame brightness flicker (ffmpeg deflicker). Each frame's brightness is pulled toward the average over the `window` surrounding frames; a batch shorter than the window uses all of it. |
+| Deinterlace | `graft.restore@1.0/Deinterlace` | Remove interlacing combs from frames (ffmpeg yadif or bwdif). `double_rate` outputs one frame per field (twice the frames and twice the fps, smoother motion); otherwise one frame per input frame. `parity` is the field order; auto reads it from the frame, which on decoded images means top field first. |
+| Denoise (video) | `graft.restore@1.0/TemporalDenoise` | Reduce grain and sensor noise before restoration (ffmpeg). hqdn3d is fast spatio-temporal, atadenoise averages neighbouring frames and keeps still areas clean, nlmeans is the slow, best-preserving choice. `strength` 0..1 scales each filter's own parameters; 0 returns the frames unchanged. Temporal methods work on a batch of consecutive frames. |
+| Detect crop bars | `graft.restore@1.0/DetectCropBars` | Find black bars (letterbox or pillarbox) around the footage (ffmpeg cropdetect) and crop them off. The box is the union of what every frame needs, so bars that vary never cut picture. Also outputs the box, so it can be reused. With crop off, frames pass through unchanged. |
+| Stabilize | `graft.restore@1.0/Stabilize` | Remove camera shake from a batch of consecutive frames. Uses ffmpeg's two-pass vidstab when the build has it (best), otherwise the simpler deshake filter. `smoothing` is how many frames each side the camera path is averaged over; `zoom` crops in by that percent to hide the moving borders (negative zooms out and leaves them as black). Needs at least a few frames to do anything. |
+
+### Perspective
+
+| Node | Type | What it does |
+|---|---|---|
+| Keystone | `graft.restore@1.0/Keystone` | Straighten converging lines in a photo. `vertical` above 0 stretches the top (a building shot looking up, whose top leans in); below 0 stretches the bottom. `horizontal` above 0 stretches the right edge likewise; below 0 the left edge. The size is kept; the picture is cropped in by the amount corrected. |
+| Perspective correct | `graft.restore@1.0/PerspectiveCorrect` | Flatten a tilted rectangle (a document, a screen, a building face) to a straight-on view. Give its four corners as fractions of the image (0,0 is the top-left of the picture, 1,1 the bottom-right), clockwise from the top-left corner. The result is the rectangle only. With `auto` size the output keeps the pixel scale of the longer opposite edges; custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0). |
+
+### RelayVSR
+
+| Node | Type | What it does |
+|---|---|---|
+| RelayVSR upscale video | `graft.restore@1.0/RelayVSRUpscaleVideo` | Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one streaming pass: the reference model makes one reference frame every window - 1 frames and at the last frame, the decoder reconstructs every frame between two references from the frame and its predecessor. scale resizes the result below the native factor. Frame rate and audio are kept. |
+
+### Faces
+
+| Node | Type | What it does |
+|---|---|---|
+| Restore faces | `graft.restore@1.0/RestoreFaces` | Find the faces in an image and restore each one with GFPGAN v1.4 or RestoreFormer++ (a single forward pass, no sampling), then paste it back with a feathered edge. Faces are found with the YuNet detector, aligned to the FFHQ 512 template and put back through the inverse of the same transform. Fidelity keeps that much of the original face (0 = the network's result, 1 = the original). Upscale resizes the whole image and pastes the faces at the new size. Paste blend is the strength of the pasted face (1 = full). Images without a face pass through (resized when upscale is not 1). |
+
+### SeedVR2
+
+| Node | Type | What it does |
+|---|---|---|
+| SeedVR2 upscale image | `graft.restore@1.0/SeedVR2Upscale` | Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip. |
+| SeedVR2 upscale video | `graft.restore@1.0/SeedVR2UpscaleVideo` | Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept. |
