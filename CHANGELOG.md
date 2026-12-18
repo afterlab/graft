@@ -52,7 +52,6 @@ works out of the box.
 - **Separate plugins.** Two new ones live in their own repositories: [graft-heic](https://github.com/afterlab/graft-heic) loads HEIC
   photos, and [graft-diarize](https://github.com/afterlab/graft-diarize) finds out who speaks when and names the speakers in subtitles
   ([Plugins](docs/plugins.md#separate-plugins)).
-- **Help for every node.** The nodes that had no help page (F1) have one, the video, sound and 3D nodes among them.
 - Each family comes with a template, an example workflow and a family page in `docs/families`.
 
 ### Changed
@@ -61,7 +60,7 @@ works out of the box.
   gives 1920x1080. It works for a size preset, for separate width and height, in the app, with `--input` and `--set`, and for
   agents. The FLUX.1 templates offer 1920x1080 and 1080x1920, and a list of presets shows only the sizes the model is made for.
 - **Text encoder lists** show only the files that fit the model family.
-- **Agents (MCP).** `edit_graph` explains its terms and has nine examples that work as they stand, `describe_node` returns a ready
+- **Agents (MCP).** `edit_graph` explains its terms and has ten examples that work as they stand, `describe_node` returns a ready
   `add_node` operation and lists the inputs it still needs, and `get_outputs` says what comes back. A node type is called `type`
   everywhere (`ty` is still read). A size input takes any `"WxH"` the model supports. The whole tool list is a third shorter.
 - Alt+A and Alt+Shift+A on a node with two lists mean the list under the pointer.
