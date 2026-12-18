@@ -14,9 +14,10 @@ from unittest import mock
 PLUGINS = Path(__file__).parents[2] / "plugins"
 sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-restore" / "src")]
 
+import numpy as np
 import torch
 
-from graft_restore.faces import network
+from graft_restore.faces import align, network
 from graft_restore.relayvsr import config as relay, local, pipeline as relay_pipeline
 from graft_restore.relayvsr.flash import RelayFlash
 from graft_restore.relayvsr.wan import RelayWan
@@ -91,6 +92,19 @@ class RelayVSR(unittest.TestCase):
 
 
 class Faces(unittest.TestCase):
+    def ramp(self, size: int, scale: float = 1.0) -> np.ndarray:
+        at = ((np.arange(round(size * scale)) + 0.5) / scale - 0.5) / size  # the value at a pixel's centre
+        return np.repeat((at[None, :] * np.ones_like(at)[:, None])[..., None], 3, axis=2).astype(np.float32)
+
+    def test_a_face_at_the_border_sees_the_picture_mirrored(self):
+        face, _ = align.crop(np.full((200, 200, 3), 0.1, np.float32), align.TEMPLATE * 0.4 + [-40, 60])
+        self.assertLess(float(np.abs(face - 0.1).max()), 1e-6)
+
+    def test_an_upscaled_paste_lies_on_the_picture(self):
+        face, m = align.crop(self.ramp(256), align.TEMPLATE * 0.3 + [50, 50])
+        base = self.ramp(256, 2.0)
+        self.assertLess(float(np.abs(align.paste(base, face, m, 2.0, 1.0) - base).max()), 2e-4)
+
     def build(self, state: dict) -> network.FaceNet:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "faces.ckpt"
