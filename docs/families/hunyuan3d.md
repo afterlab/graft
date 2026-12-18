@@ -32,8 +32,8 @@ folder's (it is never opened to find out).
 
 - **Load Hunyuan3D 2.1** (`LoadHunyuan3D`): the file -> `model` (DiT), `vae` (ShapeVAE), `encoder` (DINOv2). fp16 on a GPU, fp32 on a CPU.
 - **Hunyuan3D encode image** (`Hunyuan3DEncodeImage`): image + mask -> DINOv2 tokens. The object is cropped, centred on
-  white with a 0.15 border and resized to 518 px. Give it a mask (background removal, or a PNG's transparency with
-  `mask_is = background`).
+  white with a 0.15 border and resized to 518 px. Give it a mask (background removal, or a PNG's transparency; both with
+  `mask_is = object`).
 - **Hunyuan3D shape latent** (`Hunyuan3DShapeLatent`): 50 flow steps, CFG 5 by default; 4096 tokens x 64 channels.
 - **Hunyuan3D decode shape** (`Hunyuan3DDecodeShape`): the ShapeVAE field on a 256^3 grid (384 or 512 for detail),
   marching cubes at level 0 -> `Mesh`, plus vertex and face counts. Save it with **Save mesh** (GLB or OBJ).

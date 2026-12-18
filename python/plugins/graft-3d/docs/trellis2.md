@@ -30,19 +30,19 @@ misses it.
 |---|---|---|
 | Load TRELLIS.2 model | one checkpoint, any stage | `auto` precision: bf16 flows and fp16 decoder on a GPU, fp32 on a CPU |
 | Load DINOv3 encoder | the image conditioner folder | fp32 |
-| TRELLIS.2 encode image | DINOv3 tokens of the object, cropped to its mask and premultiplied | 512 px; `mask_is` object (or background, as Load image's transparency mask) |
+| TRELLIS.2 encode image | DINOv3 tokens of the object, cropped to its mask and premultiplied | 512 px; `mask_is` object, which fits a background-removal node and Load image's mask of a transparent PNG (background for an inverted mask) |
 | TRELLIS.2 sparse structure | 16^3 flow + decoder to 64^3 occupancy, pooled to the grid | 12 steps, CFG 7.5, rescale 0.7, interval 0.6-1.0, time warp 5, grid 32 |
 | TRELLIS.2 shape latent | 32 features per occupied cell | 12 steps, CFG 7.5, rescale 0.5, interval 0.6-1.0, warp 3 |
 | TRELLIS.2 texture latent | 32 PBR features per cell from the shape latent | 12 steps, CFG 1.0, interval 0.6-0.9, warp 3 |
 | TRELLIS.2 decode shape | shape decoder: O-Voxel on the 16x grid (cells, dual vertices, crossed edges, split weights) and its dual-grid surface | vertex and face counts as outputs |
 | TRELLIS.2 decode texture | texture decoder on the shape's subdivisions: base colour, metallic, roughness, alpha per cell; the surface with vertex colours | |
 | TRELLIS.2 upsample structure | 1024 / 1536 cascade: the shape decoder grows a 512 shape latent's cells, pooled to grid 64 (96) | max 49152 tokens (1536 steps down by 128, never below 1024) |
-| TRELLIS.2 textured mesh | the release's GLB export of an O-Voxel: clean-up (degenerate, duplicate, non-manifold faces, floaters), consistent outward winding, hole filling, quadric simplification, xatlas UV atlas, base colour + alpha and metallic-roughness textures baked from the cells | 500,000 faces, 2048 px textures, holes up to 0.03 perimeter, double-sided |
+| TRELLIS.2 textured mesh | the release's GLB export of an O-Voxel: clean-up (degenerate and duplicate faces, floaters), sheets taken apart where more than two faces share an edge, consistent outward winding, hole filling, quadric simplification, UV atlas (xatlas, or a box projection for a surface of many loose sheets), base colour + alpha and metallic-roughness textures baked from the cells | 500,000 faces, 2048 px textures, holes up to 0.03 perimeter, double-sided |
 | Clean up mesh | the same clean-up and simplification for any untextured mesh (vertex colours and attributes follow) | 200,000 faces |
 | Voxels to mesh, Render mesh preview, Save mesh | look at the structure or surface, save it as GLB / OBJ with a poster | |
 
-Template: **TRELLIS.2 photo to textured 3D model** (`assets/templates/trellis2-image-to-3d.graft`), which starts from an ordinary
-photo: BiRefNet cuts the object out, then the 512 pipeline to a textured GLB.
+Template: **TRELLIS.2 photo to textured 3D model** (`assets/templates/trellis2-image-to-3d.graft`), which starts from a picture
+of a boot (pick your own photo instead): BiRefNet cuts the object out, then the 512 pipeline to a textured GLB.
 
 Examples (in `python/plugins/graft-3d/examples/`, from a PNG with a transparent background): `trellis2-structure-512.graft`
 (structure and latents), `trellis2-decode-512.graft` (the whole 512 pipeline to the decoded, vertex-coloured surface),
@@ -58,14 +58,37 @@ the 1024 flow on the 1024 conditioning, texture latent with the 1024 flow, then 
   glTF; metallic and roughness as vertex attributes). TRELLIS.2 textured mesh gives the finished asset: base colour is an
   sRGB texture with alpha, metallic-roughness uses glTF's packing (G roughness, B metallic).
 - The export follows the release's default path (no remeshing): only simple holes (one boundary loop) are filled, with a
-  fan around the loop's centre; simplification collapses edges by quadric error in parallel rounds on the CPU or GPU,
-  keeping boundary edges. UV unwrapping (xatlas) always runs on the CPU and takes the most time at 500,000 faces; lower
-  the face target for a quicker, lighter asset.
+  fan around the loop's centre, and the rim of a loose scrap is left open. Simplification collapses edges by quadric error in
+  parallel rounds on the CPU or GPU and reaches the face target also on surfaces of many loose sheets.
+- A closed surface is unwrapped by xatlas, on the CPU and in a process of its own, so Stop works while it runs (2.5 s for 500,000 faces;
+  after a minute it is stopped and the next method takes over). A surface with more than one open edge per 100 faces is unwrapped by box
+  projection, in well under a second. That was so for the boot, the robot and the fox: the model looks right, but the atlas has
+  thousands of small charts, which makes it hard to paint on by hand, and folds that lie over each other share texels.
 - Sparse convolutions are a PyTorch gather (no FlexGEMM / spconv build needed); at 1024 the shape decoder works on a few
-  million cells, so it needs several GB of VRAM in fp16.<!-- N2: confirm after card run -->
+  million cells and is one of the steps that need the most memory.
 - One object per run (batch 1); background removal is a separate node (the prompt takes the object's mask).
-- Each stage takes its own seed; the sparse structure's noise equals the release's for the same seed, later stages draw
-  their own.
+- Each stage takes its own seed and draws its noise after the stages before it. With one seed for all stages, as in the template, the
+  noise comes in the release's order.
 - Sparse attention is PyTorch SDPA per object (no flash-attention or xformers needed); the 1024 shape stage can reach
-  about 50k tokens.<!-- N2: confirm after card run -->
+  about 50k tokens.
+- Fur is weak: the fox photo came out with the right pose and face, but its fur is many loose sheets, the feet are noisy, the tail end is
+  cut off and the colour is too red ([#159](https://github.com/afterlab/graft/issues/159)). [Pixal3D](pixal3d.md) gave a clearly
+  better fox. Solid objects come out well.
+- Sides the photo does not show are guessed: a tin robot got a ragged grey box on its back.
 - Watermark: the release applies none, so neither does Graft.
+
+## Measured
+
+On an RTX 4090 (24 GB), from the picture to the saved GLB with 500,000 faces and 2048 px textures. Memory is the peak of Graft's worker on
+the card.
+
+| Run | Time | Memory | With a 12 GB budget |
+|---|---|---|---|
+| the template (512), a boot | 11 s (15 s for the first run after Graft starts) | 12.5 GB | not run |
+| the template (512), a tin robot | 11 s | 12.2 GB | 15 s, 9.7 GB |
+| the 1024 cascade, the robot | 26 s | 16.6 GB | not run |
+| the 1024 cascade, the example picture | 46 s | 17.9 GB | 48 s, 9.6 GB |
+
+In the 1024 run with the 12 GB budget decode shape ran out of memory once; Graft moved the idle models off the card and tried again by
+itself. The budgets were set on the 24 GB card; a real 12 GB card was not tried. The GLB files pass the Khronos glTF validator with no
+errors, and the OBJ export with its textures was run too. The 1536 cascade was not run.
