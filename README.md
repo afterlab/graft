@@ -12,9 +12,9 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
-Graft makes images, video, music, speech and 3D models with AI on your own computer, all in one native app. There is no
-browser tab, no server to start and no Python to install: download it, let it set itself up, open a ready workflow and
-press Run. It is free and open source.
+Graft makes images, video, music, speech and 3D models with AI on your own computer, and repairs and enlarges the pictures
+and clips you already have, all in one native app. There is no browser tab, no server to start and no Python to install:
+download it, let it set itself up, open a ready workflow and press Run. It is free and open source.
 
 **119 ready workflows for 33 model families** come with it. Each is a graph of nodes you can open, change and make
 your own.
