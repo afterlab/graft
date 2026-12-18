@@ -22,6 +22,8 @@ Changes against the release:
 - Frames are padded to a multiple of 16 (edges replicated) and the result cropped back, instead of cropping the input.
 - The wavelet colour fix is written from its description (dilated 3 x 3 binomial blurs at radius 1 to 16; the output's
   high frequencies over the input's low ones). The release's file for it is not in the repository.
+- The VAE's convolutions run over bands of rows (the release's `conv_max_mem`, exact), its carried frames are copies, the
+  first chunk is one frame, and the networks are on the card one at a time.
 - Optional spatial tiling of the VAE (overlapping tiles, linear blends) and temporal batches of frames with cross-faded
   overlaps for long clips; both off for frames and clips within their limits.
 
