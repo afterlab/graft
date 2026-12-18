@@ -271,12 +271,14 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             draw_field(window);
             // Files show their name only and models their name without the extension, both cut from the
             // start so the end of the name stays visible, as the live card does.
-            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
+            let needs = row.needs.as_ref().filter(|_| matches!(kind, WidgetKind::Model { .. }));
+            let named = needs.is_none() && matches!(kind, WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
             let (shown, faint): (SharedString, bool) = match kind {
                 WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
                 WidgetKind::Pose { .. } => (super::controls::pose::summary(&value), false),
                 WidgetKind::Bbox { .. } | WidgetKind::Points { .. } => (super::controls::bbox::summary(kind, &value), false),
                 WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),
+                WidgetKind::Model { .. } if needs.is_some() => (needs.cloned().unwrap_or_default(), true),
                 WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
                 WidgetKind::Folder { usual } if value.is_empty() => (usual.clone(), true),
                 WidgetKind::Folder { .. } => (value.clone(), false),
@@ -285,7 +287,11 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             };
             let ink = if faint { theme::color(ColorRole::Faint) } else { value_ink };
             // The same chip as the live card: "missing" for a model that is not installed, else its architecture.
-            let note: Option<SharedString> = if row.unavailable { Some("missing".into()) } else { row.badge.clone() };
+            let note: Option<SharedString> = match (needs, row.unavailable) {
+                (Some(_), _) => None,
+                (None, true) => Some("missing".into()),
+                (None, false) => row.badge.clone(),
+            };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 // The value ends before the chip (and the chevron), never under it.
                 let end = pen.s(point(right - pad - tk::size(Size::IconSmall), y));

@@ -323,6 +323,8 @@ pub struct InputRow {
     pub missing: bool,
     /// A model input whose file is not installed: the trigger reads "not found" in muted ink.
     pub unavailable: bool,
+    /// What an open slot waits for ("needs Qwen3-VL-8B text encoder"), shown instead of its pattern.
+    pub needs: Option<SharedString>,
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
@@ -337,7 +339,7 @@ pub struct InputRow {
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None, empty: false, grown: false, picks: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None }
     }
 }
 
