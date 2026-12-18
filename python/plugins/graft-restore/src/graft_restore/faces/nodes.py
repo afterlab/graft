@@ -13,6 +13,23 @@ from graft_core.image.tensors import rgb_of
 
 from graft_restore.faces import align, network, yunet
 
+# Downloads for the face restoration models. The two networks are pickles released on GitHub (no Hugging Face copy is
+# pinned), so each file carries its URL; Graft reads them weights-only (kind face_restore). YuNet is the OpenCV Zoo's.
+g.declare_model(id="gfpgan-v1-4", title="GFPGAN v1.4 (face restoration)", kind="face_restore", required=False,
+                license={"name": "apache-2.0", "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE"},
+                files=[{"path": "GFPGANv1.4.pth", "size": 348632874, "sha256": "e2cd4703ab14f4d01fd1383a8a8b266f9a5833dacee8e6a79d3bf21a1b6be5ad",
+                        "url": "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.4/GFPGANv1.4.pth"}])
+g.declare_model(id="restoreformer-plus-plus", title="RestoreFormer++ (face restoration)", kind="face_restore", required=False,
+                license={"name": "apache-2.0", "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE"},
+                files=[{"path": "RestoreFormer++.ckpt", "size": 294028815, "sha256": "613fe52805f86bf8c2bffff08ae9f7a0b99f408be1bf221767af6183038be3a2",
+                        "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/releases/download/v1.0.0/RestoreFormer%2B%2B.ckpt"}])
+g.declare_model(id="yunet-2023mar", title="YuNet face detector (ONNX, OpenCV Zoo)", kind="annotator", required=True,
+                license={"name": "mit", "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE"},
+                huggingface={"repo": "opencv/face_detection_yunet", "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+                             "patterns": ["face_detection_yunet_2023mar.onnx"]},
+                files=[{"path": "face_detection_yunet_2023mar.onnx", "size": 232589,
+                        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"}])
+
 
 def _pick_center(faces: list[yunet.Face], h: int, w: int) -> list[yunet.Face]:
     """The face whose centre is nearest the image centre (the others are left as they are)."""

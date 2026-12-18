@@ -46,6 +46,32 @@ g.declare_model(id="dinov2-giant", title="DINOv2 ViT-g/14 image encoder (Hunyuan
                        {"path": "model.safetensors", "size": 4546005432, "sha256": "917d3c470db999d32a312f8542149be91c7cbac61ee8fb4b67ae3d82b79ce21f"}])
 
 
+# The paint folder sits in the release's repo under hunyuan3d-paintpbr-v2-1/; only the files the nodes read are fetched (not the
+# text and image encoder folders or the 2 GB fp32 copies), each from its own URL, installed in one folder of that name.
+_TENCENT_REPO, _TENCENT_REV, _PAINT = "tencent/Hunyuan3D-2.1", "0b94677654c57bb9a6b6845cd7b704ccf551d327", "hunyuan3d-paintpbr-v2-1"
+TENCENT_LICENSE = {
+    "name": "Tencent Hunyuan 3D 2.1 Community License",
+    "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+    "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products "
+            "pass 1 million monthly active users. You may not use the model or its output to improve any other AI model.",
+}
+g.declare_model(id=_PAINT, title="Hunyuan3D 2.1 paint (multi-view PBR UNet, VAE)", kind="mesh_model", arch=ARCH, folder=True, license=TENCENT_LICENSE,
+                huggingface={"repo": _TENCENT_REPO, "revision": _TENCENT_REV},
+                files=[{"path": _p, "size": _n, "sha256": _h, "url": f"https://huggingface.co/{_TENCENT_REPO}/resolve/{_TENCENT_REV}/{_PAINT}/{_p}"}
+                       for _p, _n, _h in (
+                           ("model_index.json", 617, "5b4d5d7cf32171ae93cbed10e2b775419cc2a7cd23c2c2442657c357f454801c"),
+                           ("scheduler/scheduler_config.json", 387, "9a6a7268e4d7c1bc5000450927070e338dc57a51f4530078627c88f5828e792d"),
+                           ("unet/config.json", 911, "ce0c6d379e3b1d3e1f79338de70c80a1e36f17a6372439a8249b6fb0dfa1b608"),
+                           ("unet/diffusion_pytorch_model.bin", 3925293863, "675a1b5cd0098b2002637c443946529c03c5cd54427f40245263350feb3dd5b8"),
+                           ("vae/config.json", 553, "424117cb534ce03497c41305ed868980123917b2b6abba4bbaa615e968772903"),
+                           ("vae/diffusion_pytorch_model.bin", 334707217, "1b4889b6b1d4ce7ae320a02dedaeff1780ad77d415ea0d744b476155c6377ddc"))])
+# The upscaler for the painted views (Upscale image with model); a release file with no published hash, computed on download.
+g.declare_model(id="realesrgan-x4plus", title="Real-ESRGAN x4plus (upscaler for the painted views)", kind="upscale",
+                license={"name": "bsd-3-clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"},
+                files=[{"path": "RealESRGAN_x4plus.pth", "size": 67040989, "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+                        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"}])
+
+
 def _part(h: g.ModelHandle, want: str, port: str) -> None:
     if h.descriptor.get("part") != want:
         raise g.UserError(f"{port} must be the {want} output of Load Hunyuan3D 2.1 paint, got {h.descriptor.get('part')!r}")
