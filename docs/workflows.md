@@ -50,7 +50,8 @@ and the Wan HuMo and MAGREF nodes take any number of parts, up to the node's max
 
 - **Add**: the "Add part" row (or "Add image", "Add value") at the end of the list. Click it for an empty part, or drop a
   wire on it to add and connect one. With the node selected, Alt+A or Graph > Add Part does the same. At the maximum
-  the row is gone.
+  the row is gone. A node with two lists (the views and masks of Pixal3D multi-view prompt) takes the part in the list
+  under the pointer, else in the first.
 - **Remove**: the x that shows on a part under the pointer, Remove in its menu, or Alt+Shift+A for the last one. The
   parts below move up with their wires and values. The node keeps the fewest it needs.
 - **Disconnect**: pulling a wire off leaves the part in its place, empty, so the numbers of the others stay.

@@ -145,39 +145,57 @@ impl CanvasView {
         })
     }
 
+    /// On a card with several lists, the one meant: of the row under the pointer, else of the field with the focus.
+    fn list_meant(&self, ix: u32, window: &Window, cx: &App) -> Option<String> {
+        let under = self.shared.bounds.get().and_then(|b| self.hover_at(self.pointer, b).row).filter(|s| s.node == ix && s.side == Side::Input);
+        let at = under.map(|s| s.index).or_else(|| self.widgets.focused_key(window, cx).filter(|k| k.0 == ix).map(|k| k.1))?;
+        let graph = self.shared.graph.borrow();
+        let row = graph.nodes.get(ix as usize)?.inputs.get(at as usize)?;
+        (row.port.edit != RowEdit::None).then(|| PortName::new(row.port.name.as_ref()).base().to_owned())
+    }
+
+    /// Whether row `s` belongs to `list` (any list when there is none).
+    fn in_list(&self, s: Socket, list: Option<&str>) -> bool {
+        let graph = self.shared.graph.borrow();
+        let port = graph.nodes.get(s.node as usize).and_then(|n| n.port(s.side, s.index as usize));
+        list.is_none_or(|l| port.is_some_and(|p| PortName::new(p.name.as_ref()).base() == l))
+    }
+
     /// Alt+A: another part at the end of the node's list.
     pub(super) fn add_part(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.list_target(window, cx) else {
             self.notice("Select a node that takes a list of parts");
             return cx.notify();
         };
-        match self.add_rows(ix).first() {
-            Some(s) => self.add_at(*s, window, cx),
+        let list = self.list_meant(ix, window, cx);
+        match self.add_rows(ix).into_iter().find(|s| self.in_list(*s, list.as_deref())) {
+            Some(s) => self.add_at(s, window, cx),
             None => {
-                let msg = self.no_more_parts(ix);
+                let msg = self.no_more_parts(ix, list.as_deref());
                 self.notice(msg);
                 cx.notify();
             }
         }
     }
 
-    /// Why node `ix` has no "+" row.
-    fn no_more_parts(&self, ix: u32) -> String {
+    /// Why node `ix` has no "+" row (for `list`).
+    fn no_more_parts(&self, ix: u32, list: Option<&str>) -> String {
         let Some(id) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| NodeId::new(n.id.as_ref())) else { return String::new() };
         let doc = self.editor.doc();
         let title = super::project::node_title(&self.editor, &doc, self.editor.scope(), id.as_str()).unwrap_or_default();
         let node = doc.node(self.editor.scope(), &id);
         let spec = node.and_then(|n| self.editor.instance_spec(&doc, n));
-        let full = node.zip(spec).and_then(|(n, s)| s.inputs.iter().find_map(|p| Parts::of(n, p)));
+        let full = node.zip(spec).and_then(|(n, s)| s.inputs.iter().filter(|p| list.is_none_or(|l| p.name.as_str() == l)).find_map(|p| Parts::of(n, p)));
         full.map_or_else(|| format!("{title} has no list of parts"), |p| p.full(&title))
     }
 
     /// Alt+Shift+A: the last part of the node's list goes.
     pub(super) fn remove_part(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let last = self.list_target(window, cx).and_then(|ix| {
-            let graph = self.shared.graph.borrow();
-            let at = graph.nodes[ix as usize].inputs.iter().rposition(|r| r.port.edit == RowEdit::Part { removable: true })?;
-            Some(Socket { node: ix, side: Side::Input, index: at as u16 })
+            let list = self.list_meant(ix, window, cx);
+            let rows = self.shared.graph.borrow().nodes[ix as usize].inputs.len() as u16;
+            let row = |index| Socket { node: ix, side: Side::Input, index };
+            (0..rows).rev().map(row).find(|s| self.row_edit(*s) == RowEdit::Part { removable: true } && self.in_list(*s, list.as_deref()))
         });
         match last {
             Some(s) => self.remove_at(s, window, cx),
