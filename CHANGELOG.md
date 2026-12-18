@@ -83,6 +83,7 @@ works out of the box.
 - Two models that loaded at the same moment could leave the worker broken: every run after that failed until it was restarted.
 - A step that runs out of graphics memory is tried again with the idle models moved off the card first. A step that uses no model of its
   own met the same full card again before.
+- On Windows, deleting a secret checks that it has left the Credential Manager, and says so if it has not.
 - A file of the wrong kind in a text encoder node fails with what the file is and which encoder the family needs.
 - A model that a plugin declares but Graft cannot accept is named in the log with the reason. It was left out without a word.
 - The setup without an NVIDIA card no longer lists CUDA packages on Linux: PyTorch is a 220 MB download there, not 2.7 GB.

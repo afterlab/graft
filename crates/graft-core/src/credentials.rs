@@ -82,10 +82,17 @@ impl CredentialStore {
 
     /// True when an entry existed and was removed.
     pub fn delete(&self, account: &str) -> Result<bool, CredentialError> {
-        match self.entry(account)?.delete_credential() {
+        let entry = self.entry(account)?;
+        let remove = || match entry.delete_credential() {
             Ok(()) => Ok(true),
             Err(KeyError::NoEntry) => Ok(false),
             Err(e) => Err(map(e)),
+        };
+        if cfg!(windows) {
+            // The Credential Manager is another process and can answer before the entry is gone.
+            delete_until_gone(remove, || Ok(self.get(account)?.is_none()))
+        } else {
+            remove()
         }
     }
 
@@ -106,10 +113,59 @@ impl CredentialStore {
     }
 }
 
+/// Deletes until a read finds nothing. A secret that stays is an error, never a quiet success.
+fn delete_until_gone(
+    mut remove: impl FnMut() -> Result<bool, CredentialError>,
+    mut gone: impl FnMut() -> Result<bool, CredentialError>,
+) -> Result<bool, CredentialError> {
+    let mut removed = false;
+    for attempt in 0..10u64 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20 * attempt));
+        }
+        removed |= remove()?;
+        if gone()? {
+            return Ok(removed);
+        }
+    }
+    Err(CredentialError::Backend(
+        "the entry is still there after it was deleted; remove it in the Credential Manager".into(),
+    ))
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, CredentialError> + Send + 'static,
 ) -> Result<T, CredentialError> {
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|e| CredentialError::Backend(e.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_that_lingers_is_deleted_again() {
+        let mut reads = 0;
+        let removed = delete_until_gone(
+            || Ok(true),
+            || {
+                reads += 1;
+                Ok(reads == 3)
+            },
+        );
+        assert!(removed.unwrap());
+        assert_eq!(reads, 3);
+    }
+
+    #[test]
+    fn nothing_to_delete_is_not_an_error() {
+        assert!(!delete_until_gone(|| Ok(false), || Ok(true)).unwrap());
+    }
+
+    #[test]
+    fn a_secret_that_stays_is_an_error() {
+        assert!(delete_until_gone(|| Ok(true), || Ok(false)).is_err());
+    }
 }
