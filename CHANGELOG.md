@@ -5,38 +5,74 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0-alpha.7] - 2026-12-15
+## [0.1.0-alpha.7] - Unreleased
 
-The 3D and Restoration release: image to 3D mesh models with a mesh viewer, and one-step image and video upscaling,
-streaming video super-resolution and face restoration.
+The 3D and Restoration release: a photo becomes a textured 3D model you can turn in the window, and pictures, clips and faces
+are restored and enlarged. A workflow now names the model it needs and offers the download on the node, every size comes out as
+you asked for it, and an AI agent can build a workflow from the tool descriptions alone. [Models](docs/models.md) lists what
+works out of the box.
+
+### Known limits
+
+<!-- N2: confirm after card run -->
+- **Hunyuan3D 2.1** has a licence with limits: it does not cover the EU, the UK and South Korea, needs Tencent's permission when
+  your products have more than 1 million monthly users, and forbids using its output to improve other AI models. See
+  [Models](docs/models.md#3d).
+- **3D models** take one object per run. Hunyuan3D's mesh is not simplified by itself (Clean up mesh does that), and unwrapping a
+  mesh of 500,000 faces for its texture runs on the CPU and takes the most time.
+- **Video upscaling** with SeedVR2 and RelayVSR holds the whole clip in memory, so keep long or very large clips to a range.
+- **Exact sizes:** Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. Ask them for a size the
+  model can make.
+- **Compressed meshes** (Draco, meshopt) do not open in the mesh viewer; it says which compression the file uses.
+- **Windows** was tested by the automated tests only for this release; nobody has looked at the mesh viewer there yet.
 
 ### Added
 
-- **3D.** Hunyuan3D 2.1 (shape generation and multi-view PBR texture painting), TRELLIS.2 (the full cascade up to 1024,
-  with a game-ready GLB export: cleaned, simplified, UV-unwrapped and baked without CUDA mesh libraries) and Pixal3D
-  (pixel-aligned image to 3D, single and multi-view). A mesh value, GLB and OBJ export, a rendered preview, voxel to mesh
-  and mesh clean-up nodes come with them, and the app opens GLB, glTF and OBJ outputs in a 3D mesh viewer.
-- **Restoration.** SeedVR2 one-step image and video upscaling, RelayVSR 4x and 2x streaming video super-resolution (with
-  a template), and Restore faces with GFPGAN v1.4 and RestoreFormer++. Video clean-up nodes: deinterlace, deflicker,
-  temporal denoise, stabilise, detect and crop black bars, and perspective and keystone correction.
-- **Model files.** Merge checkpoints and bake LoRAs into a new checkpoint file (with an example); SD 1.x T2I-Adapter
-  pickles load from a `t2i_adapter` folder (read weights-only, never executed).
-- **Interface.** Preferences > Models holds the model folders. A text encoder node lists only the files its family takes,
-  and when a template's encoder is missing it says which one it needs and offers it for download.
-- Each family comes with an example workflow and a family page in `docs/families`.
+- **3D from a picture.** TRELLIS.2 (512, and the cascade to 1024), Pixal3D (one picture, or several views of the object) and
+  Hunyuan3D 2.1 (the shape, then its textures painted from six views). Each has a template that starts from an ordinary photo:
+  BiRefNet cuts the object out first.
+- **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh cleans a surface, closes small holes,
+  simplifies it, unwraps it and bakes its colour, metal and roughness textures; Clean up mesh does the first steps for any mesh
+  without textures. Render mesh preview draws a still or a turntable. No CUDA mesh library has to be installed.
+- **3D in the window.** Outputs opens GLB, glTF and OBJ: drag to turn, right-drag to move, scroll to zoom. The panel's filter has a
+  3D entry, the poster is the thumbnail, and deleting a mesh takes its poster, material and textures along. A mesh of 1.1 million
+  triangles turns at about 30 pictures per second.
+- **Upscaling and restoration.** SeedVR2 (3B, 7B and 7B sharp) restores and enlarges pictures and clips in one step. RelayVSR enlarges
+  clips 4x or 2x and keeps their sound. Restore faces finds every face in a picture and repairs it with GFPGAN v1.4 or
+  RestoreFormer++. Templates: SeedVR2 restore and upscale a picture, RelayVSR video upscale, Face restoration of a photo.
+- **Clean up old footage.** Deinterlace, Denoise (video), Deflicker, Stabilize and Detect crop bars work on any clip without a model.
+  Perspective correct flattens a photographed page from its four corners, and Keystone straightens a leaning building. Two examples
+  show them.
+- **Merge and bake.** Merge checkpoints (weighted or add-difference, two files of one family) and Bake LoRAs into checkpoint write a
+  new checkpoint file, also as fp8. It is in the model pickers as soon as the run ends, with no folder to add. An example shows both
+  with SDXL.
+- **Models offered where they are missing.** A node without its file says what it needs in its own field, such as "needs Qwen3-VL-8B
+  text encoder", and its list and the Models panel offer the download with size and licence. An empty slot fills itself when a
+  fitting file arrives. 44 models can be downloaded this way, among them every file of the 3D and restoration models.
+- **Separate plugins.** Two new ones live in their own repositories: [graft-heic](https://github.com/afterlab/graft-heic) loads HEIC
+  photos, and [graft-diarize](https://github.com/afterlab/graft-diarize) finds out who speaks when and names the speakers in subtitles
+  ([Plugins](docs/plugins.md#separate-plugins)).
+- **Help for every node.** The nodes that had no help page (F1) have one, the video, sound and 3D nodes among them.
+- Each family comes with a template, an example workflow and a family page in `docs/families`.
 
 ### Changed
 
-- MCP: `edit_graph` is easier to learn (one name for the node type everywhere), and size inputs take `WxH`.
-- Regional prompts (area, percent and mask conditioning) share one picture on SD 1.x, SDXL, FLUX.1 and Z-Image: each
-  region's part of the picture reads its own prompt in attention instead of being pasted back afterwards.
-- Fast LLM decode on a card is a CUDA graph of the decode step and gives the same text as without it.
+- **Exact sizes.** A width and height the model cannot make directly is drawn at the next size it can and cropped back, so 1920x1080
+  gives 1920x1080. It works for a size preset, for separate width and height, in the app, with `--input` and `--set`, and for
+  agents. The FLUX.1 templates offer 1920x1080 and 1080x1920, and a list of presets shows only the sizes the model is made for.
+- **Text encoder lists** show only the files that fit the model family.
+- **Agents (MCP).** `edit_graph` explains its terms and has nine examples that work as they stand, `describe_node` returns a ready
+  `add_node` operation and lists the inputs it still needs, and `get_outputs` says what comes back. A node type is called `type`
+  everywhere (`ty` is still read). A size input takes any `"WxH"` the model supports. The whole tool list is a third shorter.
+- Alt+A and Alt+Shift+A on a node with two lists mean the list under the pointer.
 
 ### Fixed
 
-- Staged weight copies wait for the current stream, so a block is never read before it has arrived.
-- umT5 scaled-fp8 linears run dequantised, and OpenCLIP text-encoder LoRAs (te2) bake into checkpoints.
-- The CPU PyTorch setup plan no longer includes CUDA wheels on Linux.
+- A file of the wrong kind in a text encoder node fails with what the file is and which encoder the family needs.
+- A model that a plugin declares but Graft cannot accept is named in the log with the reason. It was left out without a word.
+- The setup without an NVIDIA card no longer lists CUDA packages on Linux: PyTorch is a 220 MB download there, not 2.7 GB.
+- SDXL and SD 1.5 checkpoints with scaled fp8 weights load.
+- A command such as `graft validate` leaves no temporary model index files behind.
 
 ## [0.1.0-alpha.6] - 2026-12-18
 
@@ -619,7 +655,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.7...HEAD
+[0.1.0-alpha.7]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...v0.1.0-alpha.6
 [0.1.0-alpha.5.1]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5...v0.1.0-alpha.5.1
 [0.1.0-alpha.5]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
