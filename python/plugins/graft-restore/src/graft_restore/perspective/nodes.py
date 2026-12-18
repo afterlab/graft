@@ -44,8 +44,10 @@ def _rectify(ctx: g.Context, img: torch.Tensor, quad: list[tuple[float, float]],
     keywords=["perspective", "homography", "four point", "rectify", "flatten", "document", "deskew", "warp"],
     description="Flatten a tilted rectangle (a document, a screen, a building face) to a straight-on view. Give its four corners as "
                 "fractions of the image (0,0 is the top-left of the picture, 1,1 the bottom-right), clockwise from the top-left corner. "
-                "The result is the rectangle only. With `auto` size the output keeps the pixel scale of the longer opposite edges; "
-                "custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0).",
+                "The result is the rectangle only. With `auto` size the width is the longer of the top and bottom edges and the height "
+                "follows from the true shape of the rectangle, which the four corners reveal when the picture was taken by an ordinary "
+                "camera (a page photographed at an angle comes out with the page's own proportions); where they do not, the longer "
+                "of the left and right edges. custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0).",
     inputs=[
         In("image", "Image"),
         In("tl_x", "Float", label="Top-left X", default=0.1, min=-1.0, max=2.0, step=0.001),
@@ -72,6 +74,11 @@ def perspective_correct(ctx: g.Context, *, image, tl_x, tl_y, tr_x, tr_y, br_x, 
         top, bottom = math.dist(quad[0], quad[1]), math.dist(quad[3], quad[2])
         left, right = math.dist(quad[0], quad[3]), math.dist(quad[1], quad[2])
         out_w, out_h = max(1, round(max(top, bottom))), max(1, round(max(left, right)))
+        # The edges alone cannot tell a page seen at an angle from a wide one; the corners can (camera with square pixels, centred).
+        aspect = hg.aspect_ratio(quad, w, h)
+        if aspect is not None and (out_w / out_h) / 3.0 <= aspect <= (out_w / out_h) * 3.0:
+            out_h = max(1, round(out_w / aspect))
+            ctx.log.info("the corners say the rectangle is %.3f times as wide as high; result %dx%d", aspect, out_w, out_h)
     else:
         out_w, out_h = int(width), int(height)
     return _rectify(ctx, img, quad, out_w, out_h, method)
