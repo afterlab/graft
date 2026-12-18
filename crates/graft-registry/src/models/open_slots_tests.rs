@@ -812,10 +812,12 @@ fn graphs() -> Vec<(String, GraphDoc)> {
     for dir in [
         "examples",
         "assets/templates",
+        "python/plugins/graft-3d/examples",
         "python/plugins/graft-control/examples",
         "python/plugins/graft-hunyuan-video/examples",
         "python/plugins/graft-ltx/examples",
         "python/plugins/graft-media/examples",
+        "python/plugins/graft-restore/examples",
     ] {
         for file in std::fs::read_dir(repo().join(dir)).expect("a folder") {
             let path = file.expect("an entry").path();
@@ -927,6 +929,44 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     ]
 }
 
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
+/// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
+fn mesh_and_face_files() -> Vec<ModelEntry> {
+    let files = [
+        "mesh_model trellis2 - z/mesh_models/ss_flow_img_dit_1_3B_64_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/ss_dec_conv3d_16l8_fp16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/shape_dec_next_dc_f16c32_fp16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/tex_dec_next_dc_f16c32_fp16.safetensors",
+        "mesh_model pixal3d - z/mesh_models/pixal3d_bf16.safetensors",
+        "mesh_model pixal3d - z/mesh_models/pixal3d_multiview_bf16.safetensors",
+        "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
+        "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
+        "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+        "vae seedvr2 - z/vae/ema_vae_fp16.safetensors",
+        "face_restore - - z/facerestore_models/GFPGANv1.4.pth",
+        "face_restore - - z/facerestore_models/RestoreFormer++.ckpt",
+        "annotator - - z/annotators/face_detection_yunet_2023mar.onnx",
+        "upscale - - z/upscale_models/RealESRGAN_x4plus.pth",
+        "matting birefnet - z/matting/BiRefNet.safetensors",
+    ];
+    let folders = [
+        "image_encoder dinov3 - z/image_encoders/dinov3-vitl16",
+        "image_encoder dinov2 - z/image_encoders/dinov2-giant",
+        "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
+    ];
+    let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
+    for line in folders {
+        let mut e = given(line);
+        e.format = FileFormat::Folder;
+        all.push(e);
+    }
+    all
+}
+
 /// Every file there is at once.
 fn everything(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let mut models = vaes_and_encoders(rules);
@@ -934,6 +974,7 @@ fn everything(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     models.extend(video_files(rules));
     models.extend(audio_files());
     models.extend(restoration_files(rules));
+    models.extend(mesh_and_face_files());
     models
 }
 

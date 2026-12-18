@@ -1,0 +1,185 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e437-4225-794c-931a-39a4e005e8aa",
+  "meta": {
+    "title": "Face restoration of a photo",
+    "description": "Finds every face in a photo with the YuNet detector, restores each with GFPGAN v1.4 (or RestoreFormer++ from the model picker) in a single pass, and pastes it back with a feathered edge. The shipped photo is soft and blocky on purpose. Fidelity keeps that much of the original face.",
+    "tags": [
+      "restore",
+      "face_restore"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker-degraded.jpg"
+          }
+        }
+      }
+    },
+    "n_restore": {
+      "type": "graft.restore@1.0/RestoreFaces",
+      "title": "Restore faces",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "value": {
+            "name": "*gfpgan*",
+            "kind": "face_restore"
+          }
+        },
+        "face_detector": {
+          "value": {
+            "name": "*yunet*",
+            "kind": "annotator"
+          }
+        },
+        "fidelity": {
+          "value": 0
+        },
+        "upscale": {
+          "value": 1
+        },
+        "only_center_face": {
+          "value": false
+        },
+        "paste_blend": {
+          "value": 1
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save photo",
+      "inputs": {
+        "images": {
+          "from": "n_restore:image"
+        },
+        "filename_prefix": {
+          "value": "face-restore"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<face_restore>",
+        "label": "Face model (GFPGAN or RestoreFormer++)",
+        "group": "Models",
+        "bind": [
+          "n_restore:model"
+        ],
+        "widget": {
+          "model": {
+            "kind": "face_restore",
+            "arch": null
+          }
+        }
+      },
+      {
+        "name": "fidelity",
+        "type": "Float",
+        "label": "Keep of the original",
+        "group": "Restore",
+        "bind": [
+          "n_restore:fidelity"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "upscale",
+        "type": "Float",
+        "label": "Upscale",
+        "group": "Restore",
+        "bind": [
+          "n_restore:upscale"
+        ],
+        "default": 1,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 4,
+          "step": 0.25
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_restore:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_restore": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
