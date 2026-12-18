@@ -83,8 +83,14 @@ class ModelManager:
     # -- bookkeeping --
 
     def begin_task(self, mode: str, *, escalate: bool = False) -> None:
-        """The memory mode of the task about to run (`auto | gpu | model_offload | sequential_offload`)."""
+        """The memory mode of the task about to run (`auto | gpu | model_offload | sequential_offload`). Its retry after an
+        out-of-memory failure (`escalate`) starts without idle models on the accelerator: a task that uses no model itself
+        would otherwise meet the same full card again."""
         self._mode, self._escalate = (mode if mode in modes.MODES else "auto"), escalate
+        if escalate:
+            with self._lock:
+                self._recover()
+            self._notify()
 
     def end_task(self) -> None:
         """After every task: pinned host blocks group offloading left in torch's host cache go back to the
