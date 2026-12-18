@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 19;
+pub(crate) const DETECT_VERSION: u32 = 20;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -155,6 +155,14 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     d.subtype = Some("eva02_clip".into());
                     return d;
                 }
+                // Hunyuan3D 2.1's shape model is released as a pickled checkpoint, read weights-only by the 3D pack.
+                ("mesh_model", Some("hunyuan3d")) => {
+                    return Detected::new(
+                        "mesh_model",
+                        "pickle in mesh_models named as the Hunyuan3D 2.1 shape release (never parsed here; read weights-only)",
+                    )
+                    .arch("hunyuan3d");
+                }
                 // InstantID's adapter is released as a pickle only (`ip-adapter.bin`), read weights-only by the control plugin.
                 ("identity_adapter", _) if hint.name.as_deref().is_some_and(is_instantid) => {
                     let mut d = Detected::new(
@@ -166,7 +174,7 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     return d;
                 }
                 _ => d.unsupported(
-                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Demucs v4 release in stems nor an MMAudio flow transformer in mmaudio (never parsed)",
+                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Hunyuan3D 2.1 checkpoint in mesh_models, a Demucs v4 release in stems nor an MMAudio flow transformer in mmaudio (never parsed)",
                 ),
             }
         }
@@ -668,6 +676,35 @@ mod pickle_tests {
                 d.arch.is_none() && (d.kind.as_str() != "mmaudio" || d.unsupported.is_some()),
                 "{path}: {d:?}"
             );
+        }
+    }
+
+    /// The Hunyuan3D 2.1 shape release as its repo names it, renamed, and loose in the folder; its separate
+    /// autoencoder and other pickles there stay unsupported, and so does the release in another folder.
+    #[test]
+    fn the_hunyuan3d_checkpoint_in_mesh_models_is_a_shape_model() {
+        for path in [
+            "mesh_models/hunyuan3d-dit-v2-1/model.fp16.ckpt",
+            "mesh_models/model.fp16.ckpt",
+            "mesh_models/Hunyuan_3D_v2.1.ckpt",
+            "3d/mesh_models/hunyuan3d-2.1.ckpt",
+        ] {
+            let d = entry(path).detected;
+            assert_eq!(d.kind.as_str(), "mesh_model", "{path}");
+            assert_eq!(
+                d.arch.as_ref().map(|a| a.as_str()),
+                Some("hunyuan3d"),
+                "{path}"
+            );
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        for path in [
+            "mesh_models/hunyuan3d-vae-v2-1/model.fp16.ckpt",
+            "mesh_models/other.ckpt",
+            "mesh_models/hunyuan3d-2.1.pt",
+            "checkpoints/hunyuan3d-dit-v2-1/model.fp16.ckpt",
+        ] {
+            assert!(entry(path).detected.unsupported.is_some(), "{path}");
         }
     }
 

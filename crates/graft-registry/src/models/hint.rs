@@ -93,7 +93,10 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
         "tts" => ("tts", None),
         "restoration_models" => ("restoration", None),
         "frame_interpolation" => ("frame_interp", None),
-        "mesh_models" => ("mesh_model", None),
+        "mesh_models" => (
+            "mesh_model",
+            hunyuan3d_release(relative).then_some("hunyuan3d"),
+        ),
         "segmenters" => ("segmenter", None),
         "matting" => ("matting", None),
         "captioners" => ("captioner", None),
@@ -116,6 +119,21 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
         subtype: subtype.map(str::to_owned),
         name: None,
     })
+}
+
+/// The pickled Hunyuan3D 2.1 shape release: a `.ckpt` whose name or folder says Hunyuan3D
+/// (`hunyuan3d-dit-v2-1/model.fp16.ckpt`), or that still has the release's bare file name. The release's separate
+/// autoencoder (`hunyuan3d-vae-v2-1/`) is not a shape model.
+fn hunyuan3d_release(relative: &Path) -> bool {
+    let path = relative.to_string_lossy().to_ascii_lowercase();
+    let Some(stem) = path.strip_suffix(".ckpt") else {
+        return false;
+    };
+    let says = |part: &str| part.replace(['-', '_', ' ', '.'], "").contains("hunyuan3d");
+    let file = stem.rsplit(['/', '\\']).next().unwrap_or(stem);
+    let mut parts = stem.split(['/', '\\']);
+    !parts.clone().any(|p| says(p) && p.contains("vae"))
+        && (parts.any(says) || file == "model" || file == "model.fp16")
 }
 
 /// Annotator files that are never parsed take their subtype from their name: ONNX pose models

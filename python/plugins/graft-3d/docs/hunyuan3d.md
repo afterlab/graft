@@ -11,9 +11,10 @@ metallic-roughness) painted from the same image.
 | `hunyuan_3d_v2.1.safetensors` (declared download `hunyuan3d-2.1-shape`) | 7.37 GB | DiT, ShapeVAE and DINOv2 conditioner in one file (fp16) |
 | the release's `hunyuan3d-dit-v2-1/model.fp16.ckpt` | 7.37 GB | same tensors, pickled; read with torch's weights-only loader |
 
-Put the file in any model folder (`mesh_models/` is the usual one); it is detected as kind `mesh_model`, architecture
-`hunyuan3d`. Licence: Tencent Hunyuan 3D 2.1 Community License (not for use in the EU, the UK or South Korea; see the
-licence). The upstream pipeline adds no watermark and neither does Graft.
+Put the file in `mesh_models/` of a model folder; it is detected as kind `mesh_model`, architecture `hunyuan3d`. The
+safetensors file is known in any model folder by its tensors, the `.ckpt` only in `mesh_models/`, by its name or its
+folder's (it is never opened to find out). Licence: Tencent Hunyuan 3D 2.1 Community License (not for use in the EU, the
+UK or South Korea; see the licence). The upstream pipeline adds no watermark and neither does Graft.
 
 ## Nodes
 
