@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 18;
+pub(crate) const DETECT_VERSION: u32 = 19;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -32,6 +32,16 @@ pub(super) fn find<'a>(
     prefixes
         .iter()
         .find_map(|p| h.tensor(&format!("{p}{name}")).map(|t| (*p, t)))
+}
+
+/// Whether `a`'s architecture is a child of `b`'s (`wan22.relayvsr` of `wan22`).
+fn is_child(a: &Detected, b: &Detected) -> bool {
+    let (Some(a), Some(b)) = (&a.arch, &b.arch) else {
+        return false;
+    };
+    a.as_str()
+        .strip_prefix(b.as_str())
+        .is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// Detection for a file whose header was read, or for formats that are never parsed.
@@ -70,11 +80,14 @@ pub(crate) fn detect_with(
                 .collect();
             let mut found = found.into_iter();
             match found.next() {
-                // The first rule names the file; rules of other kinds that match too are its other roles (a
-                // checkpoint that holds its autoencoder), one per kind.
+                // The first rule names the file, unless a later one knows it as a child architecture (RelayVSR's
+                // model has every tensor of the Wan 2.2 5B one it is made from); rules of other kinds that match
+                // too are its other roles (a checkpoint that holds its autoencoder), one per kind.
                 Some(mut d) => {
                     for o in found {
-                        if o.kind != d.kind && !d.also.iter().any(|a| a.kind == o.kind) {
+                        if o.kind == d.kind && is_child(&o, &d) {
+                            d = Detected { also: d.also, ..o };
+                        } else if o.kind != d.kind && !d.also.iter().any(|a| a.kind == o.kind) {
                             d.also.push(o);
                         }
                     }

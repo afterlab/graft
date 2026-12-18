@@ -26,6 +26,7 @@ fn plugin_rules() -> Vec<PluginModelRule> {
         "graft-hunyuan-video",
         "graft-ltx",
         "graft-media",
+        "graft-restore",
     ] {
         let file = repo().join(format!("python/plugins/{plugin}/graft-plugin.json"));
         let text = std::fs::read_to_string(file).expect("a manifest");
@@ -871,12 +872,68 @@ fn audio_files() -> Vec<ModelEntry> {
     all
 }
 
+/// RelayVSR (alpha.7), from the headers of the released int8 files: a Wan 2.2 5B layout with a low-quality
+/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder.
+fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
+    let model = |name: &str, low: u64| {
+        let keys: Keys = &[
+            ("blocks.0.cross_attn.k.weight", &[3072, 3072]),
+            ("blocks.0.cross_attn.k.weight_scale", &[3072, 1]),
+            ("blocks.0.cross_attn.norm_k.weight", &[3072]),
+            ("blocks.0.ffn.0.weight", &[14336, 3072]),
+            ("blocks.0.modulation", &[1, 6, 3072]),
+            ("blocks.0.self_attn.q.weight", &[3072, 3072]),
+            ("blocks.29.self_attn.q.weight", &[3072, 3072]),
+            ("head.head.weight", &[192, 3072]),
+            ("head.modulation", &[1, 2, 3072]),
+            ("lq_proj_in.conv1.weight", &[768, low, 1, 1]),
+            ("lq_proj_in.linear.weight", &[3072, 3072]),
+            ("patch_embedding.weight", &[3072, 48, 1, 2, 2]),
+            ("positive_conditioning", &[512, 4096]),
+            ("text_embedding.0.weight", &[3072, 4096]),
+            ("time_embedding.0.weight", &[3072, 256]),
+            ("time_projection.1.weight", &[18432, 3072]),
+        ];
+        scanned(rules, name, keys)
+    };
+    let decoder: Keys = &[
+        (
+            "backbone.blocks.0.attention.condition_key.weight",
+            &[128, 512],
+        ),
+        ("condition_encoder.projection.weight", &[512, 48, 1, 1]),
+        ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
+        ("residual_projection.weight", &[768, 1024]),
+    ];
+    vec![
+        model(
+            "z/diffusion_models/relayvsr_x4_int8_convrot.safetensors",
+            768,
+        ),
+        model(
+            "a/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+            192,
+        ),
+        scanned(
+            rules,
+            "z/vae/relayvsr_flash_vae_x4_fp32.safetensors",
+            decoder,
+        ),
+        scanned(
+            rules,
+            "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+            decoder,
+        ),
+    ]
+}
+
 /// Every file there is at once.
 fn everything(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let mut models = vaes_and_encoders(rules);
     models.extend(others(rules));
     models.extend(video_files(rules));
     models.extend(audio_files());
+    models.extend(restoration_files(rules));
     models
 }
 
