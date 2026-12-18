@@ -15,7 +15,7 @@ sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-
 import torch
 from PIL import Image
 
-from graft_3d.bake import UVMaps, box_unwrap, fill_surface, uv_maps, uv_unwrap
+from graft_3d.bake import UVMaps, back_project, box_unwrap, fill_surface, orbit_cameras, render_views, uv_maps, uv_unwrap
 from graft_3d.hunyuan3d.config import Conventions
 from graft_3d.hunyuan3d.dit import Attention
 from graft_3d.hunyuan3d.paint.bake import bake
@@ -194,17 +194,36 @@ class Hunyuan3D(unittest.TestCase):
         self.assertEqual(voxel_indices(points, mask, 2, 8)[0].tolist(), [[11] * 3, [0] * 3, [0] * 3, [0] * 3])
 
     def test_unseen_texels_take_the_colour_of_the_surface_around_them(self):
-        # Texels lie in the atlas in a random order, so only their places in space tell which colour fits.
+        # Texels lie in the atlas in a random order, so only their places in space tell which colour fits. A black plate that
+        # faces the other way lies right behind.
         torch.manual_seed(0)
         position = torch.rand(64 * 64, 3)
         position[:, 2] = 0
-        color = (position[:, :1] > 0.5).float().expand(-1, 3)
+        behind = torch.rand(64 * 64) > 0.5
+        position[behind, 2] = -0.001
+        color = (0.2 + 0.8 * (position[:, :1] > 0.5).float() * ~behind[:, None]).expand(-1, 3)
         seen = torch.rand(64 * 64) > 0.4
-        maps = UVMaps(torch.ones(64, 64, dtype=torch.bool), torch.zeros(64, 64, dtype=torch.long), position.view(64, 64, 3), torch.zeros(64, 64, 3))
-        filled = fill_surface((color * seen[:, None]).view(64, 64, 3), seen.view(64, 64), maps).view(-1, 3)
+        normal = torch.tensor([0.0, 0.0, 1.0]) * (1.0 - 2.0 * behind[:, None])
+        maps = UVMaps(torch.ones(64, 64, dtype=torch.bool), torch.zeros(64, 64, dtype=torch.long), position.view(64, 64, 3), normal.view(64, 64, 3))
+        filled = fill_surface((color * seen[:, None]).view(64, 64, 3), seen.view(64, 64), maps, cells=32).view(-1, 3)
         self.assertTrue(torch.equal(filled[seen], color[seen]))
         inner = ~seen & ((position[:, 0] - 0.5).abs() > 0.1)
         self.assertLess(float((filled[inner] - color[inner]).abs().max()), 0.01)
+
+    def test_an_occluder_leaves_no_outline_on_what_is_behind_it(self):
+        # A small red plate in front of a large grey one; the picture is soft along the red plate's edge, as a painted one is.
+        big, small = torch.tensor([[-1.0, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]]), torch.tensor([[-0.3, -0.3, 0.5], [0.3, -0.3, 0.5], [0.3, 0.3, 0.5], [-0.3, 0.3, 0.5]])
+        vertices, faces = torch.cat([big, small]), torch.tensor([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+        uvs = torch.cat([big[:, :2] * 0.24 + 0.25, small[:, :2] * 0.24 + 0.75])
+        maps = uv_maps(vertices, faces, uvs, None, 256)
+        camera = orbit_cameras([(0.0, 0.0)], radius=3.0, ortho_half_height=1.0)
+        red = render_views(vertices, faces, camera, 128).tri_id[0] >= 2
+        soft = torch.nn.functional.avg_pool2d(red.float()[None, None], 3, stride=1, padding=1)[0, 0, :, :, None]
+        picture = (soft * torch.tensor([1.0, 0, 0]) + (1 - soft) * 0.5)[None]
+        texture, weight = back_project(picture, camera, vertices, faces, maps, edge=2)
+        plate = (weight > 0) & (maps.tri_id < 2)
+        self.assertGreater(int(plate.sum()), 10000)
+        self.assertTrue(torch.allclose(texture[plate], torch.full((3,), 0.5), atol=1e-3))
 
     def test_a_bake_keeps_the_colours_of_the_views(self):
         vertices, faces = blocks(8)

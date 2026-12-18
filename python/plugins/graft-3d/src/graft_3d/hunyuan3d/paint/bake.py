@@ -54,7 +54,8 @@ def bake(mesh: Mesh, views: PaintViews, albedo: torch.Tensor, mr: torch.Tensor |
         a = alpha
         if imgs.shape[1:3] != alpha.shape[1:]:
             a = torch.nn.functional.interpolate(alpha.unsqueeze(1), size=imgs.shape[1:3], mode="nearest")[:, 0]
-        tex, weight = back_project(imgs, cams, v, f, maps, view_weights=weights, alpha=a, cos_power=cos_power)
+        tex, weight = back_project(imgs, cams, v, f, maps, view_weights=weights, alpha=a, cos_power=cos_power,
+                                   edge=max(1, imgs.shape[1] // views.size))
         seen = weight > 0
         coverage = float(seen.sum()) / max(1, int(maps.mask.sum()))
         padded, grown = pad_seams(fill_surface(tex, seen, maps), maps.mask, pixels=max(2, size // 256))

@@ -78,13 +78,16 @@ def back_project(
     cos_power: float = 4.0,
     min_cos: float = 0.05,
     depth_tol: float | None = None,
+    edge: int = 0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Bake view images back into a texture.
 
     Each covered texel is projected into every view; it takes a view's colour when it is the visible surface there
     (its depth matches the view's depth buffer within ``depth_tol``, default 0.5 % of the mesh's bounding-box
     diagonal) and faces the camera. Views are blended with weight ``cos(normal, to-camera) ** cos_power`` times
-    ``view_weights``; ``alpha`` [N, H, W] (e.g. a generated image's foreground mask) scales the weight per pixel.
+    ``view_weights``; ``alpha`` [N, H, W] (e.g. a generated image's foreground mask) scales the weight per pixel. Within
+    ``edge`` pixels of something nearer a view does not count: its picture mixes both there, and would print the outline of an
+    arm on the body behind it.
 
     Args:
         images: [N, H, W, C] one image per camera.
@@ -109,6 +112,9 @@ def back_project(
         tri_id, bary, _ = rasterize(cam.clip(vertices), faces, height, width)
         vis_depth = interpolate(cam.view_depth(vertices).unsqueeze(1), faces, tri_id, bary)[..., 0]
         vis_depth = torch.where(tri_id >= 0, vis_depth, torch.full_like(vis_depth, float("inf")))
+
+        if edge > 0:
+            vis_depth = -F.max_pool2d(-vis_depth[None, None], 2 * edge + 1, stride=1, padding=edge)[0, 0]
 
         clip = cam.clip(pos)
         ndc = clip[:, :2] / clip[:, 3:4]
@@ -138,36 +144,47 @@ def back_project(
     return texture.view(*size, channels), weight_map.view(*size)
 
 
-def fill_surface(texture: torch.Tensor, seen: torch.Tensor, maps: UVMaps, *, cells: int = 128) -> torch.Tensor:
+def fill_surface(texture: torch.Tensor, seen: torch.Tensor, maps: UVMaps, *, cells: int = 128, lag: int = 1) -> torch.Tensor:
     """Colour the covered texels no view saw from the seen surface around them in space.
 
     Neighbours in the atlas belong to unrelated charts, so a hole is not filled from there: the seen colours are averaged on
-    grids of ``cells``^3, (cells/2)^3, ... over the mesh's bounds and a texel takes the finest one that has any near it.
+    grids of ``cells``^3, (cells/2)^3, ... over the mesh's bounds and a texel takes the finest one that has any near it. Surface
+    that faces the same way (of six) is looked for ``lag`` grids earlier than the rest: a hidden part of a body is like the body
+    around it, not like the arm before it.
     """
     covered = torch.nonzero(maps.mask.reshape(-1)).squeeze(1)
     known = seen.reshape(-1)[covered]
     if covered.numel() == 0 or not known.any() or known.all():
         return texture
-    channels = texture.shape[-1]
-    flat = texture.reshape(-1, channels)
-    pos = maps.position.reshape(-1, 3)[covered]
-    lo, hi = pos.amin(0), pos.amax(0)
-    pos = (pos - lo) / (hi - lo).max().clamp(min=1e-12)
-    have, colors = pos[known], flat[covered[known]].float()
-    rest, out = covered[~known], flat.clone()
-    want = pos[~known]
-    while rest.numel():
-        at = (have * cells).long().clamp(0, cells - 1)
-        cell = (at[:, 2] * cells + at[:, 1]) * cells + at[:, 0]
-        total = add_at(torch.zeros(cells**3, channels + 1, device=texture.device), cell, torch.cat([colors, torch.ones_like(colors[:, :1])], dim=1))
-        grid = total.T.reshape(1, channels + 1, cells, cells, cells)
-        got = F.grid_sample(grid, (want * 2.0 - 1.0).view(1, 1, 1, -1, 3), mode="bilinear", padding_mode="border", align_corners=False)[0, :, 0, 0].T
-        near = got[:, -1] > 1e-3
-        out[rest[near]] = (got[near, :-1] / got[near, -1:]).to(out.dtype)
-        rest, want = rest[~near], want[~near]
-        if cells == 1:
+    out = texture.reshape(-1, texture.shape[-1]).clone()
+    position, normal = maps.position.reshape(-1, 3)[covered], maps.normal.reshape(-1, 3)[covered]
+    lo, hi = position.amin(0), position.amax(0)
+    position = (position - lo) / (hi - lo).max().clamp(min=1e-12)
+    side = torch.cat([normal, -normal], dim=1).argmax(dim=1)
+    missing = ~known
+
+    def near(size: int, source: torch.Tensor, target: torch.Tensor) -> None:
+        given, rest = torch.nonzero(source).squeeze(1), torch.nonzero(target).squeeze(1)
+        if given.numel() == 0 or rest.numel() == 0:
+            return
+        at = (position[given] * size).long().clamp(0, size - 1)
+        colors = out[covered[given]].float()
+        total = add_at(torch.zeros(size**3, colors.shape[1] + 1, device=texture.device), (at[:, 2] * size + at[:, 1]) * size + at[:, 0],
+                       torch.cat([colors, torch.ones_like(colors[:, :1])], dim=1))
+        got = F.grid_sample(total.T.reshape(1, -1, size, size, size), (position[rest] * 2.0 - 1.0).view(1, 1, 1, -1, 3), mode="bilinear",
+                            padding_mode="border", align_corners=False)[0, :, 0, 0].T
+        hit = got[:, -1] > 1e-3
+        out[covered[rest[hit]]] = (got[hit, :-1] / got[hit, -1:]).to(out.dtype)
+        missing[rest[hit]] = False
+
+    for step in range(cells.bit_length() + lag):
+        if not bool(missing.any()):
             break
-        cells = max(1, cells // 2)
+        if cells >> step:
+            for k in range(6):
+                near(cells >> step, known & (side == k), missing & (side == k))
+        if step >= lag:
+            near(cells >> (step - lag), known, missing)
     return out.view_as(texture)
 
 
