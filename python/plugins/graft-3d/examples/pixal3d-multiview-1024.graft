@@ -63,7 +63,7 @@
       "type": "graft.mesh3d@1.0/Pixal3DMultiViewPrompt",
       "inputs": {
         "mask_is": {
-          "value": "background"
+          "value": "object"
         },
         "azimuths": {
           "value": "0, 90, 180, 270"
@@ -345,11 +345,26 @@
         }
       }
     },
+    "n_glb": {
+      "type": "graft.mesh3d@1.0/Trellis2TexturedMesh",
+      "title": "Textured mesh",
+      "inputs": {
+        "ovoxel": {
+          "from": "n_dec_tex:ovoxel"
+        },
+        "target_faces": {
+          "value": 500000
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
     "n_save": {
       "type": "graft.mesh3d@1.0/SaveMesh",
       "inputs": {
         "mesh": {
-          "from": "n_dec_tex:mesh"
+          "from": "n_glb:mesh"
         },
         "filename_prefix": {
           "value": "pixal3d/multiview-mesh"
@@ -486,9 +501,15 @@
             300
           ]
         },
-        "n_save": {
+        "n_glb": {
           "pos": [
             2800,
+            250
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3150,
             250
           ]
         }
