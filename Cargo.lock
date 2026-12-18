@@ -3887,6 +3887,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "toml 0.8.23",
+ "tracing",
  "ureq",
  "windows-sys 0.61.2",
 ]

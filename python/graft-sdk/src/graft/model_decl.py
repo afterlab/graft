@@ -14,6 +14,10 @@ after consent (size, source and licence shown), resumably and hash-checked, into
     huggingface = { repo = "owner/name", revision = "<commit sha>", patterns = ["*.json", "*.safetensors", "vocab.txt"] }
     files = [{ path = "config.json", size = 612, sha256 = "..." }, ...]
 
+A single file may sit in a folder of its repo (`path = "split_files/vae/ae.safetensors"`): it is fetched from there and
+installed by its file name. Graft refuses a declaration with a problem (it would never be offered), so every one of its
+rules is an error here.
+
 Plain URLs instead of `huggingface`: give each file a `url`. `python -m graft resolve-models <plugin>`
 lists a Hugging Face repo's files matching the patterns with their sizes and sha256 (TOML to paste).
 """
@@ -32,6 +36,8 @@ KEYS = {"id", "title", "description", "kind", "arch", "folder", "required", "gat
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]*$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
+_REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_ARCH = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 
 
 class DeclError(Exception):
@@ -67,7 +73,7 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
     decls = tool.get("models", [])
     if not isinstance(decls, list):
         raise DeclError(f"{where}: [[tool.graft.models]] must be an array of tables")
-    out, seen = [], set()
+    out, seen, installs = [], set(), {}
     for i, m in enumerate(decls):
         at = f"{where}: [[tool.graft.models]] entry {i}"
         if not isinstance(m, dict):
@@ -81,6 +87,8 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         seen.add(mid)
         if not isinstance(m.get("kind"), str) or not _KIND.match(m["kind"]):
             raise DeclError(f"{at}: kind must be a lower-case identifier")
+        if m.get("arch") and (not isinstance(m["arch"], str) or not _ARCH.match(m["arch"])):
+            raise DeclError(f"{at}: arch must be a lower-case architecture id")
         folder = bool(m.get("folder", False))
         files = m.get("files")
         if not isinstance(files, list) or not files:
@@ -91,7 +99,10 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         norm_files = []
         for f in files:
             if not isinstance(f, dict) or not isinstance(f.get("path"), str) or not _portable(f["path"]):
-                raise DeclError(f"{at}: every file needs a relative path with '/' separators")
+                path = f.get("path") if isinstance(f, dict) else f
+                raise DeclError(f"{at}: file path {path!r} must be relative, with '/' separators and no '..' or hidden parts")
+            if any(f["path"].lower() == other["path"].lower() for other in norm_files):
+                raise DeclError(f"{at}: file {f['path']} is listed twice")
             if not isinstance(f.get("size"), int) or f["size"] < 0:
                 raise DeclError(f"{at}: {f['path']}: size must be the byte count")
             if not isinstance(f.get("sha256"), str) or not _SHA.match(f["sha256"]):
@@ -103,8 +114,10 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
                 raise DeclError(f"{at}: {f['path']}: the url must be https")
             norm_files.append({"path": f["path"], "size": f["size"], "sha256": f["sha256"], **({"url": url} if url else {})})
         if hf is not None:
-            if not isinstance(hf, dict) or not isinstance(hf.get("repo"), str) or hf["repo"].count("/") != 1 or not isinstance(hf.get("revision"), str) or not hf["revision"]:
+            if not isinstance(hf, dict) or not isinstance(hf.get("repo"), str) or not _REPO.match(hf["repo"]) or not isinstance(hf.get("revision"), str) or not hf["revision"]:
                 raise DeclError(f"{at}: huggingface = {{ repo = \"owner/name\", revision = \"<commit>\", patterns = [...] }}")
+            if re.search(r"[/\\ ]", hf["revision"]) and not hf["revision"].startswith("refs/"):
+                raise DeclError(f"{at}: revision {hf['revision']!r} is not a commit, tag or branch")
             patterns = hf.get("patterns", [])
             for f in norm_files:
                 if patterns and not any(glob_match(p, f["path"]) for p in patterns):
@@ -112,6 +125,10 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
             source = {"type": "hugging_face", "repo": hf["repo"], "revision": hf["revision"], **({"patterns": patterns} if patterns else {})}
         else:
             source = {"type": "url"}
+        install = (m["kind"], (mid if folder else norm_files[0]["path"].rsplit("/", 1)[-1]).lower())
+        if install in installs:
+            raise DeclError(f"{at}: it would be installed over {installs[install]} (the same kind and file name)")
+        installs[install] = mid
         lic = m.get("license")
         if lic is not None and (not isinstance(lic, dict) or not isinstance(lic.get("name"), str)):
             raise DeclError(f"{at}: license = {{ name = ..., url = ..., note = ... }}")
