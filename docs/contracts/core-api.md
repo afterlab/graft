@@ -178,6 +178,13 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
   (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
   Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
   the resolver does not know is an error here (`model.missing`), since the run could not load it.
+- **Exact sizes** (`sizes.rs`, after the second pruning). A node that makes a latent from a size (`width` and `height`, or a
+  size preset) may ask for one the family does not sample: the sides are not a multiple of its `size_step` (types.md §2). The
+  node then gets the next size up and the decoder that reads the latent gets the asked size as `crop_to`, a centre crop. One place
+  for every way to ask: a preset, an interface input, `set`, a constant on the node or a wired one, in the graph or in a flow body.
+  A size the family samples, a `crop_to` the document sets and a decoder without `crop_to` are left as they are.
+  `plan.resolved` keeps the size that was asked for. A picture decoded, encoded again and sampled a second time is not followed
+  past its first decoder.
 - **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built or
   unused branch never blocks a run, and again after folding. A pruned node is not run, not checked and
   reports nothing: the diagnostics of inlining (`node.unknown`, `graph.cycle`, `flow.interface`,

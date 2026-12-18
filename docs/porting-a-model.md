@@ -69,7 +69,8 @@ the uv cache).
 
 ## 3. Architecture id and types
 
-- [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`;
+- [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`,
+      with `size_step` when the sides must be a multiple of more than `downscale`, and `max_pixels`, the largest size it is made for;
       dotted children for variants: `myfam.v2`), or `g.arch_spec(...)` in its own module. Reuse an existing id when
       the model really is that family.
 - [ ] A family the shared latent, sampling, LoRA and VAE nodes serve registers a `FamilySpec`

@@ -76,7 +76,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 
 | Call | Same as |
 |---|---|
-| `g.arch_spec(id, title, parent=None, latent={channels, downscale, kind, temporal, frames_rule, audio_rate, sample_rate, parts})` | `archs` |
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts})` | `archs` |
 | `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
 | `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
 | `g.category_label(path, label)` | `[tool.graft.category_labels]` |

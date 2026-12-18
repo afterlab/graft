@@ -57,8 +57,9 @@ refused with an `ArchError` (reported as a plugin diagnostic). A child inherits 
 ancestor's `latent` layout.
 
 `LatentSpec`: `channels`, `downscale`, and for other latents `kind` (`image` default, `video`, `audio`, `av`),
-`temporal`, `frames_rule` (`4n+1`), `audio_rate` (latent frames per second), `sample_rate`, `parts` ({name: LatentSpec});
-the extra fields are omitted when unset, so image archs serialise as before.
+`temporal`, `frames_rule` (`4n+1`), `audio_rate` (latent frames per second), `sample_rate`, `parts` ({name: LatentSpec}),
+`size_step` (the sides of a picture are a multiple of it, when that is more than `downscale`: 16 for FLUX) and `max_pixels` (the
+largest size preset the family is offered); the extra fields are omitted when unset, so image archs serialise as before.
 
 Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
 guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a

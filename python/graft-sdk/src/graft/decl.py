@@ -388,7 +388,8 @@ def _record(table: str, value: Any) -> Any:
 
 
 def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale` and,
+    """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
+    `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
     `sample_rate`, `parts` ({name: LatentSpec})."""
     spec: dict[str, Any] = {"id": id, "title": title}

@@ -30,7 +30,7 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
 | `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
 | `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
-| `archs` | `{id, parent?, title, latent?: {channels, downscale}}` |
+| `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
 | `opaque_types` | `{kind, title, description}` |
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost). The graph's `meta` places the node like a manifest node: `category` (a path), `category_labels`, and its `tags` are the search keywords; the node appears in Add Node and the palette |

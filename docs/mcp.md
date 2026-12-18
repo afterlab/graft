@@ -44,8 +44,10 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 `edit_graph` takes a list of edit operations (`add_node`, `connect`, `set_input`, `remove_nodes`, ...) as one
 undoable transaction and answers with the new revision, the ids it assigned and any diagnostics; a broken edit
 is refused whole, with the failing operation named. The tool description carries worked examples, and `describe_node` returns
-a ready `add_node` op for the type with its default inputs. A size input on an interface takes any `"WxH"` the node
-supports (`run` with `inputs: {"size": "1920x1080"}`), sampled at the nearest valid size and cropped to the exact one. Errors come back as tool results the agent can read and
+a ready `add_node` op for the type with its default inputs and lists the inputs it still needs. A node type is called `type`
+in what every tool takes and returns. A size input on an interface takes any `"WxH"` the node
+supports (`run` with `inputs: {"size": "1920x1080"}`), and the picture has exactly that size: one the model cannot sample is
+sampled at the next larger size it can and cropped. Errors come back as tool results the agent can read and
 fix, not protocol errors. The full list of tools, inputs and results is in
 [contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).
 

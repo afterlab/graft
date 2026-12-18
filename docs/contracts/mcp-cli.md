@@ -53,7 +53,7 @@ not protocol errors.
 | Tool | Input | Result |
 |---|---|---|
 | `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): `type` (the full type id), title, category, description, port signature |
-| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs (port types as `type`), its full id as `type`, and `add_node`: a ready `edit_graph` op with the default inputs; `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
+| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs (port types as `type`), its full id as `type`, `add_node`: a ready `edit_graph` op with the default inputs, and `needs`: the inputs to add to it, each in the form the op takes (absent when there are none); `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
@@ -98,10 +98,14 @@ not protocol errors.
   `notifications/tools/list_changed`.
 - **Size inputs.** An interface input bound to a size preset (a `String` input with a `custom` choice beside `width` and `height`, as
   `EmptyLatent` has) also takes any `"WxH"` within the node's width and height limits: a preset when the node offers it, else
-  `custom` with that width and height. The size also goes to `crop_to` of the decoders downstream (`VAEDecode`), so a size off
-  the family's pixel step (1080 for FLUX, which samples multiples of 16) is sampled at the next valid size up and cropped back.
+  `custom` with that width and height. The same in `run`, a recipe tool and `graft run --input size=1920x1080`. The compiler makes
+  the size exact for every way to ask (core-api.md §5, exact sizes): 1080 for FLUX, which samples multiples of 16, is sampled
+  as 1088 and cropped back.
 - **Type fields.** The node type is `type` in every input and result (also in error JSON); `ty` is still read as `type` in
-  `describe_node` and in `add_node` / `insert_on_link` ops.
+  `describe_node` and in `add_node` / `insert_on_link` ops. `crates/graft-mcp/tests/agent.rs` calls every tool and checks it.
+- **The tool list is what an agent has.** The nine examples in the description of `edit_graph` build a text-to-image graph from an
+  empty document as they stand (tested). Its schema leaves out the ops only the app sends (`paste`, `restore`, `set_requires`,
+  `set_run_count`, `set_viewport`) and the `widget` of an interface input; both are still read.
 - **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect
   nodes raise an `ApprovalRequest` (side-effect nodes in runs from the app or the command line just run; removing
   unused plugin versions asks nothing). Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
