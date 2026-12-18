@@ -1,4 +1,5 @@
-"""Bake the generated views into UV textures: unwrap, back-project every view, fill unseen texels, pad the seams.
+"""Bake the generated views into UV textures: unwrap, back-project every view, fill unseen texels from the surface around them,
+pad the seams.
 
 Uses the in-tree bake module (graft_3d.bake): xatlas unwrap, the torch rasteriser and depth-tested back-projection with
 cos^p view weights. The result is a Mesh with one index buffer, glTF UVs, a base-colour texture and (when the
@@ -11,7 +12,7 @@ from collections.abc import Callable
 
 import torch
 
-from graft_3d.bake import back_project, fill_holes, pad_seams, uv_maps, uv_unwrap
+from graft_3d.bake import back_project, fill_holes, fill_surface, pad_seams, uv_maps, uv_unwrap
 from graft_3d.hunyuan3d.paint.views import PaintViews
 from graft_3d.mesh.mesh import Mesh
 
@@ -32,7 +33,8 @@ def bake(mesh: Mesh, views: PaintViews, albedo: torch.Tensor, mr: torch.Tensor |
     verts = (src.vertices - views.center) * views.scale
     faces = src.faces
     step("unwrap")
-    unwrap = uv_unwrap(verts, faces, resolution=size, padding=max(2, size // 256))
+    # xatlas ignores faces it reads as zero-area (FLT_EPSILON) and leaves each as a chart: scaled up for it, UVs do not change.
+    unwrap = uv_unwrap(verts * 1000.0, faces, resolution=size, padding=max(2, size // 256))
     v = verts.to(device)
     f = faces.to(device)
     uvs, uv_faces = unwrap.uvs.to(device), unwrap.uv_faces.to(device)
@@ -55,9 +57,8 @@ def bake(mesh: Mesh, views: PaintViews, albedo: torch.Tensor, mr: torch.Tensor |
         tex, weight = back_project(imgs, cams, v, f, maps, view_weights=weights, alpha=a, cos_power=cos_power)
         seen = weight > 0
         coverage = float(seen.sum()) / max(1, int(maps.mask.sum()))
-        filled = fill_holes(tex, seen)
-        padded, _ = pad_seams(filled * maps.mask.unsqueeze(-1), maps.mask, pixels=max(2, size // 256))
-        textures[slot] = padded.clamp(0, 1).cpu()
+        padded, grown = pad_seams(fill_surface(tex, seen, maps), maps.mask, pixels=max(2, size // 256))
+        textures[slot] = fill_holes(padded, grown).clamp(0, 1).cpu()
     (positions,) = unwrap.split(src.vertices)
     normals = unwrap.split(src.normals)[0] if src.normals is not None else None
     uv_gl = torch.stack([unwrap.uvs[:, 0], 1.0 - unwrap.uvs[:, 1]], dim=1).cpu()  # glTF: v down from the top row

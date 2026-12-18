@@ -13,7 +13,14 @@ sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-
 
 import torch
 
-from graft_3d.bake import box_unwrap, uv_maps, uv_unwrap
+from graft_3d.bake import UVMaps, box_unwrap, fill_surface, uv_maps, uv_unwrap
+from graft_3d.hunyuan3d.config import Conventions
+from graft_3d.hunyuan3d.dit import Attention
+from graft_3d.hunyuan3d.paint.bake import bake
+from graft_3d.hunyuan3d.paint.config import Conventions as PaintConventions
+from graft_3d.hunyuan3d.paint.pipeline import gltf_metallic_roughness
+from graft_3d.hunyuan3d.paint.unet import rope_3d, rope_dims
+from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, parse_views, render, voxel_indices
 from graft_3d.mesh import clean
 from graft_3d.mesh.glb import unit_normals
 from graft_3d.mesh.mesh import Mesh
@@ -92,6 +99,12 @@ class Simplify(unittest.TestCase):
         self.assertEqual(clean.boundary_edge_count(f, len(v)), clean.boundary_edge_count(faces, len(vertices)))
         self.assertAlmostEqual(volume(v, f) / volume(vertices, faces), 1.0, delta=0.02)
 
+    @unittest.skipUnless(torch.cuda.is_available(), "needs a card: a CPU always adds in order")
+    def test_a_card_gives_the_same_mesh_every_time(self):
+        vertices, faces = (t.cuda() for t in blocks(32))
+        first, again = (simplify(vertices, faces, len(faces) // 5) for _ in range(2))
+        self.assertTrue(torch.equal(first[0], again[0]) and torch.equal(first[1], again[1]))
+
     def test_an_open_sheet_keeps_its_outline(self):
         vertices, faces = plate(16)
         v, f, _ = simplify(vertices, faces, 20)
@@ -119,9 +132,73 @@ class Unwrap(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             uv_unwrap(*blocks(40), resolution=256, check=self.stop)
 
+    def test_a_face_smaller_than_a_texel_still_gets_one(self):
+        uvs = torch.tensor([[0.0, 0.5], [0.4, 0.5], [0.0, 0.9], [0.8, 0.2], [0.801, 0.2], [0.8, 0.201]])
+        maps = uv_maps(torch.rand(6, 3), torch.tensor([[0, 1, 2], [3, 4, 5]]), uvs, None, 32)
+        self.assertEqual(int((maps.tri_id == 1).sum()), 1)
+        self.assertEqual(int(maps.tri_id[int((1 - 0.2003) * 32), int(0.8003 * 32)]), 1)
+
     @staticmethod
     def stop():
         raise KeyboardInterrupt
+
+
+class Hunyuan3D(unittest.TestCase):
+    def test_the_three_projections_are_one_split_per_head(self):
+        torch.manual_seed(0)
+        heads, size, dim = 4, 8, 32
+        attn = Attention(dim, heads, Conventions())
+        x = torch.randn(1, 5, dim)
+        fused = torch.cat([attn.to_q.weight, attn.to_k.weight, attn.to_v.weight])  # one projection of 3 x dim rows
+        out = []
+        for h in range(heads):
+            q, k, v = (x[0] @ fused[(3 * h + part) * size : (3 * h + part + 1) * size].T for part in range(3))
+            out.append((attn.q_norm(q) @ attn.k_norm(k).T / size**0.5).softmax(-1) @ v)
+        self.assertTrue(torch.allclose(attn(x)[0], attn.out_proj(torch.cat(out, dim=-1)), atol=1e-5))
+
+    def test_rotary_positions_follow_the_distance_between_tokens(self):
+        self.assertEqual(rope_dims(64), (24, 24, 16))
+        x = torch.randn(1, 1, 1, 64).expand(1, 1, 3, 64)
+        at = torch.tensor([[[1, 2, 3], [5, 2, 3], [9, 2, 3]]])
+        near, far = rope_3d(x, at), rope_3d(x, at + 40)
+        self.assertTrue(torch.allclose(near @ near.transpose(-1, -2), far @ far.transpose(-1, -2), atol=1e-3))
+        self.assertTrue(torch.allclose(near[..., 24:], near[..., :1, 24:]))  # y and z did not move
+        self.assertTrue(torch.allclose(near[..., 0::2] ** 2 + near[..., 1::2] ** 2, x[..., 0::2] ** 2 + x[..., 1::2] ** 2, atol=1e-4))
+
+    def test_the_paint_model_reads_z_up_maps_and_token_positions(self):
+        vertices, faces = blocks(6)
+        views = render(vertices + torch.tensor([0.0, 3.0, 0.0]), faces, parse_views(DEFAULT_VIEWS), "+z", 64, PaintConventions())
+        front, top = views.normal[0][32, 32], views.normal[4][32, 32]
+        self.assertTrue(torch.allclose(front, torch.tensor([0.5, 0.0, 0.5]), atol=0.02))  # the front faces -y
+        self.assertTrue(torch.allclose(top, torch.tensor([0.5, 0.5, 1.0]), atol=0.02))
+        self.assertTrue(bool((views.normal[~views.mask] == 0.5).all()))
+        points, mask = torch.full((1, 4, 4, 3), 0.5), torch.zeros(1, 4, 4, dtype=torch.bool)
+        mask[0, 0, 0] = True  # one pixel of the first token: its position, not a mean with the empty ones
+        self.assertEqual(voxel_indices(points, mask, 2, 8)[0].tolist(), [[11] * 3, [0] * 3, [0] * 3, [0] * 3])
+
+    def test_unseen_texels_take_the_colour_of_the_surface_around_them(self):
+        # Texels lie in the atlas in a random order, so only their places in space tell which colour fits.
+        torch.manual_seed(0)
+        position = torch.rand(64 * 64, 3)
+        position[:, 2] = 0
+        color = (position[:, :1] > 0.5).float().expand(-1, 3)
+        seen = torch.rand(64 * 64) > 0.4
+        maps = UVMaps(torch.ones(64, 64, dtype=torch.bool), torch.zeros(64, 64, dtype=torch.long), position.view(64, 64, 3), torch.zeros(64, 64, 3))
+        filled = fill_surface((color * seen[:, None]).view(64, 64, 3), seen.view(64, 64), maps).view(-1, 3)
+        self.assertTrue(torch.equal(filled[seen], color[seen]))
+        inner = ~seen & ((position[:, 0] - 0.5).abs() > 0.1)
+        self.assertLess(float((filled[inner] - color[inner]).abs().max()), 0.01)
+
+    def test_a_bake_keeps_the_colours_of_the_views(self):
+        vertices, faces = blocks(8)
+        views = render(vertices, faces, parse_views(DEFAULT_VIEWS), "+z", 128, PaintConventions())
+        painted = torch.where(views.mask[..., None], torch.tensor([0.2, 0.6, 0.9]), torch.full((3,), 0.5))
+        model_mr = torch.where(views.mask[..., None], torch.tensor([0.75, 0.25, 0.0]), torch.full((3,), 0.5))
+        mesh, summary = bake(Mesh(vertices, faces), views, painted, gltf_metallic_roughness(model_mr), size=256)
+        self.assertLess(summary["charts"], len(faces) // 4)
+        for slot, want in (("base_color", [0.2, 0.6, 0.9]), ("metallic_roughness", [1.0, 0.25, 0.75])):  # glTF: G rough, B metal
+            off = (mesh.textures[slot] - torch.tensor(want)).abs().amax(-1)
+            self.assertGreater(float((off < 0.05).float().mean()), 0.97, slot)  # silhouettes may mix in some background
 
 
 class Frames(unittest.TestCase):

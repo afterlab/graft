@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
+from graft_3d.mesh.clean import add_at
+
 from .camera import Camera
 from .raster import interpolate, rasterize
 from .render import vertex_normals
@@ -41,9 +43,27 @@ def uv_maps(
     uv = uvs.float()
     clip = torch.cat([uv * 2.0 - 1.0, torch.zeros_like(uv[:, :1]), torch.ones_like(uv[:, :1])], dim=1)
     tri_id, bary, _ = rasterize(clip, uv_faces, size, size, max_pairs=max_pairs)
+    _thin_faces(uv, uv_faces, tri_id, bary)
     position = interpolate(vertices, faces, tri_id, bary)
     normal = F.normalize(interpolate(normals.float(), faces, tri_id, bary), dim=-1, eps=1e-12)
     return UVMaps(tri_id >= 0, tri_id, position, normal)
+
+
+def _thin_faces(uv: torch.Tensor, uv_faces: torch.Tensor, tri_id: torch.Tensor, bary: torch.Tensor) -> None:
+    """Give faces that cover no texel centre the texel under their own centre, when no other face has it (in place)."""
+    size, count = tri_id.shape[0], uv_faces.shape[0]
+    hit = torch.zeros(count, dtype=torch.bool, device=uv.device)
+    hit[tri_id[tri_id >= 0]] = True
+    lost = torch.nonzero(~hit).squeeze(1)
+    if lost.numel() == 0:
+        return
+    center = uv[uv_faces[lost]].mean(1)
+    col = (center[:, 0] * size).floor().long().clamp(0, size - 1)
+    row = ((1.0 - center[:, 1]) * size).floor().long().clamp(0, size - 1)
+    first = torch.full((size * size,), count, device=uv.device).scatter_reduce_(0, row * size + col, lost, "amin").view(size, size)
+    free = (tri_id < 0) & (first < count)
+    tri_id[free] = first[free].to(tri_id.dtype)
+    bary[free] = 1.0 / 3.0
 
 
 def back_project(
@@ -118,6 +138,39 @@ def back_project(
     return texture.view(*size, channels), weight_map.view(*size)
 
 
+def fill_surface(texture: torch.Tensor, seen: torch.Tensor, maps: UVMaps, *, cells: int = 128) -> torch.Tensor:
+    """Colour the covered texels no view saw from the seen surface around them in space.
+
+    Neighbours in the atlas belong to unrelated charts, so a hole is not filled from there: the seen colours are averaged on
+    grids of ``cells``^3, (cells/2)^3, ... over the mesh's bounds and a texel takes the finest one that has any near it.
+    """
+    covered = torch.nonzero(maps.mask.reshape(-1)).squeeze(1)
+    known = seen.reshape(-1)[covered]
+    if covered.numel() == 0 or not known.any() or known.all():
+        return texture
+    channels = texture.shape[-1]
+    flat = texture.reshape(-1, channels)
+    pos = maps.position.reshape(-1, 3)[covered]
+    lo, hi = pos.amin(0), pos.amax(0)
+    pos = (pos - lo) / (hi - lo).max().clamp(min=1e-12)
+    have, colors = pos[known], flat[covered[known]].float()
+    rest, out = covered[~known], flat.clone()
+    want = pos[~known]
+    while rest.numel():
+        at = (have * cells).long().clamp(0, cells - 1)
+        cell = (at[:, 2] * cells + at[:, 1]) * cells + at[:, 0]
+        total = add_at(torch.zeros(cells**3, channels + 1, device=texture.device), cell, torch.cat([colors, torch.ones_like(colors[:, :1])], dim=1))
+        grid = total.T.reshape(1, channels + 1, cells, cells, cells)
+        got = F.grid_sample(grid, (want * 2.0 - 1.0).view(1, 1, 1, -1, 3), mode="bilinear", padding_mode="border", align_corners=False)[0, :, 0, 0].T
+        near = got[:, -1] > 1e-3
+        out[rest[near]] = (got[near, :-1] / got[near, -1:]).to(out.dtype)
+        rest, want = rest[~near], want[~near]
+        if cells == 1:
+            break
+        cells = max(1, cells // 2)
+    return out.view_as(texture)
+
+
 def pad_seams(texture: torch.Tensor, mask: torch.Tensor, pixels: int = 8) -> tuple[torch.Tensor, torch.Tensor]:
     """Grow the valid texels of an [S, S, C] texture outward by ``pixels`` rings (mean of valid 3x3 neighbours).
 
@@ -141,7 +194,7 @@ def pad_seams(texture: torch.Tensor, mask: torch.Tensor, pixels: int = 8) -> tup
 def fill_holes(texture: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     """Fill every invalid texel of an [S, S, C] texture by push-pull (mask-weighted pyramid, coarse to fine).
 
-    Use it for texels no view saw (inside charts) after ``back_project``, then ``pad_seams`` is not needed.
+    For the space between charts; texels no view saw take their colour from the surface around them (``fill_surface``).
     """
     img = (texture * mask.unsqueeze(-1)).permute(2, 0, 1).unsqueeze(0).float()
     m = mask.float().view(1, 1, *mask.shape)
