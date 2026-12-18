@@ -11,6 +11,7 @@
 //! (export and import of a workflow with its inputs, zip and folder; refusals). Uses `GRAFT_DATA_DIR` and `GRAFT_OUTPUT_DIR`; run with `CUDA_VISIBLE_DEVICES=`.
 
 mod files;
+mod mergepick;
 mod previews;
 mod saveimage;
 mod scenarios;
@@ -63,6 +64,7 @@ async fn main() -> anyhow::Result<()> {
             "run" => scenarios::run().await,
             "previews" => previews::previews().await,
             "saveimage" => saveimage::saveimage().await,
+            "mergepick" => mergepick::mergepick().await,
             "oom" => scenarios::oom().await,
             "recovery" => scenarios::recovery().await,
             "recipes" => scenarios::recipes().await,

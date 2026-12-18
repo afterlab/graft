@@ -239,10 +239,13 @@ impl LocalEngine {
 
     /// Waits until a job has finished.
     pub async fn wait_job(&self, job: &JobId) -> crate::Result<graft_engine::JobSnapshot> {
-        self.runtime
+        let snapshot = self
+            .runtime
             .wait(job)
             .await
-            .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })
+            .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
+        self.checkpoints_saved(&snapshot.outputs).await;
+        Ok(snapshot)
     }
 
     /// Rescans the model roots now (the watcher does it after changes) and starts hashing new files.
@@ -300,6 +303,10 @@ impl LocalEngine {
                     lock(&consents).remove(job);
                     let usual = me.upgrade().map(|e| e.outputs_folder());
                     let saved = outputs.iter().filter(|o| o.kind == OutputKind::Saved);
+                    // Checkpoints a merge node wrote are in the model pickers before the run is seen to end.
+                    if let Some(engine) = me.upgrade() {
+                        engine.checkpoints_saved(outputs).await;
+                    }
                     let dirs: BTreeSet<_> = saved.filter_map(|o| o.path.parent()).collect();
                     for dir in dirs.into_iter().filter(|d| usual.as_deref() != Some(*d)) {
                         if let Err(e) = save_folders::remember(&ui_dir, dir) {

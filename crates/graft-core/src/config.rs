@@ -8,7 +8,7 @@
 //! later layer. A file that exists but does not parse is an error naming it: a typo never silently
 //! falls back to the defaults.
 
-use graft_registry::ModelRoot;
+use graft_registry::{ModelRoot, RootLayout};
 use graft_types::folder;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -472,8 +472,14 @@ impl Config {
     }
 
     /// The folders searched for models: the configured ones, then the download folder, then Graft's own one
-    /// when it exists (models downloaded before another folder was set stay). All in ComfyUI layout: `<kind>/…`.
-    pub(crate) fn model_roots(&self, configured: &[ModelRoot], download: &Path) -> Vec<ModelRoot> {
+    /// when it exists (models downloaded before another folder was set stay), then the merges folders. All in ComfyUI layout
+    /// (`<kind>/…`) but the merges folders, whose files are told by their headers.
+    pub(crate) fn model_roots(
+        &self,
+        configured: &[ModelRoot],
+        download: &Path,
+        merges: &[PathBuf],
+    ) -> Vec<ModelRoot> {
         let mut roots = configured.to_vec();
         let own = Some(self.own_models()).filter(|d| d.is_dir());
         for dir in [Some(download.to_path_buf()), own].into_iter().flatten() {
@@ -484,6 +490,17 @@ impl Config {
                     layout: Default::default(),
                     read_only: false,
                 }),
+            }
+        }
+        // Where Merge Checkpoints and Bake LoRAs saved to (the checkpoints are named by their headers): searched
+        // like the others, listed in none of them.
+        for dir in merges.iter().filter(|d| d.is_dir()) {
+            if !roots.iter().any(|r| folder::same(&r.path, dir)) {
+                roots.push(ModelRoot {
+                    path: dir.clone(),
+                    layout: RootLayout::Flat,
+                    read_only: true,
+                });
             }
         }
         roots
