@@ -1,0 +1,175 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f1a0-3c5d-7b21-8e4f-6a7b8c9d0e12",
+  "meta": {
+    "title": "Straighten a photographed page and a leaning facade",
+    "description": "Top: a page photographed at an angle (input/page-photo.jpg) is flattened with Perspective correct from its four corners, and comes out with the page's own proportions. Bottom: a building photographed from below (input/facade.jpg), whose vertical lines lean in toward the top, is straightened with Keystone. Both pictures were drawn for this example. Move the corners to the corners of your own page, or change vertical and horizontal on Keystone.",
+    "tags": [
+      "image",
+      "restore",
+      "perspective",
+      "document",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_page": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/page-photo.jpg"
+          }
+        }
+      }
+    },
+    "n_flat": {
+      "type": "graft.restore@1.0/PerspectiveCorrect",
+      "inputs": {
+        "image": {
+          "from": "n_page:image"
+        },
+        "tl_x": {
+          "value": 0.396
+        },
+        "tl_y": {
+          "value": 0.249
+        },
+        "tr_x": {
+          "value": 0.736
+        },
+        "tr_y": {
+          "value": 0.261
+        },
+        "br_x": {
+          "value": 0.678
+        },
+        "br_y": {
+          "value": 0.93
+        },
+        "bl_x": {
+          "value": 0.193
+        },
+        "bl_y": {
+          "value": 0.811
+        },
+        "size": {
+          "value": "auto"
+        },
+        "method": {
+          "value": "bicubic"
+        }
+      }
+    },
+    "n_save_page": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_flat:image"
+        },
+        "filename_prefix": {
+          "value": "page-flat"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_facade": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/facade.jpg"
+          }
+        }
+      }
+    },
+    "n_key": {
+      "type": "graft.restore@1.0/Keystone",
+      "inputs": {
+        "image": {
+          "from": "n_facade:image"
+        },
+        "vertical": {
+          "value": 0.36
+        },
+        "horizontal": {
+          "value": 0
+        },
+        "method": {
+          "value": "bicubic"
+        }
+      }
+    },
+    "n_save_facade": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_key:image"
+        },
+        "filename_prefix": {
+          "value": "facade-straight"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_page": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_flat": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save_page": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_facade": {
+          "pos": [
+          0,
+          1100
+        ],
+          "width": 300
+        },
+        "n_key": {
+          "pos": [
+          375,
+          1100
+        ],
+          "width": 300
+        },
+        "n_save_facade": {
+          "pos": [
+          750,
+          1100
+        ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
