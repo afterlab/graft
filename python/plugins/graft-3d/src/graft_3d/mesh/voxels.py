@@ -1,7 +1,7 @@
 """`Opaque<graft.mesh3d.voxels>`: the occupied cells of a cubic grid, and their blocky surface as a `Mesh`.
 
-`coords [N, 3]` int32 cell indices (x, y, z) in `0..resolution-1`; the grid spans the unit cube `[-0.5, 0.5]^3` (the
-TRELLIS frame, z up). Optional per-cell `colors [N, 3]` (0..1). `drawn` counts the noise values the sampling stages behind
+`coords [N, 3]` int32 cell indices (x, y, z) in `0..resolution-1`; the grid spans the unit cube `[-0.5, 0.5]^3`. `up` is the
+axis that points up: z in the TRELLIS frame, y in Pixal3D's (its front view looks along -z, as glTF's). Optional per-cell `colors [N, 3]` (0..1). `drawn` counts the noise values the sampling stages behind
 these cells took from their seed: the next stage draws after them, so equal seeds never give two stages the same noise.
 """
 

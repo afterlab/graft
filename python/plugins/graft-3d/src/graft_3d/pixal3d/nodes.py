@@ -256,8 +256,8 @@ def prepare_single(rgba: np.ndarray, *, margin: float = 1.1) -> np.ndarray:
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
         In("mask_is", "String", default="object", choices=["object", "background"],
-           description="object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a "
-                       "PNG's transparency."),
+           description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
+                       "background: 1 = background."),
         In("fov", "Float", default=round(math.degrees(camera.DEFAULT_FOV), 2), min=1.0, max=120.0, step=0.1, label="Field of view",
            description="Horizontal field of view of the photo in degrees."),
         In("mesh_scale", "Float", default=1.0, min=0.25, max=4.0, step=0.05, advanced=True,
@@ -395,7 +395,7 @@ def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, 
         raise g.UserError("the sparse structure is empty (no occupied cell); try another seed, field of view or a clearer object image")
     ctx.log.info("Pixal3D sparse structure: %d of %d^3 cells occupied (latent mean %.4f std %.4f)", coords.shape[0], resolution,
                  float(z.mean()), float(z.std()))
-    return {"voxels": Voxels(coords, int(resolution), drawn=noise.numel()), "count": int(coords.shape[0])}
+    return {"voxels": Voxels(coords, int(resolution), up="y", drawn=noise.numel()), "count": int(coords.shape[0])}
 
 
 def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.Tensor, noise: torch.Tensor, concat: torch.Tensor | None,
@@ -442,7 +442,7 @@ def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed,
     noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(flow.descriptor["config"]["flow"]["in_channels"]))
     feats = _slat(ctx, flow, cond, voxels.coords, noise, None, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     mean, std = _norm("shape")
-    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn)
+    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn, voxels.up)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}
 
@@ -482,6 +482,6 @@ def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed
     noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
     feats = _slat(ctx, flow, cond, shape.coords, noise, shape_norm, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     t_mean, t_std = _norm("tex")
-    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn)
+    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn, shape.up)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}

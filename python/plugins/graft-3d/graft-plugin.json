@@ -149,7 +149,7 @@
       "version": "1.0",
       "title": "Clean up mesh",
       "category": "3d/mesh",
-      "description": "Repair and lighten a generated mesh: drop degenerate, duplicate and non-manifold faces, wind every face the same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh before it is UV-mapped and textured: one with UVs or textures is refused.",
+      "description": "Repair and lighten a generated mesh: drop degenerate and duplicate faces, take sheets that share an edge with more than two faces apart, wind every face the same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh before it is UV-mapped and textured: one with UVs or textures is refused.",
       "inputs": [
         {
           "name": "mesh",
@@ -466,7 +466,7 @@
         {
           "name": "mask_is",
           "ty": "String",
-          "description": "object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
           "constraints": {
             "choices": [
               "object",
@@ -571,7 +571,7 @@
         {
           "name": "mask_is",
           "ty": "String",
-          "description": "object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
           "constraints": {
             "choices": [
               "object",
@@ -1477,7 +1477,7 @@
         {
           "name": "mask_is",
           "ty": "String",
-          "description": "object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
           "constraints": {
             "choices": [
               "object",
@@ -2624,7 +2624,7 @@
         {
           "name": "mask_is",
           "ty": "String",
-          "description": "object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
           "constraints": {
             "choices": [
               "object",
@@ -3165,7 +3165,7 @@
       "version": "1.0",
       "title": "TRELLIS.2 textured mesh",
       "category": "3d/trellis2",
-      "description": "The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate, duplicate and non-manifold faces, floating parts), wound consistently and outwards, small holes are filled, and it is simplified to the target face count; then it is UV-unwrapped into one atlas (xatlas) and the O-Voxel's PBR attributes are baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured.",
+      "description": "The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate and duplicate faces, floating parts), taken apart where more than two faces share an edge, wound consistently and outwards, small holes are filled, and it is simplified to the target face count; then it is UV-unwrapped into one atlas (xatlas; surfaces of many loose sheets, such as fur, by box projection) and the O-Voxel's PBR attributes are baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured.",
       "inputs": [
         {
           "name": "ovoxel",
@@ -4280,6 +4280,6 @@
       }
     }
   ],
-  "manifest_hash": "c187cf8e2962c36808d4376c5dfc8406ecba48d6ca5133d5235b75829a09f815",
-  "code_hash": "25d14bd7ef803415f22b2ed14849c09ee366a8514e4d9124a8cd82157a6fa183"
+  "manifest_hash": "6d671274752a6e974b20f308d86993d87c35782c68c1338ce372923d1575b2df",
+  "code_hash": "13f2c2c6ccb9f9065956fb21844230ac3183d8a84e47e467e894df51ce0f93a0"
 }

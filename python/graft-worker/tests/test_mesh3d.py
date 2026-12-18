@@ -19,6 +19,7 @@ from graft_3d.mesh.glb import unit_normals
 from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.simplify import simplify
 from graft_3d.mesh.voxels import Voxels, voxel_mesh
+from graft_3d.trellis2.nodes import _pool
 from graft_3d.trellis2.values import Trellis2Latent, draw
 
 
@@ -121,6 +122,17 @@ class Unwrap(unittest.TestCase):
     @staticmethod
     def stop():
         raise KeyboardInterrupt
+
+
+class Frames(unittest.TestCase):
+    def test_each_family_keeps_its_own_lattice(self):
+        fine = torch.tensor([[0, 255, 511], [4, 8, 500]])
+        self.assertEqual(_pool(fine, 512, 64, "z").tolist(), [[0, 1, 62], [0, 31, 63]])  # floor((c + 0.5) / 512 * 64)
+        self.assertEqual(_pool(fine, 512, 64, "y").tolist(), [[0, 31, 63], [1, 1, 62]])  # round((c + 0.5) / 512 * 63)
+
+    def test_the_up_axis_travels_with_the_latent(self):
+        latent = Trellis2Latent(torch.zeros(1, 32), torch.zeros(1, 3), 4, "shape", 64, up="y")
+        self.assertEqual(Trellis2Latent.from_bundle(*latent.to_bundle()).up, "y")
 
 
 class Noise(unittest.TestCase):

@@ -144,7 +144,8 @@ def voxels_to_mesh(ctx: g.Context, *, voxels) -> dict:
     title="Clean up mesh",
     category="3d/mesh",
     keywords=["simplify mesh", "decimate", "reduce polygons", "fill holes", "remove floaters", "fix normals", "repair mesh"],
-    description="Repair and lighten a generated mesh: drop degenerate, duplicate and non-manifold faces, wind every face the "
+    description="Repair and lighten a generated mesh: drop degenerate and duplicate faces, take sheets that share an edge with more "
+                "than two faces apart, wind every face the "
                 "same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric "
                 "error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh "
                 "before it is UV-mapped and textured: one with UVs or textures is refused.",

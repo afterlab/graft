@@ -17,8 +17,8 @@ from pathlib import Path
 
 NAME = "pixal3d"
 PLUGIN = "python/plugins/graft-3d"
-EXAMPLES = ["python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-image-1024.graft",
-            "python/plugins/graft-3d/src/graft_3d/pixal3d/examples/pixal3d-multiview-1024.graft"]
+EXAMPLES = ["python/plugins/graft-3d/examples/pixal3d-image-1024.graft",
+            "python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft"]
 MODEL_FOLDER = "mesh_models"
 DRY = ("ss_flow", "shape_512", "tex_1024", "all_stages", "encoder")
 SIZE = 64

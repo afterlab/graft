@@ -4,10 +4,10 @@ plain torch plus xatlas, without its CUDA mesh library or nvdiffrast.
 Steps, after the release's default (non-remesh) path: the dual-grid surface is cleaned (degenerate and duplicate faces), wound
 consistently and outwards, small holes are filled; it is simplified towards the face target, taken apart where more than two
 faces share an edge, cleaned again (floaters removed, holes filled) and simplified to the target; xatlas, or a box projection
-for a surface of many loose sheets, unwraps it into one atlas; every covered texel of the atlas is rasterised to its surface point (graft_3d.bake), and the O-Voxel's PBR
-attributes are read there by trilinear interpolation over the occupied cells; texels outside the charts are filled
-(push-pull) so filtering never reads background. Base colour + alpha and metallic-roughness (glTF packing) become the
-two textures.
+for a surface of many loose sheets, unwraps it into one atlas; every covered texel of the atlas is rasterised to its surface
+point (graft_3d.bake), and the O-Voxel's PBR attributes are read there by trilinear interpolation over the occupied cells;
+texels outside the charts are filled (push-pull) so filtering never reads background. Base colour + alpha and
+metallic-roughness (glTF packing) become the two textures.
 """
 
 from __future__ import annotations
@@ -43,6 +43,12 @@ class ExportOptions:
     min_part_area: float = 1e-5  # smallest connected part kept, in object units squared
     double_sided: bool = True
     padding: int = 4  # texels between charts
+
+
+def workspace(ov: OVoxel, opts: ExportOptions) -> int:
+    """Bytes of device memory `textured_mesh` takes at most: measured, 550 per face of the raw surface (two faces a cell, a few
+    more where sheets meet) while it is simplified, and the textures with their rasteriser."""
+    return 1400 * len(ov) + 300 * int(opts.texture_size) ** 2
 
 
 def sample_attrs(ov: OVoxel, points: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -85,7 +91,7 @@ def sample_attrs(ov: OVoxel, points: torch.Tensor) -> tuple[torch.Tensor, torch.
 
 def surface(ov: OVoxel, opts: ExportOptions, device: torch.device | str, log: Callable[[str], None] = print,
             check: Callable[[], None] | None = None) -> tuple[torch.Tensor, torch.Tensor]:
-    """The cleaned, consistently wound and simplified surface of the O-Voxel (unit cube, z up)."""
+    """The cleaned, consistently wound and simplified surface of the O-Voxel (unit cube, its own up axis)."""
     start = time.perf_counter()
     v, f = dual_grid_mesh(ov, device)
     v, f = v.to(device), f.to(device)
@@ -123,7 +129,7 @@ def surface(ov: OVoxel, opts: ExportOptions, device: torch.device | str, log: Ca
 
 def textured_mesh(ov: OVoxel, opts: ExportOptions | None = None, device: torch.device | str = "cpu", log: Callable[[str], None] = print,
                   check: Callable[[], None] | None = None) -> Mesh:
-    """The O-Voxel as a z-up `Mesh`: simplified surface, vertex normals and, with PBR attributes, a UV atlas with the
+    """The O-Voxel as a `Mesh`: simplified surface, vertex normals and, with PBR attributes, a UV atlas with the
     base colour (sRGB) + alpha and metallic-roughness textures."""
     opts = opts or ExportOptions()
     v, f = surface(ov, opts, device, log, check)
@@ -131,7 +137,7 @@ def textured_mesh(ov: OVoxel, opts: ExportOptions | None = None, device: torch.d
     normals = vertex_normals(points, at[f])[at]
     material = {"metallic_factor": 1.0, "roughness_factor": 1.0, "alpha_mode": "OPAQUE", "double_sided": bool(opts.double_sided)}
     if ov.attrs is None:
-        return Mesh(v.cpu(), f.cpu(), normals=normals.cpu(), material={**material, "metallic_factor": 0.0}, up="z", name="trellis2")
+        return Mesh(v.cpu(), f.cpu(), normals=normals.cpu(), material={**material, "metallic_factor": 0.0}, up=ov.up, name="trellis2")
     size = int(opts.texture_size)
     start = time.perf_counter()
     atlas = None
@@ -167,4 +173,4 @@ def textured_mesh(ov: OVoxel, opts: ExportOptions | None = None, device: torch.d
         f"unwrap {unwrapped:.1f} s, bake {time.perf_counter() - start:.1f} s")
     gl_uv = torch.stack([uvs[:, 0], 1.0 - uvs[:, 1]], dim=1)  # glTF: v down from the top row
     return Mesh(sv.cpu(), uf.cpu(), normals=sn.cpu(), uvs=gl_uv.cpu(), textures={"base_color": base.cpu(), "metallic_roughness": mr.cpu()},
-                material=material, up="z", name="trellis2")
+                material=material, up=ov.up, name="trellis2")

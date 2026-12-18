@@ -18,20 +18,22 @@ import torch
 from graft_3d.mesh.clean import unique_edges
 
 _BIG = torch.iinfo(torch.int64).max
+CHUNK = 1 << 20  # faces or edges worked out at once: their 4x4 matrices would fill the card on a surface of ten million
 BORDER = 10.0  # weight of the planes that hold an open border in place, against the area weight of the faces
 
 
 def quadrics(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     """[V, 4, 4] float64: the sum over each vertex's faces of area * plane plane^T."""
-    p = vertices[faces].double()
-    n = torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    twice = n.norm(dim=1, keepdim=True)
-    unit = n / twice.clamp(min=1e-300)
-    plane = torch.cat([unit, -(unit * p[:, 0]).sum(dim=1, keepdim=True)], dim=1)
-    k = (0.5 * twice)[:, :, None] * plane[:, :, None] * plane[:, None, :]
     q = torch.zeros(vertices.shape[0], 4, 4, dtype=torch.float64, device=vertices.device)
-    for i in range(3):
-        q.index_add_(0, faces[:, i], k)
+    for part in faces.split(CHUNK):
+        p = vertices[part].double()
+        n = torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        twice = n.norm(dim=1, keepdim=True)
+        unit = n / twice.clamp(min=1e-300)
+        plane = torch.cat([unit, -(unit * p[:, 0]).sum(dim=1, keepdim=True)], dim=1)
+        k = (0.5 * twice)[:, :, None] * plane[:, :, None] * plane[:, None, :]
+        for i in range(3):
+            q.index_add_(0, part[:, i], k)
     return q
 
 
@@ -141,7 +143,9 @@ def simplify(vertices: torch.Tensor, faces: torch.Tensor, target: int, *, attrs:
             aside, gained = aside[:0], False
             continue
         u, w, gone, keys = edges[free, 0], edges[free, 1], counts[free], keys[free]
-        x, cost = _placement(q[u] + q[w], v[u], v[w])
+        parts = [_placement(q[cu] + q[cw], v[cu], v[cw]) for cu, cw in zip(u.split(CHUNK), w.split(CHUNK))]
+        x, cost = torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
+        del parts
         inner = gone == 2  # an inner edge that ends on the border collapses onto it
         x = torch.where((inner & on[u])[:, None], v[u], torch.where((inner & on[w])[:, None], v[w], x))
         k = max(1, min(free.numel(), int(pool * free.numel())))
