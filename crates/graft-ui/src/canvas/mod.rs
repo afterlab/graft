@@ -99,6 +99,8 @@ mod number_tests;
 #[cfg(test)]
 mod parts_tests;
 #[cfg(test)]
+mod size_tests;
+#[cfg(test)]
 mod socket_control_tests;
 #[cfg(test)]
 mod sockets_tests;

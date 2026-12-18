@@ -158,7 +158,7 @@ fn flux_gives_1920x1080_for_every_way_to_ask() {
     let check = |doc: &GraphDoc, ask: Ask, how: &str| {
         let plan = compiled(&specs, doc, ask).unwrap_or_else(|e| panic!("{how}: {e}"));
         assert_eq!(sizes(&plan, "n_latent", "n_decode"), want, "{how}");
-        let key = |p: &str| node(&plan, p).key.clone();
+        let key = |p: &str| node(&plan, p).key;
         (key("n_latent"), key("n_decode"), plan)
     };
     // The interface's size input, as MCP `run`, the CLI and recipes send it.

@@ -156,7 +156,8 @@ async fn the_examples_of_edit_graph_work_on_an_empty_document() {
 async fn describe_node_gives_an_op_that_works() {
     let mut agent = Agent::connect("describe").await;
     agent.ok("open_graph", json!({"new_title": "fox"})).await;
-    let wires: &[(&str, &str, &[(&str, &str)])] = &[
+    type Wires<'a> = &'a [(&'a str, &'a str)];
+    let wires: &[(&str, &str, Wires)] = &[
         ("ckpt", "LoadCheckpoint", &[]),
         ("pos", "TextEncodeSDXL", &[("clip", "ckpt:clip")]),
         ("neg", "TextEncodeSDXL", &[("clip", "ckpt:clip")]),
