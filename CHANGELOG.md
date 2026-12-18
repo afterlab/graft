@@ -14,12 +14,22 @@ works out of the box.
 
 ### Known limits
 
-<!-- N2: confirm after card run -->
+- **TRELLIS.2 and fur:** an animal's fur comes out as loose sheets, with a colour that is too red
+  ([#159](https://github.com/afterlab/graft/issues/159)). Solid objects come out well, and its template starts from a picture of a boot.
+  Pixal3D made a clearly better fox from the same photo.
+- **Pixal3D's field of view** is not estimated from the picture. With a wrong one, loose parts can float beside the object; set about 20
+  degrees for a product picture taken from a distance ([#160](https://github.com/afterlab/graft/issues/160)). Its models stand as the
+  camera saw them, so a photo taken from above gives a tilted one, and the four-view example has a small cracked patch on one cheek.
+- **Texture atlases** of TRELLIS.2 and Pixal3D models often have thousands of small charts. They look right on the model but are hard to
+  paint on by hand.
+- **Restoration:** GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away. SeedVR2 is a little
+  softer in the few frames where two batches of a clip join, and RelayVSR at 2x leaves a very faint grid on flat areas.
+- **Small cards:** the 12 GB runs of these models were made with a memory budget on a 24 GB card, not on a real 12 GB card.
 - **Hunyuan3D 2.1** has a licence with limits: it does not cover the EU, the UK and South Korea, needs Tencent's permission when
   your products have more than 1 million monthly users, and forbids using its output to improve other AI models. See
   [Models](docs/models.md#3d).
-- **3D models** take one object per run. Hunyuan3D's mesh is not simplified by itself (Clean up mesh does that), and unwrapping a
-  mesh of 500,000 faces for its texture runs on the CPU and takes the most time.
+- **3D models** take one object per run and guess the sides the picture does not show. Hunyuan3D's mesh is not simplified by itself
+  (Clean up mesh does that).<!-- N2: confirm after card run -->
 - **Video upscaling** with SeedVR2 and RelayVSR holds the whole clip in memory, so keep long or very large clips to a range.
 - **Exact sizes:** Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. Ask them for a size the
   model can make.
@@ -30,15 +40,18 @@ works out of the box.
 
 - **3D from a picture.** TRELLIS.2 (512, and the cascade to 1024), Pixal3D (one picture, or several views of the object) and
   Hunyuan3D 2.1 (the shape, then its textures painted from six views). Each has a template that starts from an ordinary photo:
-  BiRefNet cuts the object out first.
-- **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh cleans a surface, closes small holes,
-  simplifies it, unwraps it and bakes its colour, metal and roughness textures; Clean up mesh does the first steps for any mesh
-  without textures. Render mesh preview draws a still or a turntable. No CUDA mesh library has to be installed.
+  BiRefNet cuts the object out first. On an RTX 4090 the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
+  its textures, and the Pixal3D template 23. With a 12 GB memory budget TRELLIS.2 took 15 seconds and 9.7 GB.
+- **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh, which also finishes the Pixal3D models, cleans a
+  surface, closes small holes, simplifies it, unwraps it and bakes its colour, metal and roughness textures; Clean up mesh does the
+  first steps for any mesh without textures. Render mesh preview draws a still or a turntable. No CUDA mesh library has to be installed.
 - **3D in the window.** Outputs opens GLB, glTF and OBJ: drag to turn, right-drag to move, scroll to zoom. The panel's filter has a
   3D entry, the poster is the thumbnail, and deleting a mesh takes its poster, material and textures along. A mesh of 1.1 million
   triangles turns at about 30 pictures per second.
-- **Upscaling and restoration.** SeedVR2 (3B, 7B and 7B sharp) restores and enlarges pictures and clips in one step. RelayVSR enlarges
-  clips 4x or 2x and keeps their sound. Restore faces finds every face in a picture and repairs it with GFPGAN v1.4 or
+- **Upscaling and restoration.** SeedVR2 (3B and 7B) restores and enlarges pictures and clips in one step: a picture from 512 to 1024 px
+  in 1.3 seconds on an RTX 4090. It picks smaller tiles by itself when the card is short of memory, and the 7B ran with a 6 GB budget.
+  RelayVSR enlarges clips 4x or 2x and keeps their sound, 46 frames to 1280x768 in 3.1 seconds; its Window blend keeps fine texture
+  from jumping at its reference frames. Restore faces finds every face in a picture and repairs it with GFPGAN v1.4 or
   RestoreFormer++. Templates: SeedVR2 restore and upscale a picture, RelayVSR video upscale, Face restoration of a photo.
 - **Clean up old footage.** Deinterlace, Denoise (video), Deflicker, Stabilize and Detect crop bars work on any clip without a model.
   Perspective correct flattens a photographed page from its four corners, and Keystone straightens a leaning building. Two examples
@@ -67,6 +80,9 @@ works out of the box.
 
 ### Fixed
 
+- Two models that loaded at the same moment could leave the worker broken: every run after that failed until it was restarted.
+- A step that runs out of graphics memory is tried again with the idle models moved off the card first. A step that uses no model of its
+  own met the same full card again before.
 - A file of the wrong kind in a text encoder node fails with what the file is and which encoder the family needs.
 - A model that a plugin declares but Graft cannot accept is named in the log with the reason. It was left out without a word.
 - The setup without an NVIDIA card no longer lists CUDA packages on Linux: PyTorch is a 220 MB download there, not 2.7 GB.
