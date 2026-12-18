@@ -82,10 +82,16 @@ fn checked(models: Vec<(PluginName, DeclaredModel)>) -> (Vec<DeclaredEntry>, Vec
     for (plugin, model) in models {
         let problems = model.problems();
         if !problems.is_empty() {
+            // Each problem starts with the model's id, which the line has already.
+            let own = format!("model {}: ", model.id);
+            let why: Vec<&str> = problems
+                .iter()
+                .map(|p| p.strip_prefix(&own).unwrap_or(p))
+                .collect();
             refused.push(format!(
                 "plugin {plugin}: {} is not offered for download: {}",
                 model.id,
-                problems.join("; ")
+                why.join("; ")
             ));
             continue;
         }
