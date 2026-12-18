@@ -4,6 +4,7 @@ Reference workflows for the built-in nodes. The loaders ask for a kind of model,
 running an example fills each one with an installed file of that kind (pick another in the node, or set it with
 `graft run --set`; [docs/workflows.md](../docs/workflows.md#the-examples) describes each file and the options).
 The examples read their pictures and clips from `input/`: a drawn fox (`source.png`), a photo-like fox (`fox.jpg`), a
+hiking boot on a plain background (`boot.jpg`, generated), a
 person in full view (`character.jpg`), a person at a desk (`speaker.jpg`) and a short dance (`driving.mp4`). The people do
 not exist: the last four were generated with Graft (Z-Image Turbo, and Wan 2.2 I2V A14B for the dance, both Apache-2.0).
 `character-close.jpg` and `driving-close.mp4` are their upper halves, enlarged. `speaker-low-res.jpg` and `speaker-degraded.jpg` are `speaker.jpg`

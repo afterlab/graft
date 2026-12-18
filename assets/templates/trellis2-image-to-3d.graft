@@ -25,7 +25,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/fox.jpg"
+            "path": "input/boot.jpg"
           }
         }
       }
