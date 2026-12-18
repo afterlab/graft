@@ -95,6 +95,18 @@ def open_state_dict(
     return out
 
 
+def dequantize_scaled_fp8(state: Mapping[str, torch.Tensor], dtype: torch.dtype) -> dict[str, torch.Tensor]:
+    """`state` with every scaled-fp8 weight (`P.weight` in float8 and a one-value `P.weight_scale`, as the Merge nodes write them
+    with the fp8 store) turned into `dtype` and its scale key dropped. Other tensors are passed through; the input is not changed."""
+    fp8 = (torch.float8_e4m3fn, torch.float8_e5m2)
+    out = dict(state)
+    for key in [k for k in state if k.endswith(".weight_scale")]:
+        weight = key[: -len("_scale")]
+        if weight in out and out[weight].dtype in fp8:
+            out[weight] = (out[weight].to(torch.float32) * out.pop(key).to(torch.float32).reshape(-1)[0]).to(dtype)
+    return out
+
+
 def split_by_prefix(
     state: Mapping[str, V], prefixes: Mapping[str, str], *, strip: bool = True
 ) -> tuple[dict[str, dict[str, V]], dict[str, V]]:

@@ -16,7 +16,7 @@ import torch
 
 from graft_core.configs import load_config
 from graft_core.loading.meta import assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header, split_by_prefix
+from graft_core.loading.state_dict import dequantize_scaled_fp8, open_state_dict, read_header, split_by_prefix
 from graft_core.loading.vae import VaeLayout, load_vae
 
 UNET_PREFIX = "model.diffusion_model."
@@ -116,7 +116,7 @@ def load_sdxl_checkpoint(
     clip_l = build_clip_l(strip_prefix(parts.pop("clip_l"), CLIP_L_PREFIX), device=device, dtype=text_dtype)
     clip_g = build_clip_g(parts.pop("clip_g"), device=device, dtype=text_dtype)
     vae, layout = load_vae(strip_prefix(parts.pop("vae"), VAE_PREFIX), device=device, dtype=vae_dtype)
-    unet_shapes = {k[len(UNET_PREFIX) :]: s for k, s in shapes.items() if k.startswith(UNET_PREFIX)}
+    unet_shapes = {k[len(UNET_PREFIX) :]: s for k, s in shapes.items() if k.startswith(UNET_PREFIX) and not k.endswith(".weight_scale")}
     return SdxlCheckpoint(unet, clip_l, clip_g, vae, layout, pred, unet_shapes)
 
 
@@ -129,7 +129,7 @@ def build_unet(ldm: Mapping[str, torch.Tensor], *, device, dtype, config: dict |
     from graft_core.sdxl.attention import route_through_attention
 
     config = config or load_config("sdxl", "unet")
-    converted = convert_ldm_unet_checkpoint(dict(ldm), config)
+    converted = convert_ldm_unet_checkpoint(dequantize_scaled_fp8(ldm, dtype), config)  # a merge saved with the fp8 store
     unet = empty_module(lambda: UNet2DConditionModel.from_config(config))
     assign_weights(unet, converted, device=device, dtype=dtype)
     return route_through_attention(unet.eval().requires_grad_(False))
