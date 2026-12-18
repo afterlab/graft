@@ -135,7 +135,7 @@ class TaskContext:
         if s is None:
             return None
         return {"manifest_json": s.manifest_json, "graph_json": s.graph_json, "output_dir": s.output_dir,
-                "filename_prefix": s.filename_prefix}
+                "filename_prefix": s.filename_prefix, "model_roots": list(s.model_roots)}
 
     def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> g.FileValue:
         return g.FileValue(path=Path(path), mime=mime, meta=meta or {})
