@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0-alpha.6] - 2026-12-15
+## [0.1.0-alpha.6] - 2026-12-18
 
 The Audio and music release: music generation, stem separation, sound for video, speech synthesis and transcription, with
 the audio tools in the interface to match. It also brings the publishing nodes (variables, secrets, HTTP requests and
@@ -33,8 +33,8 @@ could not finish. [Models](docs/models.md) lists what works out of the box.
   ComfyUI's API and cannot reach Graft. A headless Graft cannot read secrets, and the question before a workflow from someone
   else belongs to the window; `graft run` sends without asking. Uploads were tested against SeaweedFS and MinIO in Docker;
   Cloudflare R2 and AWS S3 use the same protocol but were not tried with a real account.
-- On Windows, the menus and the Preferences title bar were tested by the automated tests only, and secrets in Credential
-  Manager by one automated round trip on a Windows runner.
+- On Windows, the menus were checked by hand in 0.1.0-alpha.5.1; the new Preferences title bar was tested by the
+  automated tests only, and secrets in Credential Manager by one automated round trip on a Windows runner.
 
 ### Added
 
@@ -586,7 +586,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...v0.1.0-alpha.6
 [0.1.0-alpha.5.1]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5...v0.1.0-alpha.5.1
 [0.1.0-alpha.5]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
