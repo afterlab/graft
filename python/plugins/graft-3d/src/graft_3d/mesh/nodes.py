@@ -17,7 +17,7 @@ from graft_3d.mesh.render import render, turntable
 from graft_3d.mesh.simplify import simplify
 from graft_3d.mesh.voxels import KIND as VOXELS_KIND
 from graft_3d.mesh.voxels import voxel_mesh
-from graft_core.image.save import next_path, safe_prefix
+from graft_core.image.save import SAVE_FOLDER, next_path, safe_prefix
 
 MESH = f"Opaque<{KIND}>"
 VOXELS = f"Opaque<{VOXELS_KIND}>"
@@ -47,6 +47,7 @@ def _device(ctx: g.Context) -> torch.device:
     inputs=[
         In("mesh", MESH),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        SAVE_FOLDER,
         In("format", "String", default="glb", choices=list(FORMATS)),
         In("poster", "Bool", default=True, description="Also write `<file>.png`, a 512 px preview from the front-right."),
     ],
@@ -55,7 +56,7 @@ def _device(ctx: g.Context) -> torch.device:
     cache="none",
     output_node=True,
 )
-def save_mesh(ctx: g.Context, *, mesh: Mesh, filename_prefix, format, poster) -> dict:
+def save_mesh(ctx: g.Context, *, mesh: Mesh, filename_prefix, folder="", format, poster) -> dict:
     if format not in FORMATS:
         raise g.UserError(f"format must be one of {list(FORMATS)}, got {format!r}")
     if mesh.num_faces == 0:

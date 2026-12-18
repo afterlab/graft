@@ -2385,6 +2385,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4194,6 +4204,6 @@
       }
     }
   ],
-  "manifest_hash": "f21db707a98306a8f45b0770459f9b6e38478a81840026dc9be82b84c20c2e83",
-  "code_hash": "15bbfd9126bfa4c7d390bd43500d7bde672c66601ba5b0290c9b0b8805732f84"
+  "manifest_hash": "c187cf8e2962c36808d4376c5dfc8406ecba48d6ca5133d5235b75829a09f815",
+  "code_hash": "907f570a68f9fa523d1070d0c195d1a41079f4135282d41f36f6ddab5d1a2679"
 }

@@ -1,7 +1,7 @@
 """Merge Checkpoints and Bake LoRA: write a new checkpoint file into the run's output folder.
 
-Graft never writes into a model folder; the result goes to `<outputs>/merges/<name>_NNNNN.safetensors`. Add that folder
-as a model folder in the settings to pick the result in a loader.
+The result goes to `<outputs>/merges/<name>_NNNNN.safetensors`, or into the folder set on the node. Add that folder as a
+model folder in the settings to pick the result in a loader.
 """
 
 from __future__ import annotations
@@ -19,12 +19,19 @@ STORE_HELP = ("How floats are stored: keep = as in checkpoint A, fp16 / bf16 / f
               "with seeded stochastic rounding, the rest in 16 bit).")
 
 
-def _target(ctx: g.Context, filename: str) -> Path:
+# The folder input every save node has (graft_core.image.save.SAVE_FOLDER), with the place these nodes save to by default.
+FOLDER = In("folder", "String", default="", widget=g.w.folder(),
+            description="Where to save. Empty: `merges` in the outputs folder (the project's, else the one in Preferences). A relative "
+                        "folder is inside the outputs folder, and a missing one is made.")
+
+
+def _target(ctx: g.Context, filename: str, chosen: str) -> Path:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("this node is an output node; the host gave it no output folder")
     sub, stem = safe_prefix(filename, "merged")
-    folder = Path(sink["output_dir"]) / "merges"
+    # The engine resolves a folder set on the node into output_dir.
+    folder = Path(sink["output_dir"]) if str(chosen or "").strip() else Path(sink["output_dir"]) / "merges"
     if sub:
         folder = folder / sub
     path = next_path(folder, stem, "safetensors")
@@ -60,13 +67,14 @@ def _finish(ctx: g.Context, path: Path, plan: ops.Plan, value, info: dict, seed:
         In("ratio", "Float", default=0.5, min=0.0, max=2.0, step=0.01, widget=g.w.slider(),
            description="weighted: share of B (0 to 1). add_difference: multiplier of B - C (0 to 2)."),
         In("filename", "String", default="merge", description="Name of the saved file (`_NNNNN` is added); may name a sub-folder."),
+        FOLDER,
         In("store", "String", default="keep", choices=STORES, description=STORE_HELP),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, description="Seeds fp8 stochastic rounding."),
     ],
     outputs=[Out("file", "File<application/octet-stream>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio, filename, store, seed) -> dict:
+def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio, filename, folder="", store, seed) -> dict:
     if mode == "weighted" and not 0.0 <= ratio <= 1.0:
         raise g.UserError("ratio of a weighted merge is between 0 and 1")
     if mode == "add_difference" and model_c is None:
@@ -85,7 +93,7 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
     value = ops.merge_value(a, b, c, mode, float(ratio), missing_b, missing_c)
     info = {"mode": mode, "ratio": ratio, "store": store, "a": a.path.name, "b": b.path.name, **({"c": c.path.name} if c else {})}
     try:
-        return _finish(ctx, _target(ctx, filename), plan, value, info, int(seed), report)
+        return _finish(ctx, _target(ctx, filename, folder), plan, value, info, int(seed), report)
     except ops.MergeError as err:
         raise g.UserError(str(err)) from err
 
@@ -106,6 +114,7 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
         In("lora_3", "ModelFile<lora>", label="LoRA 3", optional=True, widget=g.w.model("lora")),
         In("strength_3", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
         In("filename", "String", default="baked", description="Name of the saved file (`_NNNNN` is added); may name a sub-folder."),
+        FOLDER,
         In("store", "String", default="keep", choices=STORES, description=STORE_HELP),
         In("skip_unmapped", "Bool", default=False, advanced=True, description="Bake the adapters that map and skip the rest (reported)."),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, description="Seeds fp8 stochastic rounding."),
@@ -113,7 +122,7 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
     outputs=[Out("file", "File<application/octet-stream>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def bake_lora(ctx: g.Context, *, model, lora_1, strength_1, lora_2, lora_3, strength_2, strength_3, filename, store, skip_unmapped, seed) -> dict:
+def bake_lora(ctx: g.Context, *, model, lora_1, strength_1, lora_2, lora_3, strength_2, strength_3, filename, folder="", store, skip_unmapped, seed) -> dict:
     loras = [(ctx.resolve_model(r), float(s)) for r, s in ((lora_1, strength_1), (lora_2, strength_2), (lora_3, strength_3)) if r is not None]
     try:
         a = ops.Source(ctx.resolve_model(model))
@@ -123,6 +132,6 @@ def bake_lora(ctx: g.Context, *, model, lora_1, strength_1, lora_2, lora_3, stre
     plan = ops.plan_output(a.table, store)
     info = {"store": store, "base": a.path.name, "loras": [[p.name, s] for p, s in loras]}
     try:
-        return _finish(ctx, _target(ctx, filename), plan, ops.bake_value(a, jobs), info, int(seed), report)
+        return _finish(ctx, _target(ctx, filename, folder), plan, ops.bake_value(a, jobs), info, int(seed), report)
     except ops.MergeError as err:
         raise g.UserError(str(err)) from err
