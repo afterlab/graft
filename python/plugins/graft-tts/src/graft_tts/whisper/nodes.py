@@ -12,7 +12,9 @@ from graft import In, Out
 from graft_tts.whisper import pipeline
 
 # A folder with the Whisper files is an stt model of arch whisper_stt.
-g.model_rule("stt", folder=True, arch="whisper_stt", files=["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"],
+# The config says whisper: other transformers folders (Florence-2, for one) ship the same four files.
+g.model_rule("stt", folder=True, arch="whisper_stt", config={"model_type": "whisper"},
+             files=["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"],
              description="Whisper folder (config.json, model.safetensors, tokenizer and preprocessor files)")
 
 LANGUAGES = ["auto", "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", "fi", "vi",

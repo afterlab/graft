@@ -42,6 +42,11 @@ fn chime(finished: bool) -> Pcm {
 
 /// Play the chime on its own thread (the device stream is not Send); no device or a failure is only logged.
 pub(super) fn play(finished: bool) {
+    // A test makes no sound, and on Windows the audio system goes with the thread of the first chime when no
+    // window of the app keeps it loaded.
+    if cfg!(test) {
+        return;
+    }
     std::thread::spawn(move || {
         let pcm = Arc::new(chime(finished));
         let seconds = pcm.duration_s();

@@ -523,6 +523,17 @@ pub enum WidgetHint {
     /// vocals, timbre, instruments, arrangement, mood, language, duration) whose value is the
     /// composed caption, one `Label: value` line per filled field (control-media.md §6).
     StructuredCaption {},
+    /// On a `String` port of an output node: the folder it saves into, a path field with a button that opens
+    /// the folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes
+    /// the folder and hands it to the node as `output_dir`.
+    Folder {},
+    /// On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or
+    /// picked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.
+    Variable {},
+    /// On a `String` port holding JSON rows `[{"name": "title", "value": "Sunset", "kind": "text"}]` (HTTP request's
+    /// fields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored
+    /// text staying that JSON.
+    Fields {},
     /// A list of rows the user adds, removes and reorders; each row has one cell per column. On a
     /// `String` port the value is a JSON array of row objects keyed by column name (`[{"lora": {…},
     /// "on": true, "model_strength": 1.0}]`, a model cell holding the model reference); on a

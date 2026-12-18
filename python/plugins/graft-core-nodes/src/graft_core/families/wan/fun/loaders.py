@@ -15,6 +15,7 @@ from torch import nn
 
 from graft_core.families.wan import inspect as wi
 from graft_core.families.wan.fun.network import CAMERA, MASK, FunConfig, FunWanModel
+from graft_core.families.wan.network import STORED, float32_regions
 
 LOADER = "graft_core.wan_fun_dit"
 FUN_PREFIXES = ("ref_conv.", "control_adapter.")
@@ -90,7 +91,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     model = empty_module(lambda: FunWanModel(info.config))
     prefix = info.base.prefix
     state = convert(read_quant_state(path, prefixes=[prefix] if prefix else None), info)
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage])
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=_STORAGE[storage], stored=STORED)
+    float32_regions(model)
     model.compute_dtype = compute_dtype
     return model.eval().requires_grad_(False)
 

@@ -1,6 +1,6 @@
 //! Project folders: a folder with a `graft-project.json` is a project. A workflow saved in it (or in a folder
-//! below it) writes its outputs to `<project>/outputs`. The list of known projects is a small JSON file in the
-//! UI data folder.
+//! below it) writes its outputs to `<project>/outputs`. The folders opened in the Workflows panel, projects or
+//! not, are a small JSON file in the UI data folder.
 
 use std::{
     fs,
@@ -75,8 +75,24 @@ pub fn create(root: &Path, name: &str) -> std::io::Result<Project> {
     read(root).ok_or_else(|| std::io::Error::other("project file unreadable"))
 }
 
-/// The registered project folders (those that still hold the marker), in registration order.
+/// The folder keeps no outputs of its own any more: the marker goes, every other file stays.
+pub fn unmark(root: &Path) -> std::io::Result<()> {
+    graft_types::fs_util::remove_file(&root.join(FILE))
+}
+
+/// The opened folders that are projects (they hold the marker), in the order of [`opened`].
 pub fn registered(ui_dir: &Path) -> Vec<Project> {
+    opened(ui_dir).iter().filter_map(|p| read(p)).collect()
+}
+
+/// The folders opened in the Workflows panel that are there now, the newest first.
+pub fn opened(ui_dir: &Path) -> Vec<PathBuf> {
+    let mut list = listed(ui_dir);
+    list.retain(|p| p.is_dir());
+    list
+}
+
+fn listed(ui_dir: &Path) -> Vec<PathBuf> {
     let path = ui_dir.join("projects.json");
     let Ok(meta) = fs::metadata(&path) else {
         return Vec::new();
@@ -84,23 +100,38 @@ pub fn registered(ui_dir: &Path) -> Vec<Project> {
     if meta.len() > MAX_BYTES {
         return Vec::new();
     }
-    let list: Vec<PathBuf> = fs::read_to_string(&path)
+    fs::read_to_string(&path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    list.iter().filter_map(|p| read(p)).collect()
+        .unwrap_or_default()
 }
 
-/// Adds `root` to the registered list (once, newest first).
+/// Adds `root` to the opened folders (once, newest first).
 pub fn register(ui_dir: &Path, root: &Path) -> std::io::Result<()> {
     let root = graft_types::docfile::canonical(root);
-    let mut list: Vec<PathBuf> = registered(ui_dir).into_iter().map(|p| p.path).collect();
+    let mut list = listed(ui_dir);
     list.retain(|p| p != &root);
     list.insert(0, root);
+    store(ui_dir, &list)
+}
+
+/// Takes `root` off the opened folders. Nothing on disk changes, and the Outputs panel keeps listing what a
+/// project saved.
+pub fn forget(ui_dir: &Path, root: &Path) -> std::io::Result<()> {
+    let mut list = listed(ui_dir);
+    list.retain(|p| p != root);
+    store(ui_dir, &list)?;
+    match root.join(FILE).is_file() {
+        true => crate::save_folders::remember(ui_dir, &root.join(OUTPUTS)),
+        false => Ok(()),
+    }
+}
+
+fn store(ui_dir: &Path, list: &[PathBuf]) -> std::io::Result<()> {
     fs::create_dir_all(ui_dir)?;
     graft_types::fs_util::write_atomic(
         &ui_dir.join("projects.json"),
-        &serde_json::to_vec_pretty(&list)?,
+        &serde_json::to_vec_pretty(list)?,
     )
 }
 
@@ -119,6 +150,28 @@ mod tests {
         assert_eq!(outputs_dir(&d), None);
         register(&d.join("ui"), &root).unwrap();
         assert_eq!(registered(&d.join("ui")).len(), 1);
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn any_folder_can_be_opened_and_forgotten() {
+        let d = std::env::temp_dir().join(format!("graft-opened-{}", std::process::id()));
+        let (ui, plain, shoot) = (d.join("ui"), d.join("plain"), d.join("shoot"));
+        fs::create_dir_all(&plain).unwrap();
+        let plain = graft_types::docfile::canonical(&plain);
+        create(&shoot, "").unwrap();
+        let shoot = graft_types::docfile::canonical(&shoot);
+        for dir in [&plain, &shoot, &plain] {
+            register(&ui, dir).unwrap();
+        }
+        assert_eq!(opened(&ui), [plain.clone(), shoot.clone()]);
+        assert_eq!(registered(&ui).len(), 1, "only one of them is a project");
+        forget(&ui, &shoot).unwrap();
+        assert_eq!(opened(&ui), [plain]);
+        assert!(shoot.join(FILE).is_file(), "nothing on disk changed");
+        assert_eq!(crate::save_folders::remembered(&ui), [shoot.join(OUTPUTS)]);
+        unmark(&shoot).unwrap();
+        assert!(read(&shoot).is_none() && shoot.join(OUTPUTS).is_dir());
         fs::remove_dir_all(&d).ok();
     }
 }

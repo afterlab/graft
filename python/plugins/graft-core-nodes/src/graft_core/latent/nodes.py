@@ -111,7 +111,9 @@ def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor
     type_params={"A": g.arch()},
     inputs=[
         In("latent", "Latent<A>"),
-        In("method", "String", default="bicubic", choices=METHODS),
+        In("method", "String", default="bicubic", choices=METHODS,
+           description="bilinear and bislerp soften fine detail more than bicubic: with SDXL give the second pass a denoise "
+                       "of 0.6 or more after them, or it can leave horizontal streaks in textures (bicubic is clean at 0.5)."),
         In("mode", "String", default="by_factor", choices=["by_factor", "to_size"]),
         In("factor", "Float", default=1.5, min=0.1, max=8.0, step=0.05),
         In("width", "Int", default=1536, min=64, max=16384, step=8),
@@ -252,20 +254,22 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     entry = ctx.models.materialize(vae)
     shape = tuple(int(n) for n in latent.samples.shape)
     down = _spatial(vae.arch)
-    workspace = decode_workspace(shape, down, entry.module)
+    vae_impl = vae_for(vae.descriptor)
+    own = vae_impl.workspace  # a VAE that says what it needs also keeps to it (it works in chunks or tiles of its own)
+    workspace = own(shape, entry.module) if own is not None else decode_workspace(shape, down, entry.module)
     fits = getattr(ctx.models, "fits", None)
-    if not tiled and fits is not None and not fits(workspace, entry):
+    if not tiled and vae_impl.tile is None and fits is not None and not fits(workspace, entry):
         # A whole-image decode needs more activation memory than the card has beside the VAE: decode in tiles
         # instead of failing and retrying (the retry would only switch the memory mode, which does not help here).
         tiled = True
         ctx.log.info("decoding %dx%d whole needs about %.1f GB of activations beside the VAE, more than fits: decoding in %d px tiles",
-                     shape[3] * down, shape[2] * down, workspace / 1e9, tile_size)
-    if tiled:
-        side = max(1, tile_size // down)
-        workspace = decode_workspace((1, shape[1], min(side, shape[2]), min(side, shape[3])), down, entry.module)
+                     shape[-1] * down, shape[-2] * down, workspace / 1e9, tile_size)
+    if own is None and (tiled or vae_impl.tile is not None):
+        side = max(1, min(tile_size if tiled else vae_impl.tile, vae_impl.tile or tile_size) // down)
+        workspace = decode_workspace((1, shape[1], min(side, shape[-2]), min(side, shape[-1])), down, entry.module)
     with ctx.models.use(entry, workspace=workspace):
-        nchw = vae_for(vae.descriptor).decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
-                                              check=ctx.check_cancelled)
+        nchw = vae_impl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
+                               check=ctx.check_cancelled)
     if nchw.ndim == 5:  # a video VAE: [B, 3, F, H, W] -> the frames as one image batch
         nchw = nchw.permute(0, 2, 1, 3, 4).reshape(-1, *nchw.shape[1:2], *nchw.shape[-2:])
     nchw = _crop_to(ctx, nchw, crop_to, pixel_multiple(vae.arch))

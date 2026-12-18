@@ -240,5 +240,8 @@ dry loads, every `dev/**/checks/*.py`, and `graft validate` on the family's exam
 `python -m graft_core_dev.text_check [encoder files...]`: the text runtime's CPU check (tokenizer golden ids and chat
 templates, tiny encoders of every family in every layout and fp8 against a plain transformers forward bit for bit,
 truncation, pre-norm, batching, post modes, LoadTextEncoder in-process, dry loads of the given headers).
+`python -m graft_core_dev.checks.stream_devices`: encoders, language models and VAEs on a stand-in card
+(`graft_core_dev.tiny.fake_cuda`, no GPU needed), whole and streamed with all, some and no blocks resident, against the
+plain CPU run bit for bit.
 `python -m graft_core_dev.tiny.legacy --save|--compare` hashes tiny SDXL and FLUX.1 chains (EmptyLatent, Sampler,
 SamplerAdvanced, LatentUpscale, VAE encode / decode, inpaint) for changes that must keep those outputs identical.

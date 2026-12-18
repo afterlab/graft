@@ -56,6 +56,7 @@ def load_audio_clip(ctx: g.Context, *, file, start, duration, sample_rate) -> di
     inputs=[
         In("audio", "Audio"),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="flac", choices=list(audio_io.FORMATS)),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3 and opus only."),
     ],
@@ -64,7 +65,7 @@ def load_audio_clip(ctx: g.Context, *, file, start, duration, sample_rate) -> di
     cache="none",
     output_node=True,
 )
-def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, format, quality) -> dict:
+def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format, quality) -> dict:
     if format not in audio_io.FORMATS:
         raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
     audio_io.encode_args(format, int(quality))  # refuse a missing encoder before a file is created
@@ -184,6 +185,7 @@ def _track(ctx: g.Context, video: g.VideoValue) -> Path | None:
         In("video", "Video"),
         In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, description="Rate written; 0 = the clip's fps (no resampling)."),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        sinks.SAVE_FOLDER,
         In("format", "String", default="mp4", choices=vf.FORMATS),
         In("quality", "Int", default=80, min=0, max=100, step=1, description="100 is visually lossless, 0 the smallest file."),
         In("codec", "String", default="auto", choices=["auto", "h264", "h265", "vp9", "av1"], advanced=True),
@@ -195,7 +197,7 @@ def _track(ctx: g.Context, video: g.VideoValue) -> Path | None:
     cache="none",
     output_node=True,
 )
-def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, format, quality, codec, pixel_format, preset, prores_profile, alpha,
+def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, folder="", format, quality, codec, pixel_format, preset, prores_profile, alpha,
                     loop, ping_pong, dither, lossless) -> dict:
     batch, reader = _streamed(ctx, video, whole=bool(ping_pong))
     track = _track(ctx, video)

@@ -1,16 +1,21 @@
-//! The persisted dock layout: one saved `DockAreaState` per arrangement (wide, medium), in a JSON
+//! The persisted window layout: one saved `DockAreaState` per window size class, in a JSON
 //! file under the data directory. A layout from another schema version is ignored, never an error.
 //! A layout that names a panel this app does not have is dropped, so the default arrangement is
 //! used instead of empty "Unnamed" panels.
 
 use crate::panels::PanelKind;
-use gpui_kit::component::dock::{DockAreaState, PanelState};
+use gpui_kit::component::dock::{DockAreaState, DockState, PanelInfo, PanelState};
 use graft_tokens::breakpoints::Breakpoint;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Bump when panel names or the arrangement structure change.
-pub const LAYOUT_VERSION: usize = 3;
+/// Bump when panel names or the arrangement structure change. 4: the sidebars hold Workflows, Frames and
+/// Outputs, and the bottom panel the Queue and the Log. 5: Models is in the right sidebar, and Templates
+/// takes the place of Frames.
+pub const LAYOUT_VERSION: usize = 5;
+
+/// The oldest version whose regions are the same: its layouts only get the panels that are new.
+const SAME_REGIONS: usize = 4;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SavedLayouts {
@@ -20,15 +25,20 @@ pub struct SavedLayouts {
     pub wide: Option<DockAreaState>,
     #[serde(default)]
     pub medium: Option<DockAreaState>,
+    #[serde(default)]
+    pub narrow: Option<DockAreaState>,
+    /// The right sidebar has been open: it no longer opens by itself at an output.
+    #[serde(default)]
+    pub outputs_shown: bool,
 }
 
 impl SavedLayouts {
-    /// The saved state for a breakpoint; the narrow layout has no docks to save.
+    /// The saved state for a breakpoint.
     pub fn get(&self, bp: Breakpoint) -> Option<&DockAreaState> {
         match bp {
             Breakpoint::Wide => self.wide.as_ref(),
             Breakpoint::Medium => self.medium.as_ref(),
-            Breakpoint::Narrow => None,
+            Breakpoint::Narrow => self.narrow.as_ref(),
         }
     }
 
@@ -37,7 +47,7 @@ impl SavedLayouts {
         match bp {
             Breakpoint::Wide => self.wide = Some(state),
             Breakpoint::Medium => self.medium = Some(state),
-            Breakpoint::Narrow => {}
+            Breakpoint::Narrow => self.narrow = Some(state),
         }
     }
 }
@@ -65,11 +75,22 @@ impl LayoutStore {
             return SavedLayouts::default();
         };
         match serde_json::from_str::<SavedLayouts>(&text) {
-            Ok(saved) if saved.version == LAYOUT_VERSION => SavedLayouts {
-                version: saved.version,
-                wide: saved.wide.and_then(|s| self.usable(s, "wide")),
-                medium: saved.medium.and_then(|s| self.usable(s, "medium")),
-            },
+            Ok(saved) if (SAME_REGIONS..=LAYOUT_VERSION).contains(&saved.version) => {
+                let read = |state: Option<DockAreaState>, which| {
+                    let state = match saved.version {
+                        LAYOUT_VERSION => state?,
+                        _ => upgrade(state?),
+                    };
+                    self.usable(state, which)
+                };
+                SavedLayouts {
+                    version: LAYOUT_VERSION,
+                    wide: read(saved.wide, "wide"),
+                    medium: read(saved.medium, "medium"),
+                    narrow: read(saved.narrow, "narrow"),
+                    outputs_shown: saved.outputs_shown,
+                }
+            }
             Ok(_) => SavedLayouts::default(),
             Err(e) => {
                 tracing::warn!(
@@ -108,15 +129,47 @@ impl LayoutStore {
     }
 }
 
+/// An older layout with the panels its regions hold now: sizes, what is open and the shown panel stay.
+fn upgrade(mut state: DockAreaState) -> DockAreaState {
+    state.version = Some(LAYOUT_VERSION);
+    for dock in [
+        &mut state.left_dock,
+        &mut state.right_dock,
+        &mut state.bottom_dock,
+    ] {
+        let Some(old) = dock.take() else { continue };
+        let shown = shown_in(old.panel());
+        let kinds: Vec<PanelKind> = PanelKind::of(old.placement()).collect();
+        let active = kinds.iter().position(|k| Some(k.name()) == shown);
+        let tabs = PanelState {
+            panel_name: "TabPanel".into(),
+            children: kinds.iter().map(|k| PanelState::new(k.name())).collect(),
+            info: PanelInfo::tabs(active.unwrap_or(0)),
+        };
+        *dock = Some(DockState::new(
+            tabs,
+            old.placement(),
+            old.size(),
+            old.open(),
+        ));
+    }
+    state
+}
+
+/// The name of the panel a region shows.
+fn shown_in(panel: &PanelState) -> Option<&str> {
+    match panel.info.active_index() {
+        Some(ix) => panel.children.get(ix).map(|p| p.panel_name.as_str()),
+        None => panel.children.iter().find_map(shown_in),
+    }
+}
+
 /// Container nodes of a saved dock tree; every other node is a panel named by [`PanelKind::name`].
 const CONTAINERS: [&str; 2] = ["StackPanel", "TabPanel"];
 
 fn unknown_in(panel: &PanelState) -> Option<String> {
     let name = panel.panel_name.as_str();
-    if !CONTAINERS.contains(&name)
-        && PanelKind::from_name(name).is_none()
-        && !crate::sidebar::is_registered(name)
-    {
+    if !CONTAINERS.contains(&name) && PanelKind::from_name(name).is_none() {
         return Some(name.to_owned());
     }
     panel.children.iter().find_map(unknown_in)

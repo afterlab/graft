@@ -1,7 +1,7 @@
 //! The body of the panel for each view mode: single, side by side, wipe, difference, mask. The
 //! manifest diff has its own file (`table.rs`).
 
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 use graft_tokens as tk;
 use image::RgbaImage;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -56,6 +56,9 @@ fn frame_rgba(frame: &Arc<RenderImage>, dims: (u32, u32)) -> Arc<RgbaImage> {
 
 /// The overlays of the still viewer, drawn over the video frame on screen: the frame is fitted into the picture.
 fn video_overlay(frame: &Arc<RenderImage>, bounds: Bounds<Pixels>, hover: Option<Point<Pixels>>, cx: &mut App) -> Vec<AnyElement> {
+    if !overlay::shown() {
+        return Vec::new();
+    }
     let scopes = super::scopes::get().any();
     if !scopes && !super::guides::get().any() {
         return Vec::new();
@@ -104,7 +107,7 @@ impl OutputsPanel {
         let kind = item.media();
         // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
         if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
-            return self.media_host(cx);
+            return self.media_host(kind == super::route::MediaKind::Video, cx);
         }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
@@ -129,7 +132,7 @@ impl OutputsPanel {
 
     /// The media viewer filling the stage: it is laid out at the stage's measured size (the dock has
     /// no fixed width), so players and waveforms use all of it.
-    fn media_host(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn media_host(&self, video: bool, cx: &mut Context<Self>) -> AnyElement {
         let stage = self.media_stage.clone();
         let b = stage.get();
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
@@ -148,6 +151,9 @@ impl OutputsPanel {
         }
         div()
             .relative()
+            .flex()
+            .justify_center()
+            .when(video, |d| d.items_center())
             .size_full()
             .overflow_hidden()
             .child(canvas(move |b, _, _| stage.set(b), |_, _, _, _| {}).absolute().inset_0())
@@ -198,21 +204,21 @@ impl OutputsPanel {
 
     pub(super) fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.items.is_empty() {
-            return message(Icon::Gallery, "Finished images and their manifests appear here. Drop a PNG to open its graph.", tk::ColorRole::Faint)
+            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips and sounds appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
         }
         if let Some((_, _, media, mode)) = self.media_pair() {
             if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
                 return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
             }
-            return self.media_host(cx);
+            return self.media_host(true, cx);
         }
         match self.mode {
             ViewMode::Single => self.single(cx),
             ViewMode::Side => self.side(cx),
             ViewMode::Wipe => self.wipe_view(cx),
             ViewMode::Difference => self.difference(cx),
-            ViewMode::Onion => message(Icon::Gallery, "Choose A and B (Ctrl+click a thumbnail) to lay them over each other.", tk::ColorRole::Faint).into_any_element(),
+            ViewMode::Onion => message(Icon::Gallery, "Ctrl+click another output to lay it over this one.", tk::ColorRole::Faint).into_any_element(),
             ViewMode::Manifest => self.manifest_table(),
             ViewMode::Mask => self.mask_view(cx),
         }
@@ -226,7 +232,7 @@ impl OutputsPanel {
                 let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform, rgba: l.rgba.clone(), bounds: self.bounds.get(), hover: self.hover }, cx);
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
-            other => self.slot_message(&other, "Select an output in the gallery.", cx).unwrap_or_else(|| div().into_any_element()),
+            other => self.slot_message(&other, "Select an output below.", cx).unwrap_or_else(|| div().into_any_element()),
         }
     }
 
@@ -245,7 +251,7 @@ impl OutputsPanel {
                     self.pane(n as u8, spec, cx).children(guides).child(Self::corner_tag(label, fill, false))
                 }
                 other => {
-                    let hint = if n == 0 { "Select an output in the gallery." } else { "Ctrl+click a thumbnail to choose B." };
+                    let hint = if n == 0 { "Select an output below." } else { "Ctrl+click another output to compare with it." };
                     let body = self.slot_message(&other, hint, cx).unwrap_or_else(|| div().into_any_element());
                     div().flex_1().min_w_0().bg(theme::color(tk::ColorRole::SurfaceSunken)).child(body)
                 }
@@ -258,7 +264,7 @@ impl OutputsPanel {
     fn wipe_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         let (Slot::Ready(la, alpha), Slot::Ready(lb, _)) = (&a, &b) else {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         };
         let layers = vec![
@@ -275,7 +281,7 @@ impl OutputsPanel {
     fn difference(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         if !matches!(a, Slot::Ready(..)) || !matches!(b, Slot::Ready(..)) {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         }
         let Some(diff) = self.diff.as_ref().filter(|d| Some(d.a) == self.a && Some(d.b) == self.b && d.gain == self.gain) else {
@@ -341,10 +347,9 @@ impl OutputsPanel {
             .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xs))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xs))
-            .border_b_1()
-            .border_color(theme::color(tk::ColorRole::Border))
+            .px(crate::rows::inset())
+            .pb(theme::px_space(tk::Space::Xs))
+            .bg(theme::color(tk::ColorRole::Surface))
             .child(text_button("mask-paint", "Paint", !erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
             .child(text_button("mask-erase", "Erase", erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
             .child(text_button("mask-smaller", "\u{2212}", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(false), cx))))

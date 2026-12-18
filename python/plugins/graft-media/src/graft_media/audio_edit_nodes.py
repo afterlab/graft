@@ -142,6 +142,7 @@ def audio_info(ctx: g.Context, *, audio) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    view=g.views.compare("a", "b", "audio"),
 )
 def compare_audio(ctx: g.Context, *, a, b, match_loudness) -> dict:
     xa, ra = _read(ctx, a)
@@ -290,7 +291,7 @@ def _mix_out(ctx, clips, r, gains, offsets, prevent_clip) -> dict:
                 "with prevent clip, a sum above full scale is scaled down.",
     inputs=[In("a", AUDIO), In("b", AUDIO), In("gain_a", "Float", label="Gain A (dB)", default=0.0, min=-96.0, max=48.0, step=0.1),
             In("gain_b", "Float", label="Gain B (dB)", default=0.0, min=-96.0, max=48.0, step=0.1), In("offset_b", "Float", label="Offset B", default=0.0, min=0.0, step=0.01),
-            In("prevent_clip", "Bool", default=True)],
+            In("prevent_clip", "Bool", label="Prevent clipping", default=True)],
     outputs=[Out("audio", AUDIO), Out("duration", "Float")], device="cpu",
 )
 def mix(ctx: g.Context, *, a, b, gain_a, gain_b, offset_b, prevent_clip) -> dict:
@@ -302,7 +303,7 @@ def mix(ctx: g.Context, *, a, b, gain_a, gain_b, offset_b, prevent_clip) -> dict
     id="MixList", version="1.0", title="Mix audio list", category="audio/edit", keywords=["overlay many", "layers", "stems together"],
     description="Play a list of clips together. Every clip gets the same gain; clip n starts n times the stagger after the first.",
     inputs=[In("audios", "List<Audio>"), In("gain_db", "Float", label="Gain each (dB)", default=0.0, min=-96.0, max=48.0, step=0.1),
-            In("stagger", "Float", default=0.0, min=0.0, step=0.01, description="Seconds between the starts of consecutive clips."), In("prevent_clip", "Bool", default=True)],
+            In("stagger", "Float", default=0.0, min=0.0, step=0.01, description="Seconds between the starts of consecutive clips."), In("prevent_clip", "Bool", label="Prevent clipping", default=True)],
     outputs=[Out("audio", AUDIO), Out("duration", "Float")], device="cpu",
 )
 def mix_list(ctx: g.Context, *, audios, gain_db, stagger, prevent_clip) -> dict:

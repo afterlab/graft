@@ -1,11 +1,12 @@
 //! Worker nodes: wait for the worker in its run queue, describe the inputs, execute, forward progress,
 //! previews and logs, and retry once after an out-of-memory failure in `auto` memory mode.
 
-use super::{Fail, Instance, JobCtx, Outs, convert};
+use super::{Fail, Instance, JobCtx, Outs, convert, job::folder_input};
 use crate::{
+    hold::{Hold, Holder},
     jobs::*,
     sched::TaskInfo,
-    value::{Ident, Val, Value, sub_ident},
+    value::{Held, Ident, Val, Value, sub_ident},
 };
 use graft_compile::{CacheKey, PlanInput, PlanNode};
 use graft_graph::{EditOp, Scope, Transaction};
@@ -149,17 +150,28 @@ fn kind_name(k: ErrorKind) -> String {
         .unwrap_or_else(|| "internal".into())
 }
 
-fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
+/// What an output node writes with. A save node's folder is made here; one that cannot be written to fails
+/// the node before it starts.
+fn sink(
+    inst: &Instance,
+    n: &PlanNode,
+    path: &str,
+    inputs: &BTreeMap<PortName, Value>,
+) -> Result<Option<SinkCtx>, Fail> {
     if !n.spec.output_node {
-        return None;
+        return Ok(None);
     }
     let job = &inst.job;
     let dir = if n.spec.id.starts_with("Preview") {
         job.temp_dir()
     } else {
-        let d = job.outputs_dir();
-        let _ = std::fs::create_dir_all(&d);
-        d
+        let fail = |message| Fail::error(path, "invalid_input", message);
+        let dir = job.save_folder(n, inputs).map_err(fail)?;
+        let ready = graft_types::folder::ready(&dir);
+        if folder_input(n).is_some() {
+            ready.map_err(fail)?;
+        }
+        dir
     };
     let safe: String = path
         .chars()
@@ -181,12 +193,12 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
         .chars()
         .rev()
         .collect::<String>();
-    Some(SinkCtx {
+    Ok(Some(SinkCtx {
         manifest_json: serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default(),
         graph_json: job.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
-    })
+    }))
 }
 
 fn forward(
@@ -255,6 +267,21 @@ async fn execute(
     }
 }
 
+/// Inputs whose size the task changed (a clip that read its frames) or that were measured only now.
+fn note_sizes(rt: &crate::runtime::Inner, holder: &Holder, inputs: &BTreeMap<PortName, Value>) {
+    for v in inputs.values() {
+        v.held(&mut |h| {
+            if let Held::Worker(hold) = h
+                && hold.worker == holder.worker
+                && let Some(parts) = holder.sizes.get(&hold.id)
+            {
+                hold.set_parts(parts.clone());
+                rt.memory.resized(hold);
+            }
+        });
+    }
+}
+
 pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let rt = job.rt.clone();
@@ -287,6 +314,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         })?;
         job.note_worker(&call.env, &handle);
         let mut inputs = BTreeMap::new();
+        let mut imported: Vec<Arc<Hold>> = Vec::new();
         for (port, v) in &call.inputs {
             if job.state.cancel.is_set() {
                 return Err(Fail::Cancelled);
@@ -294,7 +322,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             let ty = convert::port_type(&n.spec, port);
             inputs.insert(
                 port.clone(),
-                convert::to_desc(&job, v, ty, &call.env, &handle, path).await?,
+                convert::to_desc(&job, &mut imported, v, ty, &call.env, &handle, path).await?,
             );
         }
         let task = rt.next_task();
@@ -307,16 +335,13 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             inputs,
             want: n.output_types.keys().cloned().collect(),
             cache_key: call.key.map(|k| k.to_string()),
-            preview: PreviewSpec {
-                enabled: true,
-                max_side: inst.job.rt.pool.config.preview_side,
-                min_interval_ms: inst.job.rt.pool.config.preview_interval_ms,
-            },
+            preview: crate::lock(&rt.pool.config.preview).clone(),
             hints: ExecHints {
                 oom_retry: retried,
                 ..Default::default()
             },
-            sink: sink(inst, n, path),
+            outputs_dir: Some(job.outputs_dir.to_string_lossy().into_owned()),
+            sink: sink(inst, n, path, &call.inputs)?,
             effect: call.idem.clone().map(|k| EffectCtx {
                 idempotency_key: k,
                 approved: true,
@@ -330,14 +355,17 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         let fwd = forward(inst.clone(), path.to_owned(), rx);
         let outcome = execute(&job, &handle, req, tx).await;
         let _ = fwd.await;
+        drop(imported);
         drop(lease);
         match outcome {
-            Ok(TaskOutcome::Done { outputs, .. }) => {
+            Ok(TaskOutcome::Done { outputs, stats }) => {
+                let holder = Holder::new(&rt, &call.env, handle.worker_id(), stats.sizes);
+                note_sizes(&rt, &holder, &call.inputs);
                 return Ok(outputs
                     .into_iter()
                     .map(|(p, d)| {
                         let id = sub_ident(&call.ident, p.as_str(), 0);
-                        (p, Value::from_worker(&call.env, d, id))
+                        (p, Value::from_worker(&holder, d, id))
                     })
                     .collect());
             }

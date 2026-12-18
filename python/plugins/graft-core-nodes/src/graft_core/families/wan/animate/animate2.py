@@ -23,8 +23,8 @@ from torch import nn
 
 from graft_core.components.attention import attention
 from graft_core.families.wan import config as C
-from graft_core.families.wan.network import (POST, PRE, WanBlock, WanConfig, WanModel, _dtype_for, _layer_norm, _lin, apply_rope,
-                                             config_from, sinusoidal, unpatchify)
+from graft_core.families.wan.network import (POST, PRE, WanBlock, WanConfig, WanModel, _dtype_for, _layer_norm, _lin, _lin32,
+                                             apply_rope, config_from, sinusoidal, unpatchify)
 from graft_core.patches import PatchContext, point
 
 KEY = "wan_animate2"
@@ -96,7 +96,7 @@ class WanAnimate2Model(WanModel):
         cfg, dt = self.config, self.compute_dtype
         tt = torch.as_tensor(t, device=dev).float().reshape(-1)
         emb = sinusoidal(cfg.freq_dim, tt.expand(b) if tt.numel() == 1 else tt)
-        e = _lin(self.time_embedding[2], F.silu(_lin(self.time_embedding[0], emb.to(dt), dt).float()).to(dt), dt).float()
+        e = _lin32(self.time_embedding[2], F.silu(_lin32(self.time_embedding[0], emb, dt)), dt)
         return e
 
     def _context(self, context: torch.Tensor, clip: torch.Tensor | None, b: int) -> tuple[torch.Tensor, int]:
@@ -127,7 +127,7 @@ class WanAnimate2Model(WanModel):
         offsets = tuple(o if o >= 0 else grid[a] for a, o in enumerate(REFER_OFFSET))
         freqs = rope_offset(cfg.dim // cfg.num_heads, grid, offsets, dev)
         e = self._time(torch.tensor([REF_TIME]), 1, dev)
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float().unflatten(1, (6, cfg.dim))
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt).unflatten(1, (6, cfg.dim))
         ctx, img_len = self._context(context.to(dev), None if clip is None else clip.to(dev), 1)
         store = torch.device(self.kv_device) if self.kv_device else dev
         layers: list[tuple[torch.Tensor, torch.Tensor]] = []
@@ -164,7 +164,7 @@ class WanAnimate2Model(WanModel):
         tokens, grid = self._tokens(x)
         freqs = self.freqs(grid, tokens.device)
         e = self._time(t, b, tokens.device)
-        e0 = _lin(self.time_projection[1], F.silu(e).to(dt), dt).float().unflatten(1, (6, cfg.dim))
+        e0 = _lin32(self.time_projection[1], F.silu(e), dt).unflatten(1, (6, cfg.dim))
         ctx, img_len = self._context(context, clip, b)
         frames, hw = grid[0], grid[1] * grid[2]
         rframes, rh, rw = ref["grid"]

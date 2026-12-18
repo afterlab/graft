@@ -12,6 +12,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.wan import config as C
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
 
@@ -25,14 +26,9 @@ NEGATIVE_PROMPT = ("bright tones, overexposed, static, blurred details, subtitle
                    "legs, many people in the background, walking backwards")
 
 g.arch_spec(ARCH, TITLE, parent="wan21")
-_PREFIXES = ["", "model.diffusion_model.", "diffusion_model."]
-_AUDIO = [{"name": "audio_proj.proj1.weight", "shape": [None, None]}, {"name": "audio_proj.proj1_vf.weight", "shape": [None, None]},
-          {"name": "blocks.0.audio_cross_attn.q_linear.weight", "shape": [None, None]},
-          {"name": "blocks.0.audio_cross_attn.kv_linear.weight", "shape": [None, None]}]
 PATCH_RULES = [g.model_rule("model_patch", arch=ARCH, prefixes=[""], description="InfiniteTalk / MultiTalk audio branch (Wan 2.1 I2V 14B)",
-                            tensors=_AUDIO)]
-RULES = [g.model_rule("diffusion_model", arch=ARCH, prefixes=_PREFIXES, description="Wan 2.1 I2V 14B with the InfiniteTalk audio branch",
-                      tensors=[*_AUDIO, {"name": "patch_embedding.weight", "shape": [None, 36, 1, 2, 2]}])]
+                            tensors=R.tensors(R.TALK_AUDIO))]
+RULES = [R.INFINITETALK]
 
 
 def _sampling(arch: str) -> SamplingDefaults:

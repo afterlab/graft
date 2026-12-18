@@ -9,7 +9,7 @@ use std::{fs::File, io::Read, path::Path};
 
 /// How much of a text or JSON file the preview reads.
 const PREVIEW_BYTES: u64 = 8 * 1024;
-/// How many lines of it the slot and the gallery show.
+/// How many lines of it the slot and the thumbnail show.
 pub const PREVIEW_LINES: usize = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,37 @@ impl MediaKind {
     /// Kinds whose first lines can be read as text.
     pub fn readable(self) -> bool {
         matches!(self, Self::Text | Self::Json | Self::Value)
+    }
+}
+
+/// What the kind filter tells apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Images,
+    Video,
+    Audio,
+    Other,
+}
+
+impl Group {
+    pub const ALL: [Group; 4] = [Group::Images, Group::Video, Group::Audio, Group::Other];
+
+    pub fn of(kind: MediaKind) -> Group {
+        match kind {
+            MediaKind::Image => Group::Images,
+            MediaKind::Video => Group::Video,
+            MediaKind::Audio => Group::Audio,
+            _ => Group::Other,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::Images => "Images",
+            Group::Video => "Video",
+            Group::Audio => "Audio",
+            Group::Other => "Text and Values",
+        }
     }
 }
 

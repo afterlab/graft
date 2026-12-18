@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a65",
   "meta": {
-    "title": "Qwen3-TTS: speak in a cloned voice",
+    "title": "Qwen3-TTS speak in a cloned voice",
     "description": "Load a clean reference clip (3 seconds or more) and type what it says and a new line; Qwen3-TTS Base speaks the new line in that voice.",
     "tags": [
+      "qwen3_tts",
       "audio",
       "speech",
       "example"
@@ -30,7 +31,8 @@
           "value": {
             "name": "*base*",
             "kind": "tts",
-            "arch": "qwen3_tts"
+            "arch": "qwen3_tts",
+            "folder": true
           }
         },
         "text": {

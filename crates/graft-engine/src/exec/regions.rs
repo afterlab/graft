@@ -8,6 +8,7 @@ use super::{
     body::{RKind, RegionData},
 };
 use crate::value::{Value, run_ident, sub_ident};
+use futures::FutureExt;
 use graft_compile::{Exhausted, PlanInput, PlanNode};
 use graft_types::*;
 use std::{collections::BTreeMap, sync::Arc};
@@ -81,10 +82,10 @@ pub(crate) async fn run(
     }
 }
 
-/// Runs a region instance and releases what it made and does not pass out.
+/// Runs a region instance and lets go of what it made and does not pass out.
 async fn run_child(child: &Arc<Instance>) -> Result<BTreeMap<PortName, Value>, Fail> {
     let outs = child.run_body().await;
-    child.finish(outs.as_ref().ok()).await;
+    child.finish();
     outs
 }
 
@@ -169,7 +170,25 @@ impl Cx<'_> {
                 self.child(&self.r.body, ps, e as u64, &format!("[{e}]"))
             })
             .collect();
-        let results = futures::future::join_all(children.iter().map(run_child)).await;
+        // Each element's output nodes run after the previous element ended, so the files they number
+        // follow the list order; everything else of the elements still runs concurrently.
+        let mut ends = Vec::with_capacity(len);
+        let mut prev: Option<tokio::sync::oneshot::Receiver<()>> = None;
+        for child in &children {
+            let (end, ended) = tokio::sync::oneshot::channel::<()>();
+            if let Some(p) = prev.take() {
+                child.order_after(p.map(|_| ()).boxed().shared());
+            }
+            prev = Some(ended);
+            ends.push(end);
+        }
+        let results =
+            futures::future::join_all(children.iter().zip(ends).map(|(child, end)| async move {
+                let r = run_child(child).await;
+                drop(end); // the next element's output nodes may run now
+                r
+            }))
+            .await;
         let mut per: Vec<BTreeMap<PortName, Value>> = Vec::with_capacity(len);
         for (e, r) in results.into_iter().enumerate() {
             match r {
@@ -287,7 +306,7 @@ impl Cx<'_> {
             let ok = match accepted.await {
                 Ok(ok) => ok,
                 Err(e) => {
-                    child.finish(None).await;
+                    child.finish();
                     return Err(e);
                 }
             };
@@ -319,7 +338,7 @@ impl Cx<'_> {
                     .collect());
             }
             // A rejected attempt: nothing it made leaves it.
-            child.finish(Some(&BTreeMap::new())).await;
+            child.finish();
         }
         Err(self.fail(
             "retry.exhausted",

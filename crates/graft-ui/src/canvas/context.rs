@@ -18,6 +18,7 @@ use super::context_menu::ContextMenu;
 use super::controls::Key;
 use super::hit::Hit;
 use super::menu_tree::CatTree;
+use super::model::{RowEdit, Side, Socket, Value, WidgetKind};
 use super::project::is_fixed;
 use super::view::CanvasView;
 use super::wires::WireStyle;
@@ -59,6 +60,8 @@ pub enum Command {
     Group,
     Ungroup,
     OpenGroup(u32),
+    /// The Models panel on the model input `row` of node `ix` holds.
+    ModelInfo(u32, u32),
     /// The selected node's help page / publish the subgraph to the user's node pack.
     NodeHelp,
     Publish,
@@ -97,6 +100,22 @@ pub enum Command {
     ConvertFrame(u32),
     RemoveFrame(u32),
     DeleteFrameAll(u32),
+    /// The "+" row of a list input: another part.
+    AddPart(Socket),
+    /// Remove a part, or a subgraph socket.
+    RowRemove(Socket),
+    /// A subgraph socket: rename it, move it up (true) or down.
+    SocketRename(Socket),
+    SocketMove(Socket, bool),
+    /// How a String input is shown: text, or a dropdown and its options.
+    SocketControl(Socket),
+    /// "Add Input" (true) and "Add Output": the submenu of what it can be (`sockets::Choices`), by node, or
+    /// a type.
+    SocketAdd(bool),
+    SocketNode(bool, u16),
+    SocketPort(bool, u16, u16),
+    SocketTypes(bool),
+    SocketType(bool, u8),
     Separator,
 }
 
@@ -130,6 +149,7 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
+            Command::ModelInfo(..) => "Model Info",
             Command::NodeHelp => "Node Help",
             Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
@@ -160,6 +180,17 @@ impl Command {
             Command::ConvertFrame(_) => "Convert to Subgraph",
             Command::RemoveFrame(_) => "Remove Frame",
             Command::DeleteFrameAll(_) => "Delete Frame and Contents",
+            Command::AddPart(_) => "Add Part",
+            Command::RowRemove(_) => "Remove",
+            Command::SocketRename(_) => "Rename Socket…",
+            Command::SocketControl(_) => "Text or Dropdown…",
+            Command::SocketMove(_, true) => "Move Up",
+            Command::SocketMove(_, false) => "Move Down",
+            Command::SocketAdd(true) => "Add Input",
+            Command::SocketAdd(false) => "Add Output",
+            Command::SocketNode(..) | Command::SocketPort(..) => "",
+            Command::SocketTypes(_) => "Choose a Type",
+            Command::SocketType(_, n) => return super::sockets::type_label(usize::from(n)),
             Command::Separator => "",
         };
         s.to_owned()
@@ -186,6 +217,15 @@ impl Command {
                 | Command::ConvertToNamed(_)
                 | Command::GoToSet(_)
                 | Command::ShowGets(_)
+                | Command::RowRemove(_)
+                | Command::SocketRename(_)
+                | Command::SocketMove(..)
+                | Command::SocketControl(_)
+                | Command::SocketAdd(_)
+                | Command::SocketNode(..)
+                | Command::SocketPort(..)
+                | Command::SocketTypes(_)
+                | Command::SocketType(..)
         ) {
             return None;
         }
@@ -205,7 +245,7 @@ impl Command {
 
     /// Opens a submenu beside the menu instead of running.
     pub(super) fn opens_submenu(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_))
+        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_))
     }
 }
 
@@ -227,14 +267,54 @@ impl CanvasView {
         }
         use Command as C;
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
+        // The row under the pointer, when it is a part or a subgraph socket, and the card it is on.
+        let on_card = match hit {
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) => Some(ix),
+            Hit::Socket(s) => Some(s.node),
+            _ => None,
+        };
+        let row = match hit {
+            Hit::Socket(s) => Some(s),
+            _ => on_card.and_then(|ix| self.row_under(ix, graph_at)),
+        };
+        let rows = on_card.map(|ix| self.row_menu(ix, row)).unwrap_or_default();
+        let fixed = on_card.is_some_and(|ix| is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id));
+        self.load_choices(on_card.and_then(|ix| self.subgraph_of(ix)).as_ref());
         let items = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
+            _ if fixed => rows,
+            Hit::Socket(_) if !rows.is_empty() => rows,
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => {
+                let mut items = self.node_menu(ix, self.reset_target(hit, at, canvas));
+                // A node that holds a model: the one under the pointer, else its first.
+                let on = match hit {
+                    Hit::Widget((_, row)) => Some(u32::from(row)),
+                    _ => None,
+                };
+                if let Some(row) = self.model_row(ix, on) {
+                    items.splice(0..0, [C::ModelInfo(ix, row), C::Separator]);
+                }
+                if !rows.is_empty() {
+                    items.splice(0..0, rows.into_iter().chain([C::Separator]));
+                }
+                items
+            }
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::ConvertToNamed(w), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
             _ => vec![C::Category(0), C::AddNote(graph_at), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
+        self.show_menu(at, items, tree, window, cx);
+    }
+
+    /// A menu of `items` at a window point.
+    pub(super) fn open_menu_at(&mut self, at: Point<Pixels>, items: Vec<Command>, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_palette(window, cx);
+        self.close_menu(window, cx);
+        self.show_menu(at, items, CatTree { cats: vec![Default::default()] }, window, cx);
+    }
+
+    fn show_menu(&mut self, at: Point<Pixels>, items: Vec<Command>, tree: CatTree, window: &mut Window, cx: &mut Context<Self>) {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let win = window.viewport_size();
@@ -245,6 +325,39 @@ impl CanvasView {
         self.context = Some(menu);
         self.log_menu();
         cx.notify();
+    }
+
+    /// The row of card `ix` at graph point `p`, its control included.
+    fn row_under(&self, ix: u32, p: Point<f32>) -> Option<Socket> {
+        let graph = self.shared.graph.borrow();
+        let node = graph.nodes.get(ix as usize)?;
+        let y = p.y - node.pos.y;
+        let field = || (0..node.inputs.len()).find(|i| super::geometry::input_span(node, *i).is_some_and(|s| y >= s.top && y < s.top + s.height)).map(|i| (Side::Input, i));
+        let (side, i) = super::geometry::row_at(node, p).or_else(field)?;
+        Some(Socket { node: ix, side, index: i as u16 })
+    }
+
+    /// The commands of the parts and subgraph sockets of card `ix`: those of `row`, then what can be added.
+    fn row_menu(&self, ix: u32, row: Option<Socket>) -> Vec<Command> {
+        use Command as C;
+        let mut items = Vec::new();
+        if let Some(s) = row {
+            items.extend(self.socket_items(s));
+            if self.row_edit(s) == (RowEdit::Part { removable: true }) {
+                items.push(C::RowRemove(s));
+            }
+        }
+        if self.subgraph_of(ix).is_some() {
+            if !items.is_empty() {
+                items.push(C::Separator);
+            }
+            // The inputs card adds inputs, the outputs card outputs, a call card both.
+            let only = self.add_rows(ix).first().map(|s| s.side == Side::Output);
+            items.extend([true, false].into_iter().filter(|input| only.is_none_or(|o| o == *input)).map(C::SocketAdd));
+        } else {
+            items.extend(self.add_rows(ix).into_iter().map(C::AddPart));
+        }
+        items
     }
 
     /// The zoom controls' menu above the percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap.
@@ -319,6 +432,23 @@ impl CanvasView {
         }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
+    }
+
+    /// The model an input holds: a model field's file, or the first file of a list of models.
+    fn model_name(&self, ix: u32, row: u32) -> Option<String> {
+        let graph = self.shared.graph.borrow();
+        let input = graph.nodes.get(ix as usize)?.inputs.get(row as usize)?;
+        match (&input.widget, &input.value) {
+            (Some(WidgetKind::Model { .. }), Value::Text(name)) if !input.linked => Some(name.to_string()).filter(|n| !n.is_empty()),
+            (Some(WidgetKind::Rows { .. }), _) => crate::models::picker::row_request(input, 0).and_then(|(_, name)| name),
+            _ => None,
+        }
+    }
+
+    /// The input of node `ix` whose model "Model Info" is about: `on` when it holds one, else the first that does.
+    fn model_row(&self, ix: u32, on: Option<u32>) -> Option<u32> {
+        let rows = self.shared.graph.borrow().nodes.get(ix as usize)?.inputs.len() as u32;
+        on.into_iter().chain(0..rows).find(|row| self.model_name(ix, *row).is_some())
     }
 
     /// Whether the card `ix` is an output node (Save, Preview): its Run to Here reads "Run This Output".
@@ -411,6 +541,19 @@ impl CanvasView {
                 let label = graph.nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.fix.as_ref()).map(|(l, _)| l.to_string());
                 label.map_or_else(|| cmd.label(), |l| format!("Fix: {l}"))
             }
+            Command::AddPart(s) => match self.row_edit(s) {
+                RowEdit::Add(text) => crate::display::title(&text),
+                _ => cmd.label(),
+            },
+            Command::RowRemove(s) => format!("Remove {}", self.row_names(s).1),
+            Command::SocketNode(input, n) => self.choices[usize::from(input)].as_ref().and_then(|c| c.nodes.get(usize::from(n))).map(|n| n.title.clone()).unwrap_or_default(),
+            Command::SocketPort(input, n, p) => {
+                let node = self.choices[usize::from(input)].as_ref().and_then(|c| c.nodes.get(usize::from(n)));
+                let port = node.and_then(|n| n.ports.get(usize::from(p))).map(|p| p.label.clone()).unwrap_or_default();
+                // Under its node's own submenu the port is enough.
+                let nested = self.context.as_ref().is_some_and(|m| m.levels.iter().any(|l| l.highlight.is_some_and(|h| l.items.get(h) == Some(&Command::SocketNode(input, n)))));
+                if nested { port } else { format!("{} · {port}", node.map(|n| n.title.as_str()).unwrap_or_default()) }
+            }
             other => other.label(),
         }
     }
@@ -430,6 +573,12 @@ impl CanvasView {
             }
             Command::Recipes(ix) => (0..crate::recipes::recipes().len()).map(|n| Command::Recipe(ix, n)).collect(),
             Command::Picks(ix) => (1..=self.pick_candidates(ix)).map(|n| Command::Pick(ix, n)).chain([Command::Separator, Command::Pick(ix, 0)]).collect(),
+            Command::SocketAdd(input) => self.add_socket_items(input),
+            Command::SocketNode(input, n) => {
+                let ports = self.choices[usize::from(input)].as_ref().and_then(|c| c.nodes.get(usize::from(n))).map_or(0, |n| n.ports.len());
+                (0..ports).map(|p| Command::SocketPort(input, n, p as u16)).collect()
+            }
+            Command::SocketTypes(input) => (0..super::sockets::TYPES.len()).map(|n| Command::SocketType(input, n as u8)).collect(),
             _ => WireStyle::ALL.into_iter().map(Command::WireStyle).collect(),
         }
     }
@@ -506,6 +655,11 @@ impl CanvasView {
             Command::Group => self.group(cx),
             Command::Ungroup => self.ungroup(cx),
             Command::OpenGroup(ix) => self.open_group(ix, cx),
+            Command::ModelInfo(ix, row) => {
+                if let Some(name) = self.model_name(ix, row) {
+                    cx.emit(super::CanvasEvent::ModelInfo { model: super::ModelName::Name(name) });
+                }
+            }
             Command::NodeHelp => self.node_help(cx),
             Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
@@ -536,7 +690,22 @@ impl CanvasView {
             Command::ConvertFrame(f) => self.convert_frame(f, cx),
             Command::RemoveFrame(f) => self.remove_frame(f, cx),
             Command::DeleteFrameAll(f) => self.delete_frame_and_contents(f, cx),
-            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::Separator => {}
+            Command::AddPart(s) => self.add_at(s, window, cx),
+            Command::RowRemove(s) => self.remove_at(s, window, cx),
+            Command::SocketRename(s) => self.open_socket_rename(s, window, cx),
+            Command::SocketControl(s) => {
+                if let Some(at) = self.text_socket(s) {
+                    self.open_control(at, window, cx);
+                }
+            }
+            Command::SocketMove(s, up) => {
+                if let Some(socket) = self.subgraph_socket(s) {
+                    self.move_socket(&socket, if up { -1 } else { 1 }, cx);
+                }
+            }
+            Command::SocketPort(input, node, port) => self.add_socket_for(input, node, port, cx),
+            Command::SocketType(input, n) => self.add_socket_of_type(input, usize::from(n), cx),
+            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_) | Command::Separator => {}
         }
     }
 
@@ -554,6 +723,7 @@ impl CanvasView {
             Command::Paste => self.context.as_ref().is_none_or(|m| m.paste),
             Command::SelectAll | Command::FitView => !self.is_empty(),
             Command::ResetDefaults => self.can_reset(),
+            Command::SocketMove(s, up) => self.can_move_socket(s, up),
             _ => true,
         }
     }
@@ -609,7 +779,10 @@ impl CanvasView {
         match () {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
-            _ if is(&a::ToggleMinimap) => Some(self.settings.minimap),
+            _ if is(&a::ToggleMinimap) => Some(self.minimap_enabled()),
+            _ if is(&a::ToggleRunWidget) => Some(self.run_widget_shown()),
+            _ if is(&a::ToggleZoomControls) => Some(self.controls_shown()),
+            _ if action.as_any().downcast_ref::<a::SetMinimapPlace>().is_some() => action.as_any().downcast_ref::<a::SetMinimapPlace>().map(|p| p.place == self.settings.minimap_place),
             _ if is(&a::ToggleHistory) => Some(self.history_open),
             _ if is(&a::WireStyleSpline) => Some(wire(WireStyle::Spline)),
             _ if is(&a::WireStyleAngled) => Some(wire(WireStyle::Angled)),

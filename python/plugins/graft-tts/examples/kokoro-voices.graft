@@ -3,9 +3,10 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a61",
   "meta": {
-    "title": "Kokoro: a blended voice, two lines",
+    "title": "Kokoro blended voice, two lines",
     "description": "Two lines of text in a blend of two voices (70 % af_heart, 30 % af_bella); the phonemes spoken come out too.",
     "tags": [
+      "kokoro",
       "audio",
       "speech",
       "example"
@@ -26,14 +27,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {

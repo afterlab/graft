@@ -1,5 +1,5 @@
-//! Keep clear: a node whose media slot grew (a preview after a run, a loader's file) pushes the nodes
-//! under it down, so grown cards never land on the cards below them. Saved positions stay as they
+//! Keep clear: a node whose media slot grew (a preview after a run, a loader's file), or whose list of
+//! parts did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
 //! are: the push is a display offset (`CanvasNode::shift`) recomputed from the saved layout whenever
 //! a slot height changes, and a move or nudge of a pushed node commits where it was shown.
 //!
@@ -16,7 +16,8 @@ use graft_types::NodeId;
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode};
 
-/// A node's saved geometry: left, right, top, and the bottom of its rows without the media slot.
+/// A node's saved geometry: left, right, top, and the bottom of its rows without the media slot and the
+/// rows of a list past its minimum.
 #[derive(Clone, Copy)]
 struct Saved {
     left: f32,
@@ -30,7 +31,7 @@ fn saved(node: &CanvasNode) -> Saved {
     // A node sized by hand saved its height: only growth past it pushes.
     let bottom = match node.height {
         Some(h) => top + h.min(geometry::node_height(node)),
-        None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height),
+        None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height) - node.slots.extra,
     };
     Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom }
 }
@@ -130,4 +131,96 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_graph::Scope;
+    use crate::editor::{Catalog, Editor};
+    use std::collections::{HashMap, HashSet};
+    use std::path::Path;
+
+    /// Every .graft the app ships: templates, examples (plugin samples too) and the plugins' examples.
+    fn shipped() -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
+        fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|e| e == "graft") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let packs: Vec<_> = std::fs::read_dir(root.join("python/plugins")).unwrap().flatten().map(|p| p.path()).collect();
+        let mut files = Vec::new();
+        walk(&root.join("examples"), &mut files);
+        walk(&root.join("assets/templates"), &mut files);
+        for p in &packs {
+            walk(&p.join("examples"), &mut files);
+        }
+        files.sort();
+        (files, packs)
+    }
+
+    /// Opens `file` and calls `each` with the projected canvas of the root and of every subgraph.
+    fn each_scope(file: &Path, catalog: &std::sync::Arc<Catalog>, mut each: impl FnMut(&str, &Scope, &graft_graph::GraphDoc, &CanvasGraph)) {
+        let name = file.canonicalize().unwrap().strip_prefix(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()).unwrap().to_string_lossy().into_owned();
+        let doc: graft_graph::GraphDoc = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let mut scopes = vec![Scope::Root];
+        scopes.extend(doc.subgraphs.keys().map(|s| Scope::Subgraph(s.clone())));
+        let mut editor = Editor::new(doc.clone(), catalog.clone());
+        for scope in scopes {
+            editor.open_scope(scope.clone());
+            let graph = super::super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+            each(&name, &scope, &doc, &graph);
+        }
+    }
+
+    /// Every shipped workflow opens tidy: each node has a saved position (nothing is left to the
+    /// canvas's stacked column), no node lies on another (saved positions leave room for the height
+    /// its nodes have now: a node that gains inputs grows), and a link never runs backwards (its
+    /// source is left of its target), so the graph reads left to right.
+    #[test]
+    fn shipped_workflows_open_without_overlaps() {
+        let (files, packs) = shipped();
+        assert!(files.len() > 200, "found only {} shipped graphs", files.len());
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let mut bad = Vec::new();
+        for file in &files {
+            each_scope(file, &catalog, |name, scope, doc, graph| {
+                let layout = doc.scope_layout(scope);
+                let nodes: Vec<_> = graph.nodes.iter().filter(|n| !super::super::project::is_fixed(&n.id)).collect();
+                for n in &nodes {
+                    if !layout.is_some_and(|l| l.nodes.contains_key(&NodeId::new(n.id.as_ref()))) {
+                        bad.push(format!("{name} {scope:?}: {} has no saved position", n.id));
+                    }
+                }
+                for (i, a) in graph.nodes.iter().enumerate() {
+                    for b in &graph.nodes[i + 1..] {
+                        if geometry::node_bounds(a).intersects(&geometry::node_bounds(b)) {
+                            bad.push(format!("{name} {scope:?}: {} on {}", a.id, b.id));
+                        }
+                    }
+                }
+                // A graph laid out by hand in frames (rows that wrap) is read frame by frame, not by column.
+                let framed = layout.is_some_and(|l| !l.frames.is_empty());
+                for (to, from) in doc.links(scope).filter(|_| !framed) {
+                    let (a, b) = (graph.nodes.iter().find(|n| n.id.as_ref() == from.node.as_str()), graph.nodes.iter().find(|n| n.id.as_ref() == to.node.as_str()));
+                    if let (Some(a), Some(b)) = (a, b)
+                        && a.pos.x + a.width > b.pos.x + 0.5
+                        && !super::super::project::is_fixed(&a.id)
+                        && !super::super::project::is_fixed(&b.id)
+                    {
+                        bad.push(format!("{name} {scope:?}: link {} to {} runs backwards", a.id, b.id));
+                    }
+                }
+            });
+        }
+        assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    }
 }

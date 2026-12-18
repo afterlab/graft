@@ -3,7 +3,7 @@
   "version": 1,
   "id": "fdea9c06-88e0-4927-a549-e07e75782615",
   "meta": {
-    "title": "Krea 2 Raw with the Turbo LoRA",
+    "title": "Krea 2 Raw text to image with the Turbo LoRA",
     "description": "The Krea 2 Raw transformer with the Turbo (step-distillation) LoRA at strength 1, sampled as Turbo (variant turbo: fixed shift, 8 steps, no guidance) at 1024x1024, fixed seed 42. Pick the Raw file in the model loader.",
     "tags": [
       "krea-2",
@@ -26,7 +26,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*raw*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -103,7 +103,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "lora",
             "arch": "krea2"
           }
@@ -228,19 +228,19 @@
         "n_pos": {
           "pos": [
             350,
-            200
+            350
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            450
+            600
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            700
+            925
           ]
         },
         "n_base": {

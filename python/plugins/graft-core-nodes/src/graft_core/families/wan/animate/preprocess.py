@@ -30,6 +30,8 @@ import torch
 import torch.nn.functional as F
 from PIL import Image, ImageDraw
 
+from graft_core.components.onnx import OnnxModel
+
 DET_SIZE = 640
 DET_CONF, DET_IOU, DET_SHAPE_RATIO = 0.05, 0.5, 0.4
 POSE_RES = (256, 192)  # rows, cols
@@ -40,46 +42,6 @@ MEAN = np.array([0.485, 0.456, 0.406])
 STD = np.array([0.229, 0.224, 0.225])
 SAM_CHUNK = 400
 SAM_POINTS = [0, 1, 2, 5, 8, 11, 10, 13]  # nose, neck, shoulders, hips, knees of the 20-point body
-CPU, CUDA = "CPUExecutionProvider", "CUDAExecutionProvider"
-
-
-# -- onnxruntime -------------------------------------------------------------------------------------------------------
-
-class OnnxModel(torch.nn.Module):
-    """An onnxruntime session as a model-manager entry (no torch parameters; the provider is part of its key)."""
-
-    def __init__(self, session: Any, provider: str):
-        super().__init__()
-        self.session, self.provider = session, provider
-
-    def run(self, x: np.ndarray) -> np.ndarray:
-        return self.session.run(None, {self.session.get_inputs()[0].name: x})[0]
-
-
-def provider_for(choice: str) -> str:
-    import onnxruntime as ort
-
-    have = CUDA in ort.get_available_providers()
-    if choice == "cpu" or (choice == "auto" and not have):
-        return CPU
-    if not have:
-        raise ValueError("device is gpu but onnxruntime has no CUDA provider; use auto or cpu")
-    return CUDA
-
-
-def onnx_session(path: Path, provider: str) -> OnnxModel:
-    """An ONNX graph; a graph with external tensor files (the release's ViTPose-H folder) is read from its own folder."""
-    import onnxruntime as ort
-
-    path = Path(path)
-    if path.is_dir():
-        path = path / "end2end.onnx"
-    if path.suffix.lower() != ".onnx":
-        raise ValueError(f"{path.name} is not an .onnx file")
-    opts = ort.SessionOptions()
-    opts.log_severity_level = 3
-    session = ort.InferenceSession(str(path), sess_options=opts, providers=[provider] if provider == CPU else [provider, CPU])
-    return OnnxModel(session, provider)
 
 
 def _resize(img: np.ndarray, rows: int, cols: int) -> np.ndarray:
@@ -108,7 +70,7 @@ def detect_person(det: OnnxModel, frame: np.ndarray) -> np.ndarray:
     """`frame [H, W, 3]` uint8 RGB -> `[x0, y0, x1, y1, score]` of the largest person (score -1: the whole frame)."""
     h, w = frame.shape[:2]
     x = (_resize(frame, DET_SIZE, DET_SIZE) / 255.0).transpose(2, 0, 1)[None].astype(np.float32)
-    out = det.run(x)
+    out = det.run(x)[0]
     o = np.squeeze(out)
     if o.ndim == 1:
         o = o[None]
@@ -243,7 +205,7 @@ def keypoints(pose: OnnxModel, frame: np.ndarray, box: np.ndarray | None) -> np.
     center, scale = box_center_scale(box)
     img = crop(frame[..., ::-1].astype(np.float32), center, scale)
     x = ((img / 255.0 - MEAN) / STD).transpose(2, 0, 1)[None].astype(np.float32)
-    heat = pose.run(x)[0]
+    heat = pose.run(x)[0][0]
     return decode_heatmaps(heat, center, scale)
 
 

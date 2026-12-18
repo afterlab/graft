@@ -23,9 +23,9 @@ use super::{
     summary::Summary,
 };
 use crate::media::{
-    MediaError, MediaEvent, PlaybackClock,
+    MediaError, MediaEvent, PlaybackClock, RowExtra,
     stems::{PlacedClip, StemLane},
-    widgets::ScrubBounds,
+    widgets::{ScrubBounds, same_extra},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +48,9 @@ pub struct AudioLayout {
     /// The player's whole height when its node was sized by hand: the waveform takes what the
     /// transport leaves. `None`: `wave_height`.
     pub fill: Option<f32>,
+    /// In a panel (the Outputs viewer): the whole height the player fills. The waveform is centred in
+    /// what the control rows leave and the rows sit on the bottom edge. `None`: as tall as its parts.
+    pub stage: Option<f32>,
 }
 
 impl AudioLayout {
@@ -59,6 +62,7 @@ impl AudioLayout {
             wave_height: tk::size(tk::Size::NodePreviewMax) / 4.0,
             zoom: 1.0,
             fill: None,
+            stage: None,
         }
     }
 
@@ -70,6 +74,7 @@ impl AudioLayout {
             wave_height: tk::size(tk::Size::NodePreviewMax) / 2.0,
             zoom: 1.0,
             fill: None,
+            stage: None,
         }
     }
 }
@@ -174,6 +179,8 @@ pub struct AudioPlayer {
     pub(super) scrub_bounds: ScrubBounds,
     pub(super) ruler_bounds: ScrubBounds,
     pub(super) layout: AudioLayout,
+    /// Put at the end of the transport row (a panel's own button).
+    pub(super) extra: Option<RowExtra>,
     events: async_channel::Sender<Job>,
     _listen: Task<()>,
     _release: Subscription,
@@ -216,6 +223,7 @@ impl AudioPlayer {
             scrub_bounds: ScrubBounds::default(),
             ruler_bounds: ScrubBounds::default(),
             layout,
+            extra: None,
             events,
             _listen: listen,
             _release: cx.on_release(|p, cx| {
@@ -458,6 +466,14 @@ impl AudioPlayer {
     pub fn set_layout(&mut self, layout: AudioLayout, cx: &mut Context<Self>) {
         if self.layout != layout {
             self.layout = layout;
+            cx.notify();
+        }
+    }
+
+    /// An element for the end of the transport row (`None` removes it).
+    pub fn set_row_extra(&mut self, extra: Option<RowExtra>, cx: &mut Context<Self>) {
+        if !same_extra(&self.extra, &extra) {
+            self.extra = extra;
             cx.notify();
         }
     }

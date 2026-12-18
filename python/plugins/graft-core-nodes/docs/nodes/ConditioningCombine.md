@@ -4,7 +4,7 @@ Several conditionings as one: every entry is evaluated at sampling and the predi
 
 ## Inputs
 
-- **items** (`Conditioning<A>`)
+- **items** (`Conditioning<A>`): The "Add item" row under the last one adds another (a click, a wire dropped on it, or Alt+A with the node selected); the x on a row takes it out and the ones below move up. At least two are needed. An empty one is left out.
 
 ## Outputs
 

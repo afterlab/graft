@@ -276,7 +276,7 @@
         "bind": [
           "n_neg:text"
         ],
-        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts, blurry",
+        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts",
         "widget": {
           "prompt": {}
         }

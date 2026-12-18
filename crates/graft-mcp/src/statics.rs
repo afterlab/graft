@@ -324,6 +324,11 @@ pub async fn reload_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&report))
 }
 
+/// The variables' names, kinds and whether they are set; never a value.
+pub async fn list_variables(c: &Call<'_>, _: Args) -> ToolResult {
+    Ok(Reply::json(&c.engine.list_variables().await?))
+}
+
 /// Registry entries as the agent needs them (the display path is the host path the user sees).
 pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
     let q: ModelQuery = parse("list_models", a)?;

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1b4-7c2a-7d10-9f42-5a8c3e6d2b19",
   "meta": {
-    "title": "FLUX.2 dev with Fun ControlNet Union (depth)",
+    "title": "FLUX.2 dev depth ControlNet",
     "description": "FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture.",
     "tags": [
       "flux2",
@@ -235,8 +235,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -301,6 +302,102 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            1100
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            150
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            375.0,
+            750
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            350
+          ]
+        },
+        "n_guide": {
+          "pos": [
+            750.0,
+            600
+          ]
+        },
+        "n_map": {
+          "pos": [
+            750.0,
+            800
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1125.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1125.0,
+            200
+          ]
+        },
+        "n_control": {
+          "pos": [
+            1125.0,
+            475
+          ]
+        },
+        "n_save_map": {
+          "pos": [
+            1125.0,
+            950
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1500.0,
+            125
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1875.0,
+            275
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250.0,
+            225
+          ]
         }
       }
     }

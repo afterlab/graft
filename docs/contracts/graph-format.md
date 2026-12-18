@@ -85,7 +85,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   installed at another commit lists them (app prompt, `graft run` hint, `check_plugins`); nothing is
   installed without the user agreeing. Documents without `requires`, or with range strings only, open
   and run as before.
-- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
+- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`, counted
+  from 0 (as `{0}` in a String template and a Switch's `index` count). A node shows every position from 0 to the
+  highest one stored, and at least the port's minimum. A part that is there but empty is the constant `null`: it is left
+  out when the graph runs, and named in the error when the node needs it. A document whose parts start at 1 is valid and
+  means what it meant.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.
   Constants are interpreted against the port type ([types.md §5](types.md)).
@@ -117,7 +121,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   loaders with an inline preview) keep a `height`, other cards follow their content; a card is never
   smaller than its content, and no size means the default), `collapsed`, `color` (a label-colour token such as `label3`, or
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
-  [core-api.md §2](core-api.md)); the engine ignores all three. The root scope may carry `run_count` (1 to 100;
+  [core-api.md §2](core-api.md)); the engine ignores all three. The root scope may carry `run_count` (1 to 9999;
   absent means 1): how many runs the app's Run button queues for this document (`set_run_count`). Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
   (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
@@ -143,7 +147,10 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   found in the input store by hash or by name); a file whose content no longer matches its `sha256` is
   `file.hash_changed`. Locate (`EngineApi::locate_file`) points the input at a picked file, copied
   into the store at once when the document has a folder. Models are never copied: they stay
-  `ModelRef` hash references.
+  `ModelRef` hash references. A folder a node reads (a `folder` widget on a node that is not an output
+  node, such as Load images from folder) follows the same rule: a relative one is inside the document's
+  folder (without one: `<data>/inputs`), and the engine gives the node the full path; `graft run`
+  reads it next to the graph file, and one given with `--set` from where the command runs.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
   laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The
@@ -170,7 +177,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
 A subgraph has a typed interface (`inputs`: `InterfacePort`, `outputs`: name + type + `from`) and its
 own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` calls it with ordinary
 typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
-inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
+inlines both, and "Unpack Subgraph" in the UI copies the body into the document. Recursion is forbidden.
+
+An input of a call may stay unset when it has a `default` or when every inner port it feeds is optional. An output
+without `from` is a socket nothing is wired to yet: it is an error (`nothing is connected to the output …`) only when
+something reads it. An output may come straight from an input (`$in:<name>`).
 
 A plugin's subgraph node is a whole graph document: its root `interface` inputs are the node's inputs (an
 input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the

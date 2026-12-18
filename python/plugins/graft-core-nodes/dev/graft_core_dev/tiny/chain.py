@@ -145,13 +145,15 @@ def same(run_a: ChainRun, key_a: str, run_b: ChainRun, key_b: str) -> bool:
     return run_a.outputs[key_a].hash == run_b.outputs[key_b].hash
 
 
-def run_protocol(plugin_dir: Path, steps: list[dict[str, Any]], out: Path | None = None) -> tuple[int, Path]:
-    """The chain through `python -m graft_worker.run_node` (a worker process); returns its exit status and output folder."""
+def run_protocol(plugin_dir: Path, steps: list[dict[str, Any]], out: Path | None = None, *, more: tuple[Path, ...] = ()) -> tuple[int, Path]:
+    """The chain through `python -m graft_worker.run_node` (a worker process), with the plugins `more` loaded beside
+    `plugin_dir`; returns its exit status and output folder."""
     out = out or Path(tempfile.mkdtemp(prefix="graft-chain-"))
     out.mkdir(parents=True, exist_ok=True)
     chain = out / "chain.json"
     chain.write_text(json.dumps(steps, indent=2), encoding="utf-8")
-    proc = subprocess.run([sys.executable, "-m", "graft_worker.run_node", str(plugin_dir), "--chain", str(chain), "--out", str(out)],
+    proc = subprocess.run([sys.executable, "-m", "graft_worker.run_node", str(plugin_dir), "--chain", str(chain), "--out", str(out),
+                           *(a for d in more for a in ("--with", str(d)))],
                           capture_output=True, text=True)
     (out / "transcript.txt").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     return proc.returncode, out

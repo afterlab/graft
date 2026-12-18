@@ -12,7 +12,7 @@ import torch
 from graft_control.loaders.clip_vision import LOADER as CLIP_VISION_LOADER
 from graft_control.loaders.clip_vision import clip_vision_descriptor, detect_clip_vision, load_clip_vision
 from graft_control.loaders.controlnet import LOADER as CONTROLNET_LOADER
-from graft_control.loaders.controlnet import compute_dtype, controlnet_descriptor, detect_controlnet, load_controlnet
+from graft_control.loaders.controlnet import compute_dtype, controlnet_descriptor, detect_controlnet, is_sd2_controlnet, load_controlnet
 from graft_control.loaders.flux_controlnet import LOADER as FLUX_CONTROLNET_LOADER
 from graft_control.loaders.t2i_adapter import FAMILY as T2I_FAMILY
 from graft_control.loaders.t2i_adapter import LOADER as T2I_LOADER
@@ -39,6 +39,9 @@ def describe_controlnet(path: str | Path, *, sha256: str | None = None, dtype: s
         return controlnet_descriptor(path, sha256=sha256, dtype=dtype, name=name)
     if detect_flux_controlnet(header) is not None:
         return flux_controlnet_descriptor(path, sha256=sha256, dtype=dtype, name=name)
+    if is_sd2_controlnet(header):
+        raise g.UserError(f"{name or Path(path).name} is an SD 2.x ControlNet (cross-attention width 1024), which is not supported: "
+                          "use a ControlNet made for SD 1.x, SDXL or FLUX.1")
     shapes = {k: tuple(v.shape) for k, v in header.items()}
     if detect_t2i_adapter(shapes) is not None or refusal(shapes) is not None:
         return t2i_adapter_descriptor(path, sha256=sha256, dtype=dtype, name=name)

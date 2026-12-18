@@ -11,6 +11,10 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
   `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents. The Wan family also takes
   `memory_mode` (the share of free memory its tile planner uses; `graft_core.video.tiling`).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
+- `tile` the tile side in pixels of a VAE that always works in tiles (MiniMax H3), and the largest one it decodes
+  cleanly: `VAEDecode` counts memory for one such tile and never picks another size for it.
+- `workspace(shape)` the bytes a decode of such a latent needs beside the weights, for a VAE whose finished frames weigh more
+  than the tile in work (a video VAE that keeps the clip on the device until the last frame).
 
 A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
 built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported on the first lookup.
@@ -34,12 +38,16 @@ class VaeEntry:
     encode: Callable[..., Any]
     decode: Callable[..., Any]
     layout: Callable[[str], Any] | None = None
+    tile: int | None = None
+    workspace: Callable[..., int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
 
 
 _lock = threading.RLock()
 _vaes: dict[str, VaeEntry] = {}
-def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> VaeEntry:
-    entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout)
+
+
+def register_vae(id: str, *, detect, load: str, encode, decode, layout=None, tile: int | None = None, workspace=None) -> VaeEntry:
+    entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace)
     with _lock:
         known = _vaes.get(id)
         if known is not None and known != entry:

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a20",
   "meta": {
-    "title": "ACE-Step 1.5: text to music, repaint and extract vocals",
+    "title": "ACE-Step 1.5 text to music, repaint and extract vocals",
     "description": "A 30 s song from a structured caption and lyrics with the turbo model at 8 steps, then 10-20 s of it repainted, then the base model extracting the vocals of the song. The batch proof graph of the ACE-Step family.",
     "tags": [
       "ace_step",
@@ -368,6 +368,102 @@
         },
         "format": {
           "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            75
+          ]
+        },
+        "n_caption": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "n_lyrics": {
+          "pos": [
+            0,
+            1075
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            1575
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            1775
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_base": {
+          "pos": [
+            375.0,
+            1750
+          ]
+        },
+        "n_save_enc": {
+          "pos": [
+            750.0,
+            50
+          ]
+        },
+        "n_repaint": {
+          "pos": [
+            750.0,
+            325
+          ]
+        },
+        "n_extract": {
+          "pos": [
+            750.0,
+            1350
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            0
+          ]
+        },
+        "n_save_repaint_enc": {
+          "pos": [
+            1125.0,
+            700
+          ]
+        },
+        "n_save_vocals_enc": {
+          "pos": [
+            1125.0,
+            1725
+          ]
+        },
+        "n_save_repaint": {
+          "pos": [
+            1500.0,
+            650
+          ]
+        },
+        "n_save_vocals": {
+          "pos": [
+            1500.0,
+            1675
+          ]
         }
       }
     }

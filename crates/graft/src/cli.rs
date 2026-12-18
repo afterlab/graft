@@ -64,6 +64,35 @@ pub enum Command {
         #[command(subcommand)]
         cmd: PluginCmd,
     },
+    /// Variables the Variable node reads (Preferences > Variables); secret values stay in the keychain.
+    Vars {
+        #[command(subcommand)]
+        cmd: VarsCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum VarsCmd {
+    /// List the variables: plain values, and for secrets only their sites and whether a value is saved.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set a plain variable to VALUE, or with --secret a secret whose value is read from standard input.
+    Set {
+        name: String,
+        /// The value of a plain variable.
+        #[arg(required_unless_present = "secret")]
+        value: Option<String>,
+        /// A secret: its value is read from standard input (one line; nothing typed keeps the saved one).
+        #[arg(long, conflicts_with = "value")]
+        secret: bool,
+        /// A site the secret may be sent to (repeat for more): api.example.com.
+        #[arg(long = "send-to", requires = "secret")]
+        send_to: Vec<String>,
+    },
+    /// Delete a variable (and a secret's keychain entry).
+    Delete { name: String },
 }
 
 #[derive(Args)]
@@ -79,10 +108,11 @@ pub struct RunArgs {
     /// Node ids to run, or `interface`; default every output node.
     #[arg(long, value_delimiter = ',')]
     pub targets: Vec<String>,
-    /// How many runs to queue (1 to 100). Random seeds change every run, increment seeds advance by one.
+    /// How many runs to queue (1 to 9999). Random seeds change every run, increment seeds advance by one.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=graft_core::MAX_RUN_COUNT as i64))]
     pub count: u32,
-    /// Directory for the outputs (default: the configured outputs folder).
+    /// Directory for the outputs (default: the configured outputs folder). A save node with a folder of its own
+    /// writes there; a relative one is inside this directory.
     #[arg(long)]
     pub out: Option<PathBuf>,
     /// Run the graph once per file: a glob (`photos/**/*.png`), a comma-separated list of files and
@@ -100,7 +130,7 @@ pub struct RunArgs {
     /// Image, Video, Audio or File input).
     #[arg(long = "each-input")]
     pub each_input: Option<String>,
-    /// With --each or --watch: skip a file whose outputs (`<stem>_NNNNN.*`) already exist in the outputs folder.
+    /// With --each or --watch: skip a file whose outputs (`<stem>_NNNNN.*`) already exist where the run saves.
     #[arg(long = "skip-existing")]
     pub skip_existing: bool,
     /// Cache use: use | refresh | off.

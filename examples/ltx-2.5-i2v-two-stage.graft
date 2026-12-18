@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f71",
   "meta": {
-    "title": "LTX-2.5 distilled: image to video, two stages",
-    "description": "Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture path is a placeholder: pick a file on Load image.",
+    "title": "LTX-2.5 image to video with sound, two stages",
+    "description": "Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture is input/fox.jpg; pick your own on Load image.",
     "tags": [
       "ltx",
       "video",
@@ -50,8 +50,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -102,7 +103,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+          "value": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again."
         },
         "frame_rate": {
           "value": 24
@@ -130,7 +131,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/first-frame.png"
+            "path": "input/fox.jpg"
           }
         }
       }
@@ -402,6 +403,132 @@
         },
         "quality": {
           "value": 85
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            900
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            1350
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            625
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            1025
+          ]
+        },
+        "n_guide": {
+          "pos": [
+            375.0,
+            1325
+          ]
+        },
+        "n_model": {
+          "pos": [
+            750.0,
+            450
+          ]
+        },
+        "n_apply": {
+          "pos": [
+            750.0,
+            700
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            450
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_sigmas": {
+          "pos": [
+            1875.0,
+            400
+          ]
+        },
+        "n_apply2": {
+          "pos": [
+            1875.0,
+            625
+          ]
+        },
+        "n_sample2": {
+          "pos": [
+            2250.0,
+            375
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625.0,
+            550
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            2625.0,
+            750
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            3000.0,
+            475
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            3000.0,
+            725
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            3375.0,
+            575
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3750.0,
+            450
+          ]
         }
       }
     }

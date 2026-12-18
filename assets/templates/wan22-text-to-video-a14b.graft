@@ -3,7 +3,7 @@
   "version": 1,
   "id": "10ec6aa8-0402-4b19-bec7-e78dcf7e7268",
   "meta": {
-    "title": "Wan 2.2 text to video (A14B)",
+    "title": "Wan 2.2 A14B text to video",
     "description": "Wan 2.2 T2V A14B: 33 frames at 832x480, 30 UniPC steps, the high-noise expert at CFG 4 until model time 0.875, then the low-noise expert at CFG 3 (shift 12 from the files).",
     "tags": [
       "wan",
@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_t2v"
           }
         },
         "expert": {
@@ -43,7 +43,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.a14b_t2v"
           }
         },
         "expert": {
@@ -75,7 +75,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -498,7 +498,7 @@
         "n_seed": {
           "pos": [
             350,
-            850
+            925
           ]
         },
         "n_sample": {

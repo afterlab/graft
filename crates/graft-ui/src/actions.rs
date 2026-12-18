@@ -18,6 +18,8 @@ pub mod ctx {
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
     pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
     pub const OUTPUTS: &str = "Outputs";
+    /// The Outputs panel while its search field does not have focus.
+    pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
@@ -34,6 +36,8 @@ actions!(
         Quit,
         NewDocument,
         OpenDocument,
+        // A folder joins the tree of the Workflows panel.
+        OpenFolder,
         SaveDocument,
         SaveDocumentAs,
         ImportWorkflowPng,
@@ -41,17 +45,35 @@ actions!(
         ExportWorkflowWithPlugins,
         // Workflow tabs.
         CloseWorkflow,
+        CloseOtherWorkflows,
+        CloseWorkflowsToTheLeft,
+        CloseWorkflowsToTheRight,
+        CloseSavedWorkflows,
+        CloseAllWorkflows,
+        ReopenClosedWorkflow,
         NextWorkflow,
         PreviousWorkflow,
+        // The switcher (most recently used first), and back and forward through the workflows visited.
+        SwitchWorkflow,
+        SwitchWorkflowBack,
+        WorkflowBack,
+        WorkflowForward,
+        PinWorkflow,
+        RenameWorkflow,
+        DuplicateWorkflow,
+        CopyWorkflowPath,
+        ShowWorkflowInFolder,
         // Graph menu: the interface and recipe dialog, and Validate (the checks Run makes, without running).
         EditInterface,
         ValidateGraph,
         // Layout.
-        ToggleBottomDock,
+        ToggleBottomPanel,
         ToggleLeftSidebar,
         ToggleRightSidebar,
         ResetLayout,
         ShowGraph,
+        ShowWorkflows,
+        ShowTemplates,
         ShowOutputs,
         ShowQueue,
         ShowModels,
@@ -65,7 +87,7 @@ actions!(
         // Help > Check for Updates… and the status bar's update notice.
         CheckForUpdates,
         RestartToUpdate,
-        // Floating overlays (Models dialog, loader picker).
+        // Floating overlays (the loader picker).
         CloseOverlay,
         PickLoaderModel,
         // Run.
@@ -76,6 +98,7 @@ actions!(
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
         UnloadAllModels,
+        ClearResults,
         ReloadPlugins,
         // Edit (canvas context).
         Undo,
@@ -99,6 +122,13 @@ actions!(
         ResetNodeDefaults,
         CollapseNodes,
         DissolveNodes,
+        // The parts of a list input, and the sockets of the open subgraph.
+        AddPart,
+        RemovePart,
+        NextSocket,
+        OpenSocket,
+        SocketUp,
+        SocketDown,
         // Canvas navigation: Add Node… (the catalog) and Find Node… (the nodes of the graph on screen).
         OpenPalette,
         FindNode,
@@ -111,6 +141,10 @@ actions!(
         WireStyleAngled,
         WireStyleStraight,
         ToggleMinimap,
+        ToggleRunWidget,
+        ToggleZoomControls,
+        // Run > Run Count…: puts the keyboard in the Run widget's count field.
+        FocusRunCount,
         ToggleSnap,
         ToggleGrid,
         // Arrow keys: move the selection one grid cell.
@@ -130,11 +164,18 @@ pub struct ShowPreferences {
     pub page: crate::prefs::Page,
 }
 
-/// Run > Run Count > a number, and the Run widget's count: how many runs Run queues for the workflow on screen.
+/// "ISEKAI_KEY is not set" (a run's error): opens Preferences > Variables with that NAME ready to add.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
-pub struct SetRunCount {
-    pub count: u32,
+pub struct AddVariable {
+    pub name: String,
+}
+
+/// View > Minimap Position > a corner: where the minimap and its controls box sit.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct SetMinimapPlace {
+    pub place: crate::canvas::RunDock,
 }
 
 /// View > Run Widget Position > a place: where the floating Run widget sits.
@@ -151,11 +192,36 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
-/// Open this graph as a new workflow tab (the Library sidebar's templates; nothing is on disk yet).
+/// Open this graph as a new workflow tab (the workflow an output was made with, a subgraph taken out; nothing is
+/// on disk yet).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
 pub struct OpenGraph {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
+}
+
+/// A new workflow from a template of the Templates panel (nothing is on disk yet): in the preview tab, or in a
+/// tab of its own, which is the preview tab when that shows this template already.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenTemplate {
+    pub graph: std::sync::Arc<graft_graph::GraphDoc>,
+    pub name: String,
+    pub preview: bool,
+}
+
+/// Show a workflow file in the preview tab (a single click in the Workflows panel).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct PreviewWorkflow {
+    pub path: std::path::PathBuf,
+}
+
+/// Go to a tab by its place in the row, from 1.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct GoToWorkflow {
+    pub number: usize,
 }
 
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
@@ -179,18 +245,50 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
+    shortcut!("", Some(ctx::SHELL), "Open folder", OpenFolder),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomDock),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
+    shortcut!("secondary-b", Some(ctx::SHELL), "Left Sidebar", ToggleLeftSidebar),
+    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right Sidebar", ToggleRightSidebar),
     // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
+    shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),
+    // The workflow tabs, with the Zed editor's keys where Graft had not given them away: Ctrl+1 to Ctrl+8 show
+    // panels here, so a tab by its number is Alt with the digit (as in Zed on Linux and Windows). Rows without
+    // keys can be given some in Preferences.
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
-    shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
-    shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
+    shortcut!("secondary-alt-t", Some(ctx::SHELL), "Close other workflows", CloseOtherWorkflows),
+    shortcut!("", Some(ctx::SHELL), "Close workflows to the left", CloseWorkflowsToTheLeft),
+    shortcut!("", Some(ctx::SHELL), "Close workflows to the right", CloseWorkflowsToTheRight),
+    shortcut!("", Some(ctx::SHELL), "Close saved workflows", CloseSavedWorkflows),
+    shortcut!("", Some(ctx::SHELL), "Close all workflows", CloseAllWorkflows),
+    shortcut!("secondary-shift-t", Some(ctx::SHELL), "Reopen closed workflow", ReopenClosedWorkflow),
+    shortcut!("ctrl-tab", Some(ctx::SHELL), "Switch workflow, last used first", SwitchWorkflow),
+    shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Switch workflow, backwards", SwitchWorkflowBack),
+    shortcut!("ctrl-pagedown", Some(ctx::SHELL), "Next workflow", NextWorkflow),
+    shortcut!("ctrl-pageup", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
+    shortcut!("secondary-alt--", Some(ctx::SHELL), "Back to the workflow before", WorkflowBack),
+    shortcut!("secondary-alt-_", Some(ctx::SHELL), "Forward to the next workflow", WorkflowForward),
+    shortcut!("alt-1", Some(ctx::SHELL), "Go to workflow 1", GoToWorkflow { number: 1 }),
+    shortcut!("alt-2", Some(ctx::SHELL), "Go to workflow 2", GoToWorkflow { number: 2 }),
+    shortcut!("alt-3", Some(ctx::SHELL), "Go to workflow 3", GoToWorkflow { number: 3 }),
+    shortcut!("alt-4", Some(ctx::SHELL), "Go to workflow 4", GoToWorkflow { number: 4 }),
+    shortcut!("alt-5", Some(ctx::SHELL), "Go to workflow 5", GoToWorkflow { number: 5 }),
+    shortcut!("alt-6", Some(ctx::SHELL), "Go to workflow 6", GoToWorkflow { number: 6 }),
+    shortcut!("alt-7", Some(ctx::SHELL), "Go to workflow 7", GoToWorkflow { number: 7 }),
+    shortcut!("alt-8", Some(ctx::SHELL), "Go to workflow 8", GoToWorkflow { number: 8 }),
+    shortcut!("alt-9", Some(ctx::SHELL), "Go to workflow 9", GoToWorkflow { number: 9 }),
+    shortcut!("", Some(ctx::SHELL), "Pin or unpin workflow", PinWorkflow),
+    shortcut!("", Some(ctx::SHELL), "Rename workflow", RenameWorkflow),
+    shortcut!("", Some(ctx::SHELL), "Duplicate workflow", DuplicateWorkflow),
+    shortcut!("", Some(ctx::SHELL), "Copy workflow path", CopyWorkflowPath),
+    shortcut!("", Some(ctx::SHELL), "Show workflow in folder", ShowWorkflowInFolder),
     shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import workflow from PNG", ImportWorkflowPng),
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
@@ -227,6 +325,12 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-l", Some(ctx::CANVAS), "Lock", LockNodes),
     shortcut!("alt-c", Some(ctx::CANVAS), "Collapse", CollapseNodes),
     shortcut!("shift-delete", Some(ctx::CANVAS_KEYS), "Dissolve", DissolveNodes),
+    shortcut!("alt-a", Some(ctx::CANVAS), "Add part", AddPart),
+    shortcut!("alt-shift-a", Some(ctx::CANVAS), "Remove last part", RemovePart),
+    shortcut!("alt-i", Some(ctx::CANVAS), "Next subgraph socket", NextSocket),
+    shortcut!("enter", Some(ctx::CANVAS_KEYS), "Open the subgraph socket", OpenSocket),
+    shortcut!("alt-up", Some(ctx::CANVAS_KEYS), "Move socket up", SocketUp),
+    shortcut!("alt-down", Some(ctx::CANVAS_KEYS), "Move socket down", SocketDown),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-f", Some(ctx::CANVAS), "Find node", FindNode),
@@ -288,7 +392,11 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     let rows = SHORTCUTS.iter().chain(DEV_SHORTCUTS);
     #[cfg(not(feature = "dev"))]
     let rows = SHORTCUTS.iter();
-    rows
+    // The keys the user chose are bound last, so they win over a default on the same keys.
+    let (chosen, defaults): (Vec<&Shortcut>, Vec<&Shortcut>) = rows.partition(|s| crate::prefs::keymap::is_changed(s));
+    defaults
+        .into_iter()
+        .chain(chosen)
         .filter_map(|s| {
             let keys = crate::prefs::keymap::effective(s);
             if keys.is_empty() {
@@ -296,7 +404,7 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
             }
             let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
             // A keymap file's keys that gpui rejects fall back to the default.
-            KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|_| KeyBinding::load(s.keys, (s.action)(), context, false, None, cx)).ok()
+            KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|e| if s.keys.is_empty() { Err(e) } else { KeyBinding::load(s.keys, (s.action)(), context, false, None, cx) }).ok()
         })
         .collect()
 }
@@ -329,6 +437,25 @@ pub fn rebind(cx: &mut App) {
     let bindings = bindings(cx);
     cx.bind_keys(bindings);
     crate::viewer::install_keys(cx);
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::SHORTCUTS;
+    use crate::prefs::keymap::id;
+    use std::collections::HashSet;
+
+    /// No two commands on the same default keys in one place, and no two rows one name in the keymap file.
+    #[test]
+    fn every_row_has_keys_and_a_name_of_its_own() {
+        let (mut keys, mut names) = (HashSet::new(), HashSet::new());
+        for s in SHORTCUTS {
+            assert!(s.keys.is_empty() || keys.insert((s.context, s.keys)), "{} is taken: {}", s.keys, s.label);
+            assert!(names.insert(id(s)), "{}", id(s));
+        }
+        let next = SHORTCUTS.iter().find(|s| s.label == "Next workflow").expect("a row");
+        assert!(id(next).ends_with("|ctrl-tab"), "the name it had in 0.1.0-alpha.4");
+    }
 }
 
 #[cfg(test)]

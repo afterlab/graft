@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f04",
   "meta": {
-    "title": "FLUX 3 prompt upsampler, text to image and edit",
+    "title": "FLUX 3 Image Klein with prompts rewritten by the upsampler",
     "description": "The FLUX 3 prompt upsampler (Qwen3.5-9B GGUF with its mmproj; the release system_prompts.json beside it) expands a short request into a full caption and renders it (16 steps, 1024x1024); then it writes an edit instruction from that picture, which is kept whole as the only reference (FLUX 3 reference image, one: padded to the grid), rendered at the canvas size and cropped back.",
     "tags": [
       "flux3",
@@ -89,7 +89,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*pup*",
             "kind": "text_encoder",
             "arch": "qwen35_9b"
           }
@@ -405,6 +405,144 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_vae": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_llm": {
+          "pos": [
+            0,
+            300
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            550
+          ]
+        },
+        "n_vae3": {
+          "pos": [
+            375.0,
+            75
+          ]
+        },
+        "n_up": {
+          "pos": [
+            375.0,
+            225
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            575
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            750.0,
+            75
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            750.0,
+            350
+          ]
+        },
+        "n_model": {
+          "pos": [
+            750.0,
+            600
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            175
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            325
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875.0,
+            100
+          ]
+        },
+        "n_prep": {
+          "pos": [
+            1875.0,
+            450
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            2250.0,
+            75
+          ]
+        },
+        "n_up2": {
+          "pos": [
+            2250.0,
+            325
+          ]
+        },
+        "n_latent2": {
+          "pos": [
+            2250.0,
+            675
+          ]
+        },
+        "n_pos2": {
+          "pos": [
+            2625.0,
+            375
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            3000.0,
+            375
+          ]
+        },
+        "n_sample2": {
+          "pos": [
+            3375.0,
+            225
+          ]
+        },
+        "n_decode2": {
+          "pos": [
+            3750.0,
+            375
+          ]
+        },
+        "n_crop": {
+          "pos": [
+            4125.0,
+            300
+          ]
+        },
+        "n_save2": {
+          "pos": [
+            4500.0,
+            325
+          ]
         }
       }
     }

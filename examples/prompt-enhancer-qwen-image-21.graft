@@ -3,12 +3,12 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d4a02",
   "meta": {
-    "title": "Prompt enhancer (Qwen-Image 2.1)",
+    "title": "Qwen-Image 2.1 prompt enhancer",
     "description": "Rewrite a short prompt with the Qwen-Image 2.1 prompt enhancer (greedy, so the same text every run) and save the result. The enhancer's own system text, when its release ships one, goes beside the model file as <name>.qwen_image21_pe_t2i.txt.",
     "tags": [
       "llm",
       "prompt enhancer",
-      "qwen-image",
+      "qwen-image-2.1",
       "example"
     ]
   },
@@ -24,7 +24,8 @@
         "file": {
           "value": {
             "name": "*qwen*image*pe*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
           }
         },
         "storage": {
@@ -96,6 +97,30 @@
         },
         "mode": {
           "value": "overwrite"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_llm": {
+          "pos": [
+            0,
+            150
+          ]
+        },
+        "n_pe": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750.0,
+            50
+          ]
         }
       }
     }

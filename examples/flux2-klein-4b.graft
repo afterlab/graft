@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f21",
   "meta": {
-    "title": "FLUX.2 klein 4B, 4 steps",
+    "title": "FLUX.2 klein 4B text to image",
     "description": "FLUX.2 klein 4B (distilled): Qwen3-4B text encoder, 1024x1024, 4 steps at CFG 1 on the empirical shift, FLUX.2 VAE.",
     "tags": [
       "flux2",
@@ -174,6 +174,66 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            200
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            300
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            575
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            775
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            25
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            275
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1125.0,
+            225
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500.0,
+            175
+          ]
         }
       }
     }

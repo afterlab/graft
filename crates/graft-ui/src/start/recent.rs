@@ -31,13 +31,33 @@ impl RecentStore {
         Self { path: dir.join("recent.json") }
     }
 
+    /// The files that are still there, newest first.
     pub fn load(&self) -> Vec<Recent> {
+        self.all().into_iter().filter(|r| r.path.is_file()).take(KEEP).collect()
+    }
+
+    fn all(&self) -> Vec<Recent> {
         let Ok(meta) = fs::metadata(&self.path) else { return Vec::new() };
         if meta.len() > MAX_BYTES {
             return Vec::new();
         }
         let list: Vec<Recent> = fs::read_to_string(&self.path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        plain_once(list).into_iter().filter(|r| r.path.is_file()).take(KEEP).collect()
+        plain_once(list)
+    }
+
+    /// A file or a folder went from one path to another: its entries follow. The answer is the list now.
+    pub fn moved(&self, from: &Path, to: &Path) -> Vec<Recent> {
+        let moved = crate::canvas::Move { from: from.into(), to: to.into() };
+        let mut list = self.all();
+        for r in &mut list {
+            if let Some(new) = moved.of(&r.path) {
+                r.path = new;
+            }
+        }
+        if let Err(e) = self.write(&plain_once(list)) {
+            tracing::warn!("could not write {}: {e}", self.path.display());
+        }
+        self.load()
     }
 
     /// Put `path` first (once) and write the list; a failed write only loses the history.

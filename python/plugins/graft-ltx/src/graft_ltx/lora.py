@@ -56,4 +56,10 @@ def _ic_reader(metadata: Any, keys: Any) -> dict[str, Any] | None:
         return None
 
 
+def reference_scale(descriptor: Any) -> int | None:
+    """How much smaller than the clip the model's last IC-LoRA wants its control video (None: no LoRA records it)."""
+    scales = [int(s["reference_downscale_factor"]) for s in side_inputs.side_inputs(descriptor or {}) if s.get("reference_downscale_factor")]
+    return scales[-1] if scales else None
+
+
 side_inputs.register("ltx2", _ic_reader)

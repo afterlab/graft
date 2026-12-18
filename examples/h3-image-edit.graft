@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e6a1-4c2b-7d35-9e48-6f1a2b3c4d62",
   "meta": {
-    "title": "MiniMax H3-Image edit",
+    "title": "MiniMax H3-Image edit a picture",
     "description": "MiniMax H3-Image edit: input/source.png as Picture 1, read by the Qwen3-VL encoder (a vision block) and by the VAE (a reference latent at its own size), the prompt refers to it as Picture 1; 2048x2048 canvas, 6 fixed steps, no guidance.",
     "tags": [
       "h3_image",
@@ -209,6 +209,72 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            525
+          ]
+        },
+        "n_edit": {
+          "pos": [
+            375.0,
+            175
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            525
+          ]
+        },
+        "n_canvas": {
+          "pos": [
+            375.0,
+            725
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1125.0,
+            500
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            1500.0,
+            150
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875.0,
+            450
+          ]
         }
       }
     }

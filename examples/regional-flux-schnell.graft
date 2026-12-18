@@ -3,7 +3,7 @@
   "version": 1,
   "id": "96bc1d67-838a-5aaf-8e88-567094017be8",
   "meta": {
-    "title": "FLUX.1 schnell regional prompts: two characters",
+    "title": "FLUX.1 schnell regional prompts, two characters",
     "description": "FLUX.1 schnell fp8 (4 euler steps, one pass) with regional conditioning: a scene prompt and one prompt per half, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the scene prompt fills what the masks leave. 1024x1024, fixed seed.",
     "tags": [
       "flux",
@@ -324,93 +324,93 @@
       "nodes": {
         "n_unet": {
           "pos": [
-            350,
-            650
+            1200.0,
+            1225
           ]
         },
         "n_te": {
           "pos": [
             0,
-            425
+            1100
           ]
         },
         "n_ae": {
           "pos": [
-            800,
-            775
+            1575.0,
+            800
           ]
         },
         "n_pos": {
           "pos": [
-            350,
-            275
+            375.0,
+            875
           ],
           "width": 350
         },
         "n_latent": {
           "pos": [
-            350,
-            850
+            1200.0,
+            1425
           ]
         },
         "n_samp": {
           "pos": [
-            800,
-            250
+            1575.0,
+            1050
           ]
         },
         "n_dec": {
           "pos": [
-            1200,
-            450
+            1950.0,
+            1000
           ]
         },
         "n_save": {
           "pos": [
-            1550,
-            400
+            2325.0,
+            950
           ]
         },
         "n_left": {
           "pos": [
-            375,
-            -500
+            375.0,
+            475
           ]
         },
         "n_right": {
           "pos": [
-            375,
-            -100
+            375.0,
+            1750
           ]
         },
         "n_mask_l": {
           "pos": [
-            0,
-            -500
+            375.0,
+            0
           ]
         },
         "n_mask_r": {
           "pos": [
-            0,
-            -25
+            375.0,
+            1275
           ]
         },
         "n_reg_l": {
           "pos": [
-            750,
-            -500
+            825.0,
+            825
           ]
         },
         "n_reg_r": {
           "pos": [
-            750,
-            -225
+            825.0,
+            1100
           ]
         },
         "n_regions": {
           "pos": [
-            1100,
-            -350
+            1200.0,
+            975
           ]
         }
       }

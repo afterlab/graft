@@ -2,8 +2,10 @@
 
 use gpui_kit::*;
 use graft_tokens as tk;
+use std::{cell::Cell, rc::Rc};
 
 use crate::icons::{Icon, icon};
+use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
 /// A text button: hover = one ladder step up, pressed = one down, active = selection wash.
@@ -34,7 +36,11 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
     if enabled {
         button
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))).text_color(theme::color(tk::ColorRole::Foreground)))
+            .hover(move |s| {
+                // The chosen one of a group keeps its fill under the pointer.
+                let fill = if active { resting } else { theme::hsla(tk::surface(2, tk::State::Normal)) };
+                s.bg(fill).text_color(theme::color(tk::ColorRole::Foreground))
+            })
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
         button
@@ -45,6 +51,24 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
 pub fn icon_text_button(id: impl Into<ElementId>, glyph: Icon, label: impl Into<SharedString>, enabled: bool) -> Stateful<Div> {
     let ink = if enabled { tk::ColorRole::Muted } else { tk::ColorRole::Faint };
     text_button(id, label, false, enabled).child(icon(glyph, tk::Size::IconSmall, ink)).flex_row_reverse()
+}
+
+/// A text button that opens the menu `items` gives, under its left edge; `lit` while something in the menu is on.
+pub fn menu_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: bool,
+    items: impl Fn() -> Vec<Item> + 'static,
+) -> Stateful<Div> {
+    let ink = if lit { tk::ColorRole::Foreground } else { tk::ColorRole::Muted };
+    let corner = Rc::new(Cell::new(Point::default()));
+    let seen = corner.clone();
+    text_button(id, label, false, true)
+        .relative()
+        .text_color(theme::color(ink))
+        .child(icon(Icon::CaretDown, tk::Size::IconSmall, tk::ColorRole::Muted))
+        .child(canvas(move |b, _, _| seen.set(b.bottom_left()), |_, _, _, _| {}).absolute().inset_0())
+        .on_click(move |_, window, cx| popup::open(items(), corner.get(), window, cx))
 }
 
 /// A small filled tag ("A", "B").

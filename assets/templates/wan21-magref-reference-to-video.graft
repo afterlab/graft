@@ -3,7 +3,7 @@
   "version": 1,
   "id": "7b1c3a2e-5d4f-4e8a-9c61-2f0b8d9e4a17",
   "meta": {
-    "title": "Wan MAGREF reference to video",
+    "title": "Wan 2.1 MAGREF reference to video",
     "description": "Wan MAGREF: one or more subject pictures (wire more into references) laid out on a white canvas become the first-frame conditioning of a Wan 2.1 I2V 14B MAGREF model; 81 frames at 832x480, 40 UniPC steps, CFG 5, sigma shift 3 (the release's 480p settings).",
     "tags": [
       "wan",
@@ -28,7 +28,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.magref14b"
           }
         },
         "expert": {
@@ -75,7 +75,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -94,7 +94,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "the person from the reference picture walks along a sunlit beach at golden hour, waves rolling in behind, the camera tracking alongside"
+          "value": "A close-up shot of the person from the reference picture standing on a sunlit beach at golden hour. Head and shoulders fill the frame. The person looks into the camera and smiles while the wind moves the hair, and waves roll in behind out of focus."
         }
       }
     },
@@ -131,7 +131,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "references.0": {
@@ -243,7 +244,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "the person from the reference picture walks along a sunlit beach at golden hour, waves rolling in behind, the camera tracking alongside",
+        "default": "A close-up shot of the person from the reference picture standing on a sunlit beach at golden hour. Head and shoulders fill the frame. The person looks into the camera and smiles while the wind moves the hair, and waves roll in behind out of focus.",
         "widget": {
           "prompt": {}
         }
@@ -459,73 +460,73 @@
         "n_model": {
           "pos": [
             0,
-            0
+            50
           ]
         },
         "n_shift": {
           "pos": [
-            350,
+            375.0,
             0
           ]
         },
         "n_te": {
           "pos": [
             0,
-            250
+            1075
           ]
         },
         "n_vae": {
           "pos": [
-            0,
-            500
+            375.0,
+            350
           ]
         },
         "n_img": {
           "pos": [
-            0,
-            750
+            375.0,
+            600
           ]
         },
         "n_pos": {
           "pos": [
-            350,
-            200
+            375.0,
+            875
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            450
+            375.0,
+            1225
           ]
         },
         "n_seed": {
           "pos": [
-            1050,
-            600
+            750.0,
+            375
           ]
         },
         "n_ref": {
           "pos": [
-            700,
-            300
+            750.0,
+            550
           ]
         },
         "n_sample": {
           "pos": [
-            1050,
-            200
+            1125.0,
+            375
           ]
         },
         "n_decode": {
           "pos": [
-            1400,
-            200
+            1500.0,
+            475
           ]
         },
         "n_save": {
           "pos": [
-            1750,
-            200
+            1875.0,
+            375
           ]
         }
       }

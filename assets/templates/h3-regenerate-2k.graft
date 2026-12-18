@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c87",
   "meta": {
-    "title": "MiniMax H3 Regenerate-2K (768p to 1440p)",
-    "description": "MiniMax H3 at 2K the way the open Regenerate-2K release works: a 768p clip with sound (8 steps), its video latent upscaled to 2560x1440 and refined for 3 steps with the open Regenerate-2K refiner LoRA while the sound is kept as it is (audio denoise 0). The refine strength (denoise 0.5) is a starting point: the LoRA card does not give one here. 1440p x 5 s is about 100k rows in one sequence: minutes per step on one card.",
+    "title": "MiniMax H3 regenerate a clip at 1440p",
+    "description": "MiniMax H3 at 2K the way the open Regenerate-2K release works: a 768p clip with sound (20 steps), its video latent upscaled to 2560x1440 and refined for 3 steps with the open Regenerate-2K refiner LoRA while the sound is kept as it is (audio denoise 0). The refine strength (denoise 0.5) is a starting point: the LoRA card does not give one here. 1440p x 5 s is about 100k rows in one sequence: minutes per step on one card.",
     "tags": [
       "h3",
       "video",
@@ -131,7 +131,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler 768p (8 steps)",
+      "title": "Sampler 768p (20 steps)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -146,7 +146,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -215,7 +215,8 @@
         "lora": {
           "value": {
             "name": "*regenerate*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "h3"
           }
         },
         "strength_model": {
@@ -517,5 +518,125 @@
         "label": "Video"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            700
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375.0,
+            350
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            525
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            375.0,
+            825
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            150
+          ]
+        },
+        "n_keep": {
+          "pos": [
+            750.0,
+            700
+          ]
+        },
+        "n_split1": {
+          "pos": [
+            1125.0,
+            525
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1500.0,
+            425
+          ]
+        },
+        "n_join": {
+          "pos": [
+            1875.0,
+            525
+          ]
+        },
+        "n_refine": {
+          "pos": [
+            2250.0,
+            350
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            2625.0,
+            275
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625.0,
+            525
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            2625.0,
+            725
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            3000.0,
+            400
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            3000.0,
+            650
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            3375.0,
+            500
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3750.0,
+            350
+          ]
+        }
+      }
+    }
   }
 }

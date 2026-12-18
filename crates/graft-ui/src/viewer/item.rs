@@ -1,6 +1,6 @@
-//! One output in the gallery: its file, what the engine said about it (an `OutputRecord`) or what the
+//! One output of the Outputs panel: its file, what the engine said about it (an `OutputRecord`) or what the
 //! file itself says (sidecar manifest, embedded manifest and graph), and a small thumbnail. Full
-//! pixels are decoded on demand for the two selected outputs only, so a long gallery stays cheap.
+//! pixels are decoded on demand for the two selected outputs only, so a long list stays cheap.
 
 use gpui_kit::*;
 use image::{Frame, RgbaImage, imageops};
@@ -15,9 +15,9 @@ use super::png_meta::{self, MAX_FILE_BYTES, MAX_SIDE, PngMeta};
 
 /// Sidecar suffix next to every output file ([graph-format §5]).
 pub const SIDECAR_SUFFIX: &str = ".graft-manifest.json";
-/// Longest side of a gallery thumbnail, in image pixels (twice the largest display size).
+/// Longest side of a thumbnail, in image pixels (twice the usual display size).
 const THUMB_SIDE: u32 = 256;
-/// Directory scans stop here; the gallery is a recent-outputs list, not a file manager.
+/// Directory scans stop here; the panel lists recent outputs, it is not a file manager.
 pub const SCAN_LIMIT: usize = 400;
 
 pub type ItemId = u64;
@@ -34,7 +34,7 @@ pub enum ManifestState {
 #[derive(Clone)]
 pub struct OutputItem {
     pub id: ItemId,
-    /// Gallery order (ascending); newer outputs get smaller numbers than everything before them.
+    /// List order (ascending); newer outputs get smaller numbers than everything before them.
     pub seq: i64,
     pub path: PathBuf,
     pub name: String,
@@ -53,6 +53,8 @@ pub struct OutputItem {
     /// The graph that reproduces this output: `graft.graph` from the PNG, else the manifest's.
     pub graph: Option<Arc<str>>,
     pub thumb: Option<Arc<RenderImage>>,
+    /// When the file was last written.
+    pub modified: Option<std::time::SystemTime>,
     /// Why the pixels cannot be shown, when they cannot.
     pub problem: Option<String>,
 }
@@ -75,15 +77,6 @@ impl OutputItem {
         }
     }
 
-    /// How the person knows the node that made this output: its title in the run's graph, else its type's
-    /// name (`Sampler` for `graft.core@1/Sampler`), else the id.
-    pub fn node_title(&self, node: &str) -> String {
-        let n = self.manifest().and_then(|m| m.graph.get("nodes")?.get(node).cloned());
-        let titled = n.as_ref().and_then(|n| n.get("title")?.as_str().map(str::to_owned));
-        let typed = || n.as_ref().and_then(|n| n.get("type")?.as_str()?.rsplit('/').next()?.split('@').next().map(str::to_owned));
-        titled.or_else(typed).filter(|t| !t.is_empty()).unwrap_or_else(|| node.to_owned())
-    }
-
     pub fn manifest(&self) -> Option<&Arc<RunManifest>> {
         match &self.manifest {
             ManifestState::Loaded(m) => Some(m),
@@ -104,10 +97,18 @@ pub fn mime_for(path: &Path) -> &'static str {
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        Some("tif" | "tiff") => "image/tiff",
         Some("wav") => "audio/wav",
         Some("mp3") => "audio/mpeg",
+        Some("flac") => "audio/flac",
+        Some("ogg") => "audio/ogg",
+        Some("m4a") => "audio/mp4",
         Some("mp4") => "video/mp4",
         Some("webm") => "video/webm",
+        Some("mov") => "video/quicktime",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
         Some("txt") => "text/plain",
         Some("abc") => "text/vnd.abc",
         Some("json") => "application/json",
@@ -168,7 +169,38 @@ fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
     }
 }
 
-/// Build the gallery entry for `path` (`record`: what the engine reported, when it did). Reads the file
+/// A thumbnail of decoded pixels, over a checkerboard where they are transparent.
+fn thumbnail(rgba: &RgbaImage) -> Arc<RenderImage> {
+    let (w, h) = rgba.dimensions();
+    let scale = (THUMB_SIDE as f32 / w.max(h).max(1) as f32).min(1.0);
+    let side = |length: u32| ((length as f32 * scale) as u32).max(1);
+    let small = imageops::thumbnail(rgba, side(w), side(h));
+    if small.pixels().any(|p| p.0[3] < 255) {
+        render_image(&crate::media::still::image::over_checkerboard(&small))
+    } else {
+        render_image(&small)
+    }
+}
+
+/// The first frame of a clip as its thumbnail, and its length and size when the record did not say.
+fn video_poster(item: &mut OutputItem) {
+    let Ok(info) = crate::media::probe(&item.path) else { return };
+    item.duration_ms.get_or_insert((info.duration_s * 1000.0) as u64);
+    item.width.get_or_insert(info.width);
+    item.height.get_or_insert(info.height);
+    let size = info.decode_size(THUMB_SIDE);
+    let buffer = crate::media::video::decoder::frame_buffer(size);
+    let Ok(frame) = crate::media::video::decoder::decode_one(&item.path, 0, info.fps, size, buffer) else { return };
+    let mut rgba = frame.bgra;
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    if let Some(rgba) = RgbaImage::from_raw(frame.width, frame.height, rgba) {
+        item.thumb = Some(thumbnail(&rgba));
+    }
+}
+
+/// Build the list entry for `path` (`record`: what the engine reported, when it did). Reads the file
 /// and decodes a thumbnail; call it off the UI thread.
 pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -192,6 +224,7 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         manifest: ManifestState::Missing,
         graph: None,
         thumb: None,
+        modified: fs::metadata(&path).and_then(|m| m.modified()).ok(),
         problem: None,
         path,
     };
@@ -206,15 +239,21 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
             item.height = Some(meta.height);
             item.has_alpha = meta.has_alpha;
             match decode_rgba(&item.path) {
-                Ok(rgba) => {
-                    let (w, h) = rgba.dimensions();
-                    let scale = (THUMB_SIDE as f32 / w.max(h) as f32).min(1.0);
-                    let small = imageops::thumbnail(&rgba, ((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
-                    item.thumb = Some(render_image(&small));
-                }
+                Ok(rgba) => item.thumb = Some(thumbnail(&rgba)),
                 Err(e) => item.problem = Some(e),
             }
         }
+    }
+    // The media viewer shows the other image formats (and says what is wrong with a broken one).
+    if item.media() == super::route::MediaKind::Image && item.mime != "image/png"
+        && let Ok(rgba) = decode_rgba(&item.path)
+    {
+        (item.width, item.height) = (Some(rgba.width()), Some(rgba.height()));
+        item.has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
+        item.thumb = Some(thumbnail(&rgba));
+    }
+    if item.media() == super::route::MediaKind::Video {
+        video_poster(&mut item);
     }
     if item.media().readable() {
         item.preview = super::route::text_preview(&item.path);
@@ -224,20 +263,63 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item
 }
 
-/// The output files in `dir` (not below it), newest first: files that have a sidecar manifest plus
-/// every PNG. Sidecars themselves and mask folders are skipped.
-pub fn scan_dir(dir: &Path) -> Vec<PathBuf> {
-    let Ok(read) = fs::read_dir(dir) else { return Vec::new() };
-    let mut found: Vec<(std::time::SystemTime, PathBuf)> = read
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .map(|e| e.path())
-        .filter(|p| {
+/// The thumbnail of the file at `path`, or none (a sound, a file that is gone). Call it off the UI thread.
+pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
+    load_item(0, path, None).thumb
+}
+
+/// The output files in `dir` (not below it), newest first: every image, clip and sound, and any other file
+/// that has a sidecar manifest. Sidecars themselves and mask folders are skipped.
+pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
+        .iter()
+        .filter_map(|(dir, ours)| Some((fs::read_dir(dir).ok()?, *ours)))
+        .flat_map(|(files, ours)| files.map(move |f| (f, ours)))
+        .filter_map(|(f, ours)| Some((f.ok()?, ours)))
+        .filter(|(e, _)| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|(e, ours)| (e.path(), ours))
+        .filter(|(p, ours)| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            !name.ends_with(SIDECAR_SUFFIX) && (mime_for(p) == "image/png" || sidecar_of(p).exists())
+            let media = matches!(
+                super::route::MediaKind::for_mime(mime_for(p)),
+                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio
+            );
+            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours) || sidecar_of(p).exists())
         })
-        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .filter_map(|(p, _)| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     found.into_iter().take(SCAN_LIMIT).map(|(_, p)| p).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathBuf, load_item};
+    use std::{fs, path::Path};
+
+    /// A one-second test clip, or none where ffmpeg is not installed.
+    fn clip(dir: &Path) -> Option<PathBuf> {
+        let paths = crate::media::ffmpeg().ok()?;
+        let path = dir.join("clip.mp4");
+        let made = crate::media::ffmpeg::ffmpeg_command(&paths)
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10:duration=1", "-pix_fmt", "yuv420p", "-y"])
+            .arg(&path)
+            .status()
+            .ok()?;
+        made.success().then_some(path)
+    }
+
+    #[test]
+    fn a_clip_gets_its_first_frame_and_its_length() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-clip-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        if let Some(path) = clip(&dir) {
+            let item = load_item(1, path, None);
+            assert!(item.thumb.is_some(), "the grid shows a picture, not a grey tile");
+            assert_eq!((item.width, item.height), (Some(160), Some(90)));
+            assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
+            assert!(item.modified.is_some());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

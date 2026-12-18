@@ -18,7 +18,9 @@ mod index;
 mod open_slots;
 mod registry;
 pub mod sidecar;
+mod slot_needs;
 mod walk;
+mod wan;
 
 pub use declared::DeclaredEntry;
 pub(crate) use declared::folder_digest;
@@ -28,7 +30,7 @@ pub(crate) use detect_plugin::rules_fingerprint;
 pub use hash::{hash_file, hash_folder};
 pub use header::Header;
 pub(crate) use header::TensorMeta;
-pub use open_slots::fill_open_slots;
+pub use open_slots::{fill_open_slots, fill_open_values};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
 pub use walk::folder_files;
@@ -99,6 +101,20 @@ impl ModelEntry {
     pub fn is_folder(&self) -> bool {
         self.format == FileFormat::Folder
     }
+
+    /// The entry as each kind it can be used as: itself, then once per other kind its file holds
+    /// (`detected.also`) with that detection. Slots and kind queries see every role; the index keeps one entry.
+    pub fn roles(&self) -> impl Iterator<Item = ModelEntry> + '_ {
+        std::iter::once(self.clone()).chain(self.detected.also.iter().map(|d| {
+            let mut role = self.clone();
+            role.detected = Detected {
+                also: Vec::new(),
+                dtype: d.dtype.clone().or_else(|| self.detected.dtype.clone()),
+                ..d.clone()
+            };
+            role
+        }))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -122,7 +138,7 @@ impl FileFormat {
         Some(match ext.to_ascii_lowercase().as_str() {
             "safetensors" => Self::Safetensors,
             "gguf" => Self::Gguf,
-            "pt" | "pth" | "ckpt" | "bin" => Self::Pickle,
+            "pt" | "pth" | "ckpt" | "bin" | "th" => Self::Pickle,
             "cube" => Self::Cube,
             "onnx" => Self::Onnx,
             _ => return None,
@@ -162,6 +178,10 @@ pub struct Detected {
     pub unsupported: Option<String>,
     /// The rule that matched, for the "why" tooltip.
     pub rule: String,
+    /// Other kinds the same file is, each found by a plugin's rule (a Stable Audio 3 checkpoint holds its
+    /// autoencoder): the file is offered for those kinds too ([`ModelEntry::roles`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<Detected>,
 }
 
 impl Detected {
@@ -176,6 +196,7 @@ impl Detected {
             adapter: None,
             unsupported: None,
             rule: rule.into(),
+            also: Vec::new(),
         }
     }
     pub(crate) fn arch(mut self, arch: &str) -> Self {

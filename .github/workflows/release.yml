@@ -8,8 +8,9 @@
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
 # graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
 # stand-in nvidia-smi, which must choose the CUDA build. The tests job runs the downloader tests (first
-# download, resume, a server that ignores the range), the nvidia-smi lookup and the Windows file-handling
-# tests on both systems. A release is published only when both pass.
+# download, resume, a server that ignores the range), the nvidia-smi lookup, the Windows file-handling
+# tests, the graph and built-in node tests and the app's window tests (drawn without a display or a GPU)
+# on both systems. A release is published only when both pass.
 name: Release
 
 on:
@@ -266,6 +267,9 @@ jobs:
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # A failed test names its line without debug info, and the build and its cache are much smaller.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         shell: bash
@@ -284,7 +288,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libdbus-1-dev
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
 
       - name: Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -296,14 +302,32 @@ jobs:
       # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
       # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
       # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
-      # plugin manifests against their code as checked out, and (Windows) folder junctions for linked plugins.
+      # plugin manifests against their code as checked out.
       - name: Downloader and file handling
         env:
           GRAFT_TEST_EXPECT_NO_GPU: "1"
         run: |
           cargo build --locked -p graft-workers --example fake_nvidia_smi
           cargo test --locked -p graft-types -p graft-registry -p graft-workers --lib
-          cargo test --locked -p graft-core --lib junction
+
+      # One command, so the crates are built once for all of them:
+      # - core: folder junctions for linked plugins (Windows), project files, the config file.
+      # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
+      #   because each asks for its RAM in its own way.
+      # - graph and built-in nodes: documents and their edits, and what the nodes give.
+      # - publishing nodes: HTTP request, object storage and metadata stripping against local servers only.
+# - the real keychain, on Windows only: a throwaway Credential Manager entry, made and deleted by the test.
+      # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
+      #   audio device or font of the runner is used.
+      - name: Engine, graph and windows
+        run: cargo test --locked -p graft-core -p graft-engine -p graft-graph -p graft-std -p graft-publish -p graft-ui --tests
+
+      # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
+      # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a
+      # 100 MB clip, names in other alphabets, wrong keys; downloads are compared by hash. Linux only.
+      - name: Object storage (SeaweedFS in Docker)
+        if: runner.os == 'Linux'
+        run: tools/s3-test.sh
 
   publish:
     name: Publish

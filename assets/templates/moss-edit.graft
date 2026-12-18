@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0036",
   "meta": {
-    "title": "MOSS-Image edit",
+    "title": "MOSS-Image edit a picture",
     "description": "Edit a picture with a text instruction through the MOSS edit LoRA (moss_image_edit_lora_rank_64_bf16) on MOSS-Image SFT or Base: describe only the change (\"Change only the X to Y. Keep ... unchanged.\"), 30 Euler steps at CFG 4. The output keeps the source's size (one megapixel).",
     "tags": [
       "moss",
@@ -116,7 +116,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "lora",
             "arch": "moss"
           }
@@ -405,91 +405,91 @@
         "n_model": {
           "pos": [
             0,
-            0
+            350
           ]
         },
         "n_te": {
           "pos": [
             0,
-            225
+            950
           ]
         },
         "n_vae": {
           "pos": [
-            0,
-            450
+            375.0,
+            650
           ]
         },
         "n_pos": {
           "pos": [
-            400,
+            375.0,
             0
           ]
         },
         "n_neg": {
           "pos": [
-            400,
-            275
+            375.0,
+            1875
           ]
         },
         "n_lora": {
           "pos": [
-            400,
-            500
+            375.0,
+            275
           ]
         },
         "n_load": {
           "pos": [
-            775,
-            0
+            0,
+            1250
           ]
         },
         "n_scale": {
           "pos": [
-            775,
-            400
+            375.0,
+            900
           ]
         },
         "n_enc": {
           "pos": [
-            775,
-            1350
+            750.0,
+            825
           ]
         },
         "n_rpos": {
           "pos": [
-            1150,
-            0
+            1125.0,
+            775
           ]
         },
         "n_rneg": {
           "pos": [
-            1150,
-            225
+            1125.0,
+            1000
           ]
         },
         "n_base": {
           "pos": [
-            1150,
-            450
+            1500.0,
+            625
           ]
         },
         "n_decode": {
           "pos": [
-            1525,
-            0
+            1875.0,
+            775
           ]
         },
         "n_save": {
           "pos": [
-            1525,
-            250
+            2250.0,
+            725
           ]
         },
         "n_seed": {
           "pos": [
-            1525,
-            525
+            1125.0,
+            600
           ]
         }
       }

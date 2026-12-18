@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2a0-7c1e-7d42-9a5b-2e8c4d6f1a39",
   "meta": {
-    "title": "SDXL LoRA stack, chain and prompt tags",
+    "title": "SDXL text to image with several LoRAs",
     "description": "Two LoRAs on one SDXL checkpoint three ways: two chained Load LoRA nodes, one LoRA stack with the same files and strengths (0.8, 0.6), and Prompt LoRAs reading <lora:name:w> tags; same seed, so the three pictures match pixel for pixel. Set the stack's loras and the tag names to the files the chain uses.",
     "tags": [
       "sdxl",

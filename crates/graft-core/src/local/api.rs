@@ -126,6 +126,15 @@ impl EngineApi for LocalEngine {
         Ok(self.recipes())
     }
 
+    async fn list_variables(&self) -> Result<Vec<crate::VariableName>> {
+        let vars = self.variables();
+        let list = tokio::task::spawn_blocking(move || vars.list())
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))?
+            .map_err(|e| crate::util::other(e.to_string()))?;
+        Ok(list.iter().map(crate::VariableName::from).collect())
+    }
+
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.request_approval_with(req, None).await
     }
@@ -257,9 +266,15 @@ impl LocalEngine {
         self.runtime.free_vram(mode, target).await.map_err(other)
     }
 
-    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models").
-    pub async fn unload_all(&self) -> Result<()> {
+    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models"); says what went and
+    /// what still takes memory.
+    pub async fn unload_all(&self) -> Result<graft_engine::UnloadReport> {
         self.runtime.unload_all().await.map_err(other)
+    }
+
+    /// Drops the results kept for the next run ("Clear Results"); those a running job needs stay.
+    pub async fn clear_results(&self) -> Result<graft_engine::ClearReport> {
+        Ok(self.runtime.clear_results().await)
     }
 
     /// Unloads one resident model (`ResidentModel.env` and `.key` from `model_state`).

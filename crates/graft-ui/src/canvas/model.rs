@@ -7,6 +7,8 @@ use gpui_kit::*;
 use graft_tokens::{SocketRole, SocketShape};
 use std::rc::Rc;
 
+use crate::numeric;
+
 /// What a node shows in its media slot under the rows (contract control-media.md §6, §10): the
 /// files its outputs produced (an output node), two of its outputs against each other (a compare
 /// view), or the file a loader input points at.
@@ -39,6 +41,35 @@ pub struct PortSpec {
     pub optional: bool,
     /// The socket's type once its variables are bound (palette filters on wire drops).
     pub ty: Option<graft_types::Type>,
+    pub edit: RowEdit,
+}
+
+/// What a row offers besides its value and its socket.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum RowEdit {
+    #[default]
+    None,
+    /// A part of a list input; it can be removed while the list is longer than its minimum.
+    Part { removable: bool },
+    /// A socket of the open subgraph, on its inputs or outputs card: renamed, moved and removed there.
+    Socket,
+    /// The "+" row that ends a list, with its text: a click or a dropped wire adds the next part or socket.
+    Add(SharedString),
+}
+
+impl PortSpec {
+    /// The text of a "+" row.
+    pub fn adds(&self) -> Option<&SharedString> {
+        match &self.edit {
+            RowEdit::Add(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Whether the row shows a remove button while it is hovered.
+    pub fn removable(&self) -> bool {
+        matches!(self.edit, RowEdit::Part { removable: true } | RowEdit::Socket)
+    }
 }
 
 /// The largest seed value: seeds are unsigned 53-bit integers (`types.md`, `Seed`).
@@ -85,18 +116,24 @@ impl FileKind {
 /// The widget an input shows while it is not linked.
 #[derive(Clone, Debug)]
 pub enum WidgetKind {
-    Slider { min: f64, max: f64, step: f64 },
+    /// `min` and `max` are the track's ends; `limits` are what the input accepts (infinite where it sets none).
+    Slider { min: f64, max: f64, step: f64, limits: (f64, f64) },
     Number { min: f64, max: f64, step: f64, integer: bool },
     Toggle,
     Select { options: Rc<[SharedString]> },
     Seed,
-    Text,
+    /// Plain text; `multiline`: the input declares several lines. A text with line breaks or tabs shows
+    /// several lines either way (`controls::tall_text`).
+    Text { multiline: bool },
     /// A multi-line, auto-growing text area with prompt weight highlighting.
     Prompt,
     /// `#RRGGBB` (or `#RRGGBBAA`): a swatch and a hex field.
     Color,
     /// A file path: a field, a browse button, drop, and an inline preview for images.
     File { kind: FileKind, extensions: Rc<[String]> },
+    /// The folder a save node writes into: a path field and a button that opens the folder dialog. `usual`: the
+    /// folder an empty field stands for, shown in its place.
+    Folder { usual: SharedString },
     /// Launches the mask painter on the image the node's `image_port` input holds.
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
@@ -120,6 +157,11 @@ pub enum WidgetKind {
     Lyrics { max_chars: Option<u32>, max_tokens: Option<u32> },
     /// A music caption form whose value is the composed caption text.
     Caption,
+    /// The name of a saved variable (Preferences > Variables): a field, a list of the saved names with whether each is a
+    /// secret, and the way to add one that is not saved yet.
+    Variable,
+    /// HTTP request's fields: the rows as JSON text, shown as a summary with the button that opens the rows editor.
+    Fields,
     /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
     /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
     /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
@@ -136,10 +178,11 @@ impl WidgetKind {
             WidgetKind::Toggle => "toggle",
             WidgetKind::Select { .. } => "select",
             WidgetKind::Seed => "seed",
-            WidgetKind::Text => "text",
+            WidgetKind::Text { .. } => "text",
             WidgetKind::Prompt => "prompt",
             WidgetKind::Color => "color",
             WidgetKind::File { .. } => "file",
+            WidgetKind::Folder { .. } => "folder",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Pose { .. } => "pose",
@@ -151,6 +194,8 @@ impl WidgetKind {
             WidgetKind::Lyrics { .. } => "lyrics",
             WidgetKind::Caption => "caption",
             WidgetKind::Rows { .. } => "rows",
+            WidgetKind::Variable => "variable",
+            WidgetKind::Fields => "fields",
         }
     }
 }
@@ -207,14 +252,15 @@ impl Value {
     /// The value as the canvas prints it (painted LOD, value cells, probe log).
     pub fn display(&self, kind: Option<&WidgetKind>) -> SharedString {
         match (self, kind) {
-            (Value::Float(v), Some(WidgetKind::Slider { step, .. } | WidgetKind::Number { step, .. })) => {
-                format_step(*v, *step).into()
-            }
+            (Value::Float(v), Some(WidgetKind::Slider { step, .. })) => numeric::shown(*v, *step).into(),
+            (Value::Float(v), Some(WidgetKind::Number { step, .. })) => numeric::exact(*v, *step).into(),
             (Value::Float(v), _) => format!("{v:.2}").into(),
             (Value::Int(v), _) => v.to_string().into(),
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
             (Value::Choice(i), Some(WidgetKind::Select { options })) => options.get(*i).cloned().unwrap_or_default(),
             (Value::Choice(i), _) => i.to_string().into(),
+            (Value::Text(s), Some(WidgetKind::Select { .. })) if s.is_empty() => "Choose…".into(),
+            (Value::Text(s), Some(WidgetKind::Select { .. })) => format!("{s} (not an option)").into(),
             (Value::Text(s), Some(WidgetKind::Rows { columns, list, .. })) => super::controls::repeat_rows::summary(s, *list, columns),
             (Value::Text(s), _) => s.clone(),
         }
@@ -252,14 +298,7 @@ pub fn slider_value(frac: f32, min: f64, max: f64, step: f64) -> f64 {
     let (lo, hi) = float_range(min, max);
     let span = hi - lo;
     let v = if span.is_finite() { lo + f64::from(frac.clamp(0.0, 1.0)) * span } else { lo.max(0.0).min(hi) };
-    let snapped = if step > 0.0 { (v / step).round() * step } else { v };
-    snapped.clamp(lo, hi)
-}
-
-/// Print a number with as many decimals as its step needs (0.05 → two, 1 → none).
-pub fn format_step(v: f64, step: f64) -> String {
-    let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 4.0) as usize };
-    format!("{v:.decimals$}")
+    numeric::snap(v, step).clamp(lo, hi)
 }
 
 #[derive(Clone, Debug)]
@@ -287,6 +326,10 @@ pub struct InputRow {
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
+    /// A part of a list that nothing was typed into or wired to.
+    pub empty: bool,
+    /// A row that is there because the list grew past its minimum: the "+" row and the parts after the first ones.
+    pub grown: bool,
     /// A select whose options read differently from the text a pick writes (a Get's name picker lists
     /// "name · Type"): the text written for each option.
     pub picks: Option<Rc<[SharedString]>>,
@@ -294,7 +337,7 @@ pub struct InputRow {
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None, picks: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None, empty: false, grown: false, picks: None }
     }
 }
 
@@ -308,7 +351,7 @@ pub enum IssueKind {
     /// A required input with no value or link: only a calm ring on its socket and a line in the hover
     /// cards. It never blocks editing; a Run that needs the node is refused with one status line.
     Missing,
-    /// The node failed in the last run: a slim accent on the title band, the message in the hover card.
+    /// The node failed in the last run: its border and tag say so, the message is in the hover card.
     Runtime,
     /// Something the node needs is not here (a model file, a plugin's node type): a calm marker (a muted
     /// node, a note on the model input), the actions (Download, Locate, Install) in its hover card and in
@@ -393,6 +436,20 @@ pub struct CanvasNode {
 }
 
 impl CanvasNode {
+    /// The port of a row of the card.
+    pub fn port(&self, side: Side, index: usize) -> Option<&PortSpec> {
+        match side {
+            Side::Input => self.inputs.get(index).map(|r| &r.port),
+            Side::Output => self.outputs.get(index),
+        }
+    }
+
+    /// The rows of the card, outputs first, as they are laid out.
+    pub fn ports(&self) -> impl Iterator<Item = (Side, usize, &PortSpec)> {
+        let outputs = self.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p));
+        outputs.chain(self.inputs.iter().enumerate().map(|(i, r)| (Side::Input, i, &r.port)))
+    }
+
     /// The node's type is not installed (its plugin is missing): drawn muted with a marker.
     pub fn unavailable(&self) -> bool {
         self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_none())

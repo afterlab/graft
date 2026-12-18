@@ -129,8 +129,8 @@ def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFil
         raise g.UserError(f"control_net: InstantID's IdentityNet is a single-type SDXL ControlNet, {cn_d['name']} is {cn_d['family']}")
 
     refs = c.frames_u8(image)
-    det, rec = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
-    with ctx.models.use(det, rec, device=None):
+    det, rec, run_on = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
+    with ctx.models.use(det, rec, device=run_on):
         faces = [face_of(det.module, rec.module, f, f"image {i}") for i, f in enumerate(refs)]
         if keypoints is not None:
             pose = c.frames_u8(keypoints)[0]

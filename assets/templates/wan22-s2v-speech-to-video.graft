@@ -3,7 +3,7 @@
   "version": 1,
   "id": "53d21e68-7b03-4de3-9464-f074cc72b01d",
   "meta": {
-    "title": "Wan 2.2 S2V speech to video",
+    "title": "Wan 2.2 S2V picture and speech to video",
     "description": "Wan 2.2 S2V 14B: a picture speaks a speech clip, 80 frames (one clip) at 832x480 and 16 fps, 40 UniPC steps at CFG 4.5 (the release's defaults). For a longer speech, chain a second Wan sound to video with clip 1 and the first video as previous_video.",
     "tags": [
       "wan",
@@ -24,8 +24,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*s2v*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.s2v"
           }
         },
         "weight_dtype": {
@@ -60,7 +61,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -79,7 +80,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a woman in a sunlit kitchen talks warmly to the camera, natural head movement and gestures, soft daylight"
+          "value": "a woman with short dark hair sits at a wooden desk in front of a bookshelf and talks warmly to the camera, natural head movement, small hand gestures, soft warm light"
         }
       }
     },
@@ -101,7 +102,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -137,8 +138,9 @@
         },
         "audio_encoder": {
           "value": {
-            "name": "*wav2vec2*",
-            "kind": "audio_encoder"
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_large"
           }
         },
         "audio": {
@@ -228,6 +230,78 @@
         },
         "format": {
           "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            1000
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_audio": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            375.0,
+            550
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            825
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            1125
+          ]
+        },
+        "n_model": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_s2v": {
+          "pos": [
+            750.0,
+            425
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            250
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            400
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875.0,
+            275
+          ]
         }
       }
     }

@@ -185,7 +185,7 @@ impl LocalEngine {
         dir: Option<PathBuf>,
         parts: &RunRequestParts,
     ) -> Result<CompileInput> {
-        let set = parts
+        let mut set = parts
             .set
             .iter()
             .map(|(target, value)| {
@@ -195,6 +195,11 @@ impl LocalEngine {
                 Ok((port, value.clone()))
             })
             .collect::<Result<Vec<_>>>()?;
+        graft_registry::fill_open_values(
+            &graph,
+            &mut set,
+            &self.models.list(&graft_registry::ModelQuery::default()),
+        );
         Ok(CompileInput {
             graph,
             inputs: parts.inputs.clone(),
@@ -286,7 +291,7 @@ impl LocalEngine {
 
     /// Asks for what the plan needs. Side-effect nodes run on your own runs (the app, your command
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
-    /// of Preferences > Approvals answers. Environment builds ask on every origin; an approved build
+    /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
     /// may download. Model files, pickle formats included, need no approval.
     async fn approve_plan(
         &self,

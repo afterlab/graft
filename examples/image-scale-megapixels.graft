@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b02",
   "meta": {
-    "title": "Scale image: to a megapixel budget",
+    "title": "Scale a picture to a number of megapixels",
     "description": "Resizes a picture to about one megapixel with the aspect ratio kept and both sides rounded down to a multiple of 64, then reads the new size with Image info.",
     "tags": [
       "image",
@@ -69,6 +69,36 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            350
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_info": {
+          "pos": [
+            750.0,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750.0,
+            450
+          ]
         }
       }
     }

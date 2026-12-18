@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a02",
   "meta": {
-    "title": "Retry until exactly one face is found",
+    "title": "SDXL text to image, retried until there is exactly one face",
     "description": "Generates a portrait and accepts the attempt only when the face detector finds exactly one face; attempt k runs with seed + k, at most max_attempts times.",
     "tags": ["sdxl", "retry", "detect", "example", "v-pred"],
     "recipe": {

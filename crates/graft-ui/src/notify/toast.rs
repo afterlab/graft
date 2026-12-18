@@ -4,6 +4,9 @@ use std::process::{Command, Stdio};
 
 /// Show a desktop notification; a missing tool is only logged.
 pub(super) fn show(title: &str, body: &str) {
+    if cfg!(test) {
+        return;
+    }
     let mut command = command(title, body);
     command
         .stdin(Stdio::null())

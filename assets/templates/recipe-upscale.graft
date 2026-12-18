@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000101",
   "meta": {
-    "title": "Upscale",
+    "title": "Upscale a picture",
     "description": "Upscale an image with an upscaling model (ESRGAN and similar). The resize factor after the model scales the result again (0.5 after a 4x model gives 2x).",
     "tags": [
       "recipe",

@@ -7,9 +7,10 @@
 use gpui_kit::*;
 use graft_tokens::{self as tk, Size};
 
-use super::controls::Key;
+use super::controls::number::Spot;
+use super::controls::{Key, RowAct};
 use super::geometry;
-use super::model::{CanvasGraph, Side, Socket};
+use super::model::{CanvasGraph, RowEdit, Side, Socket};
 use super::view::CanvasView;
 use super::viewport::Lod;
 use super::wires::{self, Shape};
@@ -41,6 +42,8 @@ pub struct Hover {
     pub link: Option<u32>,
     /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
     pub resize: Option<(u32, super::hit::Handle)>,
+    /// The row under the pointer, when it has buttons of its own (a painted card draws them then).
+    pub row: Option<Socket>,
 }
 
 /// Which resize handle of a node a press is on.
@@ -110,6 +113,11 @@ impl CanvasView {
                 if let Some(i) = (0..n.inputs.len()).find(|i| geometry::reset_rect(n, *i).is_some_and(|b| b.contains(&p))) {
                     return Hit::Widget((ix, i as u16));
                 }
+                // The remove and menu buttons of a part or a subgraph socket, and the "+" rows outside their socket.
+                if let Some(act) = geometry::row_act_at(n, ix, p, reach(Size::NodeSocketHit, vp.zoom)) {
+                    let (RowAct::Add(s) | RowAct::Remove(s) | RowAct::SocketMenu(s)) = act else { return Hit::Widget((ix, 0)) };
+                    return Hit::Widget((ix, if s.side == Side::Input { s.index } else { 0 }));
+                }
                 for (i, row) in n.inputs.iter().enumerate() {
                     let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none() && geometry::input_visible(n, i);
                     if open && geometry::control_rect(n, i).contains(&p) {
@@ -173,6 +181,16 @@ impl CanvasView {
         }
     }
 
+    /// What a press at `at` does to a row of card `ix` (its buttons, the "+" row, the number of a slider).
+    pub(super) fn row_act_at(&self, ix: u32, at: Point<Pixels>, canvas: Bounds<Pixels>) -> Option<RowAct> {
+        let graph = self.shared.graph.borrow();
+        let p = self.viewport.to_graph(at, canvas);
+        let node = graph.nodes.get(ix as usize)?;
+        let number = || (0..node.inputs.len()).find(|i| geometry::slider_number_rect(node, *i).is_some_and(|b| b.contains(&p)));
+        geometry::row_act_at(node, ix, p, reach(Size::NodeSocketHit, self.viewport.zoom))
+            .or_else(|| number().map(|i| RowAct::EditNumber(Spot::slider((ix, i as u16)))))
+    }
+
     /// The drawn wire nearest to graph point `p` within the link hit width.
     pub(super) fn wire_at(&self, graph: &CanvasGraph, p: Point<f32>) -> Option<u32> {
         self.wire_near(graph, p, Size::NodeLinkHit)
@@ -230,7 +248,13 @@ impl CanvasView {
                 .filter(|s| s.side == Side::Input)
                 .and_then(|s| graph.input_link(s.node, s.index))
         });
+        let row = node.and_then(|ix| {
+            let n = &graph.nodes[ix as usize];
+            let (side, i) = geometry::row_at(n, p).filter(|(side, i)| n.port(*side, *i).is_some_and(|port| port.edit != RowEdit::None))?;
+            Some(Socket { node: ix, side, index: i as u16 })
+        });
         Hover {
+            row,
             node,
             socket,
             wire,

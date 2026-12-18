@@ -3,8 +3,8 @@
   "version": 1,
   "id": "7c1e9a4d-2b6f-4e83-9a5d-0f3b8c6e2a17",
   "meta": {
-    "title": "Wan 2.1 video VAE: whole-plan vs temporal-chunk tiled decode",
-    "description": "Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip path is a placeholder: pick a file on the Load video clip node.",
+    "title": "Wan 2.1 video VAE, whole and tiled",
+    "description": "Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip is input/driving.mp4; pick your own on the Load video clip node.",
     "tags": [
       "vae",
       "wan",
@@ -24,7 +24,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/driving.mp4"
           }
         },
         "start_frame": {
@@ -54,7 +54,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "dtype": {
@@ -164,6 +164,60 @@
         },
         "pixel_format": {
           "value": "yuv444p"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_vae": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            375.0,
+            350
+          ]
+        },
+        "n_save_in": {
+          "pos": [
+            375.0,
+            600
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            750.0,
+            100
+          ]
+        },
+        "n_dect": {
+          "pos": [
+            750.0,
+            600
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            0
+          ]
+        },
+        "n_save_t": {
+          "pos": [
+            1125.0,
+            500
+          ]
         }
       }
     }

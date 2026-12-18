@@ -4,7 +4,7 @@
   "id": "613e42d3-1bab-45e6-b893-f0595f32e552",
   "meta": {
     "title": "LTX-2.5 video to video",
-    "description": "Restyle a clip with LTX-2.5 distilled: the clip is encoded with the LTX video VAE and its video part sampled from denoise 0.6 (8 steps, CFG 1) while the sound is generated from the prompt. The Sampler stays at denoise 1; the video part's denoise is set on the model.",
+    "description": "Restyle a clip with LTX-2.5 distilled: the clip is encoded with the LTX video VAE and its video part sampled from denoise 0.4 (8 steps, CFG 1) while the sound is generated from the prompt. Describe what is in your clip and the look you want: 0.25 stays close to the clip, 0.6 keeps only its layout and movement. The Sampler stays at denoise 1; the video part's denoise is set on the model.",
     "tags": [
       "ltx",
       "video",
@@ -49,8 +49,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -101,7 +102,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+          "value": "Stop-motion clay animation: a clay woman in a yellow coat walks along a miniature city street, the camera tracks beside her. Footsteps on the pavement, city traffic."
         },
         "frame_rate": {
           "value": 24
@@ -244,11 +245,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Source clip",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/source.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },
@@ -315,7 +311,7 @@
           "value": "video"
         },
         "denoise": {
-          "value": 0.6
+          "value": 0.4
         },
         "shift": {
           "value": 0.0
@@ -345,7 +341,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow.",
+        "default": "Stop-motion clay animation: a clay woman in a yellow coat walks along a miniature city street, the camera tracks beside her. Footsteps on the pavement, city traffic.",
         "widget": {
           "prompt": {}
         }
@@ -430,7 +426,7 @@
         "bind": [
           "n_part:denoise"
         ],
-        "default": 0.6,
+        "default": 0.4,
         "widget": {
           "slider": {
             "log": false
@@ -506,97 +502,97 @@
         "n_model": {
           "pos": [
             0,
-            0
+            1550
           ]
         },
         "n_te": {
           "pos": [
             0,
-            250
+            100
           ]
         },
         "n_vae": {
           "pos": [
             0,
-            500
+            750
           ]
         },
         "n_avae": {
           "pos": [
-            0,
-            700
+            1125.0,
+            475
           ]
         },
         "n_pos": {
           "pos": [
-            350,
+            375.0,
             0
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            250
+            375.0,
+            350
           ]
         },
         "n_seed": {
           "pos": [
-            350,
-            750
+            375.0,
+            650
           ]
         },
         "n_sample": {
           "pos": [
-            750,
-            200
+            750.0,
+            550
           ]
         },
         "n_split": {
           "pos": [
-            1100,
-            200
+            1125.0,
+            725
           ]
         },
         "n_decode": {
           "pos": [
-            1400,
-            100
+            1500.0,
+            750
           ]
         },
         "n_adecode": {
           "pos": [
-            1400,
-            350
+            1500.0,
+            550
           ]
         },
         "n_afile": {
           "pos": [
-            1700,
-            350
+            1875.0,
+            625
           ]
         },
         "n_save": {
           "pos": [
-            2000,
-            150
+            2250.0,
+            500
           ]
         },
         "n_clip": {
           "pos": [
-            350,
-            780
+            0,
+            1000
           ]
         },
         "n_v2v": {
           "pos": [
-            350,
-            500
+            375.0,
+            825
           ]
         },
         "n_part": {
           "pos": [
-            750,
-            -150
+            375.0,
+            1425
           ]
         }
       }

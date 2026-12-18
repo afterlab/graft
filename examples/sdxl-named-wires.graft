@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f6071a4e4",
   "meta": {
-    "title": "SDXL with named wires",
+    "title": "SDXL text to image with named wires",
     "description": "sdxl-basic with the checkpoint's model, clip and vae carried by Set and Get (named wires) instead of long links: it compiles to the same plan as the wired graph.",
     "tags": ["sdxl", "named-wires", "example"]
   },

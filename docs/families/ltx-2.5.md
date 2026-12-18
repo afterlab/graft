@@ -40,15 +40,18 @@ Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the 
 Examples: `ltx-2.5-t2v-distilled` (text to video with sound), `ltx-2.5-i2v-two-stage` (image to video, then the spatial
 upscaler and a refining stage), `ltx-2.5-ic-lora-control` (an IC-LoRA following a control video), `ltx-2.5-audio-to-video`
 and `ltx-2.5-video-to-audio` (one part kept at denoise 0 while the other is generated), `ltx-2.5-dfr` (the DFR keyframe
-canvas). Templates: LTX-2.5 text to video, LTX-2.5 video to video.
+canvas). Templates: LTX-2.5 text to video with sound, LTX-2.5 video to video.
 
 ## Limits on a 24 GB card
 
 - The transformer fits as GGUF Q4 (about 14 GB) or fp8; bf16 (about 44 GB) runs only with the memory modes streaming it.
 - The bf16 text encoder (26 GB) does not fit beside the transformer: Load LTX-2.5 text encoder streams it block by block
   from the memory-mapped file (`device` stream), or stores it as fp8 on the card (about 13 GB) and unloads it after the prompt.
-- The diffusion decoder needs more VRAM than the convolutional one and tiles its last stage (768 px / 80 frames); on CPU it
-  only runs small grids. Video decode and encode tile in time by free VRAM.
+- The examples take the convolutional video decoder when both are installed: it is about ten times as fast and steadier from
+  frame to frame. The diffusion decoder (choose its file on Load VAE) draws cleaner edges, but every fourth frame is a
+  little softer than the others, in the reference implementation too.
+- The diffusion decoder takes about 8 GB for 49 frames of 768x512, and runs in overlapping tiles when a clip does not fit. The
+  convolutional one and the encoder work in chunks of frames sized by the free VRAM, with the same result as in one pass.
 - Peak VRAM and speed per workflow are read from the release's GPU batch runs, not from this page.
 - Not in the pack: the long multi-prompt mode and LTX-2.0 text conditioning.
 

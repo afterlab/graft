@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d2f22",
   "meta": {
-    "title": "FLUX.2 klein 4B, two-reference edit",
+    "title": "FLUX.2 klein 4B edit with two pictures",
     "description": "FLUX.2 klein multi-reference editing: two pictures, each scaled to one megapixel and encoded, added as references 1 and 2 (time offsets 10 and 20), 4 steps at CFG 1.",
     "tags": [
       "flux2",
@@ -91,10 +91,10 @@
           "from": "n_img1:image"
         },
         "x": {
-          "value": 0
+          "value": 512
         },
         "y": {
-          "value": 0
+          "value": 512
         },
         "width": {
           "value": 384
@@ -309,6 +309,114 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            700
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            0,
+            900
+          ]
+        },
+        "n_img2": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            725
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            975
+          ]
+        },
+        "n_s1": {
+          "pos": [
+            375.0,
+            1250
+          ]
+        },
+        "n_s2": {
+          "pos": [
+            750.0,
+            150
+          ]
+        },
+        "n_e1": {
+          "pos": [
+            750.0,
+            1125
+          ]
+        },
+        "n_e2": {
+          "pos": [
+            1125.0,
+            700
+          ]
+        },
+        "n_r1": {
+          "pos": [
+            1125.0,
+            950
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1500.0,
+            350
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1500.0,
+            550
+          ]
+        },
+        "n_r2": {
+          "pos": [
+            1500.0,
+            825
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1875.0,
+            400
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            2250.0,
+            550
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2625.0,
+            500
+          ]
         }
       }
     }

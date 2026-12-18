@@ -4,7 +4,7 @@ Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item
 
 ## Inputs
 
-- **folder** (`String`, default ""): The folder to read.
+- **folder** (`String`, default ""): The folder to read. A relative one is inside the workflow's folder.
 - **glob** (`String`, default *): File name pattern, for example *.png or portrait_*.
 - **sort** (`String`, default natural)
 - **seed** (`Seed`, default {"mode": "fixed", "value": 0}): Order for sort = random.

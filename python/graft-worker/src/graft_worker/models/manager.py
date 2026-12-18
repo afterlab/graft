@@ -11,7 +11,8 @@ when another model needs room. A descriptor's `budget_gb` caps what its entry ma
 model streams with partial residency inside it). Text encoders (descriptors with a `device`) go to `mmap` after
 use when `free_after_encode` asks for it, or by default when one over 8 GB is idle and a model over 12 GB comes in. Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
 evicted for headroom, skipped by `free_vram`, and leave the accelerator only when a call cannot fit otherwise;
-`unload_after_use` is the engine's (it sends `unload` after the last consumer). Public methods may be called
+`unload_after_use` is the engine's (it sends `unload` after the last consumer). `ram_keep_free_bytes` is the available system
+memory below which idle `cpu`-tier models go to `mmap` too, whatever the budget says. Public methods may be called
 from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
 """
 
@@ -26,10 +27,10 @@ from typing import Any, Callable, Iterator
 
 import graft as g
 from graft import loaders
-from graft.memory import residency_of
+from graft.memory import held_caches, residency_of
 
 from graft_worker import _protocol as p
-from graft_worker import system
+from graft_worker import ram, system
 from graft_worker.models import modes, offload
 from graft_worker.models.backend import Backend, TorchBackend
 from graft_worker.models.entry import Entry
@@ -46,7 +47,7 @@ def _size(n: int) -> str:
 
 
 class ModelOutOfMemory(MemoryError):
-    """The models of a call do not fit even after offloading everything unpinned."""
+    """The models of a call do not fit even after offloading everything unpinned, or streamed a block at a time."""
 
 
 def module_nbytes(module: Any) -> int:
@@ -62,11 +63,13 @@ def _is_oom(exc: BaseException) -> bool:
 
 class ModelManager:
     def __init__(self, torch: Any = None, device_index: int = 0, *, vram_budget_bytes: int | None = None,
-                 ram_budget_bytes: int | None = None, backend: Backend | None = None) -> None:
+                 ram_budget_bytes: int | None = None, ram_keep_free_bytes: int | None = None, backend: Backend | None = None) -> None:
         self._entries: dict[str, Entry] = {}
         self._torch = torch
         self.backend: Backend = backend or TorchBackend(torch, device_index, vram_budget_bytes)
         self.ram_budget = ram_budget_bytes
+        self.ram_keep_free = ram_keep_free_bytes
+        self._over_budget = False  # said once, until the models fit again
         self._lock = threading.RLock()
         self._key_locks: dict[str, threading.Lock] = {}
         self._dirty = False
@@ -130,7 +133,38 @@ class ModelManager:
 
     def _ram_used(self) -> int:
         """cpu-tier models plus the pinned host copies (group offloading), which count against the RAM budget."""
-        return sum(e.bytes for e in self._entries.values() if e.tier == "cpu") + self.backend.pinned_host_bytes()
+        return sum(e.bytes for e in self._entries.values() if e.tier == "cpu") + self.backend.pinned_host_bytes() + self._held_bytes()
+
+    def _held_bytes(self) -> int:
+        """Host memory plugins keep outside any model (graft.memory.hold_cache): parsed LoRA files and the like."""
+        return sum(self._held_size(h) for h in held_caches())
+
+    @staticmethod
+    def _held_size(h: Any) -> int:
+        try:
+            return max(0, int(h.size()))
+        except Exception:  # noqa: BLE001 - a plugin's counter must not break the memory picture
+            log.exception("could not size the cache %s", h.key)
+            return 0
+
+    def _release_held(self, reason: str, key: str | None = None) -> int:
+        """Drop the caches plugins declared (all, or the one `key`); returns the bytes they held."""
+        freed = 0
+        for h in held_caches():
+            if key is not None and h.key != key:
+                continue
+            n = self._held_size(h)
+            if not n:
+                continue
+            try:
+                h.release()
+            except Exception:  # noqa: BLE001
+                log.exception("could not release the cache %s", h.key)
+                continue
+            freed += n
+            self._dirty = True
+            log.info("released %s (%d MB): %s", h.label, n // _MB, reason)
+        return freed
 
     # -- tier moves --
 
@@ -184,15 +218,41 @@ class ModelManager:
         self.backend.release_host_cache()
 
     def _enforce_ram(self, extra: int = 0, keep: Entry | None = None) -> None:
-        if not self.ram_budget:
+        def victim() -> Entry | None:
+            return self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
+
+        while self.ram_budget and self._ram_used() + extra > self.ram_budget:
+            e = victim()
+            if e is None:
+                if self._release_held("RAM budget exceeded"):  # parsed files are read again when needed
+                    continue
+                if not self._over_budget:
+                    log.warning("RAM budget of %d MB exceeded by %d MB: every cpu-tier model is pinned or cannot be reloaded",
+                                self.ram_budget // _MB, (self._ram_used() + extra - self.ram_budget) // _MB)
+                self._over_budget = True
+                break
+            self._move(e, "mmap", f"RAM budget of {self.ram_budget // _MB} MB exceeded")
+        else:
+            self._over_budget = False
+        self._enforce_available(victim)
+
+    def _enforce_available(self, victim: Callable[[], Entry | None]) -> None:
+        """The rest of the system needs room too: while less than `ram_keep_free` would stay available, idle models leave
+        RAM. Stops at the first one that gave nothing back: its weights are the file's own pages, which the system
+        already counts as available and takes without writing them anywhere."""
+        if not self.ram_keep_free:
             return
-        while self._ram_used() + extra > self.ram_budget:
-            victim = self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
-            if victim is None:
-                log.warning("RAM budget of %d MB exceeded by %d MB: every cpu-tier model is pinned or cannot be reloaded",
-                            self.ram_budget // _MB, (self._ram_used() + extra - self.ram_budget) // _MB)
+        free = self._available_ram()
+        while free < self.ram_keep_free and (e := victim()) is not None:
+            self._move(e, "mmap", f"only {_size(free)} of system memory available, {_size(self.ram_keep_free)} are kept free")
+            gc.collect()
+            ram.give_back()
+            before, free = free, self._available_ram()
+            if free < before + e.bytes // 4:
                 return
-            self._move(victim, "mmap", f"RAM budget of {self.ram_budget // _MB} MB exceeded")
+
+    def _available_ram(self) -> int:
+        return int(system.ram_info().free)
 
     def _make_room(self, need: int, for_label: str) -> None:
         cap = self.backend.capacity()
@@ -477,6 +537,14 @@ class ModelManager:
         if e.tier == "gpu":
             self._move(e, "cpu", "sequential offload keeps the module on the CPU")
         available = self._stream_room(e, workspace)
+        try:
+            self._stream(e, available)
+        except Exception as exc:
+            if type(exc).__name__ != "OutOfMemoryError":  # the card's; a MemoryError is the host's
+                raise
+            raise ModelOutOfMemory(f"{e.label} does not fit the free memory of the graphics card, even streamed one part at a time") from exc
+
+    def _stream(self, e: Entry, available: int) -> None:
         if e.hooks is None:
             if self._torch is None:  # a manager made with only a backend (SimulatedBackend checks)
                 import torch
@@ -528,6 +596,8 @@ class ModelManager:
                 log.warning("not unloading %s: it is in use", e.label)
             elif e is not None:
                 self._drop(e, "requested")
+            else:
+                self._release_held("requested", key)
         self._free_memory()
         self._notify()
 
@@ -535,6 +605,7 @@ class ModelManager:
         with self._lock:
             for e in [e for e in self._entries.values() if not e.pins]:
                 self._drop(e, "unload all models")
+            self._release_held("unload all models")
             self._dirty = True
         self._free_memory()
         self._notify()
@@ -556,6 +627,7 @@ class ModelManager:
                 self._trim(int(target_free or 0))
             else:
                 raise g.UserError(f"free_vram mode must be offload, unload or trim, got {mode!r}")
+            self._release_held(f"free VRAM ({mode})")
             self._free_memory()
             self._enforce_ram()
             self._dirty = True
@@ -616,6 +688,7 @@ class ModelManager:
         gc.collect()
         self.backend.release_cache()
         self.backend.release_host_cache()
+        ram.give_back()
 
     def state(self) -> p.ModelState:
         with self._lock:
@@ -623,6 +696,9 @@ class ModelManager:
             entries = [p.ModelEntryState(key=e.key, label=e.label, arch=e.arch, bytes=e.bytes, tier=e.tier, pinned=e.pins > 0,
                                          last_used_ms=int((now - e.last_used) * 1000), residency=e.residency)
                        for e in sorted(self._entries.values(), key=lambda e: e.last_used)]
+            # What plugins keep outside any model counts too, while it is held (the memory card lists it, Unload All drops it).
+            entries += [p.ModelEntryState(key=h.key, label=h.label, arch=None, bytes=n, tier="cpu", pinned=False, last_used_ms=0, residency="auto")
+                        for h in held_caches() if (n := self._held_size(h))]
             return p.ModelState(entries=entries, vram=self.backend.mem_info(self._gpu_used()), ram=system.ram_info(),
                                 pinned_host_bytes=self.backend.pinned_host_bytes() or None)
 

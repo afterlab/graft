@@ -552,7 +552,11 @@ impl EnvManager {
                 current: None,
             });
         }
-        self.uv_exe(first).await.map_err(|e| self.to_failure(e))?;
+        self.uv_exe(first).await.map_err(|e| {
+            let f = self.to_failure(e);
+            tracing::error!(target: "graft_workers::setup", "Python setup failed getting uv: {f}");
+            f
+        })?;
         let mut built = Vec::new();
         for env in &targets {
             built.push(self.ensure(env).await.map_err(|e| self.to_failure(e))?);

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "ce2b3515-4dac-79bd-a74c-42bd745fa55d",
   "meta": {
-    "title": "HunyuanVideo 1.5: text to video with 720p super-resolution",
+    "title": "HunyuanVideo 1.5 text to video, enlarged to 720p, 20 steps",
     "description": "The release's cascade: a 480p cfg-distilled clip (848x480, 49 frames, 20 Euler steps, CFG 1), its latent brought to 1280x720 by the 720p latent upsampler, then the 720p super-resolution transformer (noise augmentation 0.7, 6 steps, CFG 1, flow shift 2 from the file). Saves the 480p clip, a decode of the upsampled latent before super-resolution, and the 720p result. The 480p transformer unloads after its pass so the super-resolution one has the card.",
     "tags": [
       "hunyuan",
@@ -53,8 +53,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen*2.5*vl*7b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "storage": {
@@ -74,8 +75,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*byt5*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
           }
         },
         "device": {
@@ -113,7 +115,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height."
         }
       }
     },
@@ -393,110 +395,110 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
-            0
+            375.0,
+            650
           ]
         },
         "n_te": {
           "pos": [
-            350,
-            0
+            0,
+            275
           ]
         },
         "n_glyph": {
           "pos": [
-            700,
-            0
+            0,
+            75
           ]
         },
         "n_vae": {
           "pos": [
-            1050,
-            0
+            750.0,
+            1000
           ]
         },
         "n_pos": {
           "pos": [
-            0,
-            280
+            375.0,
+            0
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            280
+            375.0,
+            375
           ]
         },
         "n_empty": {
           "pos": [
-            700,
-            280
+            375.0,
+            850
           ]
         },
         "n_sample": {
           "pos": [
-            1050,
-            280
+            750.0,
+            450
           ]
         },
         "n_up": {
           "pos": [
-            0,
-            560
+            1125.0,
+            525
           ]
         },
         "n_srmodel": {
           "pos": [
-            350,
-            560
+            1500.0,
+            450
           ]
         },
         "n_sr": {
           "pos": [
-            700,
-            560
+            1500.0,
+            50
           ]
         },
         "n_sample_sr": {
           "pos": [
-            1050,
-            560
+            1875.0,
+            250
           ]
         },
         "n_decode": {
           "pos": [
-            0,
-            840
+            2250.0,
+            575
           ]
         },
         "n_save": {
           "pos": [
-            350,
-            840
+            2625.0,
+            500
           ]
         },
         "n_decode_lr": {
           "pos": [
-            0,
-            1120
+            1125.0,
+            850
           ]
         },
         "n_save_lr": {
           "pos": [
-            350,
-            1120
+            1500.0,
+            650
           ]
         },
         "n_decode_up": {
           "pos": [
-            700,
-            1120
+            1500.0,
+            1150
           ]
         },
         "n_save_up": {
           "pos": [
-            1050,
-            1120
+            1875.0,
+            800
           ]
         }
       }

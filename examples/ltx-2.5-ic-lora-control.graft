@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f1a2-2181-7fa0-9e96-e90f47e57ea1",
   "meta": {
-    "title": "LTX-2.5 distilled: IC-LoRA control video",
-    "description": "Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video path is a placeholder: pick a file on Load video.",
+    "title": "LTX-2.5 control video to video",
+    "description": "Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video.",
     "tags": [
       "ltx",
       "video",
@@ -50,8 +50,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -134,7 +135,8 @@
         "lora": {
           "value": {
             "name": "*ic*lora*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "ltx2"
           }
         },
         "strength_model": {
@@ -151,7 +153,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/control.mp4"
+            "path": "input/depth.mp4"
           }
         },
         "start_frame": {
@@ -242,6 +244,9 @@
         },
         "downscale": {
           "value": 1
+        },
+        "model": {
+          "from": "n_lora:model"
         }
       }
     },
@@ -351,6 +356,114 @@
         },
         "quality": {
           "value": 85
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            425
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            1250
+          ]
+        },
+        "n_control": {
+          "pos": [
+            0,
+            1500
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            575
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            875
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            375.0,
+            1250
+          ]
+        },
+        "n_guide": {
+          "pos": [
+            375.0,
+            1625
+          ]
+        },
+        "n_apply": {
+          "pos": [
+            750.0,
+            750
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            650
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1500.0,
+            825
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1500.0,
+            1025
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1875.0,
+            750
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1875.0,
+            1000
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            2250.0,
+            850
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2625.0,
+            725
+          ]
         }
       }
     }

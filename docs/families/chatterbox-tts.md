@@ -11,12 +11,14 @@ Sources and licences: `graft_tts/chatterbox/SOURCE.md` (resemble-ai/chatterbox a
 | `chatterbox-english` | `ve`, `t3_cfg`, `s3gen`, `tokenizer.json`, `conds.pt` (a built-in voice) | 3.2 GB |
 | `chatterbox-turbo` | `ve`, `t3_turbo_v1`, `s3gen_meanflow`, GPT-2 tokenizer files, `conds.pt` | 3.0 GB |
 | `chatterbox-multilingual` | `ve`, `t3_mtl23ls_v3`, `s3gen`, grapheme tokenizer, `Cangjie5_TC.json`, `conds.pt` | 3.2 GB |
+| `perth-implicit` (kind `watermark`, arch `perth`) | Perth's watermark network: upstream's `perth_net_250000.pth.tar` and `hparams.yaml` from resemble-ai/Perth at a pinned commit | 37 MB |
 
-The variant is read from the files in the folder. Perth's small watermark network ships inside the pack.
+The variant is read from the files in the folder. The Perth checkpoint is read with torch's restricted unpickler (`weights_only`),
+so no pickled code runs.
 
 ## Node
 
-`ChatterboxSpeak(model, text, reference?, language, exaggeration, cfg_weight, temperature, top_p, min_p, top_k, repetition_penalty, pause, normalize_loudness, watermark, seed) -> audio`
+`ChatterboxSpeak(model, watermark_model?, text, reference?, language, exaggeration, cfg_weight, temperature, top_p, min_p, top_k, repetition_penalty, pause, normalize_loudness, watermark, seed) -> audio`
 
 - `audio` is 24 kHz mono (`[1, 1, samples]`). `reference` is any Audio value (first batch item, channels averaged); 6 s or more is
   read (Turbo reads up to 15 s and needs more than 5 s). With no reference the folder's `conds.pt` voice is used.
@@ -27,7 +29,9 @@ The variant is read from the files in the folder. Perth's small watermark networ
 - Text longer than about 300 characters is spoken in pieces at sentence ends (`pause` seconds between them); one piece is capped at
   1000 speech tokens (about 40 s).
 - **Watermark** (owner rule): Perth's inaudible watermark is on by default, as upstream, and the `watermark` toggle turns it off.
-  `PerthDetect(audio) -> score, watermarked` reads it back (about 1 on a marked clip, about 0 on an unmarked one).
+  The network comes from `watermark_model` (the `perth-implicit` folder); with watermark on and no network installed, the node
+  stops with a message that names the model to download. `PerthDetect(audio, model) -> score, watermarked` reads it back with the
+  same folder (about 1 on a marked clip, about 0 on an unmarked one).
 - fp32 networks, 3 GB on the GPU; runs offline.
 
 ## Limits
@@ -39,3 +43,11 @@ The variant is read from the files in the folder. Perth's small watermark networ
 - Resampling and mel filters come from Graft's own dsp module (windowed sinc instead of soxr), so output differs from upstream's
   numbers by small amounts, not by quality.
 - No voice conversion (upstream's `vc.py`) and no Nano checkpoint.
+
+## Checked
+
+English, Turbo and multilingual (French) ran with a cloned reference voice, offline; all three give
+24 kHz mono audio whose length matches the text, and Whisper reads the English and French text back. The Perth detector scores 1.0 on the English and Turbo
+clips with the watermark on and about 0 (0.00005) on the French clip made with it off. Turbo accepts the `[chuckle]` tag (it reaches the model as a
+token), but the laugh is not always clear in the sound. Speed per second of audio after loading: Turbo about 92 speech tokens per second, English 53,
+multilingual 36 (25 tokens make one second).

@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.t2v1_3b"
           }
         },
         "expert": {
@@ -59,7 +59,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -179,11 +179,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Source clip",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/source.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },
@@ -471,68 +466,68 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
+            375.0,
             0
           ]
         },
         "n_te": {
           "pos": [
             0,
-            250
+            550
           ]
         },
         "n_vae": {
           "pos": [
             0,
-            500
+            800
           ]
         },
         "n_pos": {
           "pos": [
-            350,
-            100
+            375.0,
+            425
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            350
+            375.0,
+            700
           ]
         },
         "n_seed": {
           "pos": [
-            350,
-            850
+            375.0,
+            250
           ]
         },
         "n_sample": {
           "pos": [
-            1050,
-            200
+            750.0,
+            375
           ]
         },
         "n_decode": {
           "pos": [
-            1400,
-            200
+            1125.0,
+            475
           ]
         },
         "n_save": {
           "pos": [
-            1750,
-            200
+            1500.0,
+            375
           ]
         },
         "n_clip": {
           "pos": [
-            350,
-            880
+            0,
+            1050
           ]
         },
         "n_v2v": {
           "pos": [
-            350,
-            600
+            375.0,
+            975
           ]
         }
       }

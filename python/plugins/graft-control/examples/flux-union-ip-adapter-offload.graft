@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c03",
   "meta": {
-    "title": "FLUX dev union ControlNet + IP-Adapter, sequential offload",
+    "title": "FLUX.1 dev ControlNet Union and IP-Adapter for small cards",
     "description": "FLUX.1 dev (fp8) with a union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (CLIP ViT-L/14 encoder) on one conditioning, the transformer under sequential offload so it runs on a small card. Model names are placeholders: pick your own files.",
     "tags": [
       "flux",
@@ -108,7 +108,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/street.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -118,7 +118,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/style.png"
+            "path": "input/source.png"
           }
         }
       }
@@ -234,8 +234,9 @@
         },
         "clip_vision": {
           "value": {
-            "name": "*clip-vit-large*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_l"
           }
         },
         "images": {
@@ -429,107 +430,100 @@
       "nodes": {
         "n_unet": {
           "pos": [
-            -700,
-            0
+            0,
+            150
           ]
         },
         "n_te": {
           "pos": [
-            -700,
-            325
+            0,
+            575
           ]
         },
         "n_ae": {
           "pos": [
-            -700,
-            650
+            750.0,
+            525
           ]
         },
         "n_shift": {
           "pos": [
-            -325,
-            0
+            375.0,
+            75
           ]
         },
         "n_layout": {
           "pos": [
-            -325,
-            325
+            0,
+            1275
           ]
         },
         "n_ref": {
           "pos": [
-            -325,
-            650
+            1125.0,
+            325
           ]
         },
         "n_fit": {
           "pos": [
-            50,
-            0
+            375.0,
+            925
           ]
         },
         "n_canny": {
           "pos": [
-            450,
-            0
+            750.0,
+            900
           ]
         },
         "n_pos": {
           "pos": [
-            450,
-            325
+            375.0,
+            475
           ]
         },
         "n_cn": {
           "pos": [
-            825,
-            0
+            1125.0,
+            600
           ]
         },
         "n_ip": {
           "pos": [
-            1200,
-            0
+            1500.0,
+            350
           ]
         },
         "n_latent": {
           "pos": [
-            1575,
+            1500.0,
             0
           ]
         },
         "n_samp": {
           "pos": [
-            1575,
-            325
+            1875.0,
+            150
           ]
         },
         "n_dec": {
           "pos": [
-            1950,
-            0
+            2250.0,
+            300
           ]
         },
         "n_save": {
           "pos": [
-            2350,
-            0
+            2625.0,
+            250
           ]
         },
         "n_prev_canny": {
           "pos": [
-            825,
-            0
+            1125.0,
+            1125
           ]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.5
       }
     }
   }

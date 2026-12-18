@@ -15,8 +15,8 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Nodes: `LoadVAE` detects all four by their tensors; `VAEEncode` / `VAEDecode` serve the H3-Image VAE and encode single
   frames with the video VAE; the video and audio nodes of the video and audio pipelines dispatch to the same VAE ids
   (`h3_video`, `h3_audio`, `h3_image`).
-- Defaults: spatial tiling on (256 px tiles, 64 px minimum overlap), because upstream ships tiled outputs; a tile size
-  set on the node replaces it. Decoder projections run in bf16 (fp32 when asked), the encoder, norms and residual
+- Defaults: spatial tiling on (256 px tiles, 64 px minimum overlap), because upstream ships tiled outputs; a smaller tile
+  set on the node replaces it, a larger one does not (the decoder's blocks no longer meet and the picture shows a 16 px grid). Decoder projections run in bf16 (fp32 when asked), the encoder, norms and residual
   stream in fp32; the audio VAE always runs in fp32 (bf16 is audibly worse upstream).
 - Pixels are ImageNet-normalised inside the VAE; latents are normalised with the per-channel statistics in the file's
   metadata. The H3-Image file has none; it uses the video VAE's (same encoder, normalised latents measured at mean 0.01,
@@ -48,8 +48,7 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Memory: the encoder needs about 16 GB on the card. Set `residency` on LoadTextEncoder to `unload_after_use` so it
   leaves before the DiT loads; the encode output is cached on disk, so it only loads again when a prompt changes.
   `device = cpu` or `stream` run it on smaller cards (slow).
-- Limits: H3-Image edit pictures and H3 FL2VA keyframes go through the encoder (see below); Ref2VA reference blocks
-  are not wired yet.
+- H3-Image edit pictures, H3 FL2VA keyframes and Ref2VA pictures and videos go through the encoder too (see below).
 
 ## Timestep modulation (pruned files)
 
@@ -80,16 +79,18 @@ the same projection with the time embedder.
 - Sampling: one sampler run over the joint latent (two parts). Two flow schedules with the same step count: video on a
   sigma shift of 12, sound on 3, each `linspace(1, 0, steps + 1)` through the shift (scheduler `simple`; diffusers'
   `num_inference_steps` is Graft's steps + 1). Guidance-distilled: one forward per step, CFG 1, no negative prompt.
-  Euler is the release's update; `lcm` gives the re-noising update some few-step LoRAs were trained with. Default 8
-  steps (the release does not fix one; community examples use 8), 4 or 8 with a turbo LoRA. The text rows take the
-  video's timestep; keyframe rows are held at `max(t, 0.999)`.
+  Euler is the release's update; `lcm` gives the re-noising update some few-step LoRAs were trained with. Templates use
+  20 steps (ComfyUI's default too; diffusers defaults to 50): 24 and 49 steps look alike in a 640x384 clip, 8 is a
+  draft with softer backgrounds and quieter ambience, and a turbo LoRA takes 4 or 8. The sound is as loud as the scene:
+  a quiet landscape is near -50 LUFS, speech near -22. The text rows take the video's timestep; keyframe rows are held at `max(t, 0.999)`.
 - Latent: `EmptyMiniMaxH3Latent` (24 fps; frames rounded up to `17n+5`, `5n+2` latent frames; 40 audio latents per
   second, `[B, 64, L]`). The release generates 5 to 15 s at a short edge of 768 and at most 768 x 1344; shorter clips
   (down to 22 frames) and other sizes run (unconfirmed quality; the node warns). 768p x 15 s is about 108k rows in one
   attention sequence: minutes per step on one card.
 - FL2VA: `FrameGuide` nodes with role `keyframe` at frame 0 (first) and/or -1 (last) into
-  `TextEncodeMiniMaxH3Keyframes` with the latent. Each keyframe is put on the latent's canvas (the first stretched with
-  LANCZOS, the last cover-cropped, as released: crop the pictures to the canvas aspect first), read by the encoder
+  `TextEncodeMiniMaxH3Keyframes` with the latent. Each keyframe is put on the latent's canvas (LANCZOS; the
+  first stretched, the last cover-cropped, as released; a first keyframe whose shape is more than 10% off the canvas is
+  cover-cropped too, since the release takes its canvas from that picture and never squashes it), read by the encoder
   (`"<Picture i>: "` then a vision block tagged video, then the prompt) and encoded by the video VAE (one latent frame,
   the posterior sampled with seed 42, fp16-rounded). Keyframe rows are noised to t = 0.999 with a fixed seeded noise per
   keyframe (diffusers draws it from the request's generator: same distribution, not bit for bit).
@@ -101,7 +102,9 @@ the same projection with the time embedder.
   clips, 12 in all; audio never alone) for `TextEncodeMiniMaxH3References` with the latent and both VAEs. The order is
   the meaning: labels `<Picture i>`, `<Video k>`, `<Audio j>` are numbered per kind in list order (a video's sound is
   labelled `<Audio j>` just before its `<Video k>`) and the references sit on the rotary clock in that order. A picture
-  is resized (LANCZOS) to a short edge of 2048, whatever the canvas; a video goes to 24 fps by dropping and repeating
+  is shrunk (LANCZOS) to the clip's pixel area, or with `picture_size` set to `release (2048)` resized to a short edge of
+  2048 as MiniMax does. That size is made for 768p clips: at 640x384 the opening frames came out hazy or dissolved from
+  the prompt's place into the picture's, and a run took almost twice as long. A video goes to 24 fps by dropping and repeating
   frames, is cut to the clip's length and put on the H3 canvas of its own aspect (at least 22 frames; 2 to 15 s
   documented); sound is cut to the clip's length, made stereo and resampled to 32 kHz (Graft's windowed-sinc
   resampler with torchaudio's default kernel; diffusers calls torchaudio). The encoder reads each label, a picture's
@@ -112,6 +115,9 @@ the same projection with the time embedder.
   are the release's): a picture takes one rotary unit, an audio clip its latent count, a video and its sound the larger
   of the two spans; visual reference rows are held at `max(t, 0.999)` with a fixed seeded noise, reference sound rows
   stay clean (t = 1). References never set the canvas or the length: the latent does.
+  In the prompt, say what the picture shows ("the woman from <Picture 1>"): with the bare label the model may invent another
+  subject. The background of a picture tends to come along with its subject. Put spoken words in quotes; without them the
+  model may repeat the words of the voice reference.
 - Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video clip,
   Video frames, Batch to list, List index -1, Frame guide at 0, then Concat videos without the repeated frame), or the
   clip as a Ref2VA video reference with its sound (`h3-continue-clip-ref2va`).

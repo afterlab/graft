@@ -309,8 +309,10 @@ def stitch(tiles: list[list[torch.Tensor]], h_overlaps: list[int], w_overlaps: l
 
 
 def tile_geometry(tile: int | None, overlap: int, ratio: int) -> tuple[int, int]:
-    """The node's tile request in pixels -> (tile, min overlap), both whole latent cells; None is the upstream default."""
-    if tile is None:
+    """The node's tile request in pixels -> (tile, min overlap), both whole latent cells; None is the upstream default, and
+    so is a larger tile: the decoder's positions span a tile from edge to edge, so on a larger one its 16 px blocks no
+    longer meet and the picture shows a grid."""
+    if tile is None or int(tile) > TILE:
         return TILE, TILE_OVERLAP
     tile = max(ratio, int(tile) // ratio * ratio)
     return tile, min(tile - ratio, max(0, int(overlap) // ratio * ratio))

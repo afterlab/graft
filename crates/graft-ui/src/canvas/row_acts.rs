@@ -54,6 +54,11 @@ impl CanvasView {
                 cx.notify();
             }
             RowAct::PickRow(key, n) => self.request_row_model(key, n, cx),
+            RowAct::Add(s) => self.add_at(s, window, cx),
+            RowAct::Remove(s) => self.remove_at(s, window, cx),
+            RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
+            RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
+            RowAct::EditFields(key) => self.request_fields(key, cx),
             RowAct::Refresh => cx.notify(),
         }
     }
@@ -123,10 +128,15 @@ impl CanvasView {
         cx.emit(CanvasEvent::PaintMask { target, image });
     }
 
-    /// The file dialog; the chosen path becomes one edit of the input.
+    /// The file or folder dialog; the chosen path becomes one edit of the input.
     fn pick_file(&mut self, key: Key, cx: &mut Context<Self>) {
         let Some(target) = self.target_of(key) else { return };
-        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
+        let folder = {
+            let graph = self.shared.graph.borrow();
+            let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
+            matches!(row.and_then(|r| r.widget.as_ref()), Some(WidgetKind::Folder { .. }))
+        };
+        let options = PathPromptOptions { files: !folder, directories: folder, multiple: false, prompt: None };
         let picked = cx.prompt_for_paths(options);
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else { return };
@@ -190,7 +200,7 @@ impl CanvasView {
         }
     }
 
-    fn node_title(&self, id: &str) -> SharedString {
+    pub(super) fn node_title(&self, id: &str) -> SharedString {
         let graph = self.shared.graph.borrow();
         graph.find(id).map(|ix| graph.nodes[ix as usize].title.clone()).unwrap_or_default()
     }

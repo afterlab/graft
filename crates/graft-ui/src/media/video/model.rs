@@ -36,6 +36,9 @@ pub struct PlayerLayout {
     /// The player's whole height when its node was sized by hand: the picture takes what the
     /// transport leaves, the frame letterboxed in it. `None`: the clip's aspect decides.
     pub fill: Option<f32>,
+    /// In a panel (the Outputs viewer): the whole height the player fills. The picture is centred in
+    /// what the transport leaves and the transport sits on the bottom edge. `None`: as tall as its parts.
+    pub stage: Option<f32>,
 }
 
 impl PlayerLayout {
@@ -47,10 +50,11 @@ impl PlayerLayout {
             max_height: tk::size(tk::Size::NodePreviewMax),
             zoom: 1.0,
             fill: None,
+            stage: None,
         }
     }
 
-    /// The dock size: the right dock's default width less its padding, any picture height.
+    /// The dock size: a panel's width less its padding, any picture height.
     pub fn dock() -> Self {
         let inset = tk::space(tk::Space::M) * 2.0;
         Self {
@@ -58,6 +62,7 @@ impl PlayerLayout {
             max_height: f32::MAX,
             zoom: 1.0,
             fill: None,
+            stage: None,
         }
     }
 }

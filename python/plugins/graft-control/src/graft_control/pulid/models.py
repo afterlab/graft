@@ -34,7 +34,7 @@ g.model_rule("identity_adapter", arch="sdxl", subtype="pulid", description="PuLI
 g.model_rule("identity_adapter", arch="flux1", subtype="pulid", description="PuLID for FLUX.1 (IDFormer + cross attentions)",
              tensors=[{"name": "pulid_encoder.latents"}, {"name": "pulid_ca.0.to_q.weight"}])
 g.model_rule("clip_vision", subtype="eva02_clip", description="EVA02-CLIP (vision tower, PuLID's face encoder)",
-             tensors=[{"name": "visual.patch_embed.proj.weight"}, {"name": "visual.blocks.0.attn.inner_attn_ln.weight"}])
+             tensors=[{"name": "visual.patch_embed.proj.weight", "shape": [1024, 3, 14, 14]}, {"name": "visual.blocks.0.attn.inner_attn_ln.weight"}])
 
 
 def family_of(shapes: dict[str, tuple[int, ...]]) -> str | None:

@@ -39,8 +39,8 @@ Sizes 848x480 and 1280x720, lengths 4n+1 frames (121 is the release's default, 4
 
 ## Workflows
 
-Examples in the pack: `hunyuan-video15-t2v`, `hunyuan-video15-i2v` (pick a start image) and `hunyuan-video15-t2v-sr`
-(480p, then 720p super-resolution). Templates: text to video, image to video, text to video with 720p super-resolution,
+Examples in the pack: `hunyuan-video15-t2v`, `hunyuan-video15-i2v` (starts from a shipped picture of a fox) and `hunyuan-video15-t2v-sr`
+(480p, then 720p super-resolution). Templates: text to video, image to video, text to video enlarged to 720p,
 video to video.
 
 ## Limits on a 24 GB card
@@ -50,8 +50,12 @@ video to video.
 - The super-resolution pass loads its own transformer: the example unloads the first one before it. 1080p decodes in
   spatial tiles (256 px by default) and overlapping time tiles for long clips.
 - Attention is SDPA; the release's sparse attention (SSTA) is not ported, so long 720p clips are slower than upstream.
-- The super-resolution stage follows the report, not upstream code; four readings of its layout stay unconfirmed until a
-  real-weight run (`sr.Conventions`).
+- The super-resolution stage follows the report, not upstream code. The 720p stage is checked with the released weights;
+  the 1080p stage has only been checked on its layout.
+- 720p super-resolution draws fine detail anew: fur and bark gain texture, but small lettering in the 480p clip can turn
+  into scribble. Keep text large in the frame, or use the 480p clip.
+- Video to video at denoise 0.6 keeps clips photographic: it changes who or what is in them well, but a drawn or painted
+  look hardly takes.
 - Peak VRAM and speed per workflow are read from the release's GPU batch runs, not from this page.
 
 ## Licence and watermark

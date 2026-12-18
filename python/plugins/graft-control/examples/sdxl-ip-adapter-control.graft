@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c02",
   "meta": {
-    "title": "SDXL IP-Adapter + ControlNet",
+    "title": "SDXL IP-Adapter with a ControlNet",
     "description": "A canny ControlNet takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
@@ -58,7 +58,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/street.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -68,7 +68,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "reference/style.png"
+            "path": "input/source.png"
           }
         }
       }
@@ -213,8 +213,9 @@
         },
         "clip_vision": {
           "value": {
-            "name": "*encoder*",
-            "kind": "clip_vision"
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "images": {
@@ -433,101 +434,94 @@
       "nodes": {
         "n_ckpt": {
           "pos": [
-            -700,
-            0
+            0,
+            375
           ]
         },
         "n_layout": {
           "pos": [
-            -700,
-            325
+            0,
+            850
           ]
         },
         "n_ref": {
           "pos": [
-            -700,
-            650
+            1125.0,
+            25
           ]
         },
         "n_clip": {
           "pos": [
-            -325,
-            0
+            375.0,
+            300
           ]
         },
         "n_fit": {
           "pos": [
-            -325,
-            325
+            375.0,
+            500
           ]
         },
         "n_canny": {
           "pos": [
-            50,
-            0
+            750.0,
+            750
           ]
         },
         "n_pos": {
           "pos": [
-            450,
-            0
+            750.0,
+            200
           ]
         },
         "n_neg": {
           "pos": [
-            450,
-            325
+            750.0,
+            475
           ]
         },
         "n_cn": {
           "pos": [
-            825,
-            0
+            1125.0,
+            300
           ]
         },
         "n_ip": {
           "pos": [
-            1200,
+            1500.0,
             0
           ]
         },
         "n_latent": {
           "pos": [
-            1575,
-            0
+            1500.0,
+            625
           ]
         },
         "n_samp": {
           "pos": [
-            1575,
-            325
+            1875.0,
+            275
           ]
         },
         "n_dec": {
           "pos": [
-            1950,
-            0
+            2250.0,
+            425
           ]
         },
         "n_save": {
           "pos": [
-            2350,
-            0
+            2625.0,
+            375
           ]
         },
         "n_prev_canny": {
           "pos": [
-            450,
-            0
+            1125.0,
+            825
           ]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.5
       }
     }
   }

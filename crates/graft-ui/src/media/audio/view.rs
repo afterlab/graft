@@ -244,7 +244,7 @@ impl AudioPlayer {
         button(id, on).child(label(text, ink))
     }
 
-    fn transport(&self, cx: &mut Context<Self>) -> Div {
+    fn transport(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let playing = self.state == AudioState::Playing;
         let (glyph, ink) = if playing {
             (Icon::Pause, tk::ColorRole::OnAccent)
@@ -317,6 +317,7 @@ impl AudioPlayer {
                 );
             }
         }
+        let extra = self.extra.clone().map(|f| f(window, cx));
         row.child(
             Self::icon_button("loop", Icon::Repeat, self.looping).on_click(cx.listener(
                 |p, _: &ClickEvent, _, cx| {
@@ -325,6 +326,7 @@ impl AudioPlayer {
                 },
             )),
         )
+        .children(extra)
     }
 
     /// Region timecodes, peak and RMS (dBFS) and integrated loudness of the region (or the whole sound).
@@ -413,27 +415,51 @@ impl Render for AudioPlayer {
         self.tick(window);
         self.ensure_spectrum();
         let overlay = self.drag_overlay(cx);
-        div()
+        let sound = div()
+            .debug_selector(|| "audio-wave".into())
+            .w_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(self.ruler_row(cx))
+            .child(self.wave(cx))
+            .children(self.is_stems().then(|| self.stem_rows(cx)));
+        // The tools above the transport, so play and time sit on the bottom row as in the video player.
+        let controls = div()
+            .debug_selector(|| "audio-controls".into())
+            .w_full()
+            .flex_none()
+            .px(theme::rem_space(tk::Space::Xs))
+            .py(theme::rem_space(tk::Space::Xs))
+            .flex()
+            .flex_col()
+            .gap(theme::rem_space(tk::Space::Xs))
+            .child(self.tools(cx))
+            .child(self.transport(window, cx));
+        let root = div()
             .relative()
             .flex_none()
             .w(theme::rem_of(self.layout.width))
             .flex()
             .flex_col()
-            .bg(theme::color(tk::ColorRole::SurfaceSunken))
-            .child(self.ruler_row(cx))
-            .child(self.wave(cx))
-            .children(self.is_stems().then(|| self.stem_rows(cx)))
-            .child(
+            .bg(theme::color(tk::ColorRole::SurfaceSunken));
+        match self.layout.stage {
+            // In a panel: the waveform centred in what the controls leave, the controls on the bottom edge.
+            Some(height) => root.h(theme::rem_of(height)).child(
                 div()
+                    .debug_selector(|| "audio-sound".into())
                     .w_full()
-                    .px(theme::rem_space(tk::Space::Xs))
-                    .py(theme::rem_space(tk::Space::Xs))
+                    .flex_1()
+                    .min_h_0()
                     .flex()
                     .flex_col()
-                    .gap(theme::rem_space(tk::Space::Xs))
-                    .child(self.transport(cx))
-                    .child(self.tools(cx)),
-            )
-            .children(overlay)
+                    .justify_center()
+                    .overflow_hidden()
+                    .child(sound),
+            ),
+            None => root.child(sound),
+        }
+        .child(controls)
+        .children(overlay)
     }
 }

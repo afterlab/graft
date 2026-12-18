@@ -1,8 +1,9 @@
 """CPU checks for the Chatterbox port.
 
-    python -m graft_tts_dev.chatterbox_check [--headers DIR] [--folder DIR] [--skip-models]
+    python -m graft_tts_dev.chatterbox_check [--perth DIR] [--headers DIR] [--folder DIR] [--skip-models]
 
-Always: Perth's real weights (watermark on and off, detector scores), the Kaldi filterbank, loudness and trim helpers, text rules.
+Always: the Kaldi filterbank, loudness and trim helpers, text rules.
+--perth: Perth's real weights from the perth-implicit model folder (watermark on and off, detector scores).
 Unless --skip-models: the three variants built with random weights (real layer layout) and run end to end on a synthetic reference
 (reference conditioning, T3 sampling of a few tokens, S3Gen decode, determinism per seed).
 --headers: a folder of safetensors header JSON files named `<file>.json` (ve.safetensors.json, t3_cfg.safetensors.json ...), the
@@ -47,8 +48,8 @@ def speechlike(seconds: float, sr: int, seed: int = 0) -> np.ndarray:
     return (0.3 * sig * gate / max(1e-6, np.abs(sig).max()) + 0.003 * rng.standard_normal(len(t))).astype(np.float32)
 
 
-def perth_checks() -> None:
-    w = PerthWatermarker()
+def perth_checks(folder: Path) -> None:
+    w = PerthWatermarker(folder)
     sr = 24000
     x = speechlike(6.0, sr)
     y = w.apply(x, sr)
@@ -69,6 +70,9 @@ def dsp_checks() -> None:
     fb = cba.kaldi_fbank(torch.from_numpy(0.3 * np.sin(2 * np.pi * 440 * t).astype(np.float32)), 80)
     check(tuple(fb.shape) == (1 + (2 * sr - 400) // 160, 80) and bool(torch.isfinite(fb).all()), f"kaldi fbank: {tuple(fb.shape)}, finite")
     check(int(fb.mean(0).argmax()) < 40, "kaldi fbank: a 440 Hz tone sits in the lower half of the mel bands")
+    # A wave on the GPU (the speaker encoder of embed_ref): the window and mel banks are made on its device; meta stands in for CUDA.
+    on_meta = cba.kaldi_fbank(torch.zeros(2 * sr, device="meta"), 80)
+    check(on_meta.device.type == "meta" and tuple(on_meta.shape) == tuple(fb.shape), "kaldi fbank: window and mel banks on the wave's device")
     mel = cba.mel_filters(16000, 400, 40, 0, 8000)
     check(tuple(mel.shape) == (40, 201) and float(mel.sum()) > 0, "mel filters: 40 x 201")
     a = p.punc_norm("hello ... world", "english")
@@ -149,12 +153,14 @@ def variant_run(variant: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--perth")
     ap.add_argument("--headers")
     ap.add_argument("--folder")
     ap.add_argument("--skip-models", action="store_true")
     a = ap.parse_args()
     dsp_checks()
-    perth_checks()
+    if a.perth:
+        perth_checks(Path(a.perth))
     if a.headers:
         hd = Path(a.headers)
         dry_loads(lambda n: read_header(next(hd.glob(f"*{n}.json"))))

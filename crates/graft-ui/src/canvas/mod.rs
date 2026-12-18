@@ -11,10 +11,13 @@
 //! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
+//! | `file_moves` | workflow files renamed, moved or thrown away: the tabs and the input files follow |
 //! | `palette`, `find`, `context`, `panes`, `decor` | add-node palette and its find mode (nodes of the graph), context menus, tabs/history/notice, editing paint |
+//! | `sockets` | the "+" rows: adding and removing list parts, and a subgraph's sockets (add, rename, move, remove) |
+//! | `socket_control` | how a subgraph's String input is shown on its cards: text or a dropdown with named options |
+//! | `borders` | the one border of a card, painted after every fill |
 //! | `align` | Graph > Align to Grid: the selection (or everything) onto the grid in one step |
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, bypass, mute, convert, remove, delete with contents, colour) and the rename field |
-//! | `frames_panel` | the Frames sidebar: the scope's frames with their modes, jump-to and multi-select toggles |
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
@@ -45,11 +48,13 @@ mod context;
 mod context_menu;
 mod curve;
 mod curve_edit;
+mod publish_acts;
 pub mod controls;
 mod decor;
 mod drop;
 mod element;
 mod events;
+mod file_moves;
 mod find;
 mod finish;
 mod header;
@@ -57,7 +62,6 @@ mod header;
 mod harness;
 mod frame_commands;
 mod notes;
-pub(crate) mod frames_panel;
 #[cfg(feature = "dev")]
 mod fixture;
 #[cfg(feature = "dev")]
@@ -79,6 +83,7 @@ mod minimap;
 pub mod model;
 mod node_commands;
 mod node_help;
+mod number_edits;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -86,6 +91,23 @@ mod place;
 mod runpaths;
 mod palette;
 mod panes;
+mod borders;
+#[cfg(test)]
+mod borders_tests;
+#[cfg(test)]
+mod number_tests;
+#[cfg(test)]
+mod parts_tests;
+#[cfg(test)]
+mod socket_control_tests;
+#[cfg(test)]
+mod sockets_tests;
+#[cfg(test)]
+mod stage;
+mod tab_book;
+pub(crate) use file_moves::Move;
+pub(crate) use tab_book::tell_apart;
+mod tab_commands;
 mod paste;
 #[cfg(feature = "dev")]
 mod probe;
@@ -98,11 +120,16 @@ mod row_acts;
 mod runinfo;
 pub mod rows;
 pub mod run_dock;
+pub mod widgets;
 mod seed_mode;
 mod select_menu;
 mod snap;
+mod socket_control;
+mod sockets;
 pub mod settings;
 pub mod values;
+#[cfg(test)]
+mod untouched_tests;
 mod view;
 mod viewer_hooks;
 pub mod viewport;
@@ -117,23 +144,40 @@ pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
 #[cfg(feature = "dev")]
 pub use controls::WidgetSet;
-pub use events::{CanvasEvent, InputTarget};
+pub use events::{CanvasEvent, InputTarget, ModelName};
 pub use jobs::RunTicket;
 pub use run_dock::RunDock;
 pub use wires::WireStyle;
-pub use workflows::WorkflowInfo;
+pub use tab_commands::CloseTabs;
+pub(crate) use tab_commands::{copy_title, name_problem, renamed};
+pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]
 pub use harness::Harness;
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, ColorRole, Space, TypeRole};
+use graft_tokens::{self as tk, ColorRole, Space};
 
 use crate::icons::{Icon, icon};
-use crate::theme::{self, StyledExt};
+use crate::theme;
 
 /// The graph panel's empty state.
 fn empty_state() -> impl IntoElement {
+    let key = |label: &'static str| {
+        div()
+            .h(theme::scaled(24.0))
+            .min_w(theme::scaled(24.0))
+            .px(theme::px_space(Space::S))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .border_1()
+            .border_color(theme::color(ColorRole::Border))
+            .bg(theme::color(ColorRole::SurfaceRaised))
+            .text_color(theme::color(ColorRole::Muted))
+            .child(label)
+    };
     div()
         .absolute()
         .inset_0()
@@ -141,8 +185,25 @@ fn empty_state() -> impl IntoElement {
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(theme::px_space(Space::S))
-        .text_color(theme::color(ColorRole::Faint))
-        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint))
-        .child(div().type_role(TypeRole::Ui).child("This workflow is empty. Double-click the canvas or press Space to add a node."))
+        .gap(theme::px_space(Space::L))
+        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint).size(theme::scaled(72.0)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(theme::px_space(Space::S))
+                .child(div().text_size(theme::scaled(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(theme::color(ColorRole::Muted)).child("This workflow is empty"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(Space::S))
+                        .text_size(theme::scaled(14.0))
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child("Double-click the canvas or press")
+                        .child(key("Space"))
+                        .child("to add a node"),
+                ),
+        )
 }

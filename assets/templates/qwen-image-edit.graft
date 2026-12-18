@@ -3,7 +3,7 @@
   "version": 1,
   "id": "f2634312-d1e4-4845-aa09-9e763adee87a",
   "meta": {
-    "title": "Qwen-Image-Edit",
+    "title": "Qwen-Image-Edit edit a picture",
     "description": "Edit a picture by instruction with Qwen-Image-Edit 2509 or 2511: up to three pictures (connect Picture 2 and 3 on both prompts to combine them), the output in the first picture's aspect at about 1 MP, 40 steps, true CFG 4.",
     "tags": [
       "qwen-image",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*edit*",
             "kind": "diffusion_model",
             "arch": "qwen_image"
           }
@@ -40,7 +40,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {
@@ -220,74 +221,74 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
-            0
+            750.0,
+            225
           ]
         },
         "n_te": {
           "pos": [
             0,
-            250
+            125
           ]
         },
         "n_vae": {
           "pos": [
             0,
-            500
+            375
           ]
         },
         "n_seed": {
           "pos": [
-            400,
-            0
+            750.0,
+            475
           ]
         },
         "n_img1": {
           "pos": [
-            400,
-            250
+            0,
+            625
           ]
         },
         "n_scale": {
           "pos": [
-            400,
-            625
+            375.0,
+            700
           ]
         },
         "n_size": {
           "pos": [
-            775,
-            0
+            750.0,
+            650
           ]
         },
         "n_pos": {
           "pos": [
-            775,
-            250
+            375.0,
+            0
           ]
         },
         "n_neg": {
           "pos": [
-            775,
-            575
+            375.0,
+            350
           ]
         },
         "n_base": {
           "pos": [
-            1150,
-            0
+            1125.0,
+            300
           ]
         },
         "n_decode": {
           "pos": [
-            1150,
-            525
+            1500.0,
+            425
           ]
         },
         "n_save": {
           "pos": [
-            1150,
-            750
+            1875.0,
+            375
           ]
         }
       }

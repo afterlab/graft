@@ -5,29 +5,68 @@
 
 use gpui_kit::*;
 use graft_core::{EngineApi, EngineEvent, GraphSource};
-use graft_engine::{JobId, RunEvent};
+use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_graph::Origin;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::agent;
 use super::runpaths;
 use super::view::CanvasView;
+use super::workflows::TabActivity;
 
 /// The workflow each job runs, and the Runs whose jobs the engine has not named yet.
 #[derive(Default)]
 pub(super) struct JobOwners {
     owner: HashMap<JobId, u64>,
+    /// The jobs that left the queue and go on now.
+    started: HashSet<JobId>,
     /// One entry per Run in flight, oldest first: the workflow that started it.
     claims: VecDeque<Claim>,
     /// The nodes a Run to Here runs to, by job (its other jobs run every output).
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
+    /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
+    /// [`KEEP_ENDED`].
+    ended: VecDeque<(JobId, Option<u64>)>,
 }
 
+/// Ended jobs whose node titles are still looked up (the Queue lists fewer).
+const KEEP_ENDED: usize = 64;
+/// Replaced preview images kept for the next paint to release.
+const KEEP_RETIRED: usize = 16;
+
 impl JobOwners {
+    /// A job ended: it needs no owner any more, and the oldest ended one loses its titles.
+    fn end(&mut self, job: &JobId) {
+        let uid = self.owner.remove(job);
+        self.started.remove(job);
+        self.targets.remove(job);
+        self.ended.push_back((job.clone(), uid));
+        if self.ended.len() > KEEP_ENDED
+            && let Some((old, _)) = self.ended.pop_front()
+        {
+            self.titles.get_mut().retain(|(j, _), _| *j != old);
+        }
+    }
+
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// The workflow a job runs, or ran when it ended a while ago.
+    pub fn ran_in(&self, job: &JobId) -> Option<u64> {
+        self.owner(job).or_else(|| self.ended.iter().find(|(j, _)| j == job)?.1)
+    }
+
+    /// What the runs of workflow `uid` do now; none when it has none.
+    pub fn live(&self, uid: u64) -> Option<TabActivity> {
+        let mut jobs = self.owner.iter().filter(|(_, u)| **u == uid).map(|(j, _)| j).peekable();
+        let waiting = jobs.peek().is_some() || self.claims.iter().any(|c| c.uid == uid);
+        if jobs.any(|j| self.started.contains(j)) {
+            return Some(TabActivity::Running);
+        }
+        waiting.then_some(TabActivity::Queued)
     }
 
     /// Remembers `title` for the node at `path` of `job` when there is one, else gives the last one known.
@@ -210,7 +249,22 @@ impl CanvasView {
             })
         });
         let on_screen = uid == self.editor.uid();
-        let Some((log, _)) = self.state_of(uid) else { return };
+        match event {
+            // Running a workflow keeps its preview.
+            RunEvent::JobQueued { .. } => self.keep_preview(uid, cx),
+            RunEvent::JobStarted { .. } => {
+                self.owners.started.insert(job.clone());
+            }
+            RunEvent::JobFinished { status: JobStatus::Failed, .. } if !on_screen && self.tab_of(uid).is_some() => self.flows.book.fail(uid),
+            _ => {}
+        }
+        let Some((log, _)) = self.state_of(uid) else {
+            // Its tab was closed while it ran.
+            if matches!(event, RunEvent::JobFinished { .. }) {
+                self.owners.end(job);
+            }
+            return;
+        };
         let failures = log.failures().len();
         log.apply(event);
         if let Some(Some(pending)) = pending {
@@ -219,9 +273,15 @@ impl CanvasView {
         let failed = log.failures().len() != failures || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
         let retired = log.take_retired();
         self.parked_retired.extend(retired);
+        // The next paint releases these, but a window nobody sees is not painted while a long run goes on.
+        if self.parked_retired.len() > KEEP_RETIRED {
+            for image in self.parked_retired.drain(..) {
+                cx.drop_image(image, None);
+                super::runinfo::count_dropped();
+            }
+        }
         if matches!(event, RunEvent::JobFinished { .. }) {
-            self.owners.owner.remove(job);
-            self.owners.targets.remove(job);
+            self.owners.end(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
         // A failure joins (or leaves) the node's issues (its title accent and hover card).
@@ -301,10 +361,11 @@ impl CanvasView {
                 }
                 cx.notify();
             }
+            EngineEvent::FoldersChanged => self.refresh(cx),
             EngineEvent::DocOpened { doc } => self.adopt_document(doc, cx),
             EngineEvent::DocClosed { doc } => {
-                if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
-                    self.close_workflow_forced(tab, cx);
+                if let Some(uid) = self.uid_of_doc(doc) {
+                    self.close_forced(&[uid], cx);
                 }
             }
             _ => {}
@@ -332,4 +393,26 @@ fn issue_keys(issues: &HashMap<String, Vec<super::model::Issue>>) -> std::collec
         .iter()
         .flat_map(|(node, list)| list.iter().map(move |i| (node.clone(), i.message.to_string(), i.port.as_ref().map(|p| p.to_string()).unwrap_or_default(), i.kind as u8, i.download.is_some())))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{JobOwners, KEEP_ENDED};
+    use graft_engine::JobId;
+
+    #[test]
+    fn ended_jobs_are_forgotten_after_a_while() {
+        let mut owners = JobOwners::default();
+        let job = |n: usize| JobId(format!("j{n}"));
+        for n in 0..500 {
+            owners.owner.insert(job(n), 1);
+            owners.title(&job(n), "n_a", Some("Upscale".into()));
+            owners.end(&job(n));
+        }
+        assert!(owners.owner.is_empty());
+        assert_eq!(owners.titles.borrow().len(), KEEP_ENDED);
+        assert_eq!((owners.ran_in(&job(499)), owners.ran_in(&job(0))), (Some(1), None));
+        assert_eq!(owners.title(&job(499), "n_a", None), Some("Upscale".into()));
+        assert_eq!(owners.title(&job(0), "n_a", None), None);
+    }
 }

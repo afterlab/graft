@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
   "meta": {
-    "title": "MMAudio: sound for a video",
-    "description": "Eight SDXL stills at one frame per second become an 8 s clip; MMAudio writes a soundtrack for it from a text prompt and the result is saved as an MP4 with audio. Replace the stills with a Load video clip node to sound your own footage.",
+    "title": "MMAudio sound for a video",
+    "description": "Sound for your own clip: Load video clip, then MMAudio writes the sound from the picture and the prompt with the 44.1 kHz model, and the clip is saved as an MP4 with that sound. It starts with input/dog-bark.mp4 (a small dog barking, 5 s at 24 fps) and the prompt \"a small dog barking\"; pick your clip and say what should be heard. The first 8 s of a clip are sounded. The small 16 kHz model can fall silent on still images.",
     "tags": [
       "audio",
       "video",
@@ -14,132 +14,34 @@
   },
   "requires": {
     "plugins": {
-      "graft.core": "^0.1",
       "graft.mmaudio": "^0.1",
       "graft.media": "^0.1"
     }
   },
   "nodes": {
-    "n_ckpt": {
-      "type": "graft.core@1.0/LoadCheckpoint",
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Clip",
       "inputs": {
-        "ckpt": {
+        "file": {
           "value": {
-            "name": "*",
-            "kind": "checkpoint",
-            "arch": "sdxl"
+            "path": "input/dog-bark.mp4"
           }
         },
-        "prediction": {
-          "value": "auto"
+        "start_frame": {
+          "value": 0
         },
-        "dtype": {
-          "value": "auto"
-        }
-      }
-    },
-    "n_pos": {
-      "type": "graft.core@1.0/TextEncodeSDXL",
-      "title": "Positive",
-      "inputs": {
-        "clip": {
-          "from": "n_ckpt:clip"
+        "frame_count": {
+          "value": 0
         },
-        "text": {
-          "value": "a rainy city street at night, wet pavement, neon signs, a passing tram, photograph"
-        }
-      }
-    },
-    "n_neg": {
-      "type": "graft.core@1.0/TextEncodeSDXL",
-      "title": "Negative",
-      "inputs": {
-        "clip": {
-          "from": "n_ckpt:clip"
-        },
-        "text": {
-          "value": "blurry, low quality, watermark, text"
-        }
-      }
-    },
-    "n_latent": {
-      "type": "graft.core@1.0/EmptyLatent",
-      "inputs": {
-        "arch": {
-          "value": "sdxl"
-        },
-        "preset": {
-          "value": "custom"
-        },
-        "width": {
-          "value": 768
-        },
-        "height": {
-          "value": 768
-        },
-        "batch": {
-          "value": 8
-        }
-      }
-    },
-    "n_samp": {
-      "type": "graft.core@1.0/Sampler",
-      "inputs": {
-        "model": {
-          "from": "n_ckpt:model"
-        },
-        "positive": {
-          "from": "n_pos:conditioning"
-        },
-        "negative": {
-          "from": "n_neg:conditioning"
-        },
-        "latent": {
-          "from": "n_latent:latent"
-        },
-        "seed": {
-          "value": {
-            "mode": "fixed",
-            "value": 123456
-          }
-        },
-        "steps": {
-          "value": 20
-        },
-        "cfg": {
-          "value": 6
-        },
-        "sampler": {
-          "value": "dpmpp_2m"
-        },
-        "scheduler": {
-          "value": "karras"
-        },
-        "denoise": {
+        "every_nth": {
           "value": 1
-        }
-      }
-    },
-    "n_dec": {
-      "type": "graft.core@1.0/VAEDecode",
-      "inputs": {
-        "vae": {
-          "from": "n_ckpt:vae"
         },
-        "latent": {
-          "from": "n_samp:latent"
-        }
-      }
-    },
-    "n_video": {
-      "type": "graft.core@1.0/VideoFromFrames",
-      "title": "8 s clip (1 fps)",
-      "inputs": {
-        "images": {
-          "from": "n_dec:image"
+        "resize": {
+          "value": "none"
         },
-        "fps": {
-          "value": 1
+        "mode": {
+          "value": "memory"
         }
       }
     },
@@ -148,17 +50,17 @@
       "title": "Sound for video",
       "inputs": {
         "video": {
-          "from": "n_video:video"
+          "from": "n_clip:video"
         },
         "model": {
           "value": {
             "name": "*",
             "kind": "mmaudio",
-            "arch": "mmaudio_16k"
+            "arch": "mmaudio_44k"
           }
         },
         "prompt": {
-          "value": "rain on pavement, distant traffic, a tram passing by"
+          "value": "a small dog barking"
         },
         "steps": {
           "value": 25
@@ -192,64 +94,23 @@
   "layout": {
     "root": {
       "nodes": {
-        "n_ckpt": {
+        "n_clip": {
           "pos": [
             0,
             0
           ],
           "width": 300
         },
-        "n_pos": {
-          "pos": [
-            375,
-            0
-          ],
-          "width": 325
-        },
-        "n_neg": {
-          "pos": [
-            375,
-            250
-          ],
-          "width": 325
-        },
-        "n_latent": {
-          "pos": [
-            375,
-            500
-          ],
-          "width": 300
-        },
-        "n_samp": {
-          "pos": [
-            800,
-            100
-          ],
-          "width": 300
-        },
-        "n_dec": {
-          "pos": [
-            1175,
-            100
-          ],
-          "width": 250
-        },
-        "n_video": {
-          "pos": [
-            1500,
-            0
-          ]
-        },
         "n_sound": {
           "pos": [
-            1875,
+            375,
             0
           ],
           "width": 340
         },
         "n_save": {
           "pos": [
-            2300,
+            800,
             0
           ]
         }

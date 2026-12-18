@@ -3,7 +3,7 @@
 //! ND (node help and publish) lives here too: a plugin's page `docs/nodes/<id>.md` opens in a dialog with F1 or
 //! Help > Node Help (and the node's context menu); `pack` writes a subgraph to the user's own node pack.
 //!
-//! The tour is a short dismissable card over the canvas: Add Node, Run, the gallery and the models.
+//! The tour is a short dismissable card over the canvas: Add Node, Run, the outputs and the models.
 //! It shows once (a marker file under the data directory records that it was seen) and Help > Take
 //! the Tour opens it again.
 //!
@@ -11,6 +11,8 @@
 //! `menu_items` adds rows to the menu named by the section (`crate::mounts`).
 
 mod pack;
+#[cfg(test)]
+mod pack_tests;
 
 use std::path::PathBuf;
 
@@ -91,17 +93,24 @@ pub(crate) fn publish_subgraph(
 ) -> Result<String, String> {
     let root = layout_store::resolve_data_dir(None).join("plugins");
     let done = pack::publish(doc, id, &root)?;
-    Ok(format!(
+    let mut said = format!(
         "Published {} to your node pack. Reload Plugins (Window menu) to add it from Add Node, category My nodes.",
         done.title
-    ))
+    );
+    if !done.gone.is_empty() {
+        said.push_str(&format!(
+            " It no longer has {}: workflows that use the node lose what they have there.",
+            done.gone.join(", ")
+        ));
+    }
+    Ok(said)
 }
 
 /// Each step: a title and one or two sentences.
 const STEPS: [(&str, &str); 4] = [
     (
         "Add a node",
-        "Press Space or Shift+A on the canvas, or choose Graph > Add Node, to search every node. Drag from a socket to connect two nodes.",
+        "Press Space or Shift+A on the canvas, or choose Edit > Add Node, to search every node. Drag from a socket to connect two nodes.",
     ),
     (
         "Run the graph",
@@ -109,11 +118,11 @@ const STEPS: [(&str, &str); 4] = [
     ),
     (
         "Find your results",
-        "Finished images, video and audio collect in the gallery in the sidebar. Open one to view it, reuse it or drag it back onto the canvas.",
+        "Finished images, video and audio collect in Outputs, in the right sidebar (Ctrl+3). Pick one to view it, right-click it for more, or drag it back onto the canvas.",
     ),
     (
         "Get models",
-        "Press Ctrl+5 for the Models panel to see what is installed and download more. Help > Take the Tour shows this again.",
+        "Press Ctrl+5 for Models, in the right sidebar, to see what is installed and download more. Help > Take the Tour shows this again.",
     ),
 ];
 
@@ -142,7 +151,8 @@ fn mark_seen(tour: &Tour) {
 
 pub(crate) fn install(cx: &mut App) {
     let marker = marker_path();
-    let skip = std::env::var_os("GRAFT_NO_TOUR").is_some();
+    // A window under test starts without it: it would lie over everything the pointer does.
+    let skip = cfg!(test) || std::env::var_os("GRAFT_NO_TOUR").is_some();
     let step = (!skip && !marker.exists()).then_some(0);
     cx.set_global(Tour { step, marker });
     cx.on_action(|_: &ShowTour, cx| {

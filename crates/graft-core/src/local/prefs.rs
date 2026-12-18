@@ -1,13 +1,14 @@
-//! What Preferences changes on a running engine: the approval settings, the agents switch, the model
-//! folders (the registry rescans), the media programs and an environment rebuild.
+//! What Preferences changes on a running engine: the approval settings, the agents switch, the media
+//! programs, the previews, the mirrors and an environment rebuild (`folders` has the folders).
 
 use super::LocalEngine;
-use crate::{AgentPresence, ApprovalsSection, EngineEvent, MediaSection, util::lock};
-use graft_registry::ModelRoot;
+use crate::config::PreviewSection;
+use crate::sources::NetworkSettings;
+use crate::{AgentPresence, ApprovalsSection, MediaSection, util::lock};
 use std::sync::Arc;
 
 impl LocalEngine {
-    /// Ask or Allow per kind (Preferences > Approvals); every later request follows it.
+    /// Ask or Allow per kind (Preferences > Agents and Approvals); every later request follows it.
     pub fn approval_policy(&self) -> ApprovalsSection {
         *lock(&self.policy)
     }
@@ -19,38 +20,6 @@ impl LocalEngine {
     /// The agents attached over MCP and the switch that lets them attach (the IPC server shares it).
     pub fn agents(&self) -> Arc<AgentPresence> {
         self.agents.clone()
-    }
-
-    /// The model folders the user configured, without Graft's own (downloads) folder.
-    pub fn model_folders(&self) -> Vec<ModelRoot> {
-        let own = self.config.models_folder();
-        self.models
-            .roots()
-            .into_iter()
-            .filter(|r| r.path != own)
-            .collect()
-    }
-
-    /// Replaces the configured model folders (Graft's own folder stays last), rescans them and watches
-    /// the new set. The Models dialog and pickers update through `ModelsChanged`.
-    pub fn set_model_folders(&self, roots: Vec<ModelRoot>) {
-        let own = self.config.models_folder();
-        let mut all: Vec<ModelRoot> = roots.into_iter().filter(|r| r.path != own).collect();
-        all.push(ModelRoot {
-            path: own,
-            layout: Default::default(),
-            read_only: false,
-        });
-        self.models.set_roots(all);
-        self.watch_models();
-        let (models, hub) = (self.models.clone(), self.hub.clone());
-        self.handle.spawn_blocking(move || match models.scan() {
-            Ok(_) => {
-                drop(models.start_hashing(2, |_| {}));
-                hub.publish(EngineEvent::ModelsChanged);
-            }
-            Err(e) => tracing::warn!("model scan: {e}"),
-        });
     }
 
     /// The ffmpeg and ffprobe the media nodes use: every worker started from now on gets them as
@@ -68,22 +37,53 @@ impl LocalEngine {
                     .join(", ")
             }
         );
+        self.set_live_env(&MediaSection::VARS, env);
+    }
+
+    fn set_live_env(&self, names: &[&str], vars: Vec<(String, String)>) {
         let mut live = lock(&self.runtime.workers.config.live_env);
-        let kept: Vec<_> = live
-            .iter()
-            .filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str()))
-            .cloned()
-            .collect();
-        *live = env;
-        live.extend(kept);
+        crate::config::replace_vars(&mut live, names, vars);
+    }
+
+    /// The step previews of every task that starts from now on.
+    pub fn set_preview(&self, preview: &PreviewSection) {
+        *lock(&self.runtime.workers.config.preview) = preview.spec();
+    }
+
+    /// The mirrors and the offline switch for Python: uv gets them at its next run, workers at their next
+    /// start. A variable the user set outside Graft wins.
+    pub fn set_network(&self, net: &NetworkSettings) {
+        let free = |vars: Vec<(&str, String)>| -> Vec<(String, String)> {
+            vars.into_iter()
+                .filter(|(k, _)| std::env::var_os(k).is_none())
+                .map(|(k, v)| (k.to_owned(), v))
+                .collect()
+        };
+        self.set_live_env(&["HF_ENDPOINT"], free(net.worker_env()));
+        self.runtime.workers.envs.set_network(free(net.uv_env()));
+    }
+
+    /// Whether a worker runs (with the settings it started with).
+    pub fn workers_running(&self) -> bool {
+        !self.runtime.workers.live_envs().is_empty()
+    }
+
+    /// Stops the running workers, so the next run starts them with the settings of now. Refused while a
+    /// job runs.
+    pub async fn restart_workers(&self) -> Result<(), String> {
+        let mut issues = Vec::new();
+        self.stop_workers(self.runtime.workers.live_envs(), &mut issues)
+            .await;
+        match issues.is_empty() {
+            true => Ok(()),
+            false => Err("A run is going: restart the workers when it is done.".into()),
+        }
     }
 
     /// The attention backend and torch.compile mode every worker started from now on gets (`GRAFT_ATTENTION`
     /// / `GRAFT_COMPILE`); a running worker keeps what it started with.
     pub fn set_worker_env(&self, workers: &crate::config::WorkersSection) {
-        let mut live = lock(&self.runtime.workers.config.live_env);
-        live.retain(|(k, _)| !crate::config::WORKER_SETTING_VARS.contains(&k.as_str()));
-        live.extend(workers.worker_env());
+        self.set_live_env(&crate::config::WorkersSection::VARS, workers.worker_env());
     }
 
     /// Stops the environment's worker and forgets its build, so the setup screen builds it again.

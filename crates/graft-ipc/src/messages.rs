@@ -16,7 +16,7 @@ pub(crate) const MAX_HELLO_FRAME: u32 = 4 * 1024;
 pub const AGENT_CLIENT: &str = "graft-mcp";
 
 /// What a refused agent is told.
-pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents to attach to this window\" in Preferences > Agents (MCP)";
+pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents\" in Preferences > Agents and Approvals";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -125,6 +125,7 @@ pub(crate) enum ApiCall {
         q: ModelQuery,
     },
     ListRecipes,
+    ListVariables,
     RequestApproval {
         req: ApprovalRequest,
     },
@@ -216,6 +217,7 @@ impl ApiCall {
             Self::Outputs { .. } => "outputs",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
+            Self::ListVariables => "list_variables",
             Self::RequestApproval { .. } => "request_approval",
             Self::CloseDocument { .. } => "close_document",
             Self::SetActiveDocument { .. } => "set_active_document",
@@ -277,6 +279,7 @@ pub(crate) async fn call_engine(
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
+        ApiCall::ListVariables => value(engine.list_variables().await?),
         ApiCall::RequestApproval { req } => value(engine.request_approval(req).await?),
         ApiCall::CloseDocument { doc } => value(engine.close_document(doc).await?),
         ApiCall::SetActiveDocument { doc } => value(engine.set_active_document(doc).await?),

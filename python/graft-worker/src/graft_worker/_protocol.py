@@ -373,6 +373,8 @@ class Execute:
     node_path: str
     # Full node type id.
     node_type: str
+    # The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.
+    outputs_dir: str | None = None
     preview: PreviewSpec
     # Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
     sink: SinkCtx | None = None
@@ -392,6 +394,7 @@ class Execute:
             job=_field(d, "job", _str, "Execute"),
             node_path=_field(d, "node_path", _str, "Execute"),
             node_type=_field(d, "node_type", _str, "Execute"),
+            outputs_dir=_field_or(d, "outputs_dir", _opt(_str), "Execute", None),
             preview=_field(d, "preview", PreviewSpec.from_wire, "Execute"),
             sink=_field_or(d, "sink", _opt(SinkCtx.from_wire), "Execute", None),
             task=_field(d, "task", _int, "Execute"),
@@ -408,6 +411,7 @@ class Execute:
             "job": self.job,
             "node_path": self.node_path,
             "node_type": self.node_type,
+            "outputs_dir": self.outputs_dir,
             "preview": PreviewSpec.to_wire(self.preview),
             "sink": _eopt(SinkCtx.to_wire)(self.sink),
             "task": self.task,
@@ -547,6 +551,33 @@ class MemInfo:
 
 
 @dataclass(kw_only=True, slots=True)
+class MemPart:
+    """One tensor storage or buffer. Values that share it name the same `storage`, so it counts once."""
+
+    bytes: int
+    # A number the worker gives the storage for as long as a resident value uses it.
+    storage: int
+    # On the accelerator instead of in RAM.
+    vram: bool = False
+
+    @classmethod
+    def from_wire(cls, d: Any) -> MemPart:
+        d = _map_of(d)
+        return cls(
+            bytes=_field(d, "bytes", _int, "MemPart"),
+            storage=_field(d, "storage", _int, "MemPart"),
+            vram=_field_or(d, "vram", _bool, "MemPart", False),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "bytes": self.bytes,
+            "storage": self.storage,
+            "vram": self.vram,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class ModelEntryState:
     arch: str | None = None
     bytes: int
@@ -680,6 +711,8 @@ class Preview:
 class PreviewSpec:
     enabled: bool
     max_side: int
+    # `latent_rgb` | `taesd` | `none`; empty: the method the worker started with.
+    method: str = ""
     min_interval_ms: int
 
     @classmethod
@@ -688,6 +721,7 @@ class PreviewSpec:
         return cls(
             enabled=_field(d, "enabled", _bool, "PreviewSpec"),
             max_side=_field(d, "max_side", _int, "PreviewSpec"),
+            method=_field_or(d, "method", _str, "PreviewSpec", ""),
             min_interval_ms=_field(d, "min_interval_ms", _int, "PreviewSpec"),
         )
 
@@ -695,6 +729,7 @@ class PreviewSpec:
         return {
             "enabled": self.enabled,
             "max_side": self.max_side,
+            "method": self.method,
             "min_interval_ms": self.min_interval_ms,
         }
 
@@ -837,6 +872,9 @@ class TaskStats:
     memory_mode: str | None = None
     ms: int
     peak_vram_bytes: int | None = None
+    # What the resident values this task made hold, and the inputs whose size it changed (a clip that
+    # read its frames). The host bounds its result cache by these numbers.
+    sizes: list[ValueSize] = field(default_factory=lambda: _list(ValueSize.from_wire)(_json.loads("[]")))
 
     @classmethod
     def from_wire(cls, d: Any) -> TaskStats:
@@ -845,6 +883,7 @@ class TaskStats:
             memory_mode=_field_or(d, "memory_mode", _opt(_str), "TaskStats", None),
             ms=_field(d, "ms", _int, "TaskStats"),
             peak_vram_bytes=_field_or(d, "peak_vram_bytes", _opt(_int), "TaskStats", None),
+            sizes=_field_or(d, "sizes", _list(ValueSize.from_wire), "TaskStats", lambda: _list(ValueSize.from_wire)(_json.loads("[]"))),
         )
 
     def to_wire(self) -> dict[str, Any]:
@@ -852,6 +891,7 @@ class TaskStats:
             "memory_mode": self.memory_mode,
             "ms": self.ms,
             "peak_vram_bytes": self.peak_vram_bytes,
+            "sizes": _elist(ValueSize.to_wire)(self.sizes),
         }
 
 
@@ -908,6 +948,29 @@ class ValueDesc:
 
 
 @dataclass(kw_only=True, slots=True)
+class ValueSize:
+    """The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to
+    are not part of it (`ModelState` lists those)."""
+
+    id: int
+    parts: list[MemPart]
+
+    @classmethod
+    def from_wire(cls, d: Any) -> ValueSize:
+        d = _map_of(d)
+        return cls(
+            id=_field(d, "id", _int, "ValueSize"),
+            parts=_field(d, "parts", _list(MemPart.from_wire), "ValueSize"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "parts": _elist(MemPart.to_wire)(self.parts),
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class WorkerDirs:
     cache: str
     outputs: str
@@ -941,6 +1004,8 @@ class WorkerSettings:
     # `latent_rgb` (cheap linear map) | `none`.
     preview_method: str
     ram_budget_bytes: int | None = None
+    # Available system memory below which idle models leave RAM before another one comes in.
+    ram_keep_free_bytes: int | None = None
     vram_budget_bytes: int | None = None
 
     @classmethod
@@ -953,6 +1018,7 @@ class WorkerSettings:
             memory_mode=_field(d, "memory_mode", _str, "WorkerSettings"),
             preview_method=_field(d, "preview_method", _str, "WorkerSettings"),
             ram_budget_bytes=_field_or(d, "ram_budget_bytes", _opt(_int), "WorkerSettings", None),
+            ram_keep_free_bytes=_field_or(d, "ram_keep_free_bytes", _opt(_int), "WorkerSettings", None),
             vram_budget_bytes=_field_or(d, "vram_budget_bytes", _opt(_int), "WorkerSettings", None),
         )
 
@@ -964,6 +1030,7 @@ class WorkerSettings:
             "memory_mode": self.memory_mode,
             "preview_method": self.preview_method,
             "ram_budget_bytes": self.ram_budget_bytes,
+            "ram_keep_free_bytes": self.ram_keep_free_bytes,
             "vram_budget_bytes": self.vram_budget_bytes,
         }
 

@@ -12,6 +12,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.wan import config as C
+from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
 
@@ -31,16 +32,8 @@ REF_PROMPT2 = "人物动作的参考视频"
 
 g.arch_spec(ARCH, TITLE, parent="wan21")
 g.arch_spec(ARCH2, TITLE2, parent="wan21")
-_PREFIXES = ["", "model.diffusion_model.", "diffusion_model."]
-RULES = [g.model_rule("diffusion_model", arch=ARCH, prefixes=_PREFIXES, description="Wan 2.2 Animate DiT (character animation)",
-                      tensors=[{"name": "pose_patch_embedding.weight", "shape": [None, 16, 1, 2, 2]},
-                               {"name": "motion_encoder.dec.direction.weight", "shape": [None, None]},
-                               {"name": "face_adapter.fuser_blocks.0.linear2.weight", "shape": [None, None]},
-                               {"name": "patch_embedding.weight", "shape": [None, 36, 1, 2, 2]}])]
-RULES2 = [g.model_rule("diffusion_model", arch=ARCH2, prefixes=_PREFIXES, description="Wan 2.2 Animate-2 DiT (in-context motion transfer)",
-                       tensors=[{"name": "blocks.0.block.self_attn.q.weight", "shape": [None, None]},
-                                {"name": "blocks.0.block.cross_attn.k_img.weight", "shape": [None, None]},
-                                {"name": "patch_embedding.weight", "shape": [None, 36, 1, 2, 2]}])]
+RULES = [R.ANIMATE]
+RULES2 = [R.ANIMATE2]
 
 
 def _sampling(arch: str) -> SamplingDefaults:
@@ -118,6 +111,11 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     return {"model": t._cached(t._model_key(ARCH, base), build)}
 
 
+def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
+    """Peak transient bytes of one call: the Wan network's, the face blocks' residual and the int8 file's quantised inputs."""
+    return int(1.2 * _activation(shape, rows, descriptor))
+
+
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
@@ -132,7 +130,7 @@ SPEC = FamilySpec(
     lora=_lora,
     lora_component="transformer",
     patch_points=PATCH_POINTS,
-    activation=_activation,
+    activation=_call_bytes,
 )
 register(SPEC)
 

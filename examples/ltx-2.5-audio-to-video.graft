@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f1a2-1d15-7418-9606-c4aa9495d70a",
   "meta": {
-    "title": "LTX-2.5 distilled: audio to video",
-    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The audio path is a placeholder: pick a file on Load audio clip.",
+    "title": "LTX-2.5 audio to video",
+    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio clip.",
     "tags": [
       "ltx",
       "video",
@@ -49,8 +49,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -101,7 +102,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A street drummer plays a fast rhythm on upturned buckets on a sunny city corner, passers-by stop to watch; the camera slowly circles him. The sound of the drums."
+          "value": "Close-up of a street drummer playing two upturned buckets on a sunny pavement: his hands and both sticks fill the frame, the sticks strike the buckets on every beat. Static camera."
         },
         "frame_rate": {
           "value": 24
@@ -158,7 +159,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/sound.wav"
+            "path": "input/drums.flac"
           }
         },
         "start": {
@@ -308,6 +309,114 @@
         },
         "quality": {
           "value": 85
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_audio": {
+          "pos": [
+            0,
+            50
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            0,
+            350
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            675
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            0,
+            1000
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            1375
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_aenc": {
+          "pos": [
+            375.0,
+            275
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            475
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            825
+          ]
+        },
+        "n_empty": {
+          "pos": [
+            375.0,
+            1125
+          ]
+        },
+        "n_part": {
+          "pos": [
+            375.0,
+            1325
+          ]
+        },
+        "n_join": {
+          "pos": [
+            750.0,
+            725
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            550
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1500.0,
+            475
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1500.0,
+            725
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1875.0,
+            575
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250.0,
+            450
+          ]
         }
       }
     }

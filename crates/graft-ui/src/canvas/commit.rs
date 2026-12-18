@@ -20,10 +20,26 @@ use super::gesture::Gesture;
 use super::index::GridIndex;
 use super::labels;
 use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind, slider_value};
-use super::project::{self, OUTPUTS_ID, is_fixed};
+use super::project::{self, ADD_SOCKET, is_fixed};
 use super::values;
 use super::view::CanvasView;
 use super::wires;
+
+/// Every folder an output node saves into shows the folder an empty one stands for: the outputs folder of the
+/// workflow's project, else the one of Preferences. A folder another node reads stands for none.
+pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_core::LocalEngine>, editor: &crate::editor::Editor) {
+    let project = || graft_core::project::outputs_dir(editor.path()?.parent()?);
+    let doc = editor.doc();
+    let nodes = doc.scope_nodes(editor.scope());
+    let reads = |id: &str| nodes.and_then(|n| n.get(&NodeId::new(id))).and_then(|n| editor.instance_spec(&doc, n)).is_some_and(|s| !s.output_node);
+    let mut folder: Option<SharedString> = None;
+    for row in graph.nodes.iter_mut().filter(|n| !reads(&n.id)).flat_map(|n| &mut n.inputs) {
+        if let Some(WidgetKind::Folder { usual }) = &mut row.widget {
+            let shown = || project().or_else(|| Some(engine?.outputs_folder())).map_or_else(|| "Outputs folder".into(), |d| d.display().to_string().into());
+            *usual = folder.get_or_insert_with(shown).clone();
+        }
+    }
+}
 
 /// How many recently added nodes keep their place on top.
 const RAISED_MAX: usize = 256;
@@ -70,7 +86,7 @@ impl CanvasView {
     }
 
     /// A short message at the bottom of the canvas (refused edits, hints), also logged.
-    pub(super) fn notice(&mut self, msg: impl Into<SharedString>) {
+    pub(crate) fn notice(&mut self, msg: impl Into<SharedString>) {
         let msg = msg.into();
         self.log(format_args!("notice {msg}"));
         if let Some(held) = self.held_notices.as_mut() {
@@ -123,22 +139,22 @@ impl CanvasView {
     pub(super) fn link_item(&self, wire: u32) -> Option<Item> {
         let graph = self.shared.graph.borrow();
         let w = graph.wires.get(wire as usize)?;
-        (graph.nodes[w.to.0 as usize].id.as_ref() != OUTPUTS_ID).then(|| Item::Link(self.editor.scope().clone(), in_ref(&graph, w.to.0, w.to.1)))
+        Some(Item::Link(self.editor.scope().clone(), in_ref(&graph, w.to.0, w.to.1)))
     }
 
-    /// What `Connect` would answer for a wire between two sockets (`None`: never, same side or
-    /// node, or into the read-only interface outputs).
+    /// What `Connect` would answer for a wire between two sockets (`None`: never, same side or node). The
+    /// "+" row of a subgraph's inputs or outputs card takes any wire, after every socket that fits.
     pub(super) fn connectable(&self, a: Socket, b: Socket) -> Option<Connectable> {
         if a.side == b.side || a.node == b.node {
             return None;
         }
         let graph = self.shared.graph.borrow();
         let (out, inp) = if a.side == Side::Output { (a, b) } else { (b, a) };
-        if graph.nodes[inp.node as usize].id.as_ref() == OUTPUTS_ID {
-            return None;
-        }
         let (from, to) = (out_ref(&graph, out.node, out.index), in_ref(&graph, inp.node, inp.index));
         drop(graph);
+        if from.port.as_str() == ADD_SOCKET || to.port.as_str() == ADD_SOCKET {
+            return self.new_socket(&from, &to).map(|_| Connectable::Maps);
+        }
         Some(self.editor.can_connect(&from, &to))
     }
 
@@ -170,6 +186,10 @@ impl CanvasView {
 
     pub(super) fn select(&mut self, op: SelectOp, cx: &mut Context<Self>) {
         let before = self.editor.selection();
+        // One thing at a time: what is selected, or the lit socket of a subgraph card.
+        if !matches!(op, SelectOp::Clear) {
+            self.socket = None;
+        }
         self.editor.select(op);
         if self.editor.selection() != before {
             self.log_selection();
@@ -251,6 +271,9 @@ impl CanvasView {
         } else {
             Vec::new()
         };
+        if !same_scope {
+            self.actions.numbers.forget();
+        }
         let key = (self.editor.revision(), self.editor.scope().clone());
         if self.issue_cache.0 != key {
             self.issue_cache = (key, project::issues_by_node(&self.editor, self.editor.scope()));
@@ -265,6 +288,7 @@ impl CanvasView {
             self.raised.drain(..excess);
         }
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
+        show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
@@ -285,6 +309,10 @@ impl CanvasView {
         self.sel = self.sel_view();
         self.hover = Default::default();
         self.reindex();
+        // An edit keeps the preview: the next one opens in a tab of its own.
+        if self.editor.is_dirty() {
+            self.keep_preview(self.editor.uid(), cx);
+        }
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }
@@ -326,6 +354,7 @@ impl CanvasView {
     /// A slider press: remembers the row's value (the document's) and follows the pointer. The
     /// canvas takes focus, so Escape (cancel) and the editing keys reach it during the drag.
     pub(super) fn begin_slider(&mut self, key: Key, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_number(window, cx);
         window.focus(&self.focus, cx);
         self.end_coalescing();
         let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).map(|r| r.value.clone());
@@ -348,7 +377,7 @@ impl CanvasView {
         let Some(track) = self.actions.tracks.borrow().get(&key).copied() else { return };
         let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned();
         let Some(row) = row else { return };
-        let Some(WidgetKind::Slider { min, max, step }) = row.widget else { return };
+        let Some(WidgetKind::Slider { min, max, step, .. }) = row.widget else { return };
         let half = tk::size(Size::SliderHandle) * self.viewport.zoom / 2.0;
         let travel = (f32::from(track.size.width) - 2.0 * half).max(1.0);
         let v = slider_value((f32::from(at.x - track.origin.x) - half) / travel, min, max, step);
@@ -398,9 +427,7 @@ impl CanvasView {
         let registry = self.engine.as_ref().map(|e| e.models());
         ops.extend(crate::models::picker::derived_ops(&self.shared.graph.borrow(), self.editor.scope(), key, &kind, &value, registry.as_deref()));
         let tx = Transaction { ops, label: Some(label), coalesce };
-        if self.transact(tx, cx).is_none() {
-            self.refused = Some((key, value));
-        }
+        self.transact(tx, cx);
     }
 
     /// A body select picked subgraph `id` (empty: none): one `SetNodeProps`. A Map also maps over the new

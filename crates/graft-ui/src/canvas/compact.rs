@@ -6,10 +6,11 @@ use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
 use super::controls::rich::parse_hex;
+use super::controls::tall_text;
 use super::curve;
 use super::geometry as geo;
-use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
-use super::paint::{self, border_ink, chip, rounded, scaled, text, text_fit, text_fit_start};
+use super::model::{CanvasGraph, CanvasNode, InputRow, Side, Socket, Value, WidgetKind, slider_frac};
+use super::paint::{self, chip, rounded, scaled, text, text_fit, text_fit_start};
 use super::prompt;
 use super::rows;
 use super::viewport::Viewport;
@@ -40,17 +41,21 @@ impl Pen<'_> {
 }
 
 /// `title` is false while a rename field stands in for the node's title.
-pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, hovered: bool, title: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
+pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, title: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
-    paint::card(window, r, vp.zoom, Some(border_ink(hovered)), node);
+    paint::card(window, r, vp.zoom, node);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         header(window, cx, node, title, &pen);
         if node.collapsed {
             return;
         }
         for (i, port) in node.outputs.iter().enumerate() {
+            if let Some(label) = port.adds() {
+                add_row(window, cx, node, Side::Output, i, label, &pen);
+                continue;
+            }
             let at = pen.s(point(node.pos.x + node.width - geo::row_inset(), geo::output_y(node, i)));
             let role = tk::canvas::NODE_LABEL_TYPE;
             text(window, cx, &port.label, role, pen.font(role), at, theme::color(ColorRole::Muted), true);
@@ -73,6 +78,17 @@ fn glyph(window: &mut Window, cx: &mut App, icon: crate::icons::Icon, c: Point<f
     }
     let r = pen.rect(Bounds::new(point(c.x - side / 2.0, c.y - side / 2.0), size(side, side)));
     window.paint_svg(r, icon.path().into(), Some(icon.svg_bytes()), TransformationMatrix::unit(), ink, cx).ok();
+}
+
+/// The buttons of the row under the pointer, where the live card has them.
+pub fn row_buttons(window: &mut Window, cx: &mut App, graph: &CanvasGraph, s: Socket, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let pen = Pen { vp, canvas };
+    let (node, i) = (&graph.nodes[s.node as usize], s.index as usize);
+    for (icon, at) in [(crate::icons::Icon::Close, geo::remove_rect(node, s.side, i)), (crate::icons::Icon::More, geo::more_rect(node, s.side, i))] {
+        if let Some(b) = at {
+            glyph(window, cx, icon, b.center(), tk::size(Size::IconSmall), theme::color(ColorRole::Muted), &pen);
+        }
+    }
 }
 
 fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen: &Pen) {
@@ -115,7 +131,25 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen
     }
 }
 
+/// The "+" row that ends a list: the same glyph and text as the live card's, on the socket's side.
+fn add_row(window: &mut Window, cx: &mut App, node: &CanvasNode, side: Side, i: usize, label: &SharedString, pen: &Pen) {
+    let role = tk::canvas::NODE_LABEL_TYPE;
+    let y = geo::socket_anchor(node, side, i).y;
+    let (icon, gap) = (tk::size(Size::IconSmall), tk::space(Space::Xs));
+    let faint = theme::color(ColorRole::Faint);
+    let right = side == Side::Output;
+    let (icon_x, text_x) = match right {
+        true => (node.pos.x + node.width - geo::row_inset() - icon / 2.0, node.pos.x + node.width - geo::row_inset() - icon - gap),
+        false => (node.pos.x + geo::row_inset() + icon / 2.0, node.pos.x + geo::row_inset() + icon + gap),
+    };
+    glyph(window, cx, crate::icons::Icon::Plus, point(icon_x, y), icon, faint, pen);
+    text(window, cx, label, role, pen.font(role), pen.s(point(text_x, y)), faint, right);
+}
+
 fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &InputRow, pen: &Pen) {
+    if let Some(label) = row.port.adds() {
+        return add_row(window, cx, node, Side::Input, i, label, pen);
+    }
     let z = pen.vp.zoom;
     let label_y = geo::input_y(node, i);
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
@@ -129,6 +163,10 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         let role = tk::canvas::NODE_REQUIRED_TYPE;
         text(window, cx, &mark, role, pen.font(role), pen.s(point(x, label_y)), theme::color(tk::canvas::NODE_REQUIRED_ROLE), false);
         x += super::header::measure(window, &mark, role) + gap;
+    }
+    if rows::says_empty(row) {
+        let note: SharedString = "empty".into();
+        text(window, cx, &note, label_role, pen.font(label_role), pen.s(point(x, label_y)), theme::color(ColorRole::Faint), false);
     }
     if row.changed && !row.linked {
         let d = tk::size(Size::NodeChangedDot);
@@ -150,7 +188,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let draw_field = |window: &mut Window| window.paint_quad(rounded(field, radius, theme::color(ColorRole::Field), None));
     match kind {
         WidgetKind::Slider { min, max, .. } => {
-            let (t0, t1) = geo::slider_track_span(node);
+            let (t0, t1) = geo::slider_track_span(node, i);
             let th = tk::size(Size::SliderTrack);
             let track = Bounds::from_corners(pen.s(point(t0, y - th / 2.0)), pen.s(point(t1, y + th / 2.0)));
             // Pills round by half their height (a larger radius is not drawn).
@@ -172,13 +210,13 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             let knob = Bounds::from_corners(pen.s(point(kx, y - kd / 2.0)), pen.s(point(kx + kd, y + kd / 2.0)));
             window.paint_quad(rounded(knob, knob.size.height / 2.0, theme::color(ColorRole::Foreground), None));
         }
-        WidgetKind::Prompt => {
+        _ if tall_text(kind, &row.value) => {
             draw_field(window);
             let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
             let per_line = ((node.width - 2.0 * tk::space(Space::M) - 2.0 * pad) / (font.size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
             let top = geo::control_rect(node, i).origin.y + pad + rows::line() / 2.0;
             let lines = rows::prompt_lines(&value, node.width);
-            let marked = !prompt::marks(&value).is_empty();
+            let marked = matches!(kind, WidgetKind::Prompt) && !prompt::marks(&value).is_empty();
             let ink = if marked { theme::color(tk::canvas::WEIGHT_UP) } else { value_ink };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 for (n, line) in prompt::wrap(&value, per_line).iter().take(lines).enumerate() {
@@ -210,17 +248,38 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 text(window, cx, &value, value_role, pen.font(value_role), pen.s(point(cx0 + sw + pad, y)), value_ink, false);
             });
         }
+        // Lyrics and ABC scores are tall fields: their first lines from the top, as many as the field holds
+        // (the live card draws the editor and the score; one centred line read as a broken field).
+        WidgetKind::Lyrics { .. } | WidgetKind::Abc => {
+            draw_field(window);
+            let raw = match &row.value {
+                Value::Text(t) => t.clone(),
+                _ => value.clone(),
+            };
+            let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
+            let per_line = ((node.width - 2.0 * tk::space(Space::M) - 2.0 * pad) / (font.size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
+            let room = ((b.size.height - 2.0 * pad) / rows::line()).floor().max(1.0) as usize;
+            let top = b.origin.y + pad + rows::line() / 2.0;
+            window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
+                for (n, line) in prompt::wrap(&raw, per_line).iter().take(room).enumerate() {
+                    let at = pen.s(point(node.pos.x + geo::row_inset() + pad, top + n as f32 * rows::line()));
+                    text(window, cx, &line.clone().into(), label_role, pen.font(label_role), at, value_ink, false);
+                }
+            });
+        }
         _ => {
             draw_field(window);
             // Files show their name only and models their name without the extension, both cut from the
             // start so the end of the name stays visible, as the live card does.
-            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
+            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
             let (shown, faint): (SharedString, bool) = match kind {
                 WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
                 WidgetKind::Pose { .. } => (super::controls::pose::summary(&value), false),
                 WidgetKind::Bbox { .. } | WidgetKind::Points { .. } => (super::controls::bbox::summary(kind, &value), false),
                 WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),
                 WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
+                WidgetKind::Folder { usual } if value.is_empty() => (usual.clone(), true),
+                WidgetKind::Folder { .. } => (value.clone(), false),
                 _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),
                 _ => (value.clone(), false),
             };

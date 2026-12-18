@@ -6,11 +6,14 @@
 //! change.
 
 use gpui_kit::component::input::{Enter, Escape, Input, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::{EditOp, Transaction};
 use graft_tokens::{self as tk, ColorRole, Space, TypeRole};
 use graft_types::{FrameId, NodeId};
 
+use super::model::{Side, Socket};
+use super::sockets::{SubSocket, socket_label};
 use super::view::CanvasView;
 use crate::theme;
 
@@ -19,17 +22,36 @@ use crate::theme;
 pub enum RenameTarget {
     Node(NodeId),
     Frame(FrameId),
+    /// A socket of a subgraph, in the row of the card (by id) that shows it.
+    Socket(SubSocket, SharedString),
 }
 
 pub struct Rename {
     pub target: RenameTarget,
     pub input: Entity<InputState>,
+    /// What the field showed when it opened (a one-line field drops line breaks): the same text again
+    /// is no change.
+    shown: SharedString,
+}
+
+impl Rename {
+    fn open(target: RenameTarget, title: SharedString, window: &mut Window, cx: &mut App) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
+        let shown = input.read(cx).value();
+        crate::numeric::focus_all(&input, window, cx);
+        Self { target, input, shown }
+    }
 }
 
 impl CanvasView {
     /// Opens the rename field on the one selected node, or the one selected frame.
     pub(super) fn open_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();
+        if ids.is_empty()
+            && let Some(s) = self.lit_socket()
+        {
+            return self.open_socket_rename(s, window, cx);
+        }
         if ids.is_empty()
             && let Some(f) = self.selected_frame()
         {
@@ -42,10 +64,8 @@ impl CanvasView {
         };
         let Some(ix) = self.shared.graph.borrow().find(id.as_str()) else { return };
         let title = self.shared.graph.borrow().nodes[ix as usize].title.clone();
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        focus_all(&input, window, cx);
         self.log(format_args!("rename open {id}"));
-        self.rename = Some(Rename { target: RenameTarget::Node(id.clone()), input });
+        self.rename = Some(Rename::open(RenameTarget::Node(id.clone()), title, window, cx));
         cx.notify();
     }
 
@@ -53,10 +73,18 @@ impl CanvasView {
     pub(super) fn open_frame_rename(&mut self, f: u32, window: &mut Window, cx: &mut Context<Self>) {
         let Some((id, title)) = self.shared.graph.borrow().frames.get(f as usize).map(|fr| (FrameId::new(fr.id.as_ref()), fr.title.clone())) else { return };
         self.select(graft_graph::SelectOp::Set(vec![graft_graph::Item::Frame(self.editor.scope().clone(), id.clone())]), cx);
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        focus_all(&input, window, cx);
         self.log(format_args!("rename open frame {id}"));
-        self.rename = Some(Rename { target: RenameTarget::Frame(id), input });
+        self.rename = Some(Rename::open(RenameTarget::Frame(id), title, window, cx));
+        cx.notify();
+    }
+
+    /// Opens the rename field on the subgraph socket at `s`, in its row.
+    pub(super) fn open_socket_rename(&mut self, s: Socket, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(socket) = self.subgraph_socket(s) else { return };
+        let Some(card) = self.shared.graph.borrow().nodes.get(s.node as usize).map(|n| n.id.clone()) else { return };
+        let label = socket_label(&self.editor.doc(), &socket.sg, socket.input, &socket.name);
+        self.log(format_args!("rename open socket {}", socket.name));
+        self.rename = Some(Rename::open(RenameTarget::Socket(socket, card), label.into(), window, cx));
         cx.notify();
     }
 
@@ -69,15 +97,28 @@ impl CanvasView {
 
     /// Enter: one `SetNodeTitle` ("Rename Old to New"); unchanged text makes no entry.
     fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rename.is_some() {
+            window.focus(&self.focus, cx);
+            self.keep_rename(cx);
+        }
+    }
+
+    /// Closes the open rename field with the title typed so far.
+    pub(super) fn keep_rename(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.rename.take() else { return };
-        window.focus(&self.focus, cx);
-        let text = r.input.read(cx).value().trim().to_owned();
+        let typed = r.input.read(cx).value();
+        if typed == r.shown {
+            cx.notify();
+            return;
+        }
+        let text = typed.trim().to_owned();
         let id = match r.target {
             RenameTarget::Frame(id) => {
                 self.rename_frame(&id, &text, cx);
                 cx.notify();
                 return;
             }
+            RenameTarget::Socket(socket, _) => return self.rename_socket(&socket, text, cx),
             RenameTarget::Node(id) => id,
         };
         let old = super::labels::node(&self.shared.graph.borrow(), id.as_str());
@@ -98,7 +139,7 @@ impl CanvasView {
         match self.rename.as_ref().map(|r| &r.target) {
             Some(RenameTarget::Node(id)) => (graph.find(id.as_str()), None),
             Some(RenameTarget::Frame(id)) => (None, graph.frames.iter().position(|f| f.id.as_ref() == id.as_str()).map(|i| i as u32)),
-            None => (None, None),
+            Some(RenameTarget::Socket(..)) | None => (None, None),
         }
     }
 
@@ -131,6 +172,13 @@ impl CanvasView {
                 let label = theme::hsla(tk::color(ColorRole::Label(f.label)));
                 (f.bounds.origin + point(pad, edge), f.bounds.size.width - 2.0 * pad, band - 2.0 * edge, TypeRole::UiSmallStrong, label, tk::canvas::FRAME_TITLE_MIN_PX)
             }
+            RenameTarget::Socket(socket, card) => {
+                let n = &graph.nodes[graph.find(card)? as usize];
+                let (side, i, _) = n.ports().find(|(side, _, p)| p.name.as_ref() == socket.name.as_str() && (super::project::is_fixed(card) || (*side == Side::Input) == socket.input))?;
+                let row = super::geometry::row_rect(n, side, i)?;
+                let inset = super::geometry::row_inset();
+                (row.origin + point(inset, edge), row.size.width - 2.0 * inset, row.size.height - 2.0 * edge, tk::canvas::NODE_LABEL_TYPE, theme::color(ColorRole::Foreground), 0.0)
+            }
         };
         let at = self.viewport.to_screen(origin, canvas) - canvas.origin + point(border, border);
         let font = tk::font(role);
@@ -146,9 +194,12 @@ impl CanvasView {
         let r = self.rename.as_ref()?;
         let (at, area, role, text, line, ink) = self.rename_geometry(r)?;
         let font = tk::font(role);
+        // A title is left out while its field is open; a row keeps its label, so the field covers it.
+        let row = matches!(r.target, RenameTarget::Socket(..));
         Some(
             div()
                 .id("canvas-rename")
+                .when(row, |d| d.bg(theme::color(ColorRole::Field)).rounded(px(tk::canvas::NODE_CONTROL_RADIUS * self.viewport.zoom)).px(px(tk::space(Space::Xs) * self.viewport.zoom)))
                 .absolute()
                 .left(at.x)
                 .top(at.y)
@@ -184,12 +235,4 @@ impl CanvasView {
                 .into_any_element(),
         )
     }
-}
-
-/// Focuses the field with its whole text selected. The selection is made once the field has been
-/// laid out (the frame after it opens), so the highlight shows from the start.
-fn focus_all(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
-    input.update(cx, |s, cx| s.focus(window, cx));
-    let input = input.clone();
-    window.on_next_frame(move |window, cx| input.update(cx, |s, cx| s.select_all(window, cx)));
 }

@@ -3736,6 +3736,7 @@ dependencies = [
  "graft-engine",
  "graft-graph",
  "graft-protocol",
+ "graft-publish",
  "graft-registry",
  "graft-std",
  "graft-types",
@@ -3851,6 +3852,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-publish"
+version = "0.1.0-alpha.6"
+dependencies = [
+ "graft-compile",
+ "graft-engine",
+ "graft-graph",
+ "graft-protocol",
+ "graft-registry",
+ "graft-std",
+ "graft-types",
+ "graft-workers",
+ "image",
+ "png",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "graft-registry"
 version = "0.1.0-alpha.7"
 dependencies = [
@@ -3918,14 +3939,18 @@ dependencies = [
  "flate2",
  "gltf",
  "gpui-kit",
+ "graft-compile",
  "graft-core",
  "graft-engine",
  "graft-graph",
+ "graft-publish",
  "graft-registry",
  "graft-std",
  "graft-tokens",
  "graft-types",
  "image",
+ "jiff 1.1.1",
+ "notify",
  "nvml-wrapper",
  "png",
  "raw-window-handle",

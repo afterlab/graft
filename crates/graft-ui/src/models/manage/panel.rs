@@ -1,7 +1,6 @@
-//! The Model Files panel: state, the engine calls (rescan, trash, add folders) and drawing.
+//! The Storage page: state, the engine calls (rescan, trash, add folders) and drawing.
 
 use gpui_kit::component::Sizable;
-use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::*;
 use graft_core::EngineEvent;
@@ -10,21 +9,14 @@ use graft_tokens as tk;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use super::scan::{self, DupGroup, RootUse};
-use super::{import, trash};
+use super::{import, trash::Trash};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::icons::Icon;
 use crate::rt;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, key_value, message, section_title, size_label, text_button};
+use crate::widgets::{chip, message, section_title, size_label, text_button};
 
-/// A delete waiting for the user's yes.
-struct Confirm {
-    path: PathBuf,
-    size: u64,
-    sidecars: Vec<PathBuf>,
-}
-
-pub struct ManagePanel {
+pub struct StoragePage {
     focus: FocusHandle,
     bridge: Entity<EngineBridge>,
     registry: Option<Arc<ModelRegistry>>,
@@ -34,7 +26,7 @@ pub struct ManagePanel {
     /// Files still being hashed (duplicates are only found among hashed files).
     pending: usize,
     polling: bool,
-    confirm: Option<Confirm>,
+    confirm: Option<Trash>,
     busy: bool,
     notice: Option<String>,
     input: Option<Entity<InputState>>,
@@ -43,9 +35,7 @@ pub struct ManagePanel {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<PanelEvent> for ManagePanel {}
-
-impl ManagePanel {
+impl StoragePage {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let registry = bridge.read(cx).engine().map(|e| e.models());
         let subscriptions = vec![cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
@@ -126,61 +116,19 @@ impl ManagePanel {
         self.polling = was;
     }
 
-    fn ask_trash(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let entries = self.entries();
-        let size = entries
-            .iter()
-            .find(|e| e.path == path)
-            .map_or(0, |e| e.size);
-        let sidecars = if path.is_dir() {
-            Vec::new()
-        } else {
-            scan::sidecars(&path, &entries)
-        };
-        self.confirm = Some(Confirm {
-            path,
-            size,
-            sidecars,
-        });
-        cx.notify();
-    }
-
     fn do_trash(&mut self, cx: &mut Context<Self>) {
-        let Some(c) = self.confirm.take() else {
+        let (Some(trash), Some(engine)) =
+            (self.confirm.take(), self.bridge.read(cx).engine().cloned())
+        else {
             return;
         };
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
-            return;
-        };
-        let name = c
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut paths = vec![c.path];
-        paths.extend(c.sidecars);
         self.busy = true;
         cx.notify();
-        rt::call(
-            cx,
-            async move {
-                let moved = tokio::task::spawn_blocking(move || trash::to_trash(paths))
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r);
-                // The watcher notices too; scanning now makes the lists right at once.
-                engine.scan_models().await.ok();
-                moved
-            },
-            move |this, result, cx| {
-                this.busy = false;
-                this.notice = Some(match result {
-                    Ok(()) => format!("Moved {name} to the trash."),
-                    Err(e) => format!("Not deleted: {e}"),
-                });
-                this.reload(cx);
-            },
-        );
+        rt::call(cx, trash.run(engine), |this, said, cx| {
+            this.busy = false;
+            this.notice = Some(said.unwrap_or_else(|e| e));
+            this.reload(cx);
+        });
     }
 
     fn input_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -281,10 +229,17 @@ impl ManagePanel {
             return body.child(Self::label("No models in the model folders."));
         }
         for r in self.usage.iter().filter(|r| r.files > 0) {
-            body = body.child(key_value(
-                r.root.display().to_string(),
-                format!("{} in {} files", size_label(r.bytes), r.files),
-            ));
+            body = body.child(
+                div()
+                    .flex()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(Self::path_text(r.root.display().to_string()).flex_1())
+                    .child(Self::label(format!(
+                        "{} in {} files",
+                        size_label(r.bytes),
+                        r.files
+                    ))),
+            );
             for f in r.folders.iter().take(12) {
                 body = body.child(
                     div()
@@ -303,47 +258,6 @@ impl ManagePanel {
         body.child(Self::label("Counts the files the model list shows. Folders Graft does not recognise are not counted."))
     }
 
-    fn render_confirm(&self, c: &Confirm, cx: &mut Context<Self>) -> Div {
-        let name = c
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let extra = match c.sidecars.len() {
-            0 => String::new(),
-            n => format!(" and its {n} sidecar file(s) (notes, Civitai info, preview)"),
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xs))
-            .p(theme::px_space(tk::Space::S))
-            .rounded(theme::px_radius(tk::Radius::Small))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Warn))
-            .child(div().type_role(tk::TypeRole::UiSmall).child(format!(
-                "Move {name} ({}){extra} to the trash? You can restore it from there.",
-                size_label(c.size)
-            )))
-            .child(
-                div()
-                    .flex()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .child(
-                        text_button("manage-trash-yes", "Move to Trash", true, !self.busy)
-                            .on_click(cx.listener(|this, _, _, cx| this.do_trash(cx))),
-                    )
-                    .child(
-                        text_button("manage-trash-no", "Cancel", false, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.confirm = None;
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-    }
-
     fn render_dups(&self, cx: &mut Context<Self>) -> Div {
         let wasted: u64 = self.dups.iter().map(DupGroup::wasted).sum();
         let mut body = div()
@@ -359,15 +273,21 @@ impl ManagePanel {
             }));
         } else {
             body = body.child(Self::label(format!(
-                "{} group(s) of identical files; keeping one of each frees {}.",
-                self.dups.len(),
+                "{} of identical files; keeping one of each frees {}.",
+                match self.dups.len() {
+                    1 => "1 group".to_owned(),
+                    n => format!("{n} groups"),
+                },
                 size_label(wasted)
             )));
         }
         if self.pending > 0 {
             body = body.child(Self::label(format!(
-                "{} file(s) are still being hashed; duplicates appear as they finish.",
-                self.pending
+                "{} still being hashed; duplicates appear as they finish.",
+                match self.pending {
+                    1 => "1 file is".to_owned(),
+                    n => format!("{n} files are"),
+                }
             )));
         }
         for (g, group) in self.dups.iter().enumerate() {
@@ -375,10 +295,7 @@ impl ManagePanel {
                 .flex()
                 .flex_col()
                 .gap(theme::px_space(tk::Space::Xxs))
-                .p(theme::px_space(tk::Space::S))
-                .rounded(theme::px_radius(tk::Radius::Small))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
+                .pt(theme::px_space(tk::Space::S))
                 .child(
                     div()
                         .flex()
@@ -392,19 +309,31 @@ impl ManagePanel {
                 );
             for (i, path) in group.files.iter().enumerate() {
                 let (reveal, trash) = (path.clone(), path.clone());
-                let asking = self.confirm.as_ref().is_some_and(|c| c.path == *path);
+                let asking = self.confirm.as_ref().filter(|c| c.path == *path);
                 card = card.child(
                     Self::path_text(path.display().to_string()).type_role(tk::TypeRole::Value),
                 );
-                card = card.child(if asking {
-                    self.render_confirm(self.confirm.as_ref().expect("asking"), cx)
+                card = card.child(if let Some(trash) = asking {
+                    trash.ask(
+                        !self.busy,
+                        cx.listener(|this, _, _, cx| this.do_trash(cx)),
+                        cx.listener(|this, _, _, cx| {
+                            this.confirm = None;
+                            cx.notify();
+                        }),
+                    )
                 } else {
                     div()
                         .flex()
                         .gap(theme::px_space(tk::Space::Xs))
                         .child(
-                            text_button(("manage-reveal", g * 1000 + i), "Reveal", false, true)
-                                .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&reveal))),
+                            text_button(
+                                ("manage-reveal", g * 1000 + i),
+                                "Show in folder",
+                                false,
+                                true,
+                            )
+                            .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&reveal))),
                         )
                         .child(
                             text_button(
@@ -413,11 +342,13 @@ impl ManagePanel {
                                 false,
                                 !self.busy && self.confirm.is_none(),
                             )
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    this.ask_trash(trash.clone(), cx)
-                                }),
-                            ),
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    let entries = this.entries();
+                                    this.confirm = Some(Trash::new(trash.clone(), &entries));
+                                    cx.notify();
+                                },
+                            )),
                         )
                 });
             }
@@ -481,49 +412,19 @@ impl ManagePanel {
     }
 }
 
-impl Focusable for ManagePanel {
+impl Focusable for StoragePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl BasePanel for ManagePanel {
-    fn panel_name(&self) -> &'static str {
-        super::SIDEBAR.name
-    }
-
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Panel for ManagePanel {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(super::SIDEBAR.title.into())
-    }
-
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        super::SIDEBAR.title
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Render for ManagePanel {
+impl Render for StoragePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
                 .px(theme::px_space(tk::Space::S))
                 .py(theme::px_space(tk::Space::Xxs))
-                .border_t_1()
-                .border_color(theme::color(tk::ColorRole::Border))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
@@ -533,7 +434,7 @@ impl Render for ManagePanel {
         let dups = self.render_dups(cx);
         let folders = self.render_folders(window, cx);
         div()
-            .id("model-files")
+            .id("model-storage")
             .track_focus(&self.focus)
             .size_full()
             .flex()
@@ -542,11 +443,11 @@ impl Render for ManagePanel {
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
             .child(if no_engine {
-                message(Icon::Stack, "No engine is attached.", tk::ColorRole::Faint)
+                message(Icon::Cube, "No engine is attached.", tk::ColorRole::Faint)
                     .into_any_element()
             } else {
                 div()
-                    .id("model-files-body")
+                    .id("model-storage-body")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

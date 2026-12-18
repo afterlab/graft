@@ -273,7 +273,7 @@
           ]
         },
         {
-          "description": "The input falls back to its constant or default.",
+          "description": "The input falls back to its constant or default; a part of a list input (`values.2`) stays, empty.\n`$out:<name>` as the destination (here and in `Connect`) is an output of the subgraph itself.",
           "type": "object",
           "properties": {
             "op": {
@@ -481,7 +481,7 @@
           ]
         },
         {
-          "description": "`values` → adds `values.N`.",
+          "description": "`values` → adds an empty `values.N` after the last one stored; `values.4` → adds that one, when\nit is at most the next after what the node shows. Refused at the port's maximum.",
           "type": "object",
           "properties": {
             "id": {
@@ -506,6 +506,7 @@
           ]
         },
         {
+          "description": "Removes one part of a list input, down to the port's minimum; the parts after it move up with\ntheir wires and values.",
           "type": "object",
           "properties": {
             "op": {
@@ -1009,6 +1010,7 @@
           ]
         },
         {
+          "description": "The subgraph's sockets, in order. A socket keeps its wires and values inside and in every node\nthat runs the subgraph while its name is listed, or while `renamed_*` (old name → new name)\nsays what it is called now; the wires of a socket that is gone end. Refused when a flow node\nwith this body could no longer run.",
           "type": "object",
           "properties": {
             "id": {
@@ -1028,6 +1030,18 @@
               "type": "array",
               "items": {
                 "$ref": "#/$defs/SubgraphOutput"
+              }
+            },
+            "renamed_inputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "renamed_outputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
               }
             }
           },
@@ -1156,7 +1170,7 @@
           ]
         },
         {
-          "description": "The app's Run count for the document (`layout.root.run_count`, 1 to 100; 1 clears it). Never\nrecorded in history, like the viewport.",
+          "description": "The app's Run count for the document (`layout.root.run_count`, 1 to 9999; 1 clears it). Never\nrecorded in history, like the viewport.",
           "type": "object",
           "properties": {
             "count": {
@@ -2127,7 +2141,17 @@
       "type": "object",
       "properties": {
         "from": {
-          "type": "string"
+          "description": "What feeds it inside the subgraph; absent while nothing is wired to it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
           "type": "string"
@@ -2138,8 +2162,7 @@
       },
       "required": [
         "name",
-        "type",
-        "from"
+        "type"
       ]
     },
     "Viewport": {
@@ -2614,6 +2637,45 @@
           "additionalProperties": false,
           "required": [
             "structured_caption"
+          ]
+        },
+        {
+          "description": "On a `String` port of an output node: the folder it saves into, a path field with a button that opens\nthe folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes\nthe folder and hands it to the node as `output_dir`.",
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "type": "object",
+          "properties": {
+            "variable": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "variable"
+          ]
+        },
+        {
+          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "fields"
           ]
         },
         {

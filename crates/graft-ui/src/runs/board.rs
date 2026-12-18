@@ -17,6 +17,8 @@ pub struct NodeEntry {
     /// When the node first reported running (timeline offset), and how long it took once done.
     pub started: Option<Instant>,
     pub ms: Option<u64>,
+    /// When it was done: a quick node can end without having reported that it runs.
+    pub ended: Option<Instant>,
 }
 
 #[derive(Clone, Debug)]
@@ -93,19 +95,36 @@ impl JobRun {
         )
     }
 
-    pub fn done_count(&self) -> usize {
-        self.nodes
+    /// The node of this job that executes now.
+    pub fn running(&self) -> Option<Running> {
+        let entry = self
+            .nodes
             .iter()
-            .filter(|n| {
-                matches!(
-                    n.state,
-                    NodeRunState::Done { .. }
-                        | NodeRunState::Cached
-                        | NodeRunState::Skipped
-                        | NodeRunState::Cancelled
-                )
-            })
-            .count()
+            .rev()
+            .find(|n| matches!(n.state, NodeRunState::Running { .. }))?;
+        let NodeRunState::Running {
+            step,
+            total,
+            activity,
+        } = &entry.state
+        else {
+            return None;
+        };
+        let eta_ms = entry
+            .started
+            .filter(|_| *step > 0 && total > step)
+            .map(|start| {
+                let spent = start.elapsed().as_millis() as u64;
+                spent * u64::from(total - step) / u64::from(*step)
+            });
+        Some(Running {
+            job: self.id.clone(),
+            node: entry.node.clone(),
+            step: *step,
+            total: *total,
+            activity: activity.clone(),
+            eta_ms,
+        })
     }
 
     fn entry(&mut self, node: &str) -> &mut NodeEntry {
@@ -117,6 +136,7 @@ impl JobRun {
                     state: NodeRunState::Queued,
                     started: None,
                     ms: None,
+                    ended: None,
                 });
                 self.nodes.len() - 1
             }
@@ -217,35 +237,8 @@ impl RunBoard {
 
     /// The node executing now (in the latest running job).
     pub fn running(&self) -> Option<Running> {
-        let job = self.jobs.iter().find(|j| j.status == JobStatus::Running)?;
-        let entry = job
-            .nodes
-            .iter()
-            .rev()
-            .find(|n| matches!(n.state, NodeRunState::Running { .. }))?;
-        let NodeRunState::Running {
-            step,
-            total,
-            activity,
-        } = &entry.state
-        else {
-            return None;
-        };
-        let eta_ms = entry
-            .started
-            .filter(|_| *step > 0 && total > step)
-            .map(|start| {
-                let spent = start.elapsed().as_millis() as u64;
-                spent * u64::from(total - step) / u64::from(*step)
-            });
-        Some(Running {
-            job: job.id.clone(),
-            node: entry.node.clone(),
-            step: *step,
-            total: *total,
-            activity: activity.clone(),
-            eta_ms,
-        })
+        let running = |j: &&JobRun| j.status == JobStatus::Running;
+        self.jobs.iter().find(running)?.running()
     }
 
     fn job_mut(&mut self, id: &JobId) -> &mut JobRun {
@@ -267,6 +260,9 @@ impl RunBoard {
                         break;
                     };
                     self.jobs.remove(old);
+                    let jobs = &self.jobs;
+                    self.batch_done
+                        .retain(|id, _| jobs.iter().any(|j| j.batch.is_some_and(|b| b.id == *id)));
                 }
                 0
             }
@@ -301,6 +297,7 @@ impl RunBoard {
                 }
                 if let NodeRunState::Done { ms } = state {
                     entry.ms = Some(*ms);
+                    entry.ended = Some(Instant::now());
                 }
                 entry.state = state.clone();
             }
@@ -346,5 +343,39 @@ impl RunBoard {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn a_long_session_keeps_the_last_jobs_only() {
+        let mut board = RunBoard::default();
+        for n in 0..300 {
+            let job = JobId(format!("j{n}"));
+            let batch = Some(graft_engine::JobBatch {
+                first: JobId(format!("first{}", n / 2)),
+                index: n % 2 + 1,
+                total: 2,
+            });
+            board.apply(&RunEvent::JobQueued {
+                job: job.clone(),
+                batch,
+            });
+            board.apply(&RunEvent::JobFinished {
+                job,
+                status: JobStatus::Succeeded,
+                outputs: Vec::new(),
+                error: None,
+            });
+        }
+        assert_eq!(board.jobs.len(), KEEP_JOBS);
+        assert!(board.batch_done.len() <= KEEP_JOBS / 2 + 1);
+        let last = engine_batch_id(&JobId("first149".into()));
+        assert_eq!(board.batch_done(last), 2);
+        assert!(board.titles.is_empty() && board.tags.is_empty());
     }
 }

@@ -1,5 +1,4 @@
-"""Spatial and temporal tiling for the LTX-2.5 video VAE (linear-blended overlaps). Sizes are in sample units (pixels and
-pixel frames); the VAE's spatial ratio is 32 and temporal ratio 8."""
+"""Spatial tiling for the LTX-2.5 video VAE (linear-blended overlaps). Sizes are in pixels; the VAE's spatial ratio is 32."""
 
 from __future__ import annotations
 
@@ -7,7 +6,7 @@ from collections.abc import Callable
 
 import torch
 
-SPATIAL, TEMPORAL = 32, 8
+SPATIAL = 32
 
 
 def blend(a: torch.Tensor, b: torch.Tensor, extent: int, dim: int) -> torch.Tensor:
@@ -74,67 +73,3 @@ def spatial(fn: Callable, x: torch.Tensor, *, tile: int, overlap: int, encode: b
     if (h <= tile and w <= tile) or overlap <= 0:
         return fn(x)
     return _grid(fn, x, tile=tile, stride=tile - overlap, ratio=SPATIAL, encode=encode, check=check)
-
-
-def _starts(n: int, length: int, overlap: int) -> list[tuple[int, int]]:
-    """Latent-frame chunks `[s, e)` of at most `length` frames overlapping by `overlap`; a short remainder joins the last chunk."""
-    chunks, s = [], 0
-    while True:
-        e = min(s + length, n)
-        if n - (e - overlap) < overlap + 2:
-            e = n
-        chunks.append((s, e))
-        if e >= n:
-            return chunks
-        s = e - overlap
-
-
-def _place(out: torch.Tensor | None, chunk: torch.Tensor, at: int, total: int, written: int) -> tuple[torch.Tensor, int]:
-    """Write `chunk` into `out` (frames, dim 2) at frame `at`, linearly blending the part that overlaps what is already
-    written (`written` frames)."""
-    if out is None:
-        out = chunk.new_empty((chunk.shape[0], chunk.shape[1], total, *chunk.shape[3:]))
-    n = chunk.shape[2]
-    over = max(min(written - at, n), 0)
-    if over:
-        # The chunk's own first frames are the least reliable (no past context), so the old chunk wins there.
-        ramp = torch.arange(over, device=chunk.device, dtype=chunk.dtype) / max(over - 1, 1)
-        ramp = ramp.view(1, 1, over, 1, 1)
-        chunk = chunk.clone()
-        chunk[:, :, :over] = out[:, :, at: at + over] * (1 - ramp) + chunk[:, :, :over] * ramp
-    out[:, :, at: at + n] = chunk
-    return out, max(written, at + n)
-
-
-def temporal_decode(fn: Callable, z: torch.Tensor, *, tile: int, overlap: int, check: Callable | None = None) -> torch.Tensor:
-    """Decode latent frames in overlapping chunks (`tile`, `overlap` in pixel frames) and blend them. A chunk starting at
-    latent `s` decodes to global pixel frames `s * 8 + p`."""
-    n = z.shape[2]
-    length = max(tile // TEMPORAL, 3)
-    ov = min(max(overlap // TEMPORAL, 1), length - 2)
-    if n <= length:
-        return fn(z)
-    total = (n - 1) * TEMPORAL + 1
-    out, written = None, 0
-    for s, e in _starts(n, length, ov):
-        out, written = _place(out, fn(z[:, :, s:e]), s * TEMPORAL, total, written)
-        if check is not None:
-            check()
-    return out
-
-
-def temporal_encode(fn: Callable, x: torch.Tensor, *, tile: int, overlap: int, check: Callable | None = None) -> torch.Tensor:
-    """Encode pixel frames in overlapping chunks (`tile`, `overlap` in frames) and blend the latents. The chunk of latents
-    `[s, e)` is pixel frames `[s * 8, (e - 1) * 8 + 1)`."""
-    n = x.shape[2]
-    total = (n - 1) // TEMPORAL + 1
-    length = max(tile // TEMPORAL, 3)
-    ov = min(max(overlap // TEMPORAL, 1), length - 2)
-    if total <= length:
-        return fn(x)
-    out, written = None, 0
-    for s, e in _starts(total, length, ov):
-        out, written = _place(out, fn(x[:, :, s * TEMPORAL: (e - 1) * TEMPORAL + 1]), s, total, written)
-        if check is not None:
-            check()
-    return out

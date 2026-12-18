@@ -26,192 +26,6 @@
   "opaque_types": [],
   "nodes": [
     {
-      "id": "BakeLoRA",
-      "version": "1.0",
-      "title": "Bake LoRAs into checkpoint",
-      "category": "models/merge",
-      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in the output folder (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen.",
-      "inputs": [
-        {
-          "name": "model",
-          "ty": "ModelFile<checkpoint>",
-          "label": "Checkpoint",
-          "widget": {
-            "model": {
-              "kind": "checkpoint",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "lora_1",
-          "ty": "ModelFile<lora>",
-          "label": "LoRA 1",
-          "widget": {
-            "model": {
-              "kind": "lora",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "strength_1",
-          "ty": "Float",
-          "constraints": {
-            "min": -4.0,
-            "max": 4.0,
-            "step": 0.05
-          },
-          "widget": {
-            "slider": {
-              "log": false
-            }
-          },
-          "default": 1.0
-        },
-        {
-          "name": "lora_2",
-          "ty": "ModelFile<lora>",
-          "label": "LoRA 2",
-          "optional": true,
-          "widget": {
-            "model": {
-              "kind": "lora",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "strength_2",
-          "ty": "Float",
-          "constraints": {
-            "min": -4.0,
-            "max": 4.0,
-            "step": 0.05
-          },
-          "widget": {
-            "slider": {
-              "log": false
-            }
-          },
-          "default": 1.0
-        },
-        {
-          "name": "lora_3",
-          "ty": "ModelFile<lora>",
-          "label": "LoRA 3",
-          "optional": true,
-          "widget": {
-            "model": {
-              "kind": "lora",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "strength_3",
-          "ty": "Float",
-          "constraints": {
-            "min": -4.0,
-            "max": 4.0,
-            "step": 0.05
-          },
-          "widget": {
-            "slider": {
-              "log": false
-            }
-          },
-          "default": 1.0
-        },
-        {
-          "name": "filename",
-          "ty": "String",
-          "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
-          "constraints": {},
-          "default": "baked"
-        },
-        {
-          "name": "store",
-          "ty": "String",
-          "description": "How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 with seeded stochastic rounding, the rest in 16 bit).",
-          "constraints": {
-            "choices": [
-              "keep",
-              "fp16",
-              "bf16",
-              "fp32",
-              "fp8"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "keep"
-        },
-        {
-          "name": "skip_unmapped",
-          "ty": "Bool",
-          "description": "Bake the adapters that map and skip the rest (reported).",
-          "advanced": true,
-          "constraints": {},
-          "default": false
-        },
-        {
-          "name": "seed",
-          "ty": "Seed",
-          "description": "Seeds fp8 stochastic rounding.",
-          "advanced": true,
-          "widget": {
-            "seed": {}
-          },
-          "constraints": {},
-          "default": {
-            "mode": "fixed",
-            "value": 0
-          }
-        }
-      ],
-      "outputs": [
-        {
-          "name": "file",
-          "ty": "File<application/octet-stream>"
-        },
-        {
-          "name": "report",
-          "ty": "String"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_utils.merge.nodes:bake_lora",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "bake",
-        "checkpoint save",
-        "lora into checkpoint",
-        "LoraSave",
-        "merge lora"
-      ]
-    },
-    {
       "id": "Blend",
       "version": "1.0",
       "title": "Blend images",
@@ -735,6 +549,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -1892,164 +1716,11 @@
       }
     },
     {
-      "id": "MergeCheckpoints",
-      "version": "1.0",
-      "title": "Merge checkpoints",
-      "category": "models/merge",
-      "description": "Merge two checkpoints of the same family into a new safetensors file in the output folder. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and pickled files are not merged.",
-      "inputs": [
-        {
-          "name": "model_a",
-          "ty": "ModelFile<checkpoint>",
-          "label": "Checkpoint A",
-          "widget": {
-            "model": {
-              "kind": "checkpoint",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "model_b",
-          "ty": "ModelFile<checkpoint>",
-          "label": "Checkpoint B",
-          "widget": {
-            "model": {
-              "kind": "checkpoint",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "model_c",
-          "ty": "ModelFile<checkpoint>",
-          "label": "Base C",
-          "description": "add_difference only: the base model B was fine-tuned from.",
-          "optional": true,
-          "widget": {
-            "model": {
-              "kind": "checkpoint",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "mode",
-          "ty": "String",
-          "constraints": {
-            "choices": [
-              "weighted",
-              "add_difference"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "weighted"
-        },
-        {
-          "name": "ratio",
-          "ty": "Float",
-          "description": "weighted: share of B (0 to 1). add_difference: multiplier of B - C (0 to 2).",
-          "constraints": {
-            "min": 0.0,
-            "max": 2.0,
-            "step": 0.01
-          },
-          "widget": {
-            "slider": {
-              "log": false
-            }
-          },
-          "default": 0.5
-        },
-        {
-          "name": "filename",
-          "ty": "String",
-          "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
-          "constraints": {},
-          "default": "merge"
-        },
-        {
-          "name": "store",
-          "ty": "String",
-          "description": "How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 with seeded stochastic rounding, the rest in 16 bit).",
-          "constraints": {
-            "choices": [
-              "keep",
-              "fp16",
-              "bf16",
-              "fp32",
-              "fp8"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "keep"
-        },
-        {
-          "name": "seed",
-          "ty": "Seed",
-          "description": "Seeds fp8 stochastic rounding.",
-          "advanced": true,
-          "widget": {
-            "seed": {}
-          },
-          "constraints": {},
-          "default": {
-            "mode": "fixed",
-            "value": 0
-          }
-        }
-      ],
-      "outputs": [
-        {
-          "name": "file",
-          "ty": "File<application/octet-stream>"
-        },
-        {
-          "name": "report",
-          "ty": "String"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_utils.merge.nodes:merge_checkpoints",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "add difference",
-        "checkpoint save",
-        "CheckpointSave",
-        "merge",
-        "model merge",
-        "ModelMergeAdd",
-        "ModelMergeSimple"
-      ]
-    },
-    {
       "id": "Parallax",
       "version": "1.0",
       "title": "Parallax",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives an image batch.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives an image batch.",
       "inputs": [
         {
           "name": "image",
@@ -2089,7 +1760,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -2243,7 +1914,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -2304,7 +1975,7 @@
       "version": "1.0",
       "title": "Parallax (video)",
       "category": "video/parallax",
-      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. Edges that open up are stretched, not filled in, so keep moves small. The camera path comes out as JSON. Gives a Video.",
+      "description": "Turns a still and its depth map into a camera move (dolly, truck, pedestal or orbit) with real parallax: near things shift more than far ones. The background that a move uncovers is continued from what is around it. A move larger than the picture and its depth support is made smaller, and the log says so. The camera path comes out as JSON. Gives a Video.",
       "inputs": [
         {
           "name": "image",
@@ -2344,7 +2015,7 @@
         {
           "name": "amount",
           "ty": "Float",
-          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). Large moves stretch edges.",
+          "description": "How far the camera goes, in units of the distance to the nearest point (radians for orbits). A move that would show more than the picture and its depth hold is made smaller; the log and the camera path say by how much.",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -2498,7 +2169,7 @@
         {
           "name": "zoom",
           "ty": "Float",
-          "description": "Crop in a little so moves show less stretched edge.",
+          "description": "Crop in a little so moves show less of what lies outside the still.",
           "advanced": true,
           "constraints": {
             "min": 1.0,
@@ -2812,7 +2483,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -2976,7 +2647,7 @@
         {
           "name": "subject",
           "ty": "Mask",
-          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. Frames with an empty mask keep the last position; without a mask the window stays centred.",
+          "description": "The subject to follow, one mask per frame: SAM 3 masks, or the mask of Detect (a person model) run on each frame (Map, then List to Batch). One mask applies to every frame. While nothing is found the window glides from the last position to the next one; when nothing is found in the whole clip, or without a mask, it stays centred.",
           "optional": true,
           "constraints": {}
         },
@@ -3424,14 +3095,14 @@
       "version": "1.0",
       "title": "Save character",
       "category": "text/character",
-      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Writing a card with the same name replaces its card and images. Pick the resulting character.json in a Character node.",
+      "description": "Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces its card and images (in a folder set here, only those Graft wrote). Pick the resulting character.json in a Character node.",
       "inputs": [
         {
           "name": "folder",
           "ty": "String",
-          "description": "The folder that holds your character cards.",
+          "description": "The folder that holds your character cards. Empty: the outputs folder. A relative folder is inside it, and a missing one is made.",
           "widget": {
-            "text": {}
+            "folder": {}
           },
           "constraints": {},
           "default": ""
@@ -3571,6 +3242,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "width",
@@ -4660,6 +4341,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "c87cb4d2052a02073d7068fedf09d32954780dcb175b59b15867c5c38ed1912d",
-  "code_hash": "827b0c94f31de8d123add0a94ba77d5cb7f51ff9398d1e007d0932c101fa14bf"
+  "manifest_hash": "7c51a99fc00380e233acbfcc74bb9cfa2a93266f48c99a968b94608d881fe82e",
+  "code_hash": "f0a67f20bca03b60c2245ed8a30558b57d012ca6ae371e69a682cac150b95a46"
 }

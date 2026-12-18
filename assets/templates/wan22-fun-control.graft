@@ -3,8 +3,8 @@
  "version": 1,
  "id": "b8440b73-1f3e-49e5-ae62-e153aebcd51d",
  "meta": {
-  "title": "Wan 2.2 Fun Control 5B video to video",
-  "description": "Wan 2.2 Fun Control 5B: a clip's control map (depth by default, or canny, lines, pose ...) drives the motion of a new 81-frame clip at 1280x704 (24 fps) from the prompt, 40 Euler steps, CFG 6. Add a reference or start picture on Wan Fun control to set the look.",
+  "title": "Wan 2.2 Fun Control video to video",
+  "description": "Wan 2.2 Fun Control 5B: a clip's control map (depth by default, or canny, lines, pose ...) drives the motion of a new 81-frame clip at 1280x704 (24 fps) from the prompt, 40 Euler steps, CFG 4. Add a reference or start picture on Wan Fun control to set the look.",
   "tags": [
    "wan",
    "video",
@@ -148,7 +148,7 @@
     "bind": [
      "n_sample:cfg"
     ],
-    "default": 6,
+    "default": 4,
     "widget": {
      "slider": {
       "log": false
@@ -266,9 +266,9 @@
    "inputs": {
     "file": {
      "value": {
-      "name": "*fun*control*",
+      "name": "*",
       "kind": "diffusion_model",
-      "arch": "wan22"
+      "arch": "wan22.fun_control5b"
      }
     },
     "expert": {
@@ -319,7 +319,7 @@
      "from": "n_te:clip"
     },
     "text": {
-     "value": ""
+     "value": "a dancer in a flowing white dress turns slowly in a sunlit studio"
     }
    }
   },
@@ -350,11 +350,6 @@
    "type": "graft.media@1.0/LoadVideoClip",
    "title": "Control clip",
    "inputs": {
-    "file": {
-     "value": {
-      "path": "input/clip.mp4"
-     }
-    },
     "start_frame": {
      "value": 0
     },
@@ -390,7 +385,8 @@
     "model": {
      "value": {
       "name": "*",
-      "kind": "annotator"
+      "kind": "annotator",
+      "arch": "depth_anything_v2"
      }
     },
     "resolution": {
@@ -450,7 +446,7 @@
      "value": 40
     },
     "cfg": {
-     "value": 6
+     "value": 4
     },
     "sampler": {
      "value": "euler"
@@ -503,80 +499,80 @@
    "nodes": {
     "n_model": {
      "pos": [
-      0,
+      1125.0,
       0
      ]
     },
     "n_te": {
      "pos": [
       0,
-      250
+      500
      ]
     },
     "n_vae": {
      "pos": [
-      0,
-      500
+      750.0,
+      350
      ]
     },
     "n_pos": {
      "pos": [
-      0,
-      750
+      375.0,
+      350
      ]
     },
     "n_neg": {
      "pos": [
-      350,
-      0
+      375.0,
+      600
      ]
     },
     "n_seed": {
      "pos": [
-      350,
+      1125.0,
       250
      ]
     },
     "n_clip": {
      "pos": [
-      350,
-      500
+      0,
+      750
      ]
     },
     "n_frames": {
      "pos": [
-      350,
-      750
+      375.0,
+      875
      ]
     },
     "n_pre": {
      "pos": [
-      700,
-      0
+      750.0,
+      600
      ]
     },
     "n_fc": {
      "pos": [
-      700,
-      250
+      1125.0,
+      425
      ]
     },
     "n_sample": {
      "pos": [
-      700,
-      500
+      1500.0,
+      125
      ]
     },
     "n_decode": {
      "pos": [
-      700,
-      750
+      1875.0,
+      225
      ]
     },
     "n_save": {
      "pos": [
-      1050,
-      0
+      2250.0,
+      150
      ]
     }
    }

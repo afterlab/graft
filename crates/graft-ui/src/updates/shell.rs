@@ -70,7 +70,10 @@ impl Shell {
         };
         let (label, ink) = match updates.restart {
             Restart::WhenIdle => ("Updates after the queue".to_owned(), tk::ColorRole::Muted),
-            _ => (format!("Update {version} · Restart"), tk::ColorRole::Accent),
+            _ => (
+                format!("Update {version} · Restart"),
+                tk::ColorRole::Foreground,
+            ),
         };
         Some(
             chrome::status_item("update-badge")

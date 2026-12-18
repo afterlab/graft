@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4b10-7c20-9d31-5e6f70819201",
   "meta": {
-    "title": "SDXL InstantID",
+    "title": "SDXL InstantID, keep a face",
     "description": "A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8). Face Similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files (the InstantID adapter, its IdentityNet ControlNet and the antelopev2 detector and recognizer in the annotators folder).",
     "tags": [
       "sdxl",
@@ -169,7 +169,8 @@
         "instantid": {
           "value": {
             "name": "*",
-            "kind": "identity_adapter"
+            "kind": "identity_adapter",
+            "arch": "sdxl"
           }
         },
         "control_net": {
@@ -321,98 +322,98 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            500
           ],
           "width": 300
         },
         "n_ref_pos": {
           "pos": [
-            375,
-            0
+            400.0,
+            350
           ],
           "width": 300
         },
         "n_neg": {
           "pos": [
-            750,
-            0
+            400.0,
+            650
           ],
           "width": 300
         },
         "n_lat": {
           "pos": [
-            1125,
+            400.0,
             0
           ],
           "width": 300
         },
         "n_ref_samp": {
           "pos": [
-            1500,
-            0
+            800.0,
+            225
           ],
           "width": 300
         },
         "n_ref_dec": {
           "pos": [
-            0,
-            425
+            1200.0,
+            375
           ],
           "width": 300
         },
         "n_ref_save": {
           "pos": [
-            375,
-            425
+            1600.0,
+            150
           ],
           "width": 300
         },
         "n_pos": {
           "pos": [
-            750,
-            425
+            400.0,
+            925
           ],
           "width": 300
         },
         "n_iid": {
           "pos": [
-            1125,
-            425
+            1600.0,
+            500
           ],
           "width": 300
         },
         "n_samp": {
           "pos": [
-            1500,
-            550
+            2000.0,
+            200
           ],
           "width": 300
         },
         "n_dec": {
           "pos": [
-            0,
-            850
+            2400.0,
+            375
           ],
           "width": 300
         },
         "n_save": {
           "pos": [
-            375,
-            850
+            2800.0,
+            500
           ],
           "width": 300
         },
         "n_kps": {
           "pos": [
-            750,
-            850
+            2000.0,
+            750
           ],
           "width": 300
         },
         "n_sim": {
           "pos": [
-            1125,
-            1100
+            2800.0,
+            175
           ],
           "width": 300
         }

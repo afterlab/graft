@@ -38,8 +38,8 @@ from graft_control.preprocess import common as c
 def face_similarity(ctx: g.Context, *, reference, images, face_detector, face_recognizer, device, residency: str = "auto") -> dict:
     ref = c.frames_u8(reference)[0]
     frames = c.frames_u8(images)
-    det, rec = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
-    with ctx.models.use(det, rec, device=None):
+    det, rec, run_on = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
+    with ctx.models.use(det, rec, device=run_on):
         anchor = analysis.analyse(det.module, rec.module, ref)
         if anchor is None:
             raise g.UserError("reference: no face found")

@@ -34,3 +34,9 @@ The mode (Base, CustomVoice, VoiceDesign) is read from the folder's `config.json
 - Batch size one; text is spoken in one pass (very long text hits `max_new_tokens`, 4096 frames = about 5.5 minutes).
 - The dialect speakers (Beijing, Sichuan) follow the checkpoint's own dialect table when it lists them.
 - Resampling and mel filters come from Graft's dsp module, so a reference's conditioning differs from upstream by tiny amounts.
+
+## Checked
+
+Run offline with the shipped example: the 0.6B Base clone (also with `x_vector_only`), 1.7B CustomVoice (speaker `ryan`) and 1.7B VoiceDesign give 24 kHz mono
+audio of 4.1 to 4.6 s, and Whisper reads each text back exactly. With `stream` on, three chunks reach the preview before the node ends. Speed after loading:
+0.6B clone 13 to 27 frames per second, 1.7B 19 (12.5 frames make one second). The 0.6B CustomVoice and the 1.7B Base models were not run.

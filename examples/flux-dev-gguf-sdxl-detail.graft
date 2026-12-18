@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e811",
   "meta": {
-    "title": "FLUX.1-dev GGUF base pass, SDXL face detail, upscale",
+    "title": "FLUX.1 dev text to image, then SDXL face detail and upscale",
     "description": "Mixed-family reference workflow: a FLUX base pass (Q8 GGUF transformer and T5), an SDXL face detail pass, then a model upscale.",
     "tags": ["flux", "sdxl", "mixed", "example"]
   },
@@ -338,20 +338,20 @@
           "pos": [0, 275]
         },
         "n_ae": {
-          "pos": [825, 800]
+          "pos": [825, 875]
         },
         "n_shift": {
           "pos": [350, 50]
         },
         "n_seed": {
-          "pos": [350, 675]
+          "pos": [350, 775]
         },
         "n_fpos": {
-          "pos": [350, 325],
+          "pos": [350, 375],
           "width": 375
         },
         "n_flatent": {
-          "pos": [350, 825]
+          "pos": [350, 925]
         },
         "n_fsamp": {
           "pos": [825, 375]
@@ -386,12 +386,12 @@
       },
       "frames": {
         "f_flux": {
-          "rect": [-25, -25, 1550, 1100],
+          "rect": [-25, -25, 1550, 1275],
           "title": "FLUX base pass",
           "color": "label6"
         },
         "f_sdxl": {
-          "rect": [1575, -25, 1125, 675],
+          "rect": [1575, -25, 1125, 950],
           "title": "SDXL detail pass",
           "color": "label3"
         }

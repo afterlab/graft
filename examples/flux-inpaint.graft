@@ -3,12 +3,12 @@
   "version": 1,
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a05",
   "meta": {
-    "title": "FLUX.1-dev masked inpaint",
-    "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
+    "title": "FLUX.1 dev inpaint",
+    "description": "Inpaint the masked region of an image with FLUX.1 dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
     "tags": ["flux", "inpaint", "example"],
     "recipe": {
       "slug": "flux_inpaint",
-      "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
+      "description": "Inpaint the masked region of an image with FLUX.1 dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
       "publish": true
     }
   },
@@ -378,7 +378,7 @@
           "pos": [1100, 525]
         },
         "n_pos": {
-          "pos": [1100, 775],
+          "pos": [1100, 850],
           "width": 350
         },
         "n_samp": {

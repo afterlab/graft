@@ -146,6 +146,7 @@ class AudioAE(nn.Module):
         super().__init__()
         ch, mult = int(cfg["ch"]), tuple(cfg["ch_mult"])
         blocks, z = int(cfg["num_res_blocks"]), int(cfg["z_channels"])
+        self.z_channels = z
         self.encoder = Encoder(ch, mult, blocks, int(cfg["in_channels"]), z)
         self.decoder = Decoder(ch, mult, blocks, int(cfg["out_ch"]), z, int(cfg["mel_bins"]))
 

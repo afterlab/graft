@@ -22,6 +22,7 @@ mod run_cmd;
 mod scaffold;
 mod switch;
 mod tools;
+mod vars_cmd;
 
 use clap::Parser;
 use cli::{Cli, Command};
@@ -139,6 +140,7 @@ async fn dispatch(command: Command) -> CliResult {
         Command::Env { cmd } => tools::env(cmd).await,
         Command::Graph { cmd } => tools::graph(cmd).await,
         Command::Plugin { cmd } => plugin_cmd::run(cmd).await,
+        Command::Vars { cmd } => vars_cmd::run(cmd),
     }
 }
 

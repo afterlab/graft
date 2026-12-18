@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b03",
   "meta": {
-    "title": "Folder batch: image to image over every picture of a folder",
+    "title": "SDXL image to image over a folder of pictures",
     "description": "Loads every picture of the input folder as a list, scales each to a 1024 longest side (a multiple of 16) and refines it with SDXL image to image through Map, then saves the results.",
     "tags": [
       "sdxl",
@@ -210,6 +210,76 @@
               "from": "n_s:latent"
             }
           }
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            150
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375.0,
+            275
+          ]
+        },
+        "n_folder": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_refine": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            225
+          ]
+        }
+      }
+    },
+    "sg_refine": {
+      "nodes": {
+        "n_fit": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_e": {
+          "pos": [
+            375.0,
+            350
+          ]
+        },
+        "n_s": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_d": {
+          "pos": [
+            1125.0,
+            350
+          ]
         }
       }
     }

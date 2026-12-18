@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c85",
   "meta": {
-    "title": "Z-Image Turbo at 2048 with DyPE",
+    "title": "Z-Image Turbo text to image at 2048x2048 with DyPE",
     "description": "Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder.",
     "tags": [
       "zimage",

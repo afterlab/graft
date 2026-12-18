@@ -233,7 +233,7 @@
         "bind": [
           "n_neg:text"
         ],
-        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts, blurry",
+        "default": "lowres, bad anatomy, watermark, signature, jpeg artifacts",
         "widget": {
           "prompt": {}
         }
@@ -384,7 +384,7 @@
         "n_seed": {
           "pos": [
             350,
-            750
+            825
           ]
         },
         "n_base": {

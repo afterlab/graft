@@ -9,6 +9,7 @@
 //! falls back to the defaults.
 
 use graft_registry::ModelRoot;
+use graft_types::folder;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -32,6 +33,10 @@ pub struct Config {
     /// Defaults to `<data>/recipes`.
     #[serde(default)]
     pub recipes_dir: Option<PathBuf>,
+    /// Where workflows are kept (default `Graft Workflows` in the user's documents, see
+    /// [`Config::workflows_folder`]).
+    #[serde(default)]
+    pub workflows_dir: Option<PathBuf>,
     #[serde(default)]
     pub uv: Option<PathBuf>,
     #[serde(default)]
@@ -44,10 +49,10 @@ pub struct Config {
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
-    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Approvals).
+    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Agents and Approvals).
     #[serde(default)]
     pub approvals: crate::ApprovalsSection,
-    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents).
+    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents and Approvals).
     #[serde(default)]
     pub agents: crate::AgentsSection,
     /// Plugin folders, besides `<data>/plugins`, whose manifest Graft rebuilds in the folder itself: the one
@@ -68,6 +73,8 @@ pub struct MediaSection {
 }
 
 impl MediaSection {
+    pub(crate) const VARS: [&str; 2] = ["GRAFT_FFMPEG", "GRAFT_FFPROBE"];
+
     /// Fills the paths still unset with the ffmpeg and ffprobe the setup downloaded into `bin`
     /// (`<data>/bin`), when they are there.
     pub fn with_managed(&self, bin: &std::path::Path) -> MediaSection {
@@ -114,7 +121,8 @@ pub struct WorkersSection {
     /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
     pub memory_mode: String,
     pub device_index: u32,
-    /// Cap for the models kept in system memory (`WorkerSettings.ram_budget_bytes`).
+    /// Cap for the models kept in system memory (`WorkerSettings.ram_budget_bytes`). Not set: 60 % of the
+    /// machine's RAM; 0: no cap.
     #[serde(default)]
     pub ram_budget_mb: Option<u64>,
     /// Emulated smaller card (`WorkerSettings.vram_budget_bytes`).
@@ -137,10 +145,19 @@ fn default_compile() -> String {
     "off".into()
 }
 
-/// The variables [`WorkersSection::worker_env`] sets, so a later change of the media programs keeps them.
-pub const WORKER_SETTING_VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
+/// Puts `vars` into the variables of new workers in place of those named `names`; the others stay.
+pub(crate) fn replace_vars(
+    live: &mut Vec<(String, String)>,
+    names: &[&str],
+    vars: Vec<(String, String)>,
+) {
+    live.retain(|(k, _)| !names.contains(&k.as_str()));
+    live.extend(vars);
+}
 
 impl WorkersSection {
+    pub(crate) const VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
+
     /// The variables a worker gets for the attention backend and torch.compile.
     pub fn worker_env(&self) -> Vec<(String, String)> {
         vec![
@@ -150,7 +167,7 @@ impl WorkersSection {
     }
 }
 
-/// `[preview]`: the step previews while a node samples (worker settings; used from the next start).
+/// `[preview]`: the step previews while a node samples.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PreviewSection {
@@ -160,6 +177,18 @@ pub struct PreviewSection {
     pub interval_ms: u32,
     /// The long side of a preview, in pixels.
     pub size: u32,
+}
+
+impl PreviewSection {
+    /// What every task is told about its previews.
+    pub fn spec(&self) -> graft_protocol::PreviewSpec {
+        graft_protocol::PreviewSpec {
+            enabled: true,
+            max_side: self.size.max(32),
+            min_interval_ms: self.interval_ms,
+            method: self.method.clone(),
+        }
+    }
 }
 
 impl Default for PreviewSection {
@@ -192,6 +221,31 @@ pub struct CacheSection {
     pub disk_gb: u64,
     /// Memory cache bound in node entries.
     pub memory_entries: usize,
+    /// RAM the results kept in memory may hold. Not set: an eighth of the machine's RAM, 1 to 16 GiB; 0:
+    /// nothing is kept once its job has ended.
+    #[serde(default)]
+    pub memory_mb: Option<u64>,
+    /// The same on the accelerator. Not set: a tenth of the card, at most 2 GiB.
+    #[serde(default)]
+    pub memory_vram_mb: Option<u64>,
+    /// System memory left available: below it the oldest results go, then idle models. Not set: an eighth of
+    /// the machine's RAM, 1 to 8 GiB; 0: not watched.
+    #[serde(default)]
+    pub memory_keep_free_mb: Option<u64>,
+}
+
+impl CacheSection {
+    /// The bounds of the results kept in memory, on a machine with `ram` bytes.
+    pub fn result_limits(&self, ram: Option<u64>) -> graft_engine::ResultLimits {
+        let d = graft_engine::ResultLimits::for_ram(ram);
+        let bytes = |mb: Option<u64>| mb.map(|mb| mb << 20);
+        graft_engine::ResultLimits {
+            entries: self.memory_entries,
+            ram: bytes(self.memory_mb).unwrap_or(d.ram),
+            vram: bytes(self.memory_vram_mb).or(d.vram),
+            keep_free: bytes(self.memory_keep_free_mb).unwrap_or(d.keep_free),
+        }
+    }
 }
 
 impl Default for CacheSection {
@@ -199,6 +253,9 @@ impl Default for CacheSection {
         Self {
             disk_gb: 20,
             memory_entries: 2048,
+            memory_mb: None,
+            memory_vram_mb: None,
+            memory_keep_free_mb: None,
         }
     }
 }
@@ -303,6 +360,7 @@ impl Config {
             plugin_dirs: Vec::new(),
             wildcard_dirs: Vec::new(),
             recipes_dir: None,
+            workflows_dir: None,
             uv: None,
             workers: WorkersSection::default(),
             preview: PreviewSection::default(),
@@ -400,24 +458,33 @@ impl Config {
         }
     }
 
-    /// Graft's own (writable) model folder: declared models are downloaded here.
-    pub fn models_folder(&self) -> PathBuf {
+    /// Where models are downloaded at the start (`LocalEngine::download_folder` is the one in use).
+    pub(crate) fn download_folder(&self) -> PathBuf {
         self.models
             .download_dir
             .clone()
-            .unwrap_or_else(|| self.data_dir.join("models"))
+            .unwrap_or_else(|| self.own_models())
     }
 
-    /// The configured model roots plus Graft's own model folder (ComfyUI layout: `<kind>/…`).
-    pub(crate) fn model_roots(&self) -> Vec<ModelRoot> {
-        let mut roots = self.models.roots.clone();
-        let own = self.models_folder();
-        if !roots.iter().any(|r| r.path == own) {
-            roots.push(ModelRoot {
-                path: own,
-                layout: Default::default(),
-                read_only: false,
-            });
+    /// Graft's own model folder, `<data>/models`: the download folder unless another one is set.
+    pub fn own_models(&self) -> PathBuf {
+        self.data_dir.join("models")
+    }
+
+    /// The folders searched for models: the configured ones, then the download folder, then Graft's own one
+    /// when it exists (models downloaded before another folder was set stay). All in ComfyUI layout: `<kind>/…`.
+    pub(crate) fn model_roots(&self, configured: &[ModelRoot], download: &Path) -> Vec<ModelRoot> {
+        let mut roots = configured.to_vec();
+        let own = Some(self.own_models()).filter(|d| d.is_dir());
+        for dir in [Some(download.to_path_buf()), own].into_iter().flatten() {
+            match roots.iter_mut().find(|r| folder::same(&r.path, &dir)) {
+                Some(listed) => listed.read_only = false,
+                None => roots.push(ModelRoot {
+                    path: dir,
+                    layout: Default::default(),
+                    read_only: false,
+                }),
+            }
         }
         roots
     }
@@ -427,6 +494,26 @@ impl Config {
         self.recipes_dir
             .clone()
             .unwrap_or_else(|| self.data_dir.join("recipes"))
+    }
+
+    /// The folder workflows are saved in unless another one is chosen: `workflows_dir`, else `Graft Workflows` in
+    /// the user's documents (in portable mode beside the data). Made at the first save, not here.
+    pub fn workflows_folder(&self) -> PathBuf {
+        let documents = || {
+            let user = directories::UserDirs::new()?;
+            let dir = user.document_dir().map(Path::to_path_buf);
+            Some(dir.unwrap_or_else(|| user.home_dir().join("Documents")))
+        };
+        self.workflows_dir
+            .clone()
+            .or_else(|| portable_root().map(|r| r.join("workflows")))
+            .or_else(|| documents().map(|d| d.join("Graft Workflows")))
+            .unwrap_or_else(|| self.data_dir.join("workflows"))
+    }
+
+    /// What the interface keeps between sessions (`<data>/ui`).
+    pub fn ui_folder(&self) -> PathBuf {
+        self.data_dir.join("ui")
     }
 
     /// Graft's own wildcard folder (`<data>/wildcards`): bank files put there are found by name.
@@ -459,5 +546,67 @@ fn merge(base: &mut toml::Value, layer: toml::Value) {
             }
         }
         (slot, value) => *slot = value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_engine::ResultLimits;
+
+    const GIB: u64 = 1 << 30;
+
+    fn load(name: &str, text: &str) -> Config {
+        let dir = std::env::temp_dir().join(format!("graft-config-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, text).unwrap();
+        let layers = Layers {
+            user_file: Some(file),
+            ..Default::default()
+        };
+        let (config, _) = Config::load_from(&layers).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        config
+    }
+
+    #[test]
+    fn a_config_with_only_memory_entries_gets_the_default_limits() {
+        let config = load("old", "[cache]\nmemory_entries = 100\n");
+        let total = Some(64 * GIB);
+        let limits = config.cache.result_limits(total);
+        assert_eq!(
+            limits,
+            ResultLimits {
+                entries: 100,
+                ..ResultLimits::for_ram(total)
+            }
+        );
+        assert_eq!(limits.ram, 8 * GIB);
+        assert_eq!(config.cache.disk_gb, 20);
+        assert_eq!(config.workers.ram_budget_mb, None);
+    }
+
+    #[test]
+    fn the_workflows_folder_can_be_set() {
+        let config = load("workflows", "workflows_dir = \"/shots\"\n");
+        assert_eq!(config.workflows_folder(), PathBuf::from("/shots"));
+        let own = load("no-workflows", "").workflows_folder();
+        assert!(own.ends_with("Graft Workflows"), "{}", own.display());
+    }
+
+    #[test]
+    fn the_limits_can_be_set() {
+        let text = "[cache]\nmemory_mb = 1024\nmemory_vram_mb = 0\nmemory_keep_free_mb = 3072\n";
+        let limits = load("new", text).cache.result_limits(Some(64 * GIB));
+        assert_eq!(
+            limits,
+            ResultLimits {
+                entries: 2048,
+                ram: GIB,
+                vram: Some(0),
+                keep_free: 3 * GIB,
+            }
+        );
     }
 }

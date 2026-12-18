@@ -231,6 +231,8 @@ class Run:
             self.detach += c.kind.controller(c.entry.module, self, i).install()
         names = ", ".join(f"{c.record['file'].get('name')} ({c.kind.title}, strength {c.strength:g})" for c in self.controls)
         self.info.ctx.log.info("control patches on %s: %s", self.info.arch, names)
+        for c in self.controls:
+            self.info.ctx.log.info("control patch %s: %s", c.record["file"].get("name"), weights_note(c.entry.module))
 
     def restore(self) -> None:
         while self.detach:
@@ -289,10 +291,30 @@ def _loaded(kind: ControlKind, path: Path, dtype: torch.dtype) -> Any:
     return module
 
 
+def weights_note(module: Any) -> str:
+    """What the patch's weights are held as: the quantised formats and their layer counts (kept quantised, never
+    dequantised at load), else the float dtype."""
+    from collections import Counter
+
+    from graft_core.components.quant import QuantLinear
+
+    formats = Counter(m.spec.fmt for m in module.modules() if isinstance(m, QuantLinear))
+    if formats:
+        rest = _float_dtype(module)
+        return (", ".join(f"{n} {fmt} layers" for fmt, n in formats.most_common()) + " kept quantised"
+                + (f", the rest {str(rest).removeprefix('torch.')}" if rest is not None else ""))
+    dtype = _float_dtype(module)
+    return f"{str(dtype).removeprefix('torch.') if dtype is not None else 'no float'} weights"
+
+
 def _quantised(module: Any) -> bool:
     from graft_core.components.quant import QuantLinear
 
     return any(isinstance(m, QuantLinear) for m in module.modules())
+
+
+def _float_dtype(module: Any) -> torch.dtype | None:
+    return next((p.dtype for p in module.parameters() if p.is_floating_point()), None)
 
 
 def _hint(info: Any, kind: ControlKind, record: dict[str, Any], image: torch.Tensor) -> torch.Tensor:

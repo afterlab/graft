@@ -27,7 +27,6 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
         job.count(true);
-        job.keep(&hit);
         job.set_node(&path, NodeRunState::Cached);
         if outputs::records(n) && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
@@ -50,12 +49,10 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         }
         Ok((outs, false)) => {
             let outs = Arc::new(outs);
-            match key {
-                Some(k) if job.cache != CacheMode::Off => {
-                    job.keep(&outs);
-                    store::save(&job, k, n, outs.clone(), &path);
-                }
-                _ => inst.unkept(&outs),
+            if let Some(k) = key
+                && job.cache != CacheMode::Off
+            {
+                store::save(&job, k, n, outs.clone(), &path);
             }
             if outputs::records(n) && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());
@@ -99,7 +96,7 @@ fn saved_key(
     if !save || job.cache != CacheMode::Use {
         return None;
     }
-    let dir = job.outputs_dir();
+    let dir = job.save_folder(n, inputs).ok()?;
     let dir = dir.to_string_lossy();
     Some(hex(&digest(&[
         b"saved",
@@ -139,6 +136,10 @@ async fn execute(
         if !lazy_rust {
             inputs.insert(port.clone(), inst.coerced(n, port, pi).await?);
         }
+    }
+    // In a later `Map` element an output node writes only after the previous element ended.
+    if n.spec.output_node && !memory::is_memory(n) {
+        inst.wait_turn().await;
     }
     let ident = run_ident(
         &n.ty.to_string(),
@@ -214,7 +215,13 @@ async fn execute(
         }
         ExecTarget::Region(_) => unreachable!("regions return above"),
     };
-    if let Some(key) = idem {
+    // An effect that answers `ok = false` (a request the server refused, with "continue" on error) did not
+    // take effect: it is not recorded, so the next run tries it again.
+    let refused = matches!(
+        outs.get(&PortName::new("ok")).and_then(|v| v.as_const()),
+        Some(ConstValue::Bool(false))
+    );
+    if let Some(key) = idem.filter(|_| !refused) {
         let consts = outs
             .iter()
             .filter_map(|(p, v)| {

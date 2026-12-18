@@ -1,6 +1,7 @@
 //! The Rust node implementations and the table that finds them by manifest entry id.
 
 mod choice;
+mod json;
 mod list;
 mod logic;
 mod math;
@@ -51,6 +52,7 @@ const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
     ("std.list_length", list::list_length, None),
     ("std.preview_text", preview::preview_text, None),
     ("std.preview_any", preview::preview_any, None),
+    ("std.json_value", json::json_value, None),
 ];
 
 static TABLE: LazyLock<BTreeMap<&'static str, RustNode>> = LazyLock::new(|| {

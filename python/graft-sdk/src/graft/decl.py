@@ -186,6 +186,14 @@ class w:
         return {"audio": {}}
 
     @staticmethod
+    def folder() -> dict[str, Any]:
+        """A folder, with a button that opens the folder dialog. On a `String` input of an output node: the folder it
+        saves into. The engine makes it and gives it as `ctx.sink()["output_dir"]` (empty: the outputs folder; a relative
+        one is inside that), so the node never reads the input itself. On any other node: a folder the node reads; the
+        engine gives a relative one as the full path inside the workflow's folder (as relative input files are)."""
+        return {"folder": {}}
+
+    @staticmethod
     def text_file(*extensions: str) -> dict[str, Any]:
         """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
         return {"text_file": {"extensions": list(extensions)}}

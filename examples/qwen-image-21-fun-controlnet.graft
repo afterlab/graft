@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c53",
   "meta": {
-    "title": "Qwen-Image 2.1 Turbo with Fun ControlNet Union (depth)",
+    "title": "Qwen-Image 2.1 depth ControlNet",
     "description": "Qwen-Image 2.1 Turbo at 1024x1024 following a Depth Anything 3 depth map of the input picture through the Qwen-Image 2.1 Fun ControlNet Union patch (strength 0.8, the map encoded by the RGBA Qwen-Image 2.1 VAE): 8 saved sigmas without guidance, fixed seed. The depth map is saved next to the picture.",
     "tags": [
       "qwen-image-2.1",
@@ -28,7 +28,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "qwen_image21"
           }
@@ -45,7 +45,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
           }
         },
         "family": {
@@ -123,8 +124,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -282,6 +284,96 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            675
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            1300
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            675
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            375.0,
+            950
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            650
+          ]
+        },
+        "n_map": {
+          "pos": [
+            750.0,
+            1050
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1125.0,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            1125.0,
+            250
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1125.0,
+            425
+          ]
+        },
+        "n_control": {
+          "pos": [
+            1125.0,
+            775
+          ]
+        },
+        "n_save_map": {
+          "pos": [
+            1125.0,
+            1250
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1500.0,
+            300
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1875.0,
+            450
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250.0,
+            375
+          ]
         }
       }
     }

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "6e4cf76f-4cd3-447f-9e74-eaadaa029c44",
   "meta": {
-    "title": "SDXL with Detail Daemon",
+    "title": "SDXL text to image with Detail Daemon",
     "description": "sdxl-basic with a Detail Daemon on the model: detail_amount 0.3 across the whole run (set it to 0 for the plain render) and the schedule curve saved beside the picture.",
     "tags": [
       "sdxl",
@@ -183,63 +183,63 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            600
           ],
           "width": 300
         },
         "n_pos": {
           "pos": [
-            375,
-            0
+            400.0,
+            350
           ],
           "width": 325
         },
         "n_neg": {
           "pos": [
-            375,
-            275
+            400.0,
+            625
           ],
           "width": 325
         },
         "n_latent": {
           "pos": [
-            375,
-            800
+            400.0,
+            0
           ],
           "width": 300
         },
         "n_samp": {
           "pos": [
-            800,
-            100
+            825.0,
+            300
           ],
           "width": 300
         },
         "n_dec": {
           "pos": [
-            1175,
-            100
+            1225.0,
+            450
           ],
           "width": 250
         },
         "n_save": {
           "pos": [
-            1500,
-            25
+            1575.0,
+            400
           ],
           "width": 300
         },
         "n_dd": {
           "pos": [
-            0,
-            300
+            400.0,
+            900
           ],
           "width": 300
         },
         "n_curve": {
           "pos": [
-            375,
-            525
+            825.0,
+            850
           ],
           "width": 300
         }

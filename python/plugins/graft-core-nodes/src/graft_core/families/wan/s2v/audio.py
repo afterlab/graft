@@ -127,10 +127,12 @@ def prepare(audio: g.AudioValue) -> torch.Tensor:
 
 @torch.inference_mode()
 def hidden_states(model: torch.nn.Module, wave: torch.Tensor) -> torch.Tensor:
-    """Every hidden state of `wave` `[S]`: `[layers + 1, T, width]` float32 at 50 per second."""
+    """Every hidden state of `wave` `[S]`: `[layers + 1, T, width]` float32 at 50 per second. The last one is the encoder's
+    output, after its final norm, as the models were trained with; transformers 5 lists the large (pre-norm) encoder's
+    last layer before that norm, so it is taken from `last_hidden_state`."""
     p = next(model.parameters())
-    out = model(wave[None].to(p.device, p.dtype), output_hidden_states=True)
-    return torch.cat([h.float() for h in out.hidden_states]).cpu()
+    out = model(wave[None].to(g.module_device(model), p.dtype), output_hidden_states=True)
+    return torch.cat([h.float() for h in (*out.hidden_states[:-1], out.last_hidden_state)]).cpu()
 
 
 def feature_rate(model: torch.nn.Module) -> float:

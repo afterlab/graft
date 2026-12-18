@@ -3,7 +3,7 @@
   "version": 1,
   "id": "e89dde70-2772-42d2-8fad-842d52546e7f",
   "meta": {
-    "title": "Wan 2.1 T2V 1.3B text to video",
+    "title": "Wan 2.1 text to video, fixed seed",
     "description": "Wan 2.1 T2V 1.3B: 33 frames at 832x480 (9 latent frames), 20 UniPC steps at CFG 6 on the 1.3B schedule (shift 8), umT5-XXL prompt and the release's negative prompt, the Wan 2.1 VAE; saved as mp4 at the model's 16 fps.",
     "tags": [
       "wan",
@@ -27,7 +27,7 @@
           "value": {
             "name": "*",
             "kind": "diffusion_model",
-            "arch": "wan21"
+            "arch": "wan21.t2v1_3b"
           }
         },
         "expert": {
@@ -59,7 +59,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -136,7 +136,7 @@
         "seed": {
           "value": {
             "mode": "fixed",
-            "value": 42
+            "value": 1
           }
         },
         "steps": {
@@ -187,6 +187,66 @@
         },
         "format": {
           "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            150
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            275
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            550
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            800
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            25
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            275
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1125.0,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500.0,
+            100
+          ]
         }
       }
     }

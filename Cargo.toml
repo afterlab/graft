@@ -28,6 +28,7 @@ graft-ipc = { path = "crates/graft-ipc" }
 graft-mcp = { path = "crates/graft-mcp" }
 graft-tokens = { path = "crates/graft-tokens" }
 graft-ui = { path = "crates/graft-ui" }
+graft-publish = { path = "crates/graft-publish" }
 
 # UI: gpui-kit only; GPUI is reached as gpui_kit::* and is never listed directly.
 # gpui-kit 0.13 (and the GPUI it pins) needs Rust >= 1.100; see rust-toolchain.toml.

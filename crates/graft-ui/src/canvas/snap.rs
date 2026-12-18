@@ -88,6 +88,10 @@ impl CanvasView {
         let settle = super::clearance::settle(&graph, moved, &scope);
         drop(graph);
         if ids.is_empty() && reroutes.is_empty() {
+            // Up and down step through the rows of a subgraph's inputs and outputs cards.
+            if dy != 0.0 && self.lit_socket().is_some() {
+                self.step_socket(dy as isize, cx);
+            }
             return;
         }
         let mut ops = Vec::new();

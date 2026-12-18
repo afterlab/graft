@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-6c10-7a10-9c01-5d3a7e0b4c11",
   "meta": {
-    "title": "SD 1.5 ControlNet (canny)",
+    "title": "SD 1.5 canny ControlNet, example picture",
     "description": "An SD 1.5 ControlNet v1.1 follows the canny edges of the input picture. Swap the ControlNet file and the preprocessor for depth, lineart, openpose, scribble, softedge, normal, segmentation, MLSD or tile: every v1.1 file is one single-type model and loads the same way. Model names are placeholders: pick your own files.",
     "tags": [
       "sd15",
@@ -278,67 +278,67 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            250
           ]
         },
         "n_pos": {
           "pos": [
-            375,
-            0
+            375.0,
+            75
           ]
         },
         "n_neg": {
           "pos": [
-            750,
-            0
+            375.0,
+            350
           ]
         },
         "n_load": {
           "pos": [
-            1125,
-            0
+            0,
+            975
           ]
         },
         "n_fit": {
           "pos": [
-            1500,
-            0
+            375.0,
+            625
           ]
         },
         "n_latent": {
           "pos": [
-            0,
-            325
+            1125.0,
+            0
           ]
         },
         "n_dec": {
           "pos": [
-            375,
-            325
+            1875.0,
+            275
           ]
         },
         "n_save": {
           "pos": [
-            750,
-            325
+            2250.0,
+            225
           ]
         },
         "n_canny": {
           "pos": [
-            1125,
-            325
+            750.0,
+            450
           ]
         },
         "n_cn": {
           "pos": [
-            1500,
-            325
+            1125.0,
+            350
           ]
         },
         "n_samp": {
           "pos": [
-            0,
-            650
+            1500.0,
+            125
           ]
         }
       }

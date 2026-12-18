@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0037",
   "meta": {
-    "title": "MOSS-Image layout prompt",
+    "title": "MOSS-Image text to image with a layout",
     "description": "MOSS-Image with a JSON layout prompt (experimental in the release): a summary plus text and object items, each with a box [y_min, x_min, y_max, x_max] in pixels from the image centre (bbox_coord_space abs_centralized, bbox_format yxyx), here for a 1024x1024 canvas. The prompt is passed through unchanged; change the boxes when you change the size.",
     "tags": [
       "moss",
@@ -339,62 +339,62 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
+            375.0,
             0
           ]
         },
         "n_te": {
           "pos": [
             0,
-            225
+            925
           ]
         },
         "n_vae": {
           "pos": [
-            0,
-            450
+            750.0,
+            125
           ]
         },
         "n_pos": {
           "pos": [
-            400,
-            0
+            375.0,
+            725
           ]
         },
         "n_neg": {
           "pos": [
-            400,
-            350
+            375.0,
+            1075
           ]
         },
         "n_latent": {
           "pos": [
-            400,
-            575
+            375.0,
+            200
           ]
         },
         "n_seed": {
           "pos": [
-            775,
-            0
+            375.0,
+            550
           ]
         },
         "n_base": {
           "pos": [
-            775,
-            225
+            750.0,
+            375
           ]
         },
         "n_decode": {
           "pos": [
-            775,
-            725
+            1125.0,
+            325
           ]
         },
         "n_save": {
           "pos": [
-            1150,
-            0
+            1500.0,
+            275
           ]
         }
       }

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f02",
   "meta": {
-    "title": "FLUX 3 Image Klein base",
+    "title": "FLUX 3 Image Klein Base text to image",
     "description": "The undistilled FLUX 3 Image Klein base (Q4_K_M GGUF): 1024x1024, 50 Euler steps at CFG 3.5 with an empty negative prompt.",
     "tags": [
       "flux3",
@@ -184,6 +184,72 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_vae": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            975
+          ]
+        },
+        "n_vae3": {
+          "pos": [
+            375.0,
+            50
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            200
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            400
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            675
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            1100
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            350
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1125.0,
+            500
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500.0,
+            450
+          ]
         }
       }
     }

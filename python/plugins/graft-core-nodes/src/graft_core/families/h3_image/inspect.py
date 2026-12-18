@@ -46,7 +46,7 @@ def _quant_format(header: dict[str, Any]) -> str | None:
     try:
         from graft_core.components.quant import detect_scheme
 
-        formats = Counter(spec.fmt for spec in detect_scheme(header, None).values())
+        formats = Counter(s.fmt for k, s in detect_scheme(header, None).items() if s.source != "dtype" and ".blocks." in f".{k}")
     except Exception:  # noqa: BLE001 - the label only; the loader reports real problems
         return None
     return formats.most_common(1)[0][0] if formats else None

@@ -3,8 +3,8 @@
   "version": 1,
   "id": "6e8bae9e-7e45-4647-8b44-1436c7173395",
   "meta": {
-    "title": "Wan 2.2 Animate 14B character animation",
-    "description": "Wan 2.2 Animate 14B: the character in input/source.png performs the motion of a driving clip (input/driving.mp4, one person): the clip at 30 fps, YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE.",
+    "title": "Wan 2.2 Animate a character",
+    "description": "Wan 2.2 Animate 14B: the character in input/character-close.jpg performs the motion of a driving clip (input/driving-close.mp4, one person) at its own frame rate: YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE.",
     "tags": [
       "wan",
       "video",
@@ -25,8 +25,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*animate_14B*",
-            "kind": "diffusion_model"
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.animate"
           }
         },
         "weight_dtype": {
@@ -61,7 +62,7 @@
           "value": {
             "name": "*",
             "kind": "vae",
-            "arch": "qwen_image"
+            "arch": "wan21"
           }
         },
         "family": {
@@ -102,7 +103,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/character-close.jpg"
           }
         }
       }
@@ -113,7 +114,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/driving.mp4"
+            "path": "input/driving-close.mp4"
           }
         },
         "start_frame": {
@@ -189,7 +190,8 @@
         "clip_vision": {
           "value": {
             "name": "*",
-            "kind": "clip_vision"
+            "kind": "clip_vision",
+            "arch": "vit_h"
           }
         },
         "ref_image": {
@@ -285,6 +287,84 @@
         },
         "format": {
           "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            375
+          ]
+        },
+        "n_drive": {
+          "pos": [
+            0,
+            1000
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            500
+          ]
+        },
+        "n_char": {
+          "pos": [
+            375.0,
+            775
+          ]
+        },
+        "n_pre": {
+          "pos": [
+            375.0,
+            1050
+          ]
+        },
+        "n_model": {
+          "pos": [
+            750.0,
+            125
+          ]
+        },
+        "n_anim": {
+          "pos": [
+            750.0,
+            325
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            175
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            300
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875.0,
+            200
+          ]
         }
       }
     }

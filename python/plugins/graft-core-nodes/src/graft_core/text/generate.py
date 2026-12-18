@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft.memory import is_streamed, module_device
 from torch import nn
 
 from graft_core.text.api import NotReady
@@ -104,8 +105,7 @@ class LLM(nn.Module):
         cache does not know, the dynamic one."""
         from transformers import DynamicCache
 
-        device = next((p.device for p in self.model.layers.parameters()), None)
-        if self.static and self.cache_len and self._look is None and device is not None and device.type == "cuda":
+        if self.static and self.cache_len and self._look is None and module_device(self.model).type == "cuda":
             try:
                 from transformers import StaticCache
 
@@ -125,8 +125,7 @@ class LLM(nn.Module):
     def step(self, ids: torch.Tensor, cache: Any) -> torch.Tensor:
         """Logits `[1, vocab]` (float32) of the token after `ids` `[1, n]`; with a cache, `ids` are the tokens not
         in it yet and the cache is extended."""
-        # the layers' device: a host-RAM quantised embedding table stays on the CPU and returns rows on the ids' device
-        device = next((p.device for p in self.model.layers.parameters()), self.model.embed_tokens.weight.device)
+        device = module_device(self.model)
         if self._look is not None:
             out = self._step_vl(ids, cache, device)
         else:
@@ -135,8 +134,9 @@ class LLM(nn.Module):
         return self.lm_head(out.last_hidden_state[:, -1:])[:, -1].float()
 
     def _decode_call(self, ids: torch.Tensor, cache: Any, device: Any) -> Callable[..., Any]:
-        """The decoder call; a one-token step on the accelerator with a static cache goes through a compiled model."""
-        if not (self.fast and cache is not None and ids.shape[1] == 1 and torch.device(device).type == "cuda"
+        """The decoder call; a one-token step on the accelerator with a static cache goes through a compiled model (not a
+        streamed one: a recorded graph reads the weights where they were, and streamed blocks move)."""
+        if not (self.fast and not is_streamed(self.model) and cache is not None and ids.shape[1] == 1 and torch.device(device).type == "cuda"
                 and type(cache).__name__ == "StaticCache"):
             return self.model
         if self._compiled is None:
@@ -165,9 +165,7 @@ class LLM(nn.Module):
         if enc is None:
             raise ValueError("this LLM was not built from a decoder-LLM file: no pictures")
         enc.ensure_vision()
-        device = next((p.device for p in self.model.layers.parameters()), None)
-        if device is not None and next(enc.visual.parameters()).device != device:
-            enc.visual.to(device)
+        enc.visual.to(module_device(self.model))
         object.__setattr__(self, "_look", family_inputs)
         try:
             yield self

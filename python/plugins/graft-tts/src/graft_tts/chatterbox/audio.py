@@ -59,15 +59,15 @@ def kaldi_fbank(wave: torch.Tensor, num_mel_bins: int = 80, sample_frequency: fl
     shift = int(sample_frequency * frame_shift_ms * 0.001)
     padded = 1 << (size - 1).bit_length()
     if wave.numel() < size:
-        return torch.empty(0, num_mel_bins)
+        return torch.empty(0, num_mel_bins, device=wave.device)
     frames = wave.unfold(0, size, shift)  # [m, size]
     frames = frames - frames.mean(dim=1, keepdim=True)
     shifted = torch.nn.functional.pad(frames.unsqueeze(0), (1, 0), mode="replicate").squeeze(0)
     frames = frames - preemphasis * shifted[:, :-1]
-    frames = frames * torch.hann_window(size, periodic=False).pow(0.85).unsqueeze(0)
+    frames = frames * torch.hann_window(size, periodic=False, device=wave.device).pow(0.85).unsqueeze(0)
     frames = torch.nn.functional.pad(frames, (0, padded - size))
     spectrum = torch.fft.rfft(frames).abs().pow(2.0)
-    banks = torch.nn.functional.pad(_kaldi_mel_banks(num_mel_bins, padded, sample_frequency, low_freq, high_freq), (0, 1))
+    banks = torch.nn.functional.pad(_kaldi_mel_banks(num_mel_bins, padded, sample_frequency, low_freq, high_freq), (0, 1)).to(wave.device)
     return torch.clamp(spectrum @ banks.T, min=_EPS).log()
 
 

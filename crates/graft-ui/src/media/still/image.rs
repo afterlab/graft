@@ -14,6 +14,14 @@ const MAX_FILE_BYTES: u64 = 256 << 20;
 pub const FULL_SIDE: u32 = 2048;
 /// Posters (compact level of detail, list strip tiles) are decoded at this side.
 pub const POSTER_SIDE: u32 = 256;
+/// A wide node's poster is decoded up to this side.
+pub const POSTER_MAX_SIDE: u32 = 1024;
+
+/// The side a poster needs for a viewer `width` design px wide at the top of the compact zoom band, on a window
+/// of `scale` device pixels per logical pixel: the picture's real size on screen, not a fixed thumbnail.
+pub fn poster_side(width: f32, scale: f32) -> u32 {
+    ((width * tk::zoom::LOD_FULL * scale).ceil() as u32).clamp(POSTER_SIDE, POSTER_MAX_SIDE)
+}
 
 /// A decoded picture in BGRA order, ready to become a texture.
 pub struct Decoded {
@@ -159,4 +167,18 @@ pub(crate) fn over_checkerboard(rgba: &RgbaImage) -> RgbaImage {
         p.0[3] = 255;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{POSTER_MAX_SIDE, POSTER_SIDE, poster_side};
+
+    #[test]
+    fn a_poster_is_as_wide_as_the_picture_shows_on_screen() {
+        // A normal card keeps the thumbnail, a wide node gets more, a very wide one on a 2x screen is capped.
+        assert_eq!(poster_side(300.0, 1.0), POSTER_SIDE);
+        assert_eq!(poster_side(900.0, 1.0), 540);
+        assert_eq!(poster_side(900.0, 1.5), 810);
+        assert_eq!(poster_side(2000.0, 2.0), POSTER_MAX_SIDE);
+    }
 }

@@ -276,6 +276,7 @@ fn host_messages() -> Vec<HostMsg> {
             device_index: 0,
             vram_budget_bytes: Some(8 << 30),
             ram_budget_bytes: None,
+            ram_keep_free_bytes: Some(4 << 30),
             memory_mode: "auto".into(),
             attention: "sdpa".into(),
             deterministic: true,
@@ -303,6 +304,7 @@ fn host_messages() -> Vec<HostMsg> {
             enabled: true,
             max_side: 320,
             min_interval_ms: 250,
+            method: String::new(),
         },
         hints: ExecHints {
             memory_mode: Some("model_offload".into()),
@@ -310,6 +312,7 @@ fn host_messages() -> Vec<HostMsg> {
             dtype: Some("bf16".into()),
             oom_retry: true,
         },
+        outputs_dir: Some("<outputs>".into()),
         sink: Some(SinkCtx {
             manifest_json: "{}".into(),
             graph_json: "{\"nodes\":{}}".into(),
@@ -487,6 +490,14 @@ fn worker_messages() -> Vec<WorkerMsg> {
                 ms: 1234,
                 peak_vram_bytes: Some(5 << 30),
                 memory_mode: Some("gpu".into()),
+                sizes: vec![ValueSize {
+                    id: 41,
+                    parts: vec![MemPart {
+                        storage: 7,
+                        bytes: 64 << 20,
+                        vram: false,
+                    }],
+                }],
             },
         },
         WorkerMsg::Failed {

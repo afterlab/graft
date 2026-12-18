@@ -3,7 +3,7 @@
   "version": 1,
   "id": "67483de4-2660-5802-b3b2-e4ca87de5055",
   "meta": {
-    "title": "SDXL regional prompts: two characters",
+    "title": "SDXL regional prompts, two characters",
     "description": "sdxl-basic with regional conditioning: a background prompt for the scene and one prompt per half of the picture, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the background fills what the masks leave. 1024x1024, 30 dpmpp_2m karras steps, CFG 6, fixed seed.",
     "tags": [
       "sdxl",
@@ -275,92 +275,92 @@
         "n_ckpt": {
           "pos": [
             0,
-            425
+            775
           ],
           "width": 300
         },
         "n_pos": {
           "pos": [
-            375,
-            25
+            400.0,
+            1025
           ],
           "width": 325
         },
         "n_neg": {
           "pos": [
-            375,
-            275
+            400.0,
+            0
           ],
           "width": 325
         },
         "n_latent": {
           "pos": [
-            375,
-            525
+            1200.0,
+            550
           ],
           "width": 300
         },
         "n_samp": {
           "pos": [
-            800,
-            125
+            1600.0,
+            600
           ],
           "width": 300
         },
         "n_dec": {
           "pos": [
-            1175,
-            100
+            2000.0,
+            750
           ],
           "width": 250
         },
         "n_save": {
           "pos": [
-            1500,
-            25
+            2350.0,
+            700
           ],
           "width": 300
         },
         "n_left": {
           "pos": [
-            375,
-            -500
+            400.0,
+            750
           ]
         },
         "n_right": {
           "pos": [
-            375,
-            -225
+            400.0,
+            1300
           ]
         },
         "n_mask_l": {
           "pos": [
-            0,
-            -500
+            400.0,
+            275
           ]
         },
         "n_mask_r": {
           "pos": [
-            0,
-            -25
+            400.0,
+            1575
           ]
         },
         "n_reg_l": {
           "pos": [
-            750,
-            -500
+            825.0,
+            750
           ]
         },
         "n_reg_r": {
           "pos": [
-            750,
-            -225
+            825.0,
+            1025
           ]
         },
         "n_regions": {
           "pos": [
-            1100,
-            -350
+            1200.0,
+            900
           ]
         }
       }

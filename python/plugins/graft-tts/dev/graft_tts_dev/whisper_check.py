@@ -32,11 +32,12 @@ def logic() -> None:
     same = wp.to_mono_16k(torch.ones(1, 1, 1600) * 0.5, 16000)
     check(same.shape == (1600,) and np.allclose(same, 0.5), "16 kHz mono passes unchanged")
     loud = np.ones(wp.RATE * 1500, dtype=np.float32)
-    loud[int(595.2 * wp.RATE):int(595.3 * wp.RATE)] = 0.0
+    loud[int(115.2 * wp.RATE):int(115.3 * wp.RATE)] = 0.0
     edges = wp.block_edges(loud)
     check(edges[0] == 0 and edges[-1] == len(loud) and all(b > a for a, b in zip(edges, edges[1:])), f"block edges {len(edges) - 1} blocks, increasing")
-    check(abs(edges[1] / wp.RATE - 595.25) < 0.1, "first cut lands in the quiet gap")
+    check(abs(edges[1] / wp.RATE - 115.25) < 0.1, "first cut lands in the quiet gap")
     check(len(wp.block_edges(np.zeros(wp.RATE * 60, dtype=np.float32))) == 2, "a minute of audio is one block")
+    check(len(wp.block_edges(np.ones(wp.RATE * 300, dtype=np.float32))) == 4, "five minutes are three blocks (the progress bar moves)")
     chunks = [{"text": " Hello", "timestamp": (0.0, 0.4)}, {"text": " world.", "timestamp": (0.5, None)},
               {"text": " Next", "timestamp": (2.5, 2.9)}, {"text": " one", "timestamp": (3.0, 3.3)}, {"text": " ", "timestamp": (3.4, 3.5)}]
     words = wp.clean_words(chunks, 10.0, 5.0)
@@ -48,6 +49,10 @@ def logic() -> None:
     check([c["text"] for c in wp.group_words(gappy, max_gap=1.0)] == ["a b", "c"], "word grouping at a pause")
     segs = wp.clean_segments([{"text": " One.", "timestamp": (0.0, 1.0)}, {"text": " Two.", "timestamp": (1.5, None)}], 5.0, 4.0)
     check([(c["start"], c["end"]) for c in segs] == [(5.0, 6.0), (6.5, 9.0)], "segment cleaning: offset and open end")
+    past = wp.clean_segments([{"text": " One.", "timestamp": (0.0, 1.0)}, {"text": " Two.", "timestamp": (2.0, 4.3)}], 5.0, 4.0)
+    check([(c["start"], c["end"]) for c in past] == [(5.0, 6.0), (7.0, 9.0)], "segment cleaning: no end past the block")
+    pieces = wp.block_edges(np.ones(wp.RATE * 300, dtype=np.float32), wp.WINDOW_SECONDS)
+    check(all(b - a <= 30 * wp.RATE for a, b in zip(pieces, pieces[1:])), f"segment windows: {len(pieces) - 1} pieces of at most 30 s")
 
 
 def tiny(folder: Path) -> None:

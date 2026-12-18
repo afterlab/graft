@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1b30",
   "meta": {
-    "title": "ACE Music V1 Flash: streamed song with a score, then a re-render",
+    "title": "ACE Music V1 Flash streamed song with a score, then a re-render",
     "description": "A 60 s song from a caption and lyrics: the looped language model writes the plan, an ABC score and the music tokens; the DiT renders 30.72 s windows (0-256, then continuations from frame 0, 512 and 1024) while the tokens arrive and the preview plays them. The score is checked, and the song is rendered again from its tokens in one whole-song DiT pass with another seed. The batch proof graph of the ACE Flash family.",
     "tags": [
       "ace_flash",
@@ -135,6 +135,24 @@
         }
       }
     },
+    "n_score_report": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Score check",
+      "inputs": {
+        "text": {
+          "from": "n_score:report"
+        }
+      }
+    },
+    "n_score_abc": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Score (ABC)",
+      "inputs": {
+        "text": {
+          "from": "n_score:score"
+        }
+      }
+    },
     "n_render": {
       "type": "graft.music@1.0/AceFlashRender",
       "title": "Render again (whole song)",
@@ -221,6 +239,84 @@
         },
         "format": {
           "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            275
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            0,
+            475
+          ]
+        },
+        "n_lm": {
+          "pos": [
+            0,
+            675
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_render": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_score": {
+          "pos": [
+            750.0,
+            600
+          ]
+        },
+        "n_save_enc": {
+          "pos": [
+            750.0,
+            825
+          ]
+        },
+        "n_render_enc": {
+          "pos": [
+            1125.0,
+            275
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            750
+          ]
+        },
+        "n_render_save": {
+          "pos": [
+            1500.0,
+            225
+          ]
+        },
+        "n_score_report": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_score_abc": {
+          "pos": [
+            1500.0,
+            800
+          ]
         }
       }
     }

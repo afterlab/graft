@@ -1,155 +1,120 @@
 # Getting started
 
-This page takes you from a clean machine to a first image: install Graft, let it set up Python, point it at your
-models and run an example workflow, first in the app and then from the command line.
+From the download to a first picture: install Graft, let it set up Python, get a model, open a template, press Run.
 
 ## What you need
 
-- **64-bit Windows 10 or 11, or 64-bit Linux** (Wayland or X11) with a Vulkan driver.
-- **An NVIDIA GPU** for the model nodes. Graft picks a memory mode from the free VRAM and can offload models
-  to system memory, and FLUX runs from GGUF or fp8 weights, so smaller cards work at some cost in speed. Nodes
-  that do not need a GPU (image, text and media utilities) run on the CPU.
-- **ffmpeg** on `PATH`, only for the video and audio nodes.
+- **Windows 10 or 11, or Linux**, 64-bit. On Linux: Wayland or X11, and a Vulkan driver.
+- **An NVIDIA graphics card** with a current driver. Nodes that only work on pictures, text or media files also run without
+  one.
+- **Disk space** for PyTorch and the models. Graft shows the sizes before it downloads anything.
+- **ffmpeg**, only for video and sound. On Windows the Python setup offers to download it; on Linux install it with your
+  package manager.
 
-You do not need Python. Graft downloads [uv](https://github.com/astral-sh/uv), a private Python 3.13 and
-PyTorch into its own data folder, and never touches a Python installed on the system.
+You do not need Python. Graft keeps its own and never touches the one on your system.
 
 ## Install
 
-Download the installer for your system from the [latest release](https://github.com/afterlab/graft/releases).
+**Windows.** Run [graft-app-win-Setup.exe](https://github.com/afterlab/graft/releases/latest/download/graft-app-win-Setup.exe).
+It needs no administrator rights, adds a Start menu entry and opens `.graft` files. The alpha is not code-signed yet: when
+SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Remove it under Settings > Apps >
+Installed apps; your data folder stays.
 
-- **Windows:** run `graft-app-win-Setup.exe`. It installs Graft for your user (no administrator rights) in
-  `%LOCALAPPDATA%\graft-app`, adds a Start menu entry, makes `.graft` files open in Graft and starts it. The alpha
-  is not code-signed yet: when SmartScreen says "Windows protected your PC", choose **More info**, then
-  **Run anyway**. Uninstall from Settings > Apps > Installed apps.
-- **Linux:** `graft-app.AppImage` is the whole program in one file. Make it executable and start it:
+**Linux.** Download [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage),
+then:
 
-  ```sh
-  chmod +x graft-app.AppImage
-  ./graft-app.AppImage
-  ```
+```sh
+chmod +x graft-app.AppImage
+./graft-app.AppImage
+```
 
-  It needs FUSE 2, like most AppImages (`libfuse2` on Debian and Ubuntu, `fuse2` on Arch, `fuse-libs` on
-  Fedora), and runs on Ubuntu 22.04 and newer.
-
-Both carry the built-in node packs, the Python SDK and the worker, and the example workflows, beside the
-program. Installed copies update themselves ([Updates](#updates)). To build from source instead, see
-[Building](building.md); a source build finds the same files in its checkout.
-
-### The command line of an installed copy
-
-The rest of the docs call the program `graft`. In an installed copy it is:
-
-- **Windows:** `%LOCALAPPDATA%\graft-app\current\graft.exe`. Started from a terminal with a command, it prints
-  to that terminal; started without one, it opens the app.
-- **Linux:** the AppImage itself: `./graft-app.AppImage run workflow.graft`. An alias makes it `graft`:
-  `alias graft="$HOME/Applications/graft-app.AppImage"` (with the path where you keep it).
+It runs on Ubuntu 22.04 and newer, and on other distributions of that age or newer. It needs FUSE 2: `libfuse2` on Debian
+and Ubuntu, `fuse2` on Arch, `fuse-libs` on Fedora.
 
 ## First run
 
-Start the app:
+The first start offers **Python setup**. It lists what it will download (Python, the PyTorch build for your driver and the
+packages of the built-in nodes), with sizes and the free disk space. Choose **Set up**. It works in the background, and the
+status bar shows how far it is. Window > Python Setup (Ctrl+Shift+P) opens it again.
 
-```sh
-graft
-```
+## Get a model
 
-The first launch offers **Python setup**. The dialog lists what will be downloaded (uv, Python, a PyTorch
-build matched to your NVIDIA driver, and the packages of the built-in nodes), the sizes and the free disk
-space. Choose **Set up** and keep working while it runs in the background; progress shows in the
-status bar.
-You can open it again from Window > Python Setup (Ctrl+Shift+P).
+Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
-The same setup runs from a terminal. `plan` shows what it would download without downloading anything, and
-`sync` does it:
+- **Download a starter model.** Under "Available to download", each one shows its size and licence. Stable Diffusion 1.5 is
+  the smallest (2.1 GB); SDXL (6.9 GB) makes larger pictures.
+- **Use files you already have**, as the next section says.
 
-```sh
-graft env plan
-graft env sync
-graft env status
-```
+[Models](models.md) lists everything that works out of the box.
 
-## Tell Graft where your models are
+### Tell Graft where your models are
 
-Graft reads model files where they already are; it never copies or moves them. In the app, add each folder in
-Edit > Preferences… > Models > Model folders (type the path or Browse…, then Add Folder). Or create
-`~/.config/graft/config.toml` (`%APPDATA%\graft\config\config.toml` on Windows) with one `[[models.roots]]`
-table per folder:
+Open Edit > Preferences… > Models (Ctrl+,) and add your folder under Model folders. A ComfyUI `models` folder works as it is,
+with its `checkpoints`, `loras`, `vae`, `diffusion_models` and `text_encoders` folders. Graft reads the files where they are
+and never moves or copies them. A file it cannot run is listed with the reason.
 
-```toml
-[[models.roots]]
-path = "/path/to/ComfyUI/models"
-```
+## Make your first picture
 
-A ComfyUI `models` folder works as it is (`checkpoints/`, `loras/`, `vae/`, `diffusion_models/`,
-`text_encoders/`, ...). Then index the folders and look at what Graft found:
+1. Open the **Templates** tab on the left. Templates are grouped by model.
+2. Pick one for the model you have, for example **SDXL text to image**. Graft fills in the installed model by itself.
+3. Change the prompt if you like.
+4. Press **Run** on the canvas, or Ctrl+Enter.
 
-```sh
-graft models scan
-graft models list
-```
-
-Each line shows the file, the kind and architecture Graft detected from the file header, and the size. A file
-Graft cannot run is listed as `unsupported` with the reason. [Models](models.md) has the details.
-
-## Run an example in the app
-
-1. File > Open (Ctrl+O). On a fresh start it shows the shipped examples folder (beside the program, or
-   `examples/` in a checkout): pick `sdxl-basic.graft`. (The start screen, Help > Welcome, also offers
-   ready-made templates.)
-2. The examples ask for a kind of model, not a file: opening one fills each loader with an installed file of
-   that kind. Click a loader's field to pick another.
-3. Run (Ctrl+Enter, or the play button of the Run widget at the bottom of the canvas).
-
-Progress shows on the nodes and in the Queue panel at the bottom. The image appears inside the Save image
-node and in the Outputs panel, and the file is written to the `outputs` folder of Graft's data folder
-(`~/.local/share/graft/outputs/` on Linux, `%LOCALAPPDATA%\graft\data\outputs` on Windows). Every PNG Graft
-saves carries the workflow that made it: drop it on the window, or use File > Import Workflow from PNG, to get
-the graph back.
+The nodes show their progress. The picture appears in the Save Image node and in the **Outputs** tab on the right, and the
+file is in Graft's outputs folder (the folder button in Outputs opens it).
 
 <p align="center">
-  <img src="images/sdxl-basic.jpg" alt="The SDXL basic example after a run, with the generated image inside the Save Image node">
+  <img src="images/sdxl-basic.jpg" alt="A small SDXL workflow after a run, with the picture inside the Save Image node and in the Outputs panel on the right">
 </p>
 
-Building your own graph: press Space (or Shift+A, or double-click the canvas) to open **Add Node**, then type
-to search. Dropping a wire from an output on an empty spot opens Add Node too, and the node you pick is connected. F fits the
-view to the graph.
+The same steps make a sound: the Templates list also has speech, music, stem separation and sound for a video (for example
+**Kokoro text to speech** or **ACE-Step 1.5 song**). The result appears in the Save node and in **Outputs** with a waveform, and play, time and
+loop are on the bottom row of the viewer.
+
+When a workflow needs a model you do not have, the Models button in the status bar shows how many are missing, and the Models
+tab lists them.
+
+## Build your own
+
+Press **Space** on the canvas, or double-click it, and type what you need. Drag from an output to an input to connect two
+nodes. Drop a wire on an empty spot and Graft offers the nodes that fit. Press F to see the whole graph.
 
 <p align="center">
   <img src="images/add-node-search.jpg" alt="The Add Node menu filtered by the word upscale">
 </p>
 
-## Run it from the command line
+To get an earlier result's workflow back, drop its PNG on the window. [The window](window.md) explains the rest.
 
-`graft validate` checks a workflow without running it, and `graft run` runs it headless. The commands below
-use a checkout's `examples/`; the shipped examples of an installed copy are in
-`%LOCALAPPDATA%\graft-app\current\examples` on Windows and `~/.local/share/graft-app/<version>/examples` with
-the AppImage (File > Open shows the folder). `--set` changes one
-input of one node (`node:port=value`, the value as JSON). Here it picks the checkpoint by the name
-`graft models list` shows for it:
+## From the command line
+
+`graft run` runs a workflow without the window, and `graft validate` checks one without running it. In an installed copy the
+program is:
+
+- **Windows:** `%LOCALAPPDATA%\graft-app\current\graft.exe`
+- **Linux:** the AppImage itself, as in `./graft-app.AppImage run workflow.graft`
 
 ```sh
-graft validate examples/sdxl-basic.graft
-graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-sdxl-model.safetensors", "kind": "checkpoint"}'
+graft env sync
+graft models list
+graft run my-workflow.graft
 ```
 
-`graft run` prints each node's progress and, at the end, the paths of the files it saved and the text of text
-results (Preview Text). When the app is
-open, the same command sends the job to the app's queue instead, and the result shows in its Outputs panel.
+The first line sets up Python, the second lists the models Graft found, the third prints the files it saved. When the app is
+open, the run goes to its queue. [Workflows](workflows.md#running-from-the-command-line) has the options, for example how to
+set a prompt or a model for one run.
 
 ## Updates
 
-An installed copy looks for a newer release shortly after it starts and every 12 hours while it runs, and
-downloads it in the background. When it is ready, the status bar shows **Update … · Restart**; click it, or
-Help > Check for Updates, to install it. Graft never updates while something runs: Restart waits for the queue
-and a Python setup to finish, asks about unsaved work, stops the Python workers, then installs the update and
-starts Graft again. The data folder (Python environments, models, plugins, settings) is never touched. Alpha
-versions are normal releases. A copy built from source has no updates: Help > Check for Updates says that
-they come with the installed app.
+An installed copy looks for a newer version after it starts and every 12 hours, and downloads it in the background. The status
+bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates. Graft waits for running jobs and asks about
+unsaved work first, and it never touches your models, outputs, plugins or settings. Updates can be turned off in Preferences >
+General. A copy built from source does not update itself.
 
 ## Next
 
-- [Models](models.md): supported families, folders, downloads.
-- [Workflows](workflows.md): the `.graft` format, inputs, bundles, running workflows from scripts.
-- [Nodes](nodes.md): every built-in node by category.
-- [MCP and agents](mcp.md): let an AI agent build and run workflows.
-- [Plugins](plugins.md): install nodes from git, or write your own.
+- [The window](window.md): what is where.
+- [Models](models.md): what works, licences, where files go.
+- [Variables and secrets](variables.md): addresses and keys for the nodes that send a result to a web service or a bucket.
+- [Coming from ComfyUI](comfyui-to-graft.md): open your ComfyUI workflows.
+- [Workflows](workflows.md): batches, sharing, scripts.
+- [AI agents](mcp.md) and [plugins](plugins.md).

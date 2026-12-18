@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c52",
   "meta": {
-    "title": "Qwen-Image 2512 with Fun ControlNet Union (canny)",
+    "title": "Qwen-Image canny ControlNet",
     "description": "Qwen-Image 2512 (a Q4_K_M GGUF, 12 GB on the card and the rest streamed) at 1024x1024 following the canny edges of the input picture through the Qwen-Image 2512 Fun ControlNet Union patch (strength 0.9, on both prompts, the map encoded by the Qwen-Image VAE): 30 steps, true CFG 4, fixed seed. The canny map is saved next to the picture.",
     "tags": [
       "qwen-image",
@@ -47,7 +47,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "family": {
@@ -302,92 +303,92 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
+            1125.0,
             0
           ]
         },
         "n_te": {
           "pos": [
             0,
-            250
+            700
           ]
         },
         "n_vae": {
           "pos": [
-            0,
-            500
+            750.0,
+            650
           ]
         },
         "n_pos": {
           "pos": [
-            400,
-            0
+            375.0,
+            575
           ]
         },
         "n_neg": {
           "pos": [
-            400,
-            275
+            375.0,
+            850
           ]
         },
         "n_seed": {
           "pos": [
-            775,
-            0
+            1125.0,
+            250
           ]
         },
         "n_latent": {
           "pos": [
-            775,
-            250
+            1125.0,
+            425
           ]
         },
         "n_base": {
           "pos": [
-            1150,
-            0
+            1500.0,
+            275
           ]
         },
         "n_decode": {
           "pos": [
-            1900,
-            0
+            1875.0,
+            400
           ]
         },
         "n_save": {
           "pos": [
-            2300,
-            0
+            2250.0,
+            350
           ]
         },
         "n_image": {
           "pos": [
             0,
-            750
+            1450
           ]
         },
         "n_fit": {
           "pos": [
-            350,
-            750
+            375.0,
+            1100
           ]
         },
         "n_map": {
           "pos": [
-            700,
-            750
+            750.0,
+            1050
           ]
         },
         "n_control": {
           "pos": [
-            1050,
-            750
+            1125.0,
+            775
           ]
         },
         "n_save_map": {
           "pos": [
-            1050,
-            1200
+            1125.0,
+            1250
           ]
         }
       }

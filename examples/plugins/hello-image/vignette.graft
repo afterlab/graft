@@ -22,7 +22,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "inputs/photo.png"
+            "path": "../../input/fox.jpg"
           }
         }
       }

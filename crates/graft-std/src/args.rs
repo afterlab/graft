@@ -62,11 +62,11 @@ impl Args<'_> {
         }
     }
 
-    pub(crate) fn opt_string(&self, name: &str) -> Result<Option<&str>, NodeError> {
+    pub fn opt_string(&self, name: &str) -> Result<Option<&str>, NodeError> {
         self.get(name).map(|_| self.string(name)).transpose()
     }
 
-    pub(crate) fn opt_file(&self, name: &str) -> Result<Option<&FileRef>, NodeError> {
+    pub fn opt_file(&self, name: &str) -> Result<Option<&FileRef>, NodeError> {
         match self.get(name) {
             None => Ok(None),
             Some(RValue::Const(ConstValue::File(f))) => Ok(Some(f)),
@@ -85,24 +85,25 @@ impl Args<'_> {
         }
     }
 
-    /// The instances `name.N` of a variadic input, in index order.
+    /// The instances `name.N` of a variadic input that hold anything, in index order.
     pub fn variadic(&self, name: &str) -> Vec<(u32, &RValue)> {
         let mut items: Vec<(u32, &RValue)> = self
             .0
             .iter()
             .filter(|(p, _)| p.base() == name)
+            .filter(|(_, v)| !matches!(v, RValue::Const(ConstValue::Null)))
             .filter_map(|(p, v)| Some((p.variadic_index()?, v)))
             .collect();
         items.sort_by_key(|(i, _)| *i);
         items
     }
 
-    pub(crate) fn variadic_strings(&self, name: &str) -> Result<Vec<&str>, NodeError> {
+    pub fn variadic_strings(&self, name: &str) -> Result<Vec<&str>, NodeError> {
         self.variadic(name)
             .into_iter()
             .map(|(i, v)| match v {
                 RValue::Const(ConstValue::String(s)) => Ok(s.as_str()),
-                _ => Err(bad(format!("{name}.{i} must be a String"))),
+                _ => Err(bad(format!("{} {i} must be text", part(name)))),
             })
             .collect()
     }
@@ -117,6 +118,13 @@ impl Args<'_> {
             _ => Err(bad(format!("{name} must be a List"))),
         }
     }
+}
+
+/// "Part" for the input `parts`, as the card calls its rows.
+pub(crate) fn part(name: &str) -> String {
+    let one = name.strip_suffix('s').unwrap_or(name);
+    let (first, rest) = one.split_at(one.len().min(1));
+    first.to_uppercase() + rest
 }
 
 /// One output port.

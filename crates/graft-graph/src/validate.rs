@@ -489,23 +489,25 @@ fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: 
         if p.optional || p.default.is_some() {
             continue;
         }
-        let have = filled(p.name.as_str()) as u32;
-        let need = p.variadic.map_or(1, |v| v.min);
-        if have < need {
-            let what = if p.variadic.is_some() {
-                format!("{} needs at least {need} values", p.name)
-            } else {
-                format!("{} needs a value or a link", p.name)
-            };
-            out.push(
-                Severity::Error,
-                "input.required",
-                what,
-                scope,
-                Some(id),
-                Some(&p.name),
-            );
-        }
+        let (port, what) = match Parts::of(node, p) {
+            Some(parts) => match parts.missing(&spec.title) {
+                Some(missing) => missing,
+                None => continue,
+            },
+            None if filled(p.name.as_str()) > 0 => continue,
+            None => (
+                p.name.clone(),
+                format!("{} needs a value or a link", p.name),
+            ),
+        };
+        out.push(
+            Severity::Error,
+            "input.required",
+            what,
+            scope,
+            Some(id),
+            Some(&port),
+        );
     }
     for group in spec.unmet_groups(|name| filled(name) > 0) {
         let names: Vec<&str> = group.iter().map(PortName::as_str).collect();
@@ -584,7 +586,10 @@ fn check_flow(
         );
         return;
     };
-    let mut stack = vec![accept.from.node.clone()];
+    let Some(from) = &accept.from else {
+        return;
+    };
+    let mut stack = vec![from.node.clone()];
     let mut seen = std::collections::BTreeSet::new();
     while let Some(n) = stack.pop() {
         let Some(inner) = sg.nodes.get(&n) else {
@@ -617,20 +622,31 @@ fn check_subgraph_outputs(out: &mut Out, typer: &Typer) {
     for (sg_id, sg) in &typer.doc.subgraphs {
         let scope = Scope::Subgraph(sg_id.clone());
         for o in &sg.outputs {
-            let ok = if o.from.node.is_subgraph_inputs() {
-                sg.inputs.iter().any(|p| p.name == o.from.port)
+            let Some(from) = &o.from else {
+                out.push(
+                    Severity::Warning,
+                    "interface.unconnected",
+                    format!("output {} of {} is not connected", o.name, sg.title),
+                    &scope,
+                    None,
+                    Some(&o.name),
+                );
+                continue;
+            };
+            let ok = if from.node.is_subgraph_inputs() {
+                sg.inputs.iter().any(|p| p.name == from.port)
             } else {
                 typer
-                    .node_spec(&scope, &o.from.node)
-                    .is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == o.from.port))
+                    .node_spec(&scope, &from.node)
+                    .is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == from.port))
             };
             if !ok {
                 out.push(
                     Severity::Error,
                     "interface.bind",
                     format!(
-                        "output {} of {} comes from {}, which does not exist",
-                        o.name, sg.title, o.from
+                        "output {} of {} comes from {from}, which does not exist",
+                        o.name, sg.title
                     ),
                     &scope,
                     None,

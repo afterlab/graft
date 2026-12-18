@@ -1,140 +1,194 @@
-//! The resident-model card: what every worker holds, one row per model with its tier, size and pin state,
-//! an Unload button on each, and Free VRAM / Unload All Models underneath. It sits above the status bar,
-//! under the VRAM and RAM readings, and follows them (hover to look, click to keep it open).
+//! The resource card: GPU, VRAM and RAM, each with its value now and a thin chart of the last ten minutes, then
+//! the models the workers hold as plain text. It only shows; the actions (unload, free VRAM, clear results)
+//! are in the Models tab and the Run menu. It sits above the status bar, under the readings, and follows
+//! them (hover to look, click to keep it open).
 
+use gpui_kit::component::chart::AreaChart;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::{Residency, Tier};
-use graft_engine::{MemUse, ResidentModel};
+use graft_engine::ResidentModel;
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
+use super::gpu::Gpu;
 use super::{Over, gib, size_text};
 use crate::chrome;
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, text_button};
 
-fn tier_rank(t: Tier) -> u8 {
-    match t {
-        Tier::Gpu => 0,
-        Tier::Cpu => 1,
-        Tier::Mmap => 2,
+/// A young history spreads over at least this many points, so a few seconds of data stay a short curve.
+const MIN_AXIS: usize = 60;
+
+/// A point of a chart: how long ago it was read, and its value.
+#[derive(Clone)]
+struct Pt {
+    ago: usize,
+    v: f64,
+}
+
+fn points(series: &[f64]) -> Vec<Pt> {
+    let n = series.len();
+    series
+        .iter()
+        .enumerate()
+        .map(|(i, v)| Pt {
+            ago: n - 1 - i,
+            v: *v,
+        })
+        .collect()
+}
+
+fn ago_text(ago: usize) -> SharedString {
+    match ago {
+        0 => "now".into(),
+        s if s < 120 => format!("{s} s ago").into(),
+        s => format!("{} min ago", s / 60).into(),
     }
 }
 
-fn tier_chip(t: Tier) -> Div {
-    match t {
-        Tier::Gpu => chip("VRAM", tk::ColorRole::Accent),
-        Tier::Cpu => chip("RAM", tk::ColorRole::Muted),
-        Tier::Mmap => chip("Disk", tk::ColorRole::Faint),
-    }
+fn percent(v: f64) -> String {
+    format!("{v:.0} %")
 }
 
-/// "FLUX · 11.1 GB used of 24.0": one memory in the card's header.
-fn total_text(name: &str, m: Option<MemUse>) -> String {
-    match m {
-        Some(m) => format!("{name} {} of {}", gib(m.used), gib(m.total)),
-        None => format!("{name} —"),
-    }
+fn bytes(v: f64) -> String {
+    gib(v as u64)
+}
+
+/// One thin area chart on a fixed scale (0 to `max`): no grid, no axes, the newest point at the right of
+/// what has been recorded.
+fn chart(id: impl Into<ElementId>, series: &[f64], max: f64, fmt: fn(f64) -> String) -> Div {
+    let line = theme::color(tk::ColorRole::Accent);
+    div()
+        .h(theme::px_size(tk::Size::MemoryChartHeight))
+        .w_full()
+        .child(
+            AreaChart::new(points(series))
+                .id(id)
+                .x(|p: &Pt| ago_text(p.ago))
+                .y(|p: &Pt| p.v)
+                .y_domain(0.0, max)
+                .point_count(series.len().max(MIN_AXIS))
+                .linear()
+                .stroke(line)
+                .fill(line.opacity(0.14))
+                .x_axis(false)
+                .grid(false)
+                .appear(false)
+                .tooltip_title(|p: &Pt| ago_text(p.ago))
+                .tooltip_value(move |_, _, v| fmt(v).into()),
+        )
+}
+
+/// The block of one reading: its name, the value now, the peak, the chart.
+fn block(
+    name: impl Into<SharedString>,
+    detail: Option<String>,
+    now: String,
+    peak: Option<String>,
+    chart: Div,
+) -> Div {
+    let quiet = |t: String| {
+        div()
+            .type_role(tk::TypeRole::UiSmall)
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .whitespace_nowrap()
+            .child(t)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::px_space(tk::Space::Xs))
+        .child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap(theme::px_space(tk::Space::S))
+                .child(
+                    div()
+                        .type_role(tk::TypeRole::Ui)
+                        .text_color(theme::color(tk::ColorRole::Foreground))
+                        .child(name.into()),
+                )
+                .children(detail.map(&quiet))
+                .child(div().flex_1())
+                .children(peak.map(|p| quiet(format!("peak {p}"))))
+                .child(
+                    div()
+                        .type_role(tk::TypeRole::Value)
+                        .text_color(theme::color(tk::ColorRole::Foreground))
+                        .child(now),
+                ),
+        )
+        .child(chart)
+}
+
+fn peak(series: &[f64]) -> f64 {
+    series.iter().copied().fold(0.0, f64::max)
 }
 
 impl Shell {
-    fn model_row(&self, ix: usize, m: &ResidentModel, cx: &mut Context<Self>) -> Div {
-        let busy = self
-            .memory
-            .unloading
-            .contains(&(m.env.clone(), m.key.clone()));
-        let can = !m.in_use && !busy;
-        let (env, key, label) = (m.env.clone(), m.key.clone(), m.label.clone());
-        let state = if m.in_use {
-            Some(chip("In use", tk::ColorRole::Accent))
+    fn gpu_blocks(&self, ix: usize, g: &Gpu, several: bool) -> Vec<Div> {
+        let h = &self.memory.history;
+        let util = h.gpu_util(ix);
+        let vram = h.vram_used(ix);
+        let tag = if several {
+            format!("GPU {ix}")
         } else {
-            match m.residency {
-                Residency::KeepLoaded => Some(chip("Pinned", tk::ColorRole::Ok)),
-                Residency::UnloadAfterUse => Some(chip("Unloads after use", tk::ColorRole::Faint)),
-                Residency::Auto => None,
-            }
+            "GPU".into()
         };
-        // "dir/model.safetensors (UNet)": the file name without its folder, and the part of a checkpoint on its own.
+        let power = g.power_w.map(|w| format!(" · {w} W")).unwrap_or_default();
+        let gpu = block(
+            tag,
+            Some(g.name.clone()),
+            percent(f64::from(g.util)),
+            (!util.is_empty()).then(|| percent(peak(&util))),
+            chart(("memory-gpu", ix), &util, 100.0, percent),
+        )
+        .child(
+            div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(format!("{}°C{power}", g.temp_c)),
+        );
+        let mem = block(
+            "VRAM",
+            Some(format!("of {}", gib(g.vram_total))),
+            gib(g.vram_used),
+            (!vram.is_empty()).then(|| bytes(peak(&vram))),
+            chart(("memory-vram", ix), &vram, g.vram_total as f64, bytes),
+        );
+        vec![gpu, mem]
+    }
+
+    /// The models the workers hold: name and size, and the state in words only when it matters.
+    fn model_line(m: &ResidentModel) -> Div {
         let shown = m.label.rsplit('/').next().unwrap_or(&m.label).to_owned();
-        let (base, part) = match shown.rsplit_once(" (") {
-            Some((b, p)) if p.ends_with(')') => {
-                (b.to_owned(), Some(p.trim_end_matches(')').to_owned()))
-            }
-            _ => (shown, None),
-        };
-        let tip: SharedString = if m.in_use {
-            "In use by the running node".into()
-        } else if busy {
-            "Unloading…".into()
-        } else {
-            "Unload this model".into()
-        };
+        let state = m.in_use.then_some("in use");
         div()
             .flex()
-            .items_center()
+            .items_baseline()
             .gap(theme::px_space(tk::Space::S))
-            .h(theme::px_size(tk::Size::Control))
-            .child(
-                div()
-                    .w(theme::px_size(tk::Size::MemoryNameColumn))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .type_role(tk::TypeRole::Ui)
-                            .text_color(theme::color(tk::ColorRole::Foreground))
-                            .child(base),
-                    )
-                    .children(part.map(|p| {
-                        div()
-                            .flex_none()
-                            .whitespace_nowrap()
-                            .type_role(tk::TypeRole::UiSmall)
-                            .text_color(theme::color(tk::ColorRole::Muted))
-                            .child(p)
-                    })),
-            )
-            .children(m.arch.clone().map(|a| chip(a, tk::ColorRole::Faint)))
-            .child(tier_chip(m.tier))
-            .child(
-                div()
-                    .w(theme::px_size(tk::Size::MemorySizeColumn))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .whitespace_nowrap()
-                    .type_role(tk::TypeRole::Value)
-                    .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child(size_text(m.bytes)),
-            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .justify_end()
-                    .children(state),
+                    .truncate()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Foreground))
+                    .child(shown),
             )
+            .children(state.map(|s| {
+                div()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(s)
+            }))
             .child(
-                text_button(
-                    ("unload-model", ix),
-                    if busy { "Unloading…" } else { "Unload" },
-                    false,
-                    can,
-                )
-                .tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
-                })
-                .when(can, |b| {
-                    b.on_click(cx.listener(move |this, _, _, cx| {
-                        this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
-                    }))
-                }),
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(size_text(m.bytes)),
             )
     }
 
@@ -147,120 +201,53 @@ impl Shell {
         if !self.memory.open() {
             return None;
         }
-        let state = self.bridge.read(cx).memory().cloned().unwrap_or_default();
+        let state = self.memory_state(cx);
         let width = theme::px_size(tk::Size::MemoryCardWidth);
         let gap = theme::px_space(tk::Space::S);
         let window_width = window.viewport_size().width;
         let anchor = self.memory.anchor.get();
         let left = anchor.left().min(window_width - width - gap).max(gap);
 
+        let several = self.memory.gpu.len() > 1;
+        let mut blocks: Vec<Div> = self
+            .memory
+            .gpu
+            .iter()
+            .enumerate()
+            .flat_map(|(i, g)| self.gpu_blocks(i, g, several))
+            .collect();
+        if let Some(ram) = state.ram {
+            let used = self.memory.history.ram_used();
+            blocks.push(block(
+                "RAM",
+                Some(format!("of {}", gib(ram.total))),
+                gib(ram.used),
+                (!used.is_empty()).then(|| bytes(peak(&used))),
+                chart("memory-ram", &used, ram.total as f64, bytes),
+            ));
+        }
         let mut models = state.models.clone();
-        models.sort_by(|a, b| {
-            tier_rank(a.tier)
-                .cmp(&tier_rank(b.tier))
-                .then(b.bytes.cmp(&a.bytes))
-        });
-        let head = div()
+        models.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+        let list = div()
             .flex()
-            .items_baseline()
-            .justify_between()
-            .gap(theme::px_space(tk::Space::S))
-            .child(
-                div()
-                    .type_role(tk::TypeRole::Title)
-                    .child("Resident models"),
-            )
-            .child(
-                div()
-                    .type_role(tk::TypeRole::Value)
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(format!(
-                        "{} · {}",
-                        total_text("VRAM", state.vram),
-                        total_text("RAM", state.ram)
-                    )),
-            );
-        let gpus = self.memory.gpu.iter().map(|g| {
-            let power = g.power_w.map(|w| format!(" · {w} W")).unwrap_or_default();
-            div()
-                .type_role(tk::TypeRole::Value)
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(format!(
-                    "{} · {}% · {}°C{power} · {} of {}",
-                    g.name,
-                    g.util,
-                    g.temp_c,
-                    gib(g.vram_used),
-                    gib(g.vram_total)
-                ))
-        });
-        let list = if models.is_empty() {
-            div()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(if state.vram.is_none() && state.ram.is_none() {
-                    "No model worker is running yet. Models load when a run needs them."
-                } else {
-                    "No model is loaded. Models load when a run needs them."
-                })
-        } else {
-            div().flex().flex_col().children(
-                models
-                    .iter()
-                    .enumerate()
-                    .map(|(i, m)| self.model_row(i, m, cx)),
-            )
-        };
-        let pinned_host = (state.pinned_host_bytes > 0).then(|| {
-            div()
-                .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(tk::ColorRole::Faint))
-                .child(format!(
-                    "{} of RAM is pinned for transfers to the accelerator",
-                    size_text(state.pinned_host_bytes)
-                ))
-        });
-        let note = self.memory.note.clone().map(|(text, ink)| {
-            div()
-                .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(ink))
-                .child(text)
-        });
-        // Each command with a one-line hint under it: what it does to the models it touches.
-        let command = |button: Stateful<Div>, hint: &'static str| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::Xxs))
-                .child(button)
-                .child(
-                    div()
-                        .type_role(tk::TypeRole::UiSmall)
-                        .text_color(theme::color(tk::ColorRole::Muted))
-                        .child(hint),
-                )
-        };
-        let footer = div()
-            .flex()
-            .items_end()
-            .gap(theme::px_space(tk::Space::M))
-            .child(command(
-                text_button("card-free-vram", "Free VRAM", false, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.free_vram(cx))),
-                "Idle models move to RAM",
-            ))
-            .child(command(
-                text_button("card-unload-all", "Unload All Models", false, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.unload_all_models(cx))),
-                "Idle models leave VRAM and RAM",
-            ))
-            .child(div().flex_1())
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xxs))
             .child(
                 div()
                     .type_role(tk::TypeRole::UiSmall)
                     .text_color(theme::color(tk::ColorRole::Faint))
-                    .child("Click the readings to keep this open"),
-            );
+                    .child("Loaded models"),
+            )
+            .children(if models.is_empty() {
+                vec![
+                    div()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child("None loaded"),
+                ]
+            } else {
+                models.iter().map(Self::model_line).collect()
+            });
         let narrow = self.breakpoint == Breakpoint::Narrow;
         Some(
             div()
@@ -272,7 +259,7 @@ impl Shell {
                 .max_w_full()
                 .flex()
                 .flex_col()
-                .gap(theme::px_space(tk::Space::S))
+                .gap(theme::px_space(tk::Space::M))
                 .p(theme::px_space(tk::Space::M))
                 .rounded(theme::px_radius(tk::Radius::Medium))
                 .border_1()
@@ -294,13 +281,35 @@ impl Shell {
                     }
                     this.memory_close(cx);
                 }))
-                .child(head)
-                .children(gpus)
+                .children(blocks)
                 .child(list)
-                .children(pinned_host)
-                .children(note)
-                .child(footer)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn points_count_back_from_now() {
+        let p = points(&[1.0, 2.0, 3.0]);
+        assert_eq!(p.iter().map(|p| p.ago).collect::<Vec<_>>(), vec![2, 1, 0]);
+        assert!(points(&[]).is_empty());
+    }
+
+    #[test]
+    fn age_reads_in_seconds_then_minutes() {
+        assert_eq!(ago_text(0).as_ref(), "now");
+        assert_eq!(ago_text(30).as_ref(), "30 s ago");
+        assert_eq!(ago_text(300).as_ref(), "5 min ago");
+    }
+
+    #[test]
+    fn peak_of_nothing_is_zero() {
+        assert_eq!(peak(&[]), 0.0);
+        assert_eq!(peak(&[3.0, 9.0, 4.0]), 9.0);
     }
 }

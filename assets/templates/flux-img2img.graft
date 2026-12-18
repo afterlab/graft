@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a02-9c21-6b0f1a2d3c02",
   "meta": {
-    "title": "FLUX image to image",
+    "title": "FLUX.1 dev image to image",
     "description": "Encode a picture with the FLUX autoencoder, scale it to about one megapixel, and sample it at denoise 0.65 under a prompt. Works with dev and Krea dev.",
     "tags": [
       "flux",
@@ -351,73 +351,73 @@
         "n_load": {
           "pos": [
             0,
-            0
+            1350
           ]
         },
         "n_scale": {
           "pos": [
-            350,
-            0
+            375.0,
+            1000
           ]
         },
         "n_enc": {
           "pos": [
-            750,
-            0
+            750.0,
+            725
           ]
         },
         "n_unet": {
           "pos": [
             0,
-            300
+            75
           ]
         },
         "n_te": {
           "pos": [
             0,
-            450
+            425
           ]
         },
         "n_ae": {
           "pos": [
-            750,
-            775
+            375.0,
+            750
           ]
         },
         "n_shift": {
           "pos": [
-            350,
-            300
+            375.0,
+            0
           ]
         },
         "n_pos": {
           "pos": [
-            350,
-            550
+            375.0,
+            350
           ]
         },
         "n_seed": {
           "pos": [
-            350,
-            900
+            750.0,
+            550
           ]
         },
         "n_base": {
           "pos": [
-            750,
-            350
+            1125.0,
+            475
           ]
         },
         "n_decode": {
           "pos": [
-            1150,
+            1500.0,
             600
           ]
         },
         "n_save": {
           "pos": [
-            1500,
-            525
+            1875.0,
+            550
           ]
         }
       }

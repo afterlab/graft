@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c84",
   "meta": {
-    "title": "MiniMax H3 identity by editing, then reference to video",
-    "description": "Identity by editing: MiniMax H3-Image edits a portrait (Picture 1 of the edit: new outfit and scene, same person), and the edited picture becomes Picture 1 of a MiniMax H3 Ref2VA clip with sound, so the person stays recognisable in a scene the source photo does not show. H3-Image 6 steps at 2048x2048, then Ref2VA 8 steps at CFG 1 (its own transformer file).",
+    "title": "MiniMax H3 reference to video that keeps the person",
+    "description": "Identity by editing: MiniMax H3-Image edits a portrait (Picture 1 of the edit: new outfit and scene, same person), and the edited picture becomes Picture 1 of a MiniMax H3 Ref2VA clip with sound, so the person stays recognisable in a scene the source photo does not show. H3-Image 6 steps at 2048x2048, then Ref2VA 20 steps at CFG 1 (its own transformer file).",
     "tags": [
       "h3",
       "h3_image",
@@ -160,7 +160,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }
@@ -295,13 +295,13 @@
           "from": "n_r1:references"
         },
         "text": {
-          "value": "Picture 1 walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps."
+          "value": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps."
         }
       }
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -316,7 +316,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -477,7 +477,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "Picture 1 walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps.",
+        "default": "The person from <Picture 1> walks towards the camera along the rainy street, looks up and smiles; the camera tracks back at walking pace. Rain on the pavement, distant traffic and footsteps.",
         "widget": {
           "prompt": {}
         }
@@ -562,7 +562,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false
@@ -632,5 +632,149 @@
         "label": "Edited picture"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ivae": {
+          "pos": [
+            0,
+            550
+          ]
+        },
+        "n_portrait": {
+          "pos": [
+            0,
+            800
+          ]
+        },
+        "n_ite": {
+          "pos": [
+            0,
+            1075
+          ]
+        },
+        "n_imodel": {
+          "pos": [
+            375.0,
+            225
+          ]
+        },
+        "n_canvas": {
+          "pos": [
+            375.0,
+            425
+          ]
+        },
+        "n_edit": {
+          "pos": [
+            375.0,
+            775
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375.0,
+            1175
+          ]
+        },
+        "n_isample": {
+          "pos": [
+            750.0,
+            500
+          ]
+        },
+        "n_idecode": {
+          "pos": [
+            1125.0,
+            650
+          ]
+        },
+        "n_isave": {
+          "pos": [
+            1500.0,
+            0
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1500.0,
+            350
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1500.0,
+            950
+          ]
+        },
+        "n_r1": {
+          "pos": [
+            1500.0,
+            1200
+          ]
+        },
+        "n_te": {
+          "pos": [
+            1500.0,
+            1525
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1875.0,
+            625
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            1875.0,
+            825
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            2250.0,
+            600
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625.0,
+            775
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            3000.0,
+            625
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            3000.0,
+            875
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            3375.0,
+            725
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3750.0,
+            600
+          ]
+        }
+      }
+    }
   }
 }

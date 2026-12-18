@@ -45,7 +45,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "two people standing side by side in a sunlit city park, autumn trees, photograph, detailed"
         }
       }
     },
@@ -161,7 +161,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": ""
+          "value": "an old man with a grey beard in a brown tweed coat, photograph"
         }
       }
     },
@@ -173,7 +173,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": ""
+          "value": "a young woman with red hair in a green raincoat, photograph"
         }
       }
     },
@@ -460,91 +460,91 @@
         "n_ckpt": {
           "pos": [
             0,
-            425
+            650
           ]
         },
         "n_pos": {
           "pos": [
-            350,
-            25
+            375.0,
+            1025
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            275
+            375.0,
+            0
           ]
         },
         "n_latent": {
           "pos": [
-            350,
-            525
+            1125.0,
+            350
           ]
         },
         "n_seed": {
           "pos": [
-            350,
-            850
+            1125.0,
+            700
           ]
         },
         "n_base": {
           "pos": [
-            750,
-            225
+            1500.0,
+            500
           ]
         },
         "n_decode": {
           "pos": [
-            1150,
-            150
+            1875.0,
+            650
           ]
         },
         "n_save": {
           "pos": [
-            1500,
-            75
+            2250.0,
+            600
           ]
         },
         "n_left": {
           "pos": [
-            350,
-            -500
+            375.0,
+            275
           ]
         },
         "n_right": {
           "pos": [
-            350,
-            -225
+            375.0,
+            1300
           ]
         },
         "n_mask_l": {
           "pos": [
-            0,
-            -500
+            375.0,
+            550
           ]
         },
         "n_mask_r": {
           "pos": [
-            0,
-            -25
+            375.0,
+            1575
           ]
         },
         "n_reg_l": {
           "pos": [
-            750,
-            -500
+            750.0,
+            725
           ]
         },
         "n_reg_r": {
           "pos": [
-            750,
-            -225
+            750.0,
+            1000
           ]
         },
         "n_regions": {
           "pos": [
-            1100,
-            -350
+            1125.0,
+            875
           ]
         }
       }

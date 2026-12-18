@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c9f",
   "meta": {
-    "title": "MiniMax H3 continue the T2VA clip",
-    "description": "Continuation of the h3-t2va clip (input/h3-t2va.mp4: its 640x384, 124-frame output) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 8 steps at CFG 1, joined after it without the repeated frame.",
+    "title": "MiniMax H3 continue a clip",
+    "description": "Continues a clip (input/fox-walk.mp4, 81 frames at 640x384 without sound; or the output of the h3-t2va example) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame.",
     "tags": [
       "h3",
       "video",
@@ -123,7 +123,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/h3-t2va.mp4"
+            "path": "input/fox-walk.mp4"
           }
         },
         "start_frame": {
@@ -211,7 +211,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -229,7 +229,7 @@
           }
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -358,6 +358,132 @@
         },
         "quality": {
           "value": 85
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_prev": {
+          "pos": [
+            0,
+            475
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375.0,
+            875
+          ]
+        },
+        "n_list": {
+          "pos": [
+            750.0,
+            950
+          ]
+        },
+        "n_lastf": {
+          "pos": [
+            1125.0,
+            925
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1500.0,
+            0
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1500.0,
+            350
+          ]
+        },
+        "n_te": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_g1": {
+          "pos": [
+            1500.0,
+            850
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1875.0,
+            250
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            1875.0,
+            450
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            2250.0,
+            200
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            2625.0,
+            125
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625.0,
+            375
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            3000.0,
+            225
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            3000.0,
+            425
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            3375.0,
+            75
+          ]
+        },
+        "n_new": {
+          "pos": [
+            3375.0,
+            375
+          ]
+        },
+        "n_trim": {
+          "pos": [
+            3750.0,
+            325
+          ]
+        },
+        "n_join": {
+          "pos": [
+            4125.0,
+            300
+          ]
+        },
+        "n_save": {
+          "pos": [
+            4500.0,
+            250
+          ]
         }
       }
     }

@@ -10,7 +10,7 @@ use graft_registry::sidecar;
 use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
 use std::rc::Rc;
 
-use super::rem::{field, rem_input, text_like};
+use super::rem::{field, rem_input, rem_line, text_like};
 use super::{RowAct, RowCtx, WidgetState, focused, id};
 use crate::canvas::curve;
 use crate::canvas::model::{Value, WidgetKind};
@@ -22,7 +22,7 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
         WidgetKind::Prompt => prompt_area(row, window, cx),
         WidgetKind::Color => color(row, window, cx),
-        WidgetKind::File { .. } => file(row, window, cx),
+        WidgetKind::File { .. } | WidgetKind::Folder { .. } => file(row, window, cx),
         WidgetKind::Mask { .. } => mask(row),
         WidgetKind::Curve { .. } => curve_plot(row),
         WidgetKind::Model { .. } => model_trigger(row),
@@ -37,23 +37,64 @@ fn text_of(value: &Value) -> SharedString {
     }
 }
 
-/// The multi-line prompt field: the editable text area while it holds focus, the highlighted text
-/// otherwise (a click on it puts the cursor in).
-fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
-    let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
-    let text = text_of(row.value);
-    let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
-    let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
+/// The frame of a field several lines tall, as high as its text needs.
+fn area_frame(text: &str, width: f32, is_focused: bool) -> Div {
     let border = if is_focused { ColorRole::Accent } else { ColorRole::Border };
-    let frame = div()
+    div()
         .w_full()
-        .h(rem_of(rows::prompt_field(&text, row.width)))
+        .h(rem_of(rows::prompt_field(text, width)))
         .flex_none()
         .rounded(rem_of(tk::canvas::NODE_CONTROL_RADIUS))
         .bg(theme::color(ColorRole::Field))
         .border_1()
         .border_color(theme::color(border))
-        .overflow_hidden();
+        .overflow_hidden()
+}
+
+/// The editable text of such a field.
+fn area_input(state: &Entity<TextareaState>) -> Textarea {
+    let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
+    Textarea::new(state)
+        .appearance(false)
+        .bordered(false)
+        .size_full()
+        .px(rem_space(Space::Xs))
+        .py(rem_space(Space::Xs))
+        .font_family(font.family)
+        .text_size(rem_of(font.size))
+        .line_height(rem_of(font.line_height))
+}
+
+/// Such a field without focus: its text as `body`, and a click puts the cursor in.
+fn area_text(row: &RowCtx, frame: Div, body: AnyElement) -> AnyElement {
+    let (key, act) = (row.key, row.actions.act.clone());
+    frame
+        .id(id("prompt", key))
+        .px(rem_space(Space::Xs))
+        .py(rem_space(Space::Xs))
+        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+        .cursor_text()
+        .child(body)
+        .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
+        .into_any_element()
+}
+
+/// A plain text several lines tall: no weights, completions or token count.
+pub(super) fn text_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
+    let text = text_of(row.value);
+    let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
+    let frame = area_frame(&text, row.width, is_focused);
+    if is_focused { frame.child(area_input(&state)).into_any_element() } else { area_text(row, frame, div().child(text).into_any_element()) }
+}
+
+/// The multi-line prompt field: the editable text area while it holds focus, the highlighted text
+/// otherwise (a click on it puts the cursor in).
+fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
+    let text = text_of(row.value);
+    let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
+    let frame = area_frame(&text, row.width, is_focused);
     if is_focused {
         let live = state.read(cx).value();
         let counted = !row.row.port.name.as_str().starts_with("t5");
@@ -99,38 +140,18 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
                     s.set_selected_range(select, cx);
                 });
             })
-            .child(
-                Textarea::new(&state)
-                    .appearance(false)
-                    .bordered(false)
-                    .size_full()
-                    .px(rem_space(Space::Xs))
-                    .py(rem_space(Space::Xs))
-                    .font_family(font.family)
-                    .text_size(rem_of(font.size))
-                    .line_height(rem_of(font.line_height)),
-            )
+            .child(area_input(&state))
             .children(notes)
             .children(popup)
             .into_any_element();
     }
-    let (key, act) = (row.key, row.actions.act.clone());
     let body = if text.is_empty() {
         div().text_color(theme::color(ColorRole::Faint)).child("Type a prompt").into_any_element()
     } else {
         StyledText::new(text.clone()).with_highlights(prompt::highlights(&text)).into_any_element()
     };
-    frame
-        .id(id("prompt", key))
-        .px(rem_space(Space::Xs))
-        .py(rem_space(Space::Xs))
-        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-        .cursor_text()
-        .child(body)
-        .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
-        .into_any_element()
+    area_text(row, frame, body)
 }
-
 
 /// Completions listed at once.
 const COMPLETE_LIMIT: usize = 8;
@@ -399,17 +420,25 @@ fn color(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 /// A path field with a browse button (the dialog; dropping a file on the card does the same). Out of
-/// focus it shows the file's name, cut from the start; a click on it edits the whole path.
+/// focus it shows the file's name, cut from the start; a click on it edits the whole path. A folder field shows
+/// the whole path, or faint the folder used while it is empty.
 fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
-    let Some(WidgetState::Input(state)) = row.state.clone() else { return field(false).into_any_element() };
-    let is_focused = focused(&WidgetState::Input(state.clone()), window, cx);
+    let Some(state) = row.state.clone() else { return field(false).into_any_element() };
+    let is_focused = focused(&state, window, cx);
     let (key, act) = (row.key, row.actions.act.clone());
     let edit = act.clone();
     let path = text_of(row.value);
-    let text = if is_focused {
-        rem_input(&state, TypeRole::Value).into_any_element()
+    let text = if let (true, WidgetState::Input(state)) = (is_focused, &state) {
+        rem_input(state, TypeRole::Value).into_any_element()
+    } else if let (true, WidgetState::Area(state)) = (is_focused, &state) {
+        div().h(rem_size(Size::NodeControl)).child(rem_line(state, TypeRole::Value)).into_any_element()
     } else {
-        let name = if path.is_empty() { div().text_color(theme::color(ColorRole::Faint)).child("Choose a file") } else { file_name(leaf(&path)) };
+        let name = match row.kind {
+            WidgetKind::Folder { usual } if path.is_empty() => file_name(usual).text_color(theme::color(ColorRole::Faint)),
+            WidgetKind::Folder { .. } => file_name(&path),
+            _ if path.is_empty() => div().text_color(theme::color(ColorRole::Faint)).child("Choose a file"),
+            _ => file_name(leaf(&path)),
+        };
         div()
             .id(id("file-name", key))
             .h(rem_size(Size::NodeControl))
@@ -454,7 +483,7 @@ fn file_name(name: &str) -> Div {
 }
 
 /// The small chip beside a model's name: its architecture, or "missing" when the file is not installed.
-fn chip(text: SharedString) -> Div {
+pub(super) fn chip(text: SharedString) -> Div {
     div()
         .flex_none()
         .px(rem_space(Space::Xs))

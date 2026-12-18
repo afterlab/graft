@@ -1,0 +1,106 @@
+# The window
+
+The menus (File, Edit, View, Graph, Run, Window, Help) are in the title bar. On Windows the bar is Graft's own and also holds
+the minimize, maximize and close buttons: the menu names take the click, while the logo and the empty part of the bar move the
+window, and a double click there maximizes it. The Preferences window has the same bar.
+
+The canvas is in the middle. Around it are three areas that stay closed until you need them.
+
+<p align="center">
+  <img src="images/canvas.jpg" alt="The whole window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right, the Queue below">
+</p>
+
+| Where | Tabs | Open or close |
+|---|---|---|
+| Left | Workflows, Templates | Ctrl+B |
+| Right | Outputs, Models | Ctrl+Alt+B |
+| Bottom | Queue, Log | Ctrl+J |
+
+The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to resize them. Graft remembers
+the sizes and what was open; Window > Reset Layout brings the first layout back.
+
+## Canvas
+
+- **Space**, Shift+A or a double click opens Add Node. Ctrl+F finds a node or a frame that is already in the graph.
+- A wire dropped on an empty spot offers the nodes that fit it.
+- F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
+- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
+- Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
+  solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
+  with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).
+
+## Run widget
+
+The Run widget floats on the canvas: Run, the number of runs, and a menu with more ways to run. Type any number from 1 to 9999
+to queue that many runs, each with its own seeds. While a run goes, Run becomes Stop. Drag the widget to another edge, or hide it
+in the View menu. Ctrl+Enter runs and Ctrl+. stops, wherever the widget is.
+
+## Workflows and Templates
+
+**Templates** has a ready workflow for each model, grouped by model, with a search. Small technical tests are folded at the end.
+
+**Workflows** has your own files: the recent ones, your workflows folder, and any other folder you opened. Right-click to make,
+rename, duplicate or move files and folders to the trash, and drag to move them
+([your workflow files](workflows.md#your-workflow-files)).
+
+A single click shows a workflow in a preview tab that the next click reuses. A double click, an edit or a run keeps it open
+([workflow tabs](workflows.md#workflow-tabs)).
+
+## Outputs
+
+Outputs shows the selected picture, clip or sound in a box with its controls and its name, size, date (in your local time) and seed. Under it are
+all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
+for both: play, time and loop, with the three-dot menu at the right end of the same row.
+
+- A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
+  move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
+  as it arrives.
+- To compare two pictures, clips or sounds, select one, then Ctrl+click the other (or right-click it and choose Compare with This). Sounds and clips
+  switch between A and B on the same clock.
+
+- Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
+  refine, fix faces.
+- Press G for frame guides and scopes (histogram, waveform, vectorscope).
+- To get the workflow of a picture back, drop the picture on the canvas.
+
+## Models
+
+One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
+what you can download: starter models, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+back: it unloads one model or all of them. [Models](models.md) says which models work.
+
+## Queue and Log
+
+**Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.
+A failed job shows its error and the node first. **Log** has the messages of the engine and the nodes.
+
+## Status bar
+
+The status bar shows the running job, how much graphics memory and RAM are in use and how busy the graphics card is. Point at the readings for a short history
+and the loaded models; click to keep it open.
+
+## Preferences
+
+Edit > Preferences… (Ctrl+,) opens a window of its own with a search. Changes apply at once; a setting that needs Python started
+again says so and has the button for it.
+
+<p align="center">
+  <img src="images/preferences.jpg" alt="The Preferences window on the page General: the list of pages on the left, the folders for workflows and outputs on the right">
+</p>
+
+| Page | What is there |
+|---|---|
+| General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
+| Appearance | The size of text and controls, high contrast |
+| Canvas | Wires and grid, the Run widget and the minimap, prompts and tabs |
+| Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
+| Performance | Attention, compiling, step previews |
+| Python and Media | Python setup and its environments, the logs, ffmpeg |
+| Plugins | What is installed, reloading |
+| Agents and Approvals | [Connecting an AI agent](mcp.md), what asks before it happens |
+| Variables | Addresses and keys the [publishing nodes](variables.md) read: plain values, secrets in the system keychain with the sites each may be sent to, a `.env` file to paste or import |
+| Network | Working offline, mirrors, the addresses Graft connects to |
+| Keyboard Shortcuts | Every shortcut, each can be changed |
+
+**Open config.toml** at the top opens the file with the settings that have no row, such as the
+[memory limits](models.md#memory).

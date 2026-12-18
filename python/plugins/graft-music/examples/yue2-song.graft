@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e5a1-7c2d-7e40-9b1a-3d5c7e9f0a21",
   "meta": {
-    "title": "YuE2: a song from a given score",
+    "title": "YuE2 song from a given score",
     "description": "Lyrics, style tags and a two-voice ABC score (melody with chords) to a 30 s song with YuE2 (score mode full, 32 midpoint steps), decoded at 48 kHz stereo and saved as FLAC. Lyrics, style and score are the YuE repository's original examples (Apache-2.0). Clear the abc input to let YuE2 plan the score itself.",
     "tags": [
       "music",
@@ -27,7 +27,8 @@
           "value": {
             "name": "*",
             "kind": "music_model",
-            "arch": "yue2"
+            "arch": "yue2",
+            "folder": true
           }
         },
         "vae": {

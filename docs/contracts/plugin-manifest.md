@@ -93,18 +93,21 @@ No category holds more than about 15 nodes directly. Every model loader declares
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 
-`slider {log}`, `number`, `text`, `prompt` (multiline with weight-syntax highlighting), `select`
+`slider {log}`, `number`, `text` (one line; several when `constraints.multiline` is set or the value has line breaks or
+tabs, which are always kept), `prompt` (multiline with weight-syntax highlighting), `select`
 (from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
 `pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
 `bbox {image_port, single}` and `points {image_port}` (on `String`: boxes or points in 0..1 drawn over the image
 `image_port` holds), `crop {image_port}` (on the `x` input of a node with `x`, `y`, `width`, `height` Int inputs),
+`variable {}` (on the `String` input `name` of the Variable node: a field with the list of the variables saved in Preferences > Variables and a chip that says whether the name is a secret), `fields {}` (on a `String` of JSON rows `[{"name", "value", "kind"}]`, HTTP request's fields: a summary and a rows editor; the stored text stays that JSON),
 `file {extensions}`, `model {kind, arch?, arch_from?: {input, archs}}` (model picker filtered by kind and arch, with registry
 badges; `arch_from` takes the arch from another input's value, `archs` mapping each value to an arch or detected sub-type:
 LoadTextEncoder's file list follows its `family`), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
-playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
+playback), `folder {}` (on the `String` input `folder` of an output node: the folder it saves into, a path field with the
+folder dialog; empty = the job's outputs folder, which the field shows), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
 `abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
 check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
 checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption

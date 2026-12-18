@@ -1,4 +1,5 @@
-//! Folder hints of ComfyUI-style layouts: the first path components say what a file is meant to be.
+//! Folder hints of ComfyUI-style layouts: the folder names say what a file is meant to be. The kind folder may sit below
+//! other folders (`restore/frame_interpolation/` when the root holds one models folder per family).
 //! The header decides the architecture; the hint decides the kind for formats that are never parsed
 //! (pickles, `.cube`) and for files no rule recognises.
 
@@ -50,7 +51,22 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
             name: None,
         };
     }
-    let (kind, subtype) = match first {
+    // The kind folder, at the root or one level down: a root may hold one models folder per family or tool
+    // (`ltx/vae/`, `restore/frame_interpolation/`). No deeper, so a repo's own `vae/` folder says nothing.
+    let folders: Vec<&str> = std::iter::once(first).chain(parts).collect();
+    let folders = &folders[..folders.len() - 1];
+    (0..folders.len().min(2))
+        .find_map(|i| kind_folder(folders[i], folders.get(i + 1).copied(), relative))
+        .unwrap_or_else(|| FolderHint {
+            kind: Some(first.to_owned()),
+            subtype: None,
+            name: None,
+        })
+}
+
+/// What a kind folder says about the files below it; `None` for a folder of any other name. `next` is the folder inside it.
+fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<FolderHint> {
+    let (kind, subtype) = match folder {
         "checkpoints" => ("checkpoint", None),
         "diffusion_models" | "unet" => ("diffusion_model", None),
         "vae" => ("vae", None),
@@ -81,27 +97,25 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
         "segmenters" => ("segmenter", None),
         "matting" => ("matting", None),
         "captioners" => ("captioner", None),
-        "identity" => ("identity_adapter", None),
+        "identity" | "instantid" => ("identity_adapter", None),
         "annotators" => {
-            return FolderHint {
+            return Some(FolderHint {
                 kind: Some("annotator".into()),
                 subtype: annotator_subtype(relative),
                 name: None,
-            };
+            });
         }
-        "ultralytics" => match parts.next() {
-            Some(sub @ ("bbox" | "segm")) if relative.components().count() > 2 => {
-                ("detector", Some(sub))
-            }
-            _ => ("detector", None),
-        },
-        other => (other, None),
+        "ultralytics" => (
+            "detector",
+            next.filter(|sub| matches!(*sub, "bbox" | "segm")),
+        ),
+        _ => return None,
     };
-    FolderHint {
+    Some(FolderHint {
         kind: Some(kind.to_owned()),
         subtype: subtype.map(str::to_owned),
         name: None,
-    }
+    })
 }
 
 /// Annotator files that are never parsed take their subtype from their name: ONNX pose models
@@ -138,4 +152,48 @@ fn annotator_subtype(relative: &Path) -> Option<String> {
         return None;
     };
     Some(sub.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_folder_counts_at_the_root_and_one_level_down() {
+        let hint = |path: &str| {
+            let h = folder_hint(RootLayout::Comfy, Path::new(path));
+            (h.kind.unwrap_or_default(), h.subtype.unwrap_or_default())
+        };
+        for (path, kind, subtype) in [
+            (
+                "frame_interpolation/rife_v4.25.safetensors",
+                "frame_interp",
+                "",
+            ),
+            (
+                "restore/frame_interpolation/rife_v4.25.safetensors",
+                "frame_interp",
+                "",
+            ),
+            ("comfy/upscale_models/4x.pth", "upscale", ""),
+            ("ultralytics/bbox/face.pt", "detector", "bbox"),
+            ("comfy/ultralytics/segm/person.pt", "detector", "segm"),
+            ("comfy/ultralytics/face.pt", "detector", ""),
+            ("tools/annotators/ControlNetHED.pth", "annotator", "hed"),
+            // the outer kind folder wins, and a repo's own folders further down say nothing
+            ("controlnet/vae/x.safetensors", "controlnet", ""),
+            (
+                "captioner/some.plugin/repo/vae/x.safetensors",
+                "captioner",
+                "",
+            ),
+            // a file or a folder of no known name
+            ("family/frame_interpolation", "family", ""),
+            ("unknown/x.safetensors", "unknown", ""),
+        ] {
+            assert_eq!(hint(path), (kind.to_owned(), subtype.to_owned()), "{path}");
+        }
+        let loose = folder_hint(RootLayout::Comfy, Path::new("vae.safetensors"));
+        assert_eq!(loose.kind, None);
+    }
 }

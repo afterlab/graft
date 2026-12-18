@@ -246,7 +246,8 @@ pub fn resolve(
 pub fn offline_error() -> DownloadError {
     DownloadError {
         kind: ErrorKind::Offline,
-        message: "Graft is set to work offline (Preferences > Network and privacy); nothing was downloaded".into(),
+        message: "Graft is set to work offline (Preferences > Network); nothing was downloaded"
+            .into(),
     }
 }
 

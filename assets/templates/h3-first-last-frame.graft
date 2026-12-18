@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c82",
   "meta": {
     "title": "MiniMax H3 first and last frame to video with sound",
-    "description": "MiniMax H3 FL2VA: a first and a last keyframe (Frame guide nodes at frames 0 and -1; the first is stretched onto the canvas, the last cover-cropped), read by the Qwen3-VL encoder as Picture 1 / Picture 2 and encoded by the video VAE as the anchors of the run; video with stereo 32 kHz sound, 8 steps at CFG 1 (4 with an FL2V turbo LoRA). Remove the second Frame guide for a first-frame-only clip.",
+    "description": "MiniMax H3 FL2VA: a first and a last keyframe (Frame guide nodes at frames 0 and -1; a picture of another shape is cropped to the canvas), read by the Qwen3-VL encoder as Picture 1 / Picture 2 and encoded by the video VAE as the anchors of the run; video with stereo 32 kHz sound, 20 steps at CFG 1 (4 with an FL2V turbo LoRA). Remove the second Frame guide for a first-frame-only clip.",
     "tags": [
       "h3",
       "video",
@@ -198,7 +198,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -213,7 +213,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -430,7 +430,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false
@@ -479,5 +479,113 @@
         "label": "Video"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_first_img": {
+          "pos": [
+            0,
+            725
+          ]
+        },
+        "n_g1": {
+          "pos": [
+            375.0,
+            700
+          ]
+        },
+        "n_last_img": {
+          "pos": [
+            375.0,
+            1025
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            750.0,
+            250
+          ]
+        },
+        "n_te": {
+          "pos": [
+            750.0,
+            600
+          ]
+        },
+        "n_g2": {
+          "pos": [
+            750.0,
+            850
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1125.0,
+            75
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            1125.0,
+            275
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            1125.0,
+            450
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1500.0,
+            125
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1875.0,
+            300
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1875.0,
+            500
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            2250.0,
+            225
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            2250.0,
+            475
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            2625.0,
+            325
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3000.0,
+            200
+          ]
+        }
+      }
+    }
   }
 }

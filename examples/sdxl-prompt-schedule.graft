@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0194a7c2-3b51-7e08-9d2f-6a1c58e3b704",
   "meta": {
-    "title": "SDXL prompt schedule and variation seed",
+    "title": "SDXL text to image with a prompt schedule",
     "description": "SDXL basic with a scheduled prompt: a cozy cabin for the first 40% of the 25 steps, then a stone castle, so the castle takes the cabin's layout; a Variation seed node at strength 0.15 gives a close variation of the fixed seed (strength 0 is the plain seed).",
     "tags": [
       "sdxl",
@@ -167,56 +167,56 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            625
           ],
           "width": 300
         },
         "n_pos": {
           "pos": [
-            375,
-            0
+            400.0,
+            350
           ],
           "width": 325
         },
         "n_neg": {
           "pos": [
-            375,
-            250
+            400.0,
+            650
           ],
           "width": 325
         },
         "n_latent": {
           "pos": [
-            375,
-            500
+            400.0,
+            0
           ],
           "width": 300
         },
         "n_var": {
           "pos": [
-            0,
-            300
+            400.0,
+            925
           ],
           "width": 300
         },
         "n_samp": {
           "pos": [
-            800,
-            100
+            825.0,
+            350
           ],
           "width": 300
         },
         "n_dec": {
           "pos": [
-            1175,
-            100
+            1225.0,
+            500
           ],
           "width": 250
         },
         "n_save": {
           "pos": [
-            1500,
-            25
+            1575.0,
+            450
           ],
           "width": 300
         }

@@ -3,8 +3,8 @@
   "version": 1,
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c85",
   "meta": {
-    "title": "MiniMax H3 continue a clip (last frame as the first keyframe)",
-    "description": "Continuation by FL2VA: the last frame of a clip (Load video clip, Video frames, List index -1) becomes the first keyframe of a new MiniMax H3 clip with sound; the new clip without its first frame is joined after the old one (Concat videos). Run it again on the result for a longer clip. 8 steps at CFG 1 (T2VA / FL2VA transformer file).",
+    "title": "MiniMax H3 continue a clip, from its last frame",
+    "description": "Continuation by FL2VA: the last frame of a clip (Load video clip, Video frames, List index -1) becomes the first keyframe of a new MiniMax H3 clip with sound; the new clip without its first frame is joined after the old one (Concat videos). Run it again on the result for a longer clip. 20 steps at CFG 1 (T2VA / FL2VA transformer file).",
     "tags": [
       "h3",
       "video",
@@ -121,11 +121,6 @@
       "type": "graft.media@1.0/LoadVideoClip",
       "title": "Clip to continue",
       "inputs": {
-        "file": {
-          "value": {
-            "path": "input/clip.mp4"
-          }
-        },
         "start_frame": {
           "value": 0
         },
@@ -211,7 +206,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -226,7 +221,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -477,7 +472,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false
@@ -526,5 +521,137 @@
         "label": "Video"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_prev": {
+          "pos": [
+            0,
+            375
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375.0,
+            625
+          ]
+        },
+        "n_list": {
+          "pos": [
+            750.0,
+            700
+          ]
+        },
+        "n_lastf": {
+          "pos": [
+            1125.0,
+            650
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1500.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1500.0,
+            250
+          ]
+        },
+        "n_g1": {
+          "pos": [
+            1500.0,
+            600
+          ]
+        },
+        "n_te": {
+          "pos": [
+            1500.0,
+            925
+          ]
+        },
+        "n_model": {
+          "pos": [
+            1875.0,
+            100
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            1875.0,
+            300
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            1875.0,
+            475
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            2250.0,
+            150
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625.0,
+            325
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            2625.0,
+            525
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            3000.0,
+            250
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            3000.0,
+            500
+          ]
+        },
+        "n_new": {
+          "pos": [
+            3375.0,
+            300
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            3375.0,
+            525
+          ]
+        },
+        "n_trim": {
+          "pos": [
+            3750.0,
+            350
+          ]
+        },
+        "n_join": {
+          "pos": [
+            4125.0,
+            325
+          ]
+        },
+        "n_save": {
+          "pos": [
+            4500.0,
+            275
+          ]
+        }
+      }
+    }
   }
 }

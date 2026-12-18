@@ -48,8 +48,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen*2.5*vl*7b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
           }
         },
         "storage": {
@@ -69,8 +70,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*byt5*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
           }
         },
         "device": {
@@ -108,7 +110,7 @@
           "from": "n_glyph:glyph"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\"."
+          "value": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height."
         }
       }
     },
@@ -232,7 +234,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A red fox trots through fresh snow in a pine forest at dawn, the camera tracking beside it at shoulder height, soft golden light through the trees, breath visible in the cold air. A wooden trail sign in the background reads \"WINTER TRAIL\".",
+        "default": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height.",
         "widget": {
           "prompt": {}
         }
@@ -435,68 +437,68 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
-            0
+            375.0,
+            375
           ]
         },
         "n_te": {
           "pos": [
-            350,
-            0
+            0,
+            600
           ]
         },
         "n_glyph": {
           "pos": [
-            700,
-            0
+            0,
+            100
           ]
         },
         "n_vae": {
           "pos": [
-            1050,
-            0
+            750.0,
+            175
           ]
         },
         "n_pos": {
           "pos": [
-            0,
-            280
+            375.0,
+            0
           ]
         },
         "n_neg": {
           "pos": [
-            350,
-            280
+            375.0,
+            1075
           ]
         },
         "n_empty": {
           "pos": [
-            700,
-            280
+            375.0,
+            750
           ]
         },
         "n_seed": {
           "pos": [
-            1050,
-            280
+            375.0,
+            575
           ]
         },
         "n_sample": {
           "pos": [
-            0,
-            560
+            750.0,
+            425
           ]
         },
         "n_decode": {
           "pos": [
-            350,
-            560
+            1125.0,
+            325
           ]
         },
         "n_save": {
           "pos": [
-            700,
-            560
+            1500.0,
+            250
           ]
         }
       }

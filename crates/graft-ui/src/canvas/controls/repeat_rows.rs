@@ -15,8 +15,11 @@ use std::rc::Rc;
 use super::{Key, RowAct, RowCtx};
 
 type Commit = Rc<dyn Fn(Vec<Row>, &mut Window, &mut App)>;
-use crate::canvas::model::{Value, WidgetKind, format_step};
+use super::number::{self, Look, Spot};
+use crate::canvas::geometry;
+use crate::canvas::model::{Value, WidgetKind};
 use crate::icons::{Icon, icon_rem};
+use crate::numeric::{self, Range};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
 
 /// What a cell edits.
@@ -198,7 +201,7 @@ pub fn height(text: &str, list: bool, cols: &[Col]) -> f32 {
 }
 
 /// The column labels, laid out like a row so each sits over its cells.
-fn header(cols: &[Col]) -> Div {
+fn header(cols: &[Col], rows: &[Row], span: f32) -> Div {
     let caption = |text: SharedString| {
         div()
             .type_role_rem(TypeRole::UiSmall)
@@ -221,7 +224,7 @@ fn header(cols: &[Col]) -> Div {
             ),
             Cell::Number { .. } => line.child(
                 caption(col.label.clone())
-                    .w(rem_size(Size::NodeSliderValue))
+                    .w(theme::rem_of(number_width(col, rows, span)))
                     .flex_none()
                     .flex()
                     .justify_center(),
@@ -230,6 +233,35 @@ fn header(cols: &[Col]) -> Div {
     }
     line.child(div().w(rem_size(Size::NodeStepButton)).flex_none())
         .child(div().w(rem_size(Size::NodeStepButton)).flex_none())
+}
+
+/// The width of a number column: room for the ends of its range and for every row's value, so none is cut.
+fn number_width(col: &Col, rows: &[Row], span: f32) -> f32 {
+    let Cell::Number { min, max, step, default } = col.cell else { return 0.0 };
+    let values = rows.iter().map(|r| numeric::shown(number_of(r.get(col.name.as_ref()), default), step));
+    let chars = values.chain([numeric::fixed(min, step), numeric::fixed(max, step)]).map(|t| t.chars().count()).max().unwrap_or(0);
+    let room = numeric::text_width(chars) + 2.0 * tk::space(Space::Xs);
+    room.max(tk::size(Size::NodeSliderValue)).min(span / 3.0)
+}
+
+/// The number in a cell, for its field: the value it holds now, what it may be and what it is called. `None` when
+/// the row or the column is gone.
+pub(crate) fn number_at(text: &str, kind: &WidgetKind, (row, col): (u16, u16)) -> Option<(f64, Range, SharedString)> {
+    let WidgetKind::Rows { columns, list, .. } = kind else { return None };
+    let col = columns.get(col as usize)?;
+    let Cell::Number { min, max, step, default } = col.cell else { return None };
+    let rows = decode(text, *list, columns);
+    let value = number_of(rows.get(row as usize)?.get(col.name.as_ref()), default);
+    Some((value, Range { min: min.min(max), max: max.max(min), step }, col.label.clone()))
+}
+
+/// The rows' text with the number of one cell replaced.
+pub(crate) fn with_number(text: &str, kind: &WidgetKind, (row, col): (u16, u16), v: f64) -> Option<String> {
+    let WidgetKind::Rows { columns, list, .. } = kind else { return None };
+    let mut rows = decode(text, *list, columns);
+    let name = columns.get(col as usize)?.name.to_string();
+    rows.get_mut(row as usize)?.insert(name, Json::from(v));
+    Some(encode(&rows, *list, columns))
 }
 
 /// A scrub in progress: which number cell, where the press was, and the value it shows now.
@@ -245,6 +277,8 @@ struct Scrub {
 
 thread_local! {
     static SCRUB: RefCell<Option<Scrub>> = const { RefCell::new(None) };
+    /// The last press on a number moved it (its release is no click).
+    static SCRUBBED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn cell_id(part: &'static str, key: Key, row: usize, col: usize) -> ElementId {
@@ -265,21 +299,10 @@ fn number_of(v: Option<&Json>, default: f64) -> f64 {
 
 fn snap(v: f64, min: f64, max: f64, step: f64) -> f64 {
     let (lo, hi) = (min.min(max), max.max(min));
-    let v = if step > 0.0 {
-        (v / step).round() * step
-    } else {
-        v
-    };
-    // Rounded to the step's decimals, so 0.1 + 0.2 is stored as 0.3.
-    let digits = format_step(step, step)
-        .split('.')
-        .nth(1)
-        .map_or(0, str::len) as i32;
-    let scale = 10f64.powi(digits);
-    ((v * scale).round() / scale).clamp(lo, hi)
+    numeric::snap(v, step).clamp(lo, hi)
 }
 
-pub fn control(row: &RowCtx) -> AnyElement {
+pub fn control(row: &RowCtx, window: &Window, cx: &mut App) -> AnyElement {
     let WidgetKind::Rows { columns, list, .. } = row.kind else {
         return div().into_any_element();
     };
@@ -301,11 +324,13 @@ pub fn control(row: &RowCtx) -> AnyElement {
             )
         })
     };
+    let span = row.width - 2.0 * geometry::row_inset();
     let live = SCRUB.with(|s| s.borrow().clone()).filter(|s| s.key == key);
     let lines = rows
         .iter()
         .enumerate()
-        .map(|(i, r)| row_line(row, columns, &rows, i, r, live.as_ref(), &commit));
+        .map(|(i, r)| row_line(row, columns, &rows, i, r, live.as_ref(), span, &commit, window, cx))
+        .collect::<Vec<_>>();
     let what = model_column(columns).map_or_else(|| "row".to_owned(), |c| c.label.to_string());
     let add = {
         let (rows, columns, commit, act, list) = (
@@ -372,6 +397,9 @@ pub fn control(row: &RowCtx) -> AnyElement {
                         let next = snap(sc.start + steps * step, min, max, step);
                         let changed = next != sc.live;
                         sc.live = next;
+                        if changed {
+                            SCRUBBED.with(|s| s.set(true));
+                        }
                         changed
                     });
                     if moved {
@@ -402,7 +430,7 @@ pub fn control(row: &RowCtx) -> AnyElement {
         .absolute()
         .size_full()
     };
-    let head = has_header(rows.len(), columns).then(|| header(columns));
+    let head = has_header(rows.len(), columns).then(|| header(columns, &rows, span));
     div()
         .relative()
         .w_full()
@@ -451,7 +479,10 @@ fn row_line(
     i: usize,
     r: &Row,
     live: Option<&Scrub>,
+    span: f32,
     commit: &Commit,
+    window: &Window,
+    cx: &mut App,
 ) -> AnyElement {
     let key = row.key;
     let mut line = div()
@@ -555,31 +586,37 @@ fn row_line(
                 let shown = live
                     .filter(|s| s.row == i && s.col == c)
                     .map_or(stored, |s| s.live);
-                let step = *step;
-                let _ = (min, max);
-                let label = col.label.clone();
+                let spot = Spot { key, cell: Some((i as u16, c as u16)) };
+                let text: SharedString = numeric::shown(shown, *step).into();
+                let range = Range { min: min.min(*max), max: max.max(*min), step: *step };
+                let what = format!("{}: drag sideways, or click to type a number", col.label);
+                let tip = number::tip(&what, shown, &text, range);
+                let width = number_width(col, rows, span);
+                let look = Look {
+                    width,
+                    most: span,
+                    align: TextAlign::Center,
+                    text,
+                    label: col.label.clone(),
+                };
+                let cell = number::place(spot, look, row.actions, window, cx);
+                if row.actions.numbers.is_open(spot) {
+                    line = line.child(cell);
+                    continue;
+                }
+                let act = row.actions.act.clone();
                 line.child(
-                    div()
-                        .id(cell_id("rows-num", key, i, c))
-                        .w(rem_size(Size::NodeSliderValue))
-                        .h(rem_size(Size::NodeControl))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
+                    cell.id(cell_id("rows-num", key, i, c))
                         .rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS))
                         .bg(theme::color(ColorRole::Field))
                         .cursor(CursorStyle::ResizeLeftRight)
-                        .type_role_rem(TypeRole::Value)
-                        .child(SharedString::from(format_step(shown, step)))
                         .tooltip(move |window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(format!(
-                                "{label} strength: drag sideways to change"
-                            ))
-                            .build(window, cx)
+                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
                         })
                         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+                            window.prevent_default();
                             cx.stop_propagation();
+                            SCRUBBED.with(|s| s.set(false));
                             SCRUB.with(|s| {
                                 *s.borrow_mut() = Some(Scrub {
                                     key,
@@ -591,6 +628,13 @@ fn row_line(
                                 })
                             });
                             window.refresh();
+                        })
+                        .on_click(move |_, window, cx| {
+                            if SCRUBBED.with(|s| s.replace(false)) {
+                                return;
+                            }
+                            SCRUB.with(|s| s.borrow_mut().take());
+                            act(RowAct::EditNumber(spot), window, cx);
                         }),
                 )
             }

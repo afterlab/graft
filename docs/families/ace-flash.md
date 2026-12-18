@@ -50,3 +50,10 @@ official PyTorch backend on CPU: language-model logits at loop depths 1 to 3, sa
 sampler, the decoder, the timeline, and the quantised layouts against compressed-tensors).
 
 Watermark: none upstream, none added.
+
+## Checked with the real files
+
+A 60 s song with a plan (120 BPM, A minor, 4/4) and a score runs in 48 s (peak 12.1 GB on the card), offline. Streaming works: audio chunks of
+20.48 s, 20.48 s and 18.5 s reach the preview as each window finishes, the first 25.9 s after the start, and there is no step at 10.24, 20.48, 30.72,
+40.96 or 51.2 s. Check Score reports "ok: keyscale A minor, timesignature 4, bpm 120". A re-render with another seed takes 4.7 s and keeps length and tempo.
+The fla kernels were not installed, so the gated linear attention ran in its PyTorch form. The quantised language-model folders were not run.

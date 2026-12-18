@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000215",
   "meta": {
-    "title": "Qwen-Image 2.1 edit",
+    "title": "Qwen-Image 2.1 edit a picture",
     "description": "Edit a picture from an instruction with Qwen-Image 2.1 (Turbo schedule): the picture is sized to about 1024x1024 at its own aspect ratio and read both by the Qwen3-VL-8B text encoder and, as latent tokens, by the transformer; the result has the picture's size. Wire more pictures into image2 to image6 of the encode node to combine references.",
     "tags": [
       "qwen-image-2.1",
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "qwen_image21"
           }
@@ -306,7 +306,7 @@
         "n_seed": {
           "pos": [
             350,
-            500
+            625
           ]
         },
         "n_base": {

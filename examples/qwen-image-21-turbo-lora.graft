@@ -3,7 +3,7 @@
   "version": 1,
   "id": "8a1d4c3e-6f2b-4d7a-b915-3e0f7c2a9d64",
   "meta": {
-    "title": "Qwen-Image 2.1 base with a Turbo LoRA",
+    "title": "Qwen-Image 2.1 text to image with a Turbo LoRA",
     "description": "The base Qwen-Image 2.1 transformer with a step-distillation (Turbo) LoRA at strength 1, sampled on the Turbo schedule (variant turbo: 8 saved sigmas, no guidance) at 1024x1024, fixed seed 42. Pick the base file in the model loader and the LoRA file in Load LoRA.",
     "tags": [
       "qwen-image-2.1",
@@ -99,7 +99,7 @@
         },
         "lora": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "lora",
             "arch": "qwen_image21"
           }
@@ -190,6 +190,72 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            850
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375.0,
+            275
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            375.0,
+            800
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            25
+          ]
+        },
+        "n_base": {
+          "pos": [
+            750.0,
+            275
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1125.0,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500.0,
+            150
+          ]
         }
       }
     }

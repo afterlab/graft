@@ -21,6 +21,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.components import onnx
 from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.animate import family as AF
 from graft_core.families.wan.animate import loaders
@@ -32,6 +33,7 @@ from graft_core.loading.state_dict import WeightsFormatError
 
 OVERLAPS = [1, 5]
 DEVICES = ["auto", "gpu", "cpu"]
+NEARLY = 0.05  # share of a side `letterbox` crops rather than adding bars
 
 
 @g.node(
@@ -80,10 +82,17 @@ def load_wan_animate(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
 
 
 def letterbox(frames: torch.Tensor, width: int, height: int, fill: float = 0.0) -> torch.Tensor:
-    """`[F, H, W, C]` scaled to fit width x height and centred on `fill` (the release's padding_resize)."""
+    """`[F, H, W, C]` scaled to fit width x height and centred on `fill` (the release's padding_resize). A shape that nearly
+    fits (16:9 at 832x480) is scaled to cover it and cropped instead: the bars would be a few lines in every frame."""
     f, h, w, c = frames.shape
     if (h, w) == (height, width):
         return frames
+    ratio = (h / w) / (height / width)
+    if 1 - min(ratio, 1 / ratio) <= NEARLY:
+        nh, nw = max(height, round(width / w * h)), max(width, round(height / h * w))
+        top, left = (nh - height) // 2, (nw - width) // 2
+        x = F.interpolate(frames.permute(0, 3, 1, 2).float(), size=(nh, nw), mode="bilinear", align_corners=False, antialias=True)
+        return x[:, :, top:top + height, left:left + width].permute(0, 2, 3, 1).clamp(0, 1)
     if h / w > height / width:
         nh, nw = height, int(height / h * w)
     else:
@@ -124,9 +133,9 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
     title="Wan animate to video",
     category="conditioning/video",
     keywords=["WanAnimateToVideo", "animate", "character animation", "character replacement", "motion transfer", "pose", "wan"],
-    description="Wan 2.2 Animate conditioning for one segment of length frames at 30 fps: the reference character (letterboxed to "
+    description="Wan 2.2 Animate conditioning for one segment of length frames: the reference character (fitted to "
                 "the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan "
-                "animate preprocess makes both from a driving clip). Replace mode: with a background video and a person mask "
+                "animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask "
                 "the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer "
                 "clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
     type_params={"A": g.arch()},
@@ -224,7 +233,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
     def add(cond: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
         return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extra}) for e in cond.entries])
 
-    latent = g.LatentValue(samples=torch.zeros(1, 16, latents + 1, lh, lw), arch=vae.arch, fps=AF.FPS)
+    latent = g.LatentValue(samples=torch.zeros(1, 16, latents + 1, lh, lw), arch=vae.arch, fps=float(pose_video.fps or AF.FPS))
     return {"positive": add(positive, pos), "negative": add(negative, neg), "latent": latent, "segments": segments}
 
 
@@ -259,7 +268,7 @@ def wan_animate_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentVa
     info = next(((e.extras or {}).get(k) for e in positive.entries for k in (KEY, KEY2) if k in (e.extras or {})), None)
     if info is None:
         raise g.UserError("positive is not from Wan animate to video or Wan animate-2 to video")
-    fps = AF.FPS2 if any(KEY2 in (e.extras or {}) for e in positive.entries) else AF.FPS
+    fps = float(latent.fps or (AF.FPS2 if any(KEY2 in (e.extras or {}) for e in positive.entries) else AF.FPS))
     samples = latent.samples.float()
     if samples.ndim != 5 or samples.shape[0] != 1 or samples.shape[2] < 2:
         raise g.UserError(f"Wan animate decode takes one Animate latent [1, 16, 1 + T, h, w], got {tuple(samples.shape)}")
@@ -271,10 +280,19 @@ def wan_animate_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentVa
     return {"video": _clip(frames, fps, audio)}
 
 
-def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, extra: str = "") -> Any:
+def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, extra: str = "", **kw: Any) -> Any:
     path = Path(ctx.resolve_model(ref))
     key = hashlib.sha256("\0".join(("graft_core.wan_animate", tag, file_identity(ref, path), extra)).encode()).hexdigest()
-    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch="annotator")
+    return ctx.models.get(key, load=lambda: build(path), label=ref.name or path.name, arch="annotator", **kw)
+
+
+def _graph(ctx: g.Context, ref: g.ModelFileRef, tag: str, provider: str) -> Any:
+    """The entry of an ONNX graph, with its size: the manager takes it off the card when the video model needs the room."""
+    try:
+        size = onnx.nbytes(Path(ctx.resolve_model(ref)))
+    except ValueError as err:
+        raise g.UserError(str(err)) from err
+    return _entry(ctx, ref, tag, lambda p: onnx.OnnxModel(p, provider), provider, bytes_hint=size, offload=onnx.WHOLE)
 
 
 def _resample(frames: torch.Tensor, fps: float, target: float) -> torch.Tensor:
@@ -291,6 +309,11 @@ def _u8(frames: torch.Tensor) -> np.ndarray:
     return (frames.clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
 
 
+def driving_rate(own: float, fps: float) -> float:
+    """The rate a driving clip is used at: `fps` at most. A slower clip raised to it would only repeat frames and stutter."""
+    return min(own, fps) if fps > 0 else own
+
+
 def _video(frames: np.ndarray | torch.Tensor, fps: float) -> g.VideoValue:
     from graft_core.video.nodes import _clip
 
@@ -304,7 +327,7 @@ def _video(frames: np.ndarray | torch.Tensor, fps: float) -> g.VideoValue:
     title="Wan animate preprocess",
     category="conditioning/video",
     keywords=["animate", "pose", "face", "vitpose", "yolo", "sam2", "character replacement", "mocap", "motion capture", "wan"],
-    description="The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at fps, the person found "
+    description="The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at no more than fps, the person found "
                 "with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the "
                 "pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint "
                 "also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the "
@@ -316,7 +339,7 @@ def _video(frames: np.ndarray | torch.Tensor, fps: float) -> g.VideoValue:
            description="ViTPose-H whole-body (end2end.onnx, its tensor files beside it)."),
         In("sam", "ModelFile<sam>", label="SAM2", optional=True, widget=g.w.model("sam"),
            description="Replacement mode: a SAM2 checkpoint (the release uses sam2_hiera_large.pt)."),
-        In("fps", "Float", default=AF.FPS, min=0.0, max=240.0, description="Frame rate the clip is resampled to (0 keeps it); the model runs at 30."),
+        In("fps", "Float", default=AF.FPS, min=0.0, max=240.0, description="The clip is brought down to this frame rate (a slower clip, or 0, keeps its own); the model was trained at 30."),
         In("mask_grow", "Int", default=3, min=0, max=20, advanced=True, description="Replacement mode: 7 x 7 dilations of the mask."),
         In("mask_grid", "Int", default=1, min=1, max=64, advanced=True,
            description="Replacement mode: the mask's box is split into this many columns and rows; each touched cell is filled."),
@@ -333,17 +356,17 @@ def wan_animate_preprocess(ctx: g.Context, *, video: g.VideoValue, detector: g.M
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}")
     try:
-        provider = P.provider_for(device)
+        provider = onnx.provider_for(device)
     except ValueError as err:
         raise g.UserError(str(err)) from err
-    frames = _resample(_frames(video), float(video.fps or fps or AF.FPS), float(fps))
-    rate = float(fps) if fps > 0 else float(video.fps)
+    own = float(video.fps or fps or AF.FPS)
+    rate = driving_rate(own, float(fps))
+    frames = _resample(_frames(video), own, rate)
     rgb = _u8(frames)
     n, h, w = rgb.shape[:3]
-    det = _entry(ctx, detector, "yolo", lambda p: P.onnx_session(p, provider), provider)
-    pos = _entry(ctx, pose_model, "vitpose", lambda p: P.onnx_session(p, provider), provider)
+    det, pos = _graph(ctx, detector, "yolo", provider), _graph(ctx, pose_model, "vitpose", provider)
     kps = []
-    with ctx.models.use(det, pos, device=None):
+    with ctx.models.use(det, pos, device=onnx.use_device(provider)):
         for i, frame in enumerate(rgb):
             ctx.check_cancelled()
             ctx.progress(i, n, "pose")

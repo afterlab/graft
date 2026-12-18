@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b01",
   "meta": {
-    "title": "Scale image: letterbox to an exact size",
+    "title": "Scale a picture to an exact size with bars",
     "description": "Fits a picture inside 1024x1024 with the aspect ratio kept, pads it with its edge pixels to the exact size (a multiple of 16) and saves the padded picture; the padding mask and the picture's box come out as numbers.",
     "tags": [
       "image",
@@ -86,6 +86,42 @@
         },
         "format": {
           "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            350
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_info": {
+          "pos": [
+            750.0,
+            125
+          ]
+        },
+        "n_pad": {
+          "pos": [
+            750.0,
+            375
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750.0,
+            575
+          ]
         }
       }
     }

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a70",
   "meta": {
-    "title": "Stems: vocals and instrumental",
+    "title": "Stem separation into vocals and instrumental",
     "description": "Split a song into its vocals and the instrumental with a RoFormer checkpoint (Mel-Band or BS), and save both. Point the first node at your own audio file.",
     "tags": [
       "audio",
@@ -130,7 +130,7 @@
         "n_inst": {
           "pos": [
             1125,
-            300
+            375
           ]
         }
       }

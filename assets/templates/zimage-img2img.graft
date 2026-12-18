@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c23",
   "meta": {
-    "title": "Z-Image image to image",
+    "title": "Z-Image Turbo image to image",
     "description": "Encode a picture with the FLUX.1 autoencoder, scale it to about one megapixel, and resample it with Z-Image Turbo at denoise 0.6 under a prompt (9 steps, CFG 0).",
     "tags": [
       "zimage",
@@ -230,7 +230,7 @@
         "n_seed": {
           "pos": [
             350,
-            875
+            1550
           ]
         },
         "n_load": {

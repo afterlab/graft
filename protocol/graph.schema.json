@@ -917,7 +917,17 @@
       "type": "object",
       "properties": {
         "from": {
-          "type": "string"
+          "description": "What feeds it inside the subgraph; absent while nothing is wired to it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
           "type": "string"
@@ -928,8 +938,7 @@
       },
       "required": [
         "name",
-        "type",
-        "from"
+        "type"
       ]
     },
     "Viewport": {
@@ -1404,6 +1413,45 @@
           "additionalProperties": false,
           "required": [
             "structured_caption"
+          ]
+        },
+        {
+          "description": "On a `String` port of an output node: the folder it saves into, a path field with a button that opens\nthe folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes\nthe folder and hands it to the node as `output_dir`.",
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "type": "object",
+          "properties": {
+            "variable": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "variable"
+          ]
+        },
+        {
+          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "fields"
           ]
         },
         {

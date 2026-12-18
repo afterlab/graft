@@ -20,6 +20,8 @@ pub struct InterfaceView {
     pub expose_out: Vec<(String, String)>,
     /// The recipe slug and whether it is published.
     pub recipe: Option<(String, bool)>,
+    /// The open subgraph's title: the dialog is about the whole workflow and says where that one's sockets are.
+    pub inside: Option<String>,
 }
 
 fn slug(title: &str) -> String {
@@ -55,6 +57,7 @@ impl CanvasView {
         let outputs = doc.interface.outputs.iter().map(|o| (o.name.to_string(), crate::display::port(o.name.as_str(), o.label.as_deref()), on(o.from.node.as_str(), o.from.port.as_str()))).collect();
         let mut view = InterfaceView {
             title: if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() },
+            inside: (!self.editor.scope().is_root()).then(|| self.editor.scope_title(self.editor.scope())),
             recipe: doc.meta.recipe.as_ref().map(|r| (r.slug.clone(), r.publish)),
             ..InterfaceView::default()
         };

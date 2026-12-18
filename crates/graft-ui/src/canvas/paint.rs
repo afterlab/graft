@@ -21,10 +21,13 @@ pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole,
     text_fit(window, cx, s, role, size, origin, ink, right, None)
 }
 
+/// A painted line is one line (shaping refuses a line break): a text of several lines shows them joined.
+pub fn one_line(s: &SharedString) -> SharedString {
+    if s.contains(['\n', '\r']) { s.replace(['\r', '\n'], " ").into() } else { s.clone() }
+}
+
 fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, ink: Hsla) -> ShapedLine {
-    // A painted line is one line: a multi-line value (a text field's presets) shows its lines joined.
-    let s: SharedString = if s.contains(['\n', '\r']) { s.replace(['\r', '\n'], " ").into() } else { s.clone() };
-    let s = &s;
+    let s = &one_line(s);
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
@@ -210,20 +213,19 @@ pub fn fills(node: &CanvasNode) -> (Hsla, Hsla) {
     (theme::hsla(title), theme::hsla(body))
 }
 
-/// The border of a card: brighter while hovered. Issues never colour it while editing (the hover card
-/// explains them; a refused Run names the node in the status line).
-pub fn border_ink(hovered: bool) -> Hsla {
-    theme::hsla(if hovered { tk::canvas::NODE_BORDER_HOVER } else { tk::canvas::NODE_BORDER_INK })
+/// The border of a sticky note: a card's at rest.
+pub fn border_ink() -> Hsla {
+    theme::hsla(tk::canvas::NODE_BORDER_INK)
 }
 
-/// The width of a card's or frame's border on screen: `NODE_BORDER` at the zoom, never under a hairline.
+/// The width of a frame's border on screen: `NODE_BORDER` at the zoom, never under a hairline.
 pub fn border_width(zoom: f32) -> Pixels {
     px((tk::canvas::NODE_BORDER * zoom).max(tk::size(Size::Hairline)))
 }
 
-/// The card body and title band (every painted level of detail starts with this), then the border over
-/// both. A collapsed node is all title band.
-pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Option<Hsla>, node: &CanvasNode) {
+/// The card body and title band (every painted level of detail starts with this; its border comes last,
+/// `borders`). A collapsed node is all title band.
+pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, node: &CanvasNode) {
     let radius = scaled(tk::canvas::NODE_RADIUS, zoom);
     let (title, body) = fills(node);
     window.paint_quad(rounded(r, radius, body, None));
@@ -232,13 +234,10 @@ pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Op
     let band = Bounds::new(r.origin, size(r.size.width, band_h.min(r.size.height)));
     let corners = Corners { top_left: radius, top_right: radius, bottom_left: low, bottom_right: low };
     window.paint_quad(quad(band, corners, title, Edges::default(), transparent_black(), BorderStyle::Solid));
-    if let Some(ink) = border {
-        window.paint_quad(quad(r, Corners::all(radius), transparent_black(), Edges::all(border_width(zoom)), ink, BorderStyle::Solid));
-    }
 }
 
 pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
-    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, None, node);
+    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, node);
 }
 
 /// A node's drop shadow (an elevation token, stronger when selected), scaled with the zoom.
@@ -276,20 +275,6 @@ pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Vie
     window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
 }
 
-/// The slim Error accent along the top of a node that failed in the last run (its message is in the
-/// hover card).
-pub fn fail_accent(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
-    if !node.failed() {
-        return;
-    }
-    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    let radius = scaled(tk::canvas::NODE_RADIUS, vp.zoom);
-    let h = scaled(tk::activity::FAIL_ACCENT, vp.zoom).max(px(tk::activity::FAIL_ACCENT / 2.0));
-    let strip = Bounds::new(r.origin, size(r.size.width, h));
-    let corners = Corners { top_left: radius, top_right: radius, bottom_left: Pixels::ZERO, bottom_right: Pixels::ZERO };
-    window.paint_quad(quad(strip, corners, theme::color(ColorRole::Error), Edges::default(), transparent_black(), BorderStyle::Solid));
-}
-
 /// The sockets of one node: shape and colour from the socket palette, centred on the card edge with a
 /// thin ring of the card fill so they read against the border, faded when optional and unconnected or
 /// when a dragged wire cannot connect to them (`dim`), enlarged with a soft halo when hovered or
@@ -302,6 +287,10 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
     let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::has_socket(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
     for (side, i, port, connected) in outputs.chain(inputs) {
         let here = Socket { node: ix, side, index: i as u16 };
+        // The "+" row shows its socket only while a wire is over it.
+        if port.adds().is_some() && hovered != Some(here) {
+            continue;
+        }
         let token = if hovered == Some(here) { Size::NodeSocketDotHover } else { Size::NodeSocketDot };
         let mut ink = tk::socket(port.role);
         if port.optional && !connected {

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a05-9c21-6b0f1a2d3c54",
   "meta": {
-    "title": "Anima with ControlNet-LLLite (depth)",
+    "title": "Anima depth ControlNet",
     "description": "Anima at 1024x1024 following a Depth Anything 3 depth map of the input picture through an Anima ControlNet-LLLite depth patch (strength 1, the map read in pixels): 30 er_sde steps, CFG 4.5, fixed seed. The depth map is saved next to the picture.",
     "tags": [
       "anima",
@@ -158,8 +158,9 @@
         },
         "model": {
           "value": {
-            "name": "*da3*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
           }
         },
         "resolution": {
@@ -326,98 +327,98 @@
       "nodes": {
         "n_model": {
           "pos": [
-            0,
+            1125.0,
             0
           ]
         },
         "n_te": {
           "pos": [
             0,
-            225
+            725
           ]
         },
         "n_vaefile": {
           "pos": [
             0,
-            450
+            75
           ]
         },
         "n_pos": {
           "pos": [
-            400,
-            0
+            375.0,
+            575
           ]
         },
         "n_neg": {
           "pos": [
-            400,
-            275
+            375.0,
+            850
           ]
         },
         "n_vae": {
           "pos": [
-            400,
-            525
+            375.0,
+            125
           ]
         },
         "n_latent": {
           "pos": [
-            775,
-            0
+            1125.0,
+            200
           ]
         },
         "n_seed": {
           "pos": [
-            775,
-            350
+            1125.0,
+            550
           ]
         },
         "n_base": {
           "pos": [
-            1150,
-            0
+            1500.0,
+            175
           ]
         },
         "n_decode": {
           "pos": [
-            1525,
-            0
+            1875.0,
+            300
           ]
         },
         "n_save": {
           "pos": [
-            1900,
-            0
+            2250.0,
+            250
           ]
         },
         "n_image": {
           "pos": [
             0,
-            700
+            1475
           ]
         },
         "n_fit": {
           "pos": [
-            350,
-            775
+            375.0,
+            1125
           ]
         },
         "n_map": {
           "pos": [
-            700,
-            800
+            750.0,
+            1000
           ]
         },
         "n_control": {
           "pos": [
-            1050,
-            700
+            1125.0,
+            725
           ]
         },
         "n_save_map": {
           "pos": [
-            1050,
-            1150
+            1125.0,
+            1200
           ]
         }
       }

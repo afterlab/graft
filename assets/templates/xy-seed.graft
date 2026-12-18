@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-6c7000000001",
   "meta": {
-    "title": "XY grid: seed",
+    "title": "SDXL grid of seeds",
     "description": "One image per seed (x) and CFG scale (y) in a labelled grid. Edit the comma-separated values to change the sweep; the grid is saved as one image.",
     "tags": [
       "xy grid",
@@ -204,5 +204,47 @@
         "label": "Grid"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            350
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            625
+          ]
+        },
+        "n_xy": {
+          "pos": [
+            750.0,
+            250
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            300
+          ]
+        }
+      }
+    }
   }
 }

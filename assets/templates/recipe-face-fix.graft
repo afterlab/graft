@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000104",
   "meta": {
-    "title": "Face fix",
+    "title": "SDXL fix the faces of a picture",
     "description": "Find every face with a face detector, re-sample each one in a close-up crop at strength 0.4 and paste it back with a soft edge. An image without faces comes back unchanged.",
     "tags": [
       "recipe",
@@ -488,13 +488,13 @@
         "n_pos": {
           "pos": [
             400,
-            300
+            375
           ]
         },
         "n_neg": {
           "pos": [
             400,
-            550
+            625
           ]
         },
         "n_detect": {

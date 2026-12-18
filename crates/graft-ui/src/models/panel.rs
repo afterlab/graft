@@ -1,18 +1,27 @@
-//! The Models panel: state, reloading from the registry, filters and the engine calls (rescan).
+//! The Models panel: state, reloading from the registry, the search, the lines of the list and the engine
+//! calls (rescan).
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use graft_core::EngineEvent;
-use graft_registry::{ModelQuery, ModelRegistry};
+use graft_registry::{ModelEntry, ModelQuery, ModelRegistry};
 use graft_tokens as tk;
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
+use super::info::InfoPane;
 use super::loader::LoaderRequest;
+use super::manage::{StoragePage, scan, trash::Trash};
+use super::picker::PickedModel;
 use super::view::Row;
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::panels::PanelKind;
 use crate::rt;
+use crate::theme;
 
 /// What the panel asks the rest of the app to do.
 #[derive(Clone, Debug)]
@@ -23,12 +32,16 @@ pub enum ModelsEvent {
     Picked(graft_registry::ModelEntry),
     /// "Download" on a model a plugin declares (plugin name, model id).
     Download { plugin: String, model: String },
-    /// The dialog or popover asks to be closed (Escape, the close button, a pick).
+    /// Picker mode: "Model Info" on a file shows it in the Models panel.
+    Info(PathBuf),
+    /// "Unload" on a loaded model (worker environment, key, name).
+    Unload(String, String, String),
+    /// Escape: the popover closes, and the panel gives the keyboard back to the canvas.
     Closed,
 }
 
-/// How the panel is used: the full browser (dock or dialog) or the compact picker popover that
-/// loader nodes open for one model kind.
+/// How the panel is used: the panel of the right sidebar, or the compact picker popover that loader nodes
+/// open for one model kind.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mode {
     Browser,
@@ -41,11 +54,66 @@ pub enum Mode {
     },
 }
 
+/// What the Models panel shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    /// Every group of models in one list.
+    #[default]
+    List,
+    /// The selected model.
+    Details,
+    /// Disk use, duplicates and model folders.
+    Storage,
+}
+
+/// The groups of the list, in order. One with nothing in it is not shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Group {
+    Needed,
+    Downloads,
+    Loaded,
+    Installed,
+    Available,
+}
+
+impl Group {
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Needed => "Needed by this workflow",
+            Group::Downloads => "Downloads",
+            Group::Loaded => "Loaded now",
+            Group::Installed => "Installed",
+            Group::Available => "Available to download",
+        }
+    }
+}
+
+/// What a heading folds.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Fold {
+    Group(Group),
+    Kind(String),
+}
+
+/// One line of the list: a heading, an installed model, or all of a short group.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+    Heading {
+        fold: Fold,
+        count: usize,
+        open: bool,
+    },
+    Body(Group),
+    /// Index into the rows.
+    Model(usize),
+    /// Nothing is installed: where models go.
+    Empty,
+    NoMatch,
+}
+
 pub struct ModelsPanel {
     pub(super) focus: FocusHandle,
     pub(super) mode: Mode,
-    /// Take keyboard focus on the next render (the dialog opened; its element is not built yet).
-    pub(super) focus_pending: bool,
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) registry: Option<Arc<ModelRegistry>>,
     pub(super) rows: Vec<Row>,
@@ -59,6 +127,15 @@ pub struct ModelsPanel {
     pub(super) query: String,
     pub(super) search: Option<Entity<InputState>>,
     pub(super) selected: Option<PathBuf>,
+    pub(super) page: Page,
+    /// The headings that were pressed: the groups start open, the kinds of installed models folded.
+    pub(super) pressed: HashSet<Fold>,
+    /// What the list showed last, with its scroll state.
+    pub(super) lines: Vec<Line>,
+    pub(super) list: ListState,
+    /// The details pane and the Storage page, made when they are first shown.
+    pub(super) info: Option<Entity<InfoPane>>,
+    pub(super) storage: Option<Entity<StoragePage>>,
     /// Files without a hash yet.
     pub(super) pending: usize,
     /// One polling task runs while `pending` is above zero.
@@ -76,16 +153,34 @@ impl EventEmitter<PanelEvent> for ModelsPanel {}
 
 impl ModelsPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
+        super::downloads::attach(&bridge, cx);
         let registry = bridge.read(cx).engine().map(|e| e.models());
-        let subscriptions = vec![cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
-            if matches!(*event.0, EngineEvent::ModelsChanged) {
-                this.reload(cx);
-            }
-        })];
+        let mut subscriptions = vec![
+            // Downloads, loaded models and what the workflow needs.
+            cx.observe(&bridge, |_, _, cx| cx.notify()),
+            cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
+                if matches!(*event.0, EngineEvent::ModelsChanged) {
+                    this.reload(cx);
+                }
+            }),
+            // A model picked in a loader is the one that is selected.
+            cx.observe_global::<PickedModel>(|this, cx| {
+                if let Some(path) = cx.global::<PickedModel>().path.clone()
+                    && !this.is_picker()
+                {
+                    this.select(path, cx);
+                }
+            }),
+        ];
+        if let Some(get) = super::downloads::get_view() {
+            subscriptions.push(cx.observe(&get, |_, _, cx| cx.notify()));
+        }
+        if let Some(needs) = super::downloads::needs_view() {
+            subscriptions.push(cx.observe(&needs, |_, _, cx| cx.notify()));
+        }
         let mut panel = Self {
             focus: cx.focus_handle(),
             mode: Mode::Browser,
-            focus_pending: false,
             bridge,
             registry,
             rows: Vec::new(),
@@ -96,6 +191,16 @@ impl ModelsPanel {
             query: String::new(),
             search: None,
             selected: None,
+            page: Page::default(),
+            pressed: HashSet::new(),
+            lines: Vec::new(),
+            list: ListState::new(
+                0,
+                ListAlignment::Top,
+                theme::px_size(tk::Size::ModelsDetailHeight),
+            ),
+            info: None,
+            storage: None,
             pending: 0,
             polling: false,
             generation: 0,
@@ -136,10 +241,12 @@ impl ModelsPanel {
         panel
     }
 
-    /// Ask for keyboard focus once the panel has been drawn (so Escape reaches it).
-    pub fn request_focus(&mut self, cx: &mut Context<Self>) {
-        self.focus_pending = true;
-        cx.notify();
+    /// Escape: from a model's details or the Storage page back to the list, else out of the panel.
+    pub(super) fn escape(&mut self, cx: &mut Context<Self>) {
+        match self.page {
+            Page::List => cx.emit(ModelsEvent::Closed),
+            _ => self.show_page(Page::List, cx),
+        }
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -173,6 +280,9 @@ impl ModelsPanel {
                 if matches!(event, InputEvent::Change) {
                     this.query = state.read(cx).value().to_string().to_lowercase();
                     this.refilter();
+                    if let Some(get) = super::downloads::get_view().filter(|_| !this.is_picker()) {
+                        get.update(cx, |g, cx| g.set_query(&this.query, cx));
+                    }
                     cx.notify();
                 }
             },
@@ -231,6 +341,7 @@ impl ModelsPanel {
             self.kind = None;
         }
         self.refilter();
+        self.sync_info(cx);
         self.ensure_polling(cx);
         cx.notify();
     }
@@ -300,15 +411,196 @@ impl ModelsPanel {
             .collect();
     }
 
-    pub(super) fn set_kind(&mut self, kind: Option<String>, cx: &mut Context<Self>) {
-        self.kind = kind;
-        self.refilter();
+    pub(super) fn select(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.selected = Some(path);
+        self.sync_info(cx);
         cx.notify();
     }
 
-    pub(super) fn select(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.selected = Some(path);
+    /// Give the details pane the selected row as the list knows it now.
+    fn sync_info(&mut self, cx: &mut Context<Self>) {
+        if self.is_picker() {
+            return;
+        }
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        let list = cx.entity().downgrade();
+        let info = self
+            .info
+            .get_or_insert_with(|| cx.new(|cx| InfoPane::new(list, cx)));
+        info.update(cx, |info, cx| info.show(row, cx));
+    }
+
+    pub fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        if page == Page::Storage && self.storage.is_none() {
+            let bridge = self.bridge.clone();
+            self.storage = Some(cx.new(|cx| StoragePage::new(bridge, cx)));
+        }
         cx.notify();
+    }
+
+    /// A press on a row: its details take the place of the list.
+    pub(super) fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.select(path, cx);
+        self.show_page(Page::Details, cx);
+    }
+
+    pub(super) fn toggle(&mut self, fold: Fold, cx: &mut Context<Self>) {
+        if !self.pressed.remove(&fold) {
+            self.pressed.insert(fold);
+        }
+        cx.notify();
+    }
+
+    /// The list as it is now: the groups in order, each under its heading. A search looks in what is
+    /// installed and what can be downloaded, and opens every fold.
+    pub(super) fn read_lines(&self, cx: &App) -> Vec<Line> {
+        let searching = !self.query.trim().is_empty();
+        let open =
+            |fold: &Fold| searching || self.pressed.contains(fold) == matches!(fold, Fold::Kind(_));
+        let mut out = Vec::new();
+        let heading = |out: &mut Vec<Line>, fold: Fold, count: usize| {
+            let open = open(&fold);
+            out.push(Line::Heading { fold, count, open });
+            open
+        };
+        let loaded = self.bridge.read(cx).memory().map_or(0, |m| {
+            // Cached results alone also hold memory: the group has their button.
+            m.models.len().max(usize::from(m.results.entries > 0))
+        });
+        let short = [
+            (Group::Needed, super::downloads::needed(cx)),
+            (Group::Downloads, super::downloads::count(&self.bridge, cx)),
+            (Group::Loaded, loaded),
+        ];
+        for (group, count) in short {
+            if count > 0 && !searching && heading(&mut out, Fold::Group(group), count) {
+                out.push(Line::Body(group));
+            }
+        }
+        if self.rows.is_empty() {
+            out.push(Line::Empty);
+        } else if !self.visible.is_empty()
+            && heading(&mut out, Fold::Group(Group::Installed), self.visible.len())
+        {
+            for rows in self
+                .visible
+                .chunk_by(|a, b| self.rows[*a].kind == self.rows[*b].kind)
+            {
+                let kind = Fold::Kind(self.rows[rows[0]].kind.clone());
+                if heading(&mut out, kind, rows.len()) {
+                    out.extend(rows.iter().map(|ix| Line::Model(*ix)));
+                }
+            }
+        }
+        let get = super::downloads::get_view().map_or(0, |g| g.read(cx).offers(cx).len());
+        let offered = get + self.offered().len();
+        // Without a search the link field is always there.
+        if (offered > 0 || !searching) && heading(&mut out, Fold::Group(Group::Available), offered)
+        {
+            out.push(Line::Body(Group::Available));
+        }
+        if searching && self.visible.is_empty() && offered == 0 {
+            out.push(Line::NoMatch);
+        }
+        out
+    }
+
+    /// Takes the new lines into the list; what did not change keeps its place on screen.
+    pub(super) fn sync_lines(&mut self, cx: &App) {
+        let lines = self.read_lines(cx);
+        if lines == self.lines {
+            return;
+        }
+        let (old, new) = (self.lines.len(), lines.len());
+        let same =
+            |a: &mut dyn Iterator<Item = (&Line, &Line)>| a.take_while(|(a, b)| a == b).count();
+        let head = same(&mut self.lines.iter().zip(&lines));
+        let tail =
+            same(&mut self.lines.iter().rev().zip(lines.iter().rev())).min(old.min(new) - head);
+        // A group that comes in above keeps the lines on screen in place, but a list at its top stays there.
+        let top = self.list.logical_scroll_top();
+        self.list.splice(head..old - tail, new - head - tail);
+        if top.item_ix == 0 && top.offset_in_item <= px(0.) {
+            self.list.scroll_to(ListOffset::default());
+        }
+        self.lines = lines;
+    }
+
+    pub(super) fn engine(&self, cx: &App) -> Option<Arc<graft_core::LocalEngine>> {
+        self.bridge.read(cx).engine().cloned()
+    }
+
+    /// The question before `path` goes to the trash.
+    pub(super) fn trash(&self, path: &Path) -> Trash {
+        Trash::new(path.to_path_buf(), &self.entries())
+    }
+
+    fn entries(&self) -> Vec<ModelEntry> {
+        self.rows.iter().map(|r| r.entry.clone()).collect()
+    }
+
+    /// Whether a file is a model of its own, not a part of a model folder.
+    pub(super) fn whole_model(&self, entry: &ModelEntry) -> bool {
+        !scan::inside_folder(entry, &self.entries())
+    }
+
+    /// "Move to Trash…" on a row: its details, with the question.
+    pub(super) fn ask_trash(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let trash = self.trash(&path);
+        self.open(path, cx);
+        if let Some(info) = &self.info {
+            info.update(cx, |info, cx| info.ask(trash, cx));
+        }
+    }
+
+    /// The model of the details went to the trash: back to the list.
+    pub(super) fn gone(&mut self, said: String, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.notice = Some(said);
+        self.show_page(Page::List, cx);
+        self.reload(cx);
+    }
+
+    /// "Model Info": show one model, by its path or by the name a loader input holds. The filters that
+    /// would hide it are cleared; a model that is not installed is said so.
+    pub fn show_model(
+        &mut self,
+        which: &crate::canvas::ModelName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_page(Page::List, cx);
+        let at = self.rows.iter().position(|r| which.is(&r.entry));
+        let Some(path) = at.map(|i| self.rows[i].entry.path.clone()) else {
+            self.notice = Some(format!("{which} is not in the model folders."));
+            return;
+        };
+        self.notice = None;
+        self.kind = None;
+        self.query.clear();
+        if let Some(search) = self.search.clone() {
+            search.update(cx, |s, cx| s.set_value("", window, cx));
+        }
+        if let Some(get) = super::downloads::get_view() {
+            get.update(cx, |g, cx| g.set_query("", cx));
+        }
+        self.refilter();
+        self.pressed.remove(&Fold::Group(Group::Installed));
+        if let Some(ix) = at {
+            self.pressed.insert(Fold::Kind(self.rows[ix].kind.clone()));
+        }
+        self.sync_lines(cx);
+        if let Some(line) = self
+            .lines
+            .iter()
+            .position(|l| at.map(Line::Model).as_ref() == Some(l))
+        {
+            self.list.scroll_to_reveal_item(line);
+        }
+        self.open(path, cx);
     }
 
     pub(super) fn selected_row(&self) -> Option<&Row> {
@@ -348,23 +640,6 @@ impl ModelsPanel {
                 this.reload(cx);
             },
         );
-    }
-
-    pub(super) fn copy_hash(&mut self, cx: &mut Context<Self>) {
-        let Some(sha) = self.selected_row().and_then(|r| r.sha().map(str::to_owned)) else {
-            self.notice = Some("This file has no hash yet.".into());
-            cx.notify();
-            return;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(sha));
-        self.notice = Some("Copied the sha256.".into());
-        cx.notify();
-    }
-
-    pub(super) fn reveal(&mut self, cx: &mut Context<Self>) {
-        if let Some(path) = self.selected_row().map(|r| r.entry.path.clone()) {
-            cx.reveal_path(&path);
-        }
     }
 }
 
@@ -435,5 +710,172 @@ impl Panel for ModelsPanel {
 
     fn inner_padding(&self, _: &App) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::downloads;
+    use core::prelude::v1::test;
+    use graft_core::{Residency, Tier};
+    use graft_engine::{MemoryState, ResidentModel};
+    use serde_json::json;
+
+    fn row(kind: &str, name: &str) -> Row {
+        let entry = json!({"path": format!("/models/{name}"), "name": name, "size": 1_000_000, "mtime_ns": 0,
+            "sha256": "ab".repeat(32), "format": "safetensors", "detected": {"kind": kind, "rule": "a test"}});
+        Row::new(serde_json::from_value(entry).expect("an entry"))
+    }
+
+    fn panel(cx: &mut TestAppContext) -> (Entity<EngineBridge>, Entity<ModelsPanel>) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            theme::apply(cx);
+            crate::mounts::install(cx);
+            let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+            let panel = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
+            (bridge, panel)
+        })
+    }
+
+    fn installed(panel: &Entity<ModelsPanel>, cx: &mut TestAppContext) {
+        let rows = vec![
+            row("checkpoint", "checkpoints/one.safetensors"),
+            row("lora", "loras/two.safetensors"),
+            row("lora", "loras/three.safetensors"),
+        ];
+        panel.update(cx, |p, cx| {
+            p.apply((rows, Vec::new()), cx);
+            for kind in ["checkpoint", "lora"] {
+                p.toggle(Fold::Kind(kind.into()), cx);
+            }
+        });
+    }
+
+    /// The list in words: "v Installed 3", "> LoRA 2", the file names, the bodies.
+    fn lines(panel: &Entity<ModelsPanel>, cx: &mut TestAppContext) -> Vec<String> {
+        panel.update(cx, |p, cx| {
+            p.sync_lines(cx);
+            assert_eq!(p.list.item_count(), p.lines.len());
+            let word = |l: &Line| match l {
+                Line::Heading { fold, count, open } => {
+                    let title = match fold {
+                        Fold::Group(g) => g.title().to_owned(),
+                        Fold::Kind(k) => k.clone(),
+                    };
+                    format!("{} {title} {count}", if *open { "v" } else { ">" })
+                }
+                Line::Model(ix) => p.rows[*ix].leaf.clone(),
+                other => format!("{other:?}"),
+            };
+            // How many starters there are is not this test's business.
+            let lines = p.lines.iter().map(word);
+            lines
+                .map(|l| match l.strip_prefix("v Available to download") {
+                    Some(_) => "v Available to download".to_owned(),
+                    None => l,
+                })
+                .collect()
+        })
+    }
+
+    const END: [&str; 2] = ["v Available to download", "Body(Available)"];
+
+    #[gpui_kit::test]
+    fn a_fresh_start_says_where_models_go_and_offers_some(cx: &mut TestAppContext) {
+        let (_bridge, panel) = panel(cx);
+        assert_eq!(lines(&panel, cx), ["Empty", END[0], END[1]]);
+    }
+
+    #[gpui_kit::test]
+    fn the_groups_come_in_order_and_only_with_something_in_them(cx: &mut TestAppContext) {
+        let (bridge, panel) = panel(cx);
+        installed(&panel, cx);
+        let files = [
+            "v Installed 3",
+            "v checkpoint 1",
+            "one.safetensors",
+            "v lora 2",
+            "two.safetensors",
+            "three.safetensors",
+        ];
+        assert_eq!(lines(&panel, cx), [&files[..], &END].concat());
+
+        bridge.update(cx, |b, cx| {
+            let model = ResidentModel {
+                env: "e".into(),
+                key: "k".into(),
+                label: "checkpoints/one.safetensors".into(),
+                arch: None,
+                tier: Tier::Gpu,
+                bytes: 1,
+                in_use: false,
+                residency: Residency::Auto,
+            };
+            let state = MemoryState {
+                models: vec![model],
+                ..Default::default()
+            };
+            b.set_memory(state, cx)
+        });
+        cx.update(|cx| downloads::need(&["base.safetensors", "vae.safetensors"], cx));
+        let top = [
+            "v Needed by this workflow 2",
+            "Body(Needed)",
+            "v Loaded now 1",
+            "Body(Loaded)",
+        ];
+        assert_eq!(lines(&panel, cx), [&top[..], &files, &END].concat());
+        let first = panel.read_with(cx, |p, _| p.list.logical_scroll_top().item_ix);
+        assert_eq!(first, 0, "the new groups are in view");
+        let status = cx.read(|cx| downloads::status(bridge.read(cx), cx));
+        assert_eq!((status.missing, status.percent), (2, None));
+
+        cx.update(|cx| downloads::need(&[], cx));
+        assert_eq!(lines(&panel, cx)[0], "v Loaded now 1", "installed: it goes");
+    }
+
+    #[gpui_kit::test]
+    fn a_search_looks_under_the_folds(cx: &mut TestAppContext) {
+        let (_bridge, panel) = panel(cx);
+        installed(&panel, cx);
+        panel.update(cx, |p, cx| p.toggle(Fold::Kind("lora".into()), cx));
+        assert!(lines(&panel, cx).contains(&"> lora 2".to_owned()));
+        assert!(!lines(&panel, cx).contains(&"two.safetensors".to_owned()));
+        let search = |text: &str, cx: &mut TestAppContext| {
+            panel.update(cx, |p, cx| {
+                p.query = text.to_owned();
+                p.refilter();
+                let get = downloads::get_view().expect("installed with the app");
+                get.update(cx, |g, cx| g.set_query(text, cx));
+            });
+            lines(&panel, cx)
+        };
+        assert_eq!(
+            search("two", cx),
+            ["v Installed 1", "v lora 1", "two.safetensors"]
+        );
+        assert_eq!(search("nothing has this name", cx), ["NoMatch"]);
+    }
+
+    #[gpui_kit::test]
+    fn the_details_take_the_place_of_the_list_and_escape_leads_back(cx: &mut TestAppContext) {
+        let (_bridge, panel) = panel(cx);
+        installed(&panel, cx);
+        panel.update(cx, |p, cx| {
+            p.open(PathBuf::from("/models/loras/two.safetensors"), cx);
+            assert_eq!(p.page, Page::Details);
+            assert_eq!(
+                p.selected_row().map(|r| r.leaf.as_str()),
+                Some("two.safetensors")
+            );
+            p.escape(cx);
+            assert_eq!(p.page, Page::List);
+            p.ask_trash(PathBuf::from("/models/loras/two.safetensors"), cx);
+            assert_eq!(p.page, Page::Details, "the question is in the details");
+            p.gone("Moved two.safetensors to the trash.".into(), cx);
+            assert_eq!((p.page, p.selected.is_none()), (Page::List, true));
+        });
     }
 }

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a73",
   "meta": {
-    "title": "Stems: Demucs four stems and a karaoke mix",
+    "title": "Stem separation with Demucs, the shipped example",
     "description": "Split a song into drums, bass, other and vocals with Demucs, save the vocals, and recombine the rest into a karaoke track with a per-stem gain. Point the first node at your own audio file.",
     "tags": [
       "audio",
@@ -144,7 +144,7 @@
         "n_e1": {
           "pos": [
             750,
-            300
+            625
           ]
         },
         "n_e2": {

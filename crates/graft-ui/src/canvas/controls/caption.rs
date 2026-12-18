@@ -5,7 +5,7 @@
 //! back into the fields (labels case-insensitive, a few aliases); lines the form does not know are kept
 //! after its own. The composed text shows under the form as it will be sent.
 
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
@@ -218,15 +218,21 @@ pub fn problem(f: &Fields) -> Option<String> {
         .then(|| "no genre: the models lean on it most".to_owned())
 }
 
+/// The user changed a field (typed, pasted); setting the caption from code stays silent.
+pub struct FormChanged;
+
 /// The form's fields, one text input each, and the caption they were last loaded from.
 pub struct Form {
     inputs: Vec<Entity<InputState>>,
+    _changes: Vec<Subscription>,
     /// The text the fields were loaded from, and the fields it reads as: while the fields still hold
     /// those, the form's value is that text as written (a hand-written caption is not rewritten).
     base: SharedString,
     base_fields: Fields,
     extra: Vec<String>,
 }
+
+impl EventEmitter<FormChanged> for Form {}
 
 impl Form {
     pub fn new(text: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -241,9 +247,20 @@ impl Form {
                         .default_value(v.clone())
                 })
             })
+            .collect::<Vec<_>>();
+        let _changes = inputs
+            .iter()
+            .map(|input| {
+                cx.subscribe(input, |_, _, e: &InputEvent, cx| {
+                    if matches!(e, InputEvent::Change) {
+                        cx.emit(FormChanged);
+                    }
+                })
+            })
             .collect();
         Self {
             inputs,
+            _changes,
             base: text.clone(),
             base_fields: fields,
             extra,

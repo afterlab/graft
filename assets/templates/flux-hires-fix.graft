@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c03",
   "meta": {
-    "title": "FLUX hires fix",
+    "title": "FLUX.1 dev hires fix",
     "description": "A base pass at 768x768, a latent upscale by 1.5, then a second sampler at denoise 0.5. Works with dev and Krea dev.",
     "tags": [
       "flux",
@@ -401,7 +401,7 @@
         "n_ae": {
           "pos": [
             750,
-            775
+            850
           ]
         },
         "n_shift": {
@@ -413,19 +413,19 @@
         "n_pos": {
           "pos": [
             350,
-            250
+            325
           ]
         },
         "n_latent": {
           "pos": [
             350,
-            625
+            700
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            875
+            1025
           ]
         },
         "n_base": {

@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c73",
   "meta": {
     "title": "MiniMax H3 text to video with sound",
-    "description": "MiniMax H3 (T2VA): Qwen3-VL-32B text encoder, video with stereo 32 kHz sound in one run (video sigma shift 12, sound 3), 8 steps at CFG 1, one pass per step, no negative prompt. 1344x768 is the release's 16:9 canvas; 768p x 15 s is about 108k rows in one sequence (minutes per step on one card), so start at 640x384 and 5 s.",
+    "description": "MiniMax H3 (T2VA): Qwen3-VL-32B text encoder, video with stereo 32 kHz sound in one run (video sigma shift 12, sound 3), 20 steps at CFG 1, one pass per step, no negative prompt. 1344x768 is the release's 16:9 canvas; 768p x 15 s is about 108k rows in one sequence (minutes per step on one card), so start at 640x384 and 5 s.",
     "tags": [
       "h3",
       "video",
@@ -129,7 +129,7 @@
     },
     "n_sample": {
       "type": "graft.core@1.0/Sampler",
-      "title": "Sampler (8 steps, one pass)",
+      "title": "Sampler (20 steps, one pass)",
       "inputs": {
         "model": {
           "from": "n_model:model"
@@ -144,7 +144,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 8
+          "value": 20
         },
         "cfg": {
           "value": 1
@@ -337,7 +337,7 @@
         "bind": [
           "n_sample:steps"
         ],
-        "default": 8,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false
@@ -386,5 +386,89 @@
         "label": "Video"
       }
     ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            200
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375.0,
+            550
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            725
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1125.0,
+            150
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1125.0,
+            400
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1125.0,
+            600
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            250
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1500.0,
+            500
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            1875.0,
+            350
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250.0,
+            225
+          ]
+        }
+      }
+    }
   }
 }

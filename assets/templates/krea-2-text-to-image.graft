@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*",
+            "name": "*turbo*",
             "kind": "diffusion_model",
             "arch": "krea2"
           }
@@ -369,7 +369,7 @@
         "n_seed": {
           "pos": [
             350,
-            750
+            875
           ]
         },
         "n_base": {

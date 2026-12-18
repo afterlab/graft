@@ -200,6 +200,29 @@ pub async fn release(o: &Options) {
     demo.stop().await;
 }
 
+/// A map whose first element finishes its work last: the output node of every element still runs in
+/// list order (what Save image's file numbers rely on). Exits non-zero on another order.
+pub async fn order(o: &Options) {
+    let _ = std::fs::remove_file(order_log());
+    let delays = [300, 200, 100, 0];
+    let demo = Demo::start(o.clone());
+    demo.run(&graphs::order_map(&delays), CacheMode::Off).await;
+    demo.stop().await;
+    let got: Vec<i64> = std::fs::read_to_string(order_log())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect();
+    let ok = got == delays;
+    say(format!(
+        "DEMO    output nodes ran in order {got:?} (list order {delays:?}): {}",
+        if ok { "PASS" } else { "FAIL" }
+    ));
+    if !ok {
+        std::process::exit(1);
+    }
+}
+
 /// Prints the failed job's fix (`ErrorSummary.fix`, `Runtime::failure_fix`) and applies it to `doc`
 /// through an editing session, showing `loader`'s `memory_mode` before and after. The fixed
 /// document, or None when the job offered no fix.

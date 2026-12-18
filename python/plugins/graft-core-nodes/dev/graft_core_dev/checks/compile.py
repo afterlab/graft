@@ -1,7 +1,8 @@
 """Cross-family check of regional compile (X5), on the CPU with torch's dynamo front end ("eager" and "aot_eager" backends, so no
 C++ compiler is needed): a toy network of repeated blocks that calls the shared attention call site and a rope helper compiles
 once per class and equals the eager network; an attached forward hook (the streamer's way in) still fires; the swap is undone on
-exit; a forced compile failure falls back to eager with identical output; mode off touches nothing; each family's tiny chains
+exit; quantised linears get their route before the first trace, so two runs share one graph; a forced compile failure falls
+back to eager with identical output; mode off touches nothing; each family's tiny chains
 run again under `blocks` and equal the plain run. The sage and flash custom ops are checked through their fake implementations
 and a traced call that decides on sage under fake sm_89 capabilities.
 """
@@ -9,7 +10,12 @@ and a traced call that decides on sage under fake sm_89 capabilities.
 from __future__ import annotations
 
 import torch
+from torch._dynamo.utils import guard_failures
 from graft_core.components import attention as A
+from graft_core.components.quant import QuantLinear, build_weight
+from graft_core.components.quant.formats import WEIGHT_CLASSES
+from graft_core.components.quant.formats import int8 as I8
+from graft_core.components.quant.spec import QuantSpec
 from graft_core.sampling.ext import compile as C
 from graft_core.sampling.ext.compile import regional as R
 from graft_core_dev.tiny import chain
@@ -107,6 +113,63 @@ def toy_problems() -> list[str]:
     return problems
 
 
+class QBlock(nn.Module):
+    """A block around an int8 convrot linear: its route and its rotation are cached per device on first use."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__()
+        torch.manual_seed(seed)
+        tensors = WEIGHT_CLASSES["int8_convrot"].quantize(torch.randn(64, 64) * 0.1, convrot=16)
+        weight = build_weight(QuantSpec("int8_convrot", convrot=16), tensors)
+        self.lin = QuantLinear(64, 64, False, weight, torch.float32, device="cpu")
+        self.norm = nn.LayerNorm(64)  # quantised buffers are not parameters: this makes the block a compile target
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.lin(self.norm(x))
+
+
+class QNet(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.blocks = nn.ModuleList(QBlock(i) for i in range(3))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        for b in self.blocks:
+            x = b(x)
+        return x
+
+
+def quant_route_problems() -> list[str]:
+    """Quantised linears decide their route once per device and cache it. Decided inside the first trace, that cache was a
+    guard that the next call failed: a second graph, and on the GPU a different picture for the same seed on a worker's
+    first run. `using()` settles the routes first: one graph for every call, also across two runs."""
+    problems: list[str] = []
+    x = torch.randn(1, 6, 64, generator=torch.Generator().manual_seed(2))
+    with torch.no_grad():
+        net = QNet().eval()
+        I8._hadamards.clear()  # quantising filled it; a worker that loaded the file has no rotation for the device yet
+        backend = Counter("eager")
+        outs, first = [], None
+        seen = {code: len(reasons) for code, reasons in guard_failures.items()}
+        with C.override("blocks", backend=backend):
+            for _ in range(2):  # two runs of one worker
+                with C.using(net, None):
+                    if not all(torch.device("cpu") in b.lin._routes for b in net.blocks):
+                        problems.append("using() did not settle the quantised linears' routes before the first call")
+                    outs.append(net(x))
+                    first = backend.n if first is None else first
+                    outs.append(net(x))
+        if backend.n != first:
+            problems.append(f"quantised blocks: {first} graph(s) after the first call, {backend.n} after two runs (a route decided in a trace recompiles)")
+        failed = [str(r).splitlines()[0][:160] for code, reasons in guard_failures.items() for r in reasons[seen.get(code, 0):]
+                  if "dict_contains" in str(r)]
+        if failed:
+            problems.append(f"quantised blocks: a cache filled inside a trace failed its guard ({failed[0]})")
+        if not all(torch.equal(o, outs[0]) for o in outs):
+            problems.append("quantised blocks: the calls of two runs differ")
+    return problems
+
+
 def off_and_fallback_problems() -> list[str]:
     problems: list[str] = []
     x = torch.randn(1, 12, 16, generator=torch.Generator().manual_seed(2))
@@ -186,7 +249,7 @@ def _arrays(run) -> dict[str, torch.Tensor]:
 
 
 def run(family, ctx) -> list[str]:
-    problems = toy_problems() + off_and_fallback_problems() + op_problems()
+    problems = toy_problems() + quant_route_problems() + off_and_fallback_problems() + op_problems()
     host = chain.host_for(ctx["plugin"])
     for name, base in ctx["runs"].items():
         steps = family.chains(ctx["files"])[name]

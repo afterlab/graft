@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d4a01",
   "meta": {
-    "title": "Captions and Save text",
+    "title": "Describe, caption and tag a picture",
     "description": "Describe a picture with a Qwen3-VL file, caption it with Florence-2, tag it with the WD tagger, and save each text next to the picture (same name, .txt) or as its own file.",
     "tags": [
       "caption",
@@ -82,8 +82,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*qwen3*vl*8b*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
           }
         },
         "storage": {
@@ -172,8 +173,9 @@
       "inputs": {
         "model": {
           "value": {
-            "name": "*florence*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "florence2"
           }
         },
         "images": {
@@ -218,8 +220,9 @@
       "inputs": {
         "model": {
           "value": {
-            "name": "*wd*eva02*",
-            "kind": "annotator"
+            "name": "*",
+            "kind": "annotator",
+            "arch": "wd_tagger"
           }
         },
         "images": {
@@ -259,6 +262,66 @@
         },
         "mode": {
           "value": "overwrite"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_llm": {
+          "pos": [
+            0,
+            100
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            650
+          ]
+        },
+        "n_describe": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375.0,
+            425
+          ]
+        },
+        "n_caption": {
+          "pos": [
+            375.0,
+            775
+          ]
+        },
+        "n_tag": {
+          "pos": [
+            375.0,
+            1200
+          ]
+        },
+        "n_side": {
+          "pos": [
+            750.0,
+            200
+          ]
+        },
+        "n_cap_text": {
+          "pos": [
+            750.0,
+            775
+          ]
+        },
+        "n_tag_text": {
+          "pos": [
+            750.0,
+            1200
+          ]
         }
       }
     }

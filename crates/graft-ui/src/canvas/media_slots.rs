@@ -17,6 +17,7 @@ use graft_graph::{EditOp, Input, Transaction};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, FileKind, MediaSpec, Value, WidgetKind};
 use super::runinfo::{AudioStream, RunLog};
 use super::rows;
@@ -35,6 +36,8 @@ struct Slot {
     shown: Option<(JobId, Vec<PathBuf>)>,
     /// The compare mode last handed to the host.
     mode: Option<CompareMode>,
+    /// The candidate of a Pick node last shown large.
+    picked: Option<usize>,
     /// The loader file and frame range last handed to the host.
     file: Option<Option<PathBuf>>,
     range: Option<FrameRange>,
@@ -171,7 +174,7 @@ enum Reply {
 impl CanvasView {
     fn new_slot(&self, id: SharedString, cx: &mut Context<Self>) -> Slot {
         let (host, events) = make_host(id.clone(), cx);
-        Slot { id, host, shown: None, mode: None, file: None, range: None, stream: None, _events: events }
+        Slot { id, host, shown: None, mode: None, picked: None, file: None, range: None, stream: None, _events: events }
     }
 
     /// Brings the slots in line with the view-model and the run log: creates and drops slots, feeds
@@ -315,15 +318,18 @@ impl CanvasView {
         if [&types.gain, &types.list, &types.mix].iter().any(|t| catalog.resolve(t).is_none()) {
             return self.notice("The mix needs the Gain and Mix audio list nodes (graft.media) and Make list (graft.std)");
         }
-        let (id, at, step) = {
+        let (id, at, step, width, existing) = {
             let graph = self.shared.graph.borrow();
             let Some(node) = graph.nodes.get(ix as usize) else { return };
             let gap = graft_tokens::space(graft_tokens::Space::L) * 2.0;
-            (graft_types::NodeId::new(node.id.as_ref()), [node.pos.x + node.width + gap, node.pos.y], node.width + gap)
+            let existing: Vec<[f32; 4]> = graph.nodes.iter().map(geometry::node_bounds).map(|b| [b.origin.x, b.origin.y, b.size.width, b.size.height]).collect();
+            (graft_types::NodeId::new(node.id.as_ref()), [node.pos.x + node.width + gap, node.pos.y], node.width + gap, node.width, existing)
         };
+        // The new nodes go clear of the ones already there, not on top of them.
+        let at = self.placed(stems::clear_origin(&existing, at, mix, step, width));
         let doc = self.editor.doc();
         let scope = self.editor.scope().clone();
-        match stems::apply_ops(&doc, &scope, &id, mix, [self.placed(at)[0], self.placed(at)[1]], step, &types) {
+        match stems::apply_ops(&doc, &scope, &id, mix, at, step, &types) {
             Ok(ops) => {
                 self.log(format_args!("apply stems {id}: {} stems", mix.len()));
                 self.transact(Transaction { ops, label: Some("Apply stem mix".into()), coalesce: None }, cx);
@@ -371,6 +377,41 @@ impl CanvasView {
     }
 }
 
+/// Whether a wire of this type carries a sound (`Audio`, an audio file, or a list of them).
+fn carries_sound(ty: Option<&graft_types::Type>) -> bool {
+    match ty {
+        Some(graft_types::Type::Audio) => true,
+        Some(graft_types::Type::List(e)) => carries_sound(Some(e)),
+        Some(t) => port_mime(Some(t)).is_some_and(audio_family),
+        None => false,
+    }
+}
+
+/// For each node, the nodes upstream of it along wires that carry a sound, nearest first (ids).
+fn sound_sources(graph: &CanvasGraph) -> HashMap<usize, Vec<SharedString>> {
+    let mut into: HashMap<usize, Vec<usize>> = HashMap::new();
+    for w in &graph.wires {
+        let port = graph.nodes.get(w.from.0 as usize).and_then(|n| n.outputs.get(usize::from(w.from.1)));
+        if port.is_some_and(|p| carries_sound(p.ty.as_ref())) {
+            into.entry(w.to.0 as usize).or_default().push(w.from.0 as usize);
+        }
+    }
+    let mut out = HashMap::new();
+    for &start in into.keys() {
+        let (mut seen, mut queue, mut order) = (HashSet::from([start]), std::collections::VecDeque::from([start]), Vec::new());
+        while let Some(at) = queue.pop_front() {
+            for &up in into.get(&at).into_iter().flatten() {
+                if seen.insert(up) {
+                    order.push(graph.nodes[up].id.clone());
+                    queue.push_back(up);
+                }
+            }
+        }
+        out.insert(start, order);
+    }
+    out
+}
+
 /// Feeds every slot and sets the node heights; true when a node's height changed.
 fn feed_all(
     slots: &mut MediaSlots,
@@ -383,13 +424,9 @@ fn feed_all(
 ) -> bool {
     let mut changed = false;
     slots.by_ix.clear();
-    // The nodes wired straight into each node: an output node plays what its producer streams.
-    let mut feeders: HashMap<usize, Vec<SharedString>> = HashMap::new();
-    for w in &graph.wires {
-        if let Some(from) = graph.nodes.get(w.from.0 as usize) {
-            feeders.entry(w.to.0 as usize).or_default().push(from.id.clone());
-        }
-    }
+    // The nodes a sound reaches each node from: an output node plays what its producer streams, also
+    // behind an encoder (generate, then encode, then save).
+    let sources = sound_sources(graph);
     for (ix, node) in graph.nodes.iter_mut().enumerate() {
         let Some(spec) = node.media.clone() else { continue };
         let Some(slot) = slots.slots.get_mut(&node.id) else { continue };
@@ -398,7 +435,7 @@ fn feed_all(
             MediaSpec::Output | MediaSpec::AudioRange { .. } => {
                 let files = runs.files_any(&paths);
                 let own = runs.stream_any(&paths);
-                let fed = || feeders.get(&ix).into_iter().flatten().find_map(|id| {
+                let fed = || sources.get(&ix).into_iter().flatten().filter(|_| takes_sound(&node.outputs)).find_map(|id| {
                     let up: Vec<String> = prefixes.iter().map(|p| join(p, id)).collect();
                     runs.stream_any(&up)
                 });
@@ -463,16 +500,66 @@ fn renew(slot: &mut Slot, job: &JobId, paths: &[PathBuf], cx: &mut Context<Canva
     }
 }
 
+/// The file mime an output port declares (`File<video/*>`, also inside a list).
+fn port_mime(ty: Option<&graft_types::Type>) -> Option<&graft_types::Mime> {
+    match ty? {
+        graft_types::Type::File(m) => Some(m),
+        graft_types::Type::List(e) => port_mime(Some(e)),
+        _ => None,
+    }
+}
+
+/// Whether a record is a file of the kind its port declares. A job started somewhere else (an agent, the
+/// command line) shows on the workflow on screen, and its graph may use this node's id for another node:
+/// a Save video card then showed the sound another graph's save node wrote under the same id and port.
+fn fits(outputs: &[super::model::PortSpec], r: &OutputRecord) -> bool {
+    let declared = outputs.iter().find(|p| p.name.as_ref() == r.port).and_then(|p| port_mime(p.ty.as_ref()));
+    let mime = r.mime.split(';').next().unwrap_or("").trim();
+    mime == "application/octet-stream" || declared.is_none_or(|pattern| graft_types::Mime::new(mime).matches(pattern))
+}
+
+/// Whether a node can play a sound streamed into it: it declares no file output, or an audio one (a
+/// Save video card shows its clip, not the sound on its way to it).
+fn takes_sound(outputs: &[super::model::PortSpec]) -> bool {
+    let mut files = outputs.iter().filter_map(|p| port_mime(p.ty.as_ref())).peekable();
+    files.peek().is_none() || files.any(audio_family)
+}
+
+/// `audio/*`, `audio/flac`, ...: a sound file type.
+fn audio_family(m: &graft_types::Mime) -> bool {
+    m.as_str().split('/').next() == Some("audio")
+}
+
 fn feed_output(slot: &mut Slot, node: &CanvasNode, files: Option<&super::runinfo::NodeFiles>, cx: &mut Context<CanvasView>) {
     let Some(files) = files else { return };
-    let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
-    if slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths) {
+    // Files that are not this node's kind are another graph's: the card keeps what it shows.
+    if !files.records.iter().all(|r| fits(&node.outputs, r)) {
         return;
     }
-    renew(slot, &files.job, &paths, cx);
-    let sources = all(node, &files.records);
-    slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
-    slot.shown = Some((files.job.clone(), paths));
+    let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
+    let fresh = !slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths);
+    if fresh {
+        renew(slot, &files.job, &paths, cx);
+        let sources = all(node, &files.records);
+        slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
+        slot.shown = Some((files.job.clone(), paths));
+    }
+    // A Pick card shows what is picked: after a run, and when the pick changes (the menu, typing, undo).
+    let picked = picked(node, &files.records);
+    if picked.is_some() && (fresh || picked != slot.picked) {
+        slot.host.update(cx, |h, cx| h.select(picked.unwrap_or_default(), cx));
+    }
+    slot.picked = picked;
+}
+
+/// The candidate a Pick node's card shows large (none: another node, nothing picked, or the pick comes from a wire).
+fn picked(node: &CanvasNode, records: &[OutputRecord]) -> Option<usize> {
+    let count = crate::pick::candidates(records) as usize;
+    let row = node.inputs.iter().find(|r| count > 0 && r.port.name.as_ref() == crate::pick::INPUT && !r.linked)?;
+    match &row.value {
+        Value::Text(t) => crate::pick::shown(t, count),
+        _ => None,
+    }
 }
 
 /// A streamed sound from the latest run, while the files of that run have not arrived: hand the
@@ -569,5 +656,124 @@ fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind,
     if slot.range != range {
         slot.host.update(cx, |h, cx| h.set_frame_range(range, cx));
         slot.range = range;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{CanvasView, JobId, OutputRecord, fits, takes_sound};
+    use crate::canvas::model::{PortSpec, RowEdit};
+    use graft_tokens::{SocketRole, SocketShape};
+
+    fn port(name: &str, ty: &str) -> PortSpec {
+        let ty = ty.parse::<graft_types::TypeExpr>().ok().and_then(|t| match t {
+            graft_types::TypeExpr::Concrete(t) => Some(t),
+            _ => None,
+        });
+        PortSpec { name: name.to_owned().into(), label: name.to_owned().into(), role: SocketRole::Opaque, shape: SocketShape::Circle, optional: false, ty, edit: RowEdit::None }
+    }
+
+    fn file(port: &str, mime: &str) -> OutputRecord {
+        OutputRecord {
+            job: JobId("j".into()),
+            node: "n_save".into(),
+            port: port.into(),
+            index: 0,
+            path: "out.bin".into(),
+            mime: mime.into(),
+            bytes: 1,
+            width: None,
+            height: None,
+            duration_ms: None,
+            kind: OutputKind::Saved,
+            manifest: Default::default(),
+            meta: Default::default(),
+            text: None,
+        }
+    }
+
+    /// A Save video card shows clips only: a sound another graph saved under the same node id and port
+    /// is not its file, and a sound streamed on its way to the clip does not play in it.
+    #[test]
+    fn a_save_video_card_keeps_its_clip() {
+        let video = [port("file", "File<video/*>")];
+        assert!(fits(&video, &file("file", "video/mp4")));
+        assert!(!fits(&video, &file("file", "audio/wav")), "another graph's sound");
+        assert!(fits(&video, &file("file", "application/octet-stream")), "an unknown type is not refused");
+        assert!(fits(&[port("files", "List<File<image/*>>")], &file("files", "image/png")));
+        assert!(!takes_sound(&video));
+        assert!(takes_sound(&[port("file", "File<audio/*>")]));
+        assert!(takes_sound(&[]), "a preview node without outputs plays what is streamed into it");
+    }
+
+    /// A stream reaches a save node through an encoder (sound and audio files), not through other wires.
+    #[test]
+    fn a_sound_travels_along_sound_wires() {
+        let ty = |t: &str| port("x", t).ty;
+        assert!(super::carries_sound(ty("Audio").as_ref()));
+        assert!(super::carries_sound(ty("File<audio/*>").as_ref()));
+        assert!(super::carries_sound(ty("List<File<audio/flac>>").as_ref()));
+        assert!(!super::carries_sound(ty("File<video/*>").as_ref()));
+        assert!(!super::carries_sound(ty("Image").as_ref()));
+        assert!(!super::carries_sound(None));
+    }
+    use crate::canvas::CanvasOptions;
+    use gpui_kit::{AppContext as _, Context, TestAppContext};
+    use graft_engine::{OutputKind, RunEvent};
+
+    const GRAPH: &str = r#"{"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d77", "meta": {"title": "Pick"},
+        "nodes": {"n_pick": {"type": "graft.std@1.0/Pick", "inputs": {"pick": {"value": "3"}}}}}"#;
+
+    fn candidates(job: &str) -> RunEvent {
+        let record = |index: u32| OutputRecord {
+            job: JobId(job.into()),
+            node: "n_pick".into(),
+            port: "candidates".into(),
+            index,
+            path: format!("{job}-{index}.png").into(),
+            mime: "image/png".into(),
+            bytes: 1,
+            width: Some(8),
+            height: Some(8),
+            duration_ms: None,
+            kind: OutputKind::Preview,
+            manifest: Default::default(),
+            meta: Default::default(),
+            text: None,
+        };
+        RunEvent::NodeOutputs { job: JobId(job.into()), node: "n_pick".into(), outputs: (0..4).map(record).collect() }
+    }
+
+    /// The card shows the picked candidate large, not the first: after a run, when the pick changes, and after
+    /// the next run. Looking at another candidate by hand stays until then.
+    #[gpui_kit::test]
+    fn a_pick_card_shows_what_is_picked(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let view = cx.new(|cx| CanvasView::with_engine(CanvasOptions::default(), None, cx));
+        let mut step = |f: &dyn Fn(&mut CanvasView, &mut Context<CanvasView>)| {
+            view.update(cx, |v, cx| {
+                f(v, cx);
+                v.sync_media(cx);
+                let slot = v.media_slots.slots.get("n_pick").expect("the card of the Pick node");
+                slot.host.read(cx).shown_still(cx)
+            })
+        };
+        let pick = |n: u32| move |v: &mut CanvasView, cx: &mut Context<CanvasView>| {
+            v.transact(crate::pick::set(v.editor.scope().clone(), "n_pick", n), cx);
+        };
+        step(&|v, cx| v.open_workflow(serde_json::from_str(GRAPH).expect("a graph"), None, cx));
+        assert_eq!(step(&|v, _| v.runs.apply(&candidates("a"))), Some(2), "the pick of the saved graph");
+        assert_eq!(step(&pick(2)), Some(1), "another candidate picked");
+        let look = |v: &mut CanvasView, cx: &mut Context<CanvasView>| {
+            let host = v.media_slots.slots["n_pick"].host.clone();
+            host.update(cx, |h, cx| h.select(3, cx));
+        };
+        assert_eq!(step(&look), Some(3), "looked at by hand");
+        assert_eq!(step(&|v, _| v.runs.apply(&candidates("b"))), Some(1), "the pick again after the next run");
+        assert_eq!(step(&pick(0)), Some(1), "nothing picked: the card stays as it is");
     }
 }

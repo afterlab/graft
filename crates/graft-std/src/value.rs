@@ -55,9 +55,19 @@ pub struct RustCtx<'a> {
     /// The `ValueMeta` JSON of a worker value behind a handle (shapes, arch, model summary), so a
     /// node can describe a value without pulling its bytes to the host.
     pub describe: Option<&'a (dyn Fn(HandleId) -> Option<serde_json::Value> + Sync)>,
+    /// Shows what a long-running node is doing on its card and in the queue ("waiting 30 s: the server
+    /// asked to slow down"); `None` while folding.
+    pub activity: Option<&'a (dyn Fn(&str) + Sync)>,
 }
 
 impl<'a> RustCtx<'a> {
+    /// Shows `what` as the node's activity (nothing while folding).
+    pub fn report(&self, what: &str) {
+        if let Some(f) = self.activity {
+            f(what);
+        }
+    }
+
     /// A context without a temporary folder or value descriptions (folding, demos).
     pub fn new(
         node_path: &'a str,
@@ -70,6 +80,7 @@ impl<'a> RustCtx<'a> {
             cancelled,
             temp_dir: None,
             describe: None,
+            activity: None,
         }
     }
 }

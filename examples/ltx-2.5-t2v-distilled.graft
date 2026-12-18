@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f1a2-7c3b-7d4e-9a5f-3e8b1c2d4f70",
   "meta": {
-    "title": "LTX-2.5 distilled: text to video with sound",
+    "title": "LTX-2.5 text to video with sound, 2 seconds",
     "description": "LTX-2.5 22B distilled (GGUF) with the Gemma 4 12B text encoder: 768x512, 49 frames at 24 fps with matching audio, 8 steps at CFG 1 on the saved distilled schedule, decoded by the LTX video VAE and the audio VAE (48 kHz stereo) into one MP4. The negative prompt is not used at CFG 1.",
     "tags": [
       "ltx",
@@ -48,8 +48,9 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "*gemma*",
-            "kind": "text_encoder"
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
           }
         },
         "storage": {
@@ -100,7 +101,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A red fox trots through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Soft crunching footsteps, wind in the branches and a distant crow."
+          "value": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again."
         },
         "frame_rate": {
           "value": 24
@@ -248,6 +249,90 @@
         },
         "quality": {
           "value": 85
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            900
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            625
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            1025
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            375
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1125.0,
+            300
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1125.0,
+            550
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1125.0,
+            750
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            400
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1500.0,
+            650
+          ]
+        },
+        "n_afile": {
+          "pos": [
+            1875.0,
+            500
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250.0,
+            375
+          ]
         }
       }
     }

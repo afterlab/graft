@@ -1,4 +1,4 @@
-//! Network settings (Preferences > Network and privacy): work offline, check for app updates, a Hugging
+//! Network settings (Preferences > Network): work offline, check for app updates, a Hugging
 //! Face mirror and a Python package index mirror. Kept in `network.toml` in Graft's data folder (the
 //! `GRAFT_DATA_DIR` folder, else the per-user default), read at start-up and whenever a download starts.
 
@@ -11,7 +11,7 @@ pub const DEFAULT_HF_ENDPOINT: &str = "https://huggingface.co";
 #[serde(default)]
 pub struct NetworkSettings {
     /// Graft downloads nothing: model installs and lookups refuse, update checks stop, and Python
-    /// environment setup runs uv offline (from the next start).
+    /// environment setup runs uv offline.
     pub offline: bool,
     /// Look for a newer Graft release in the background.
     pub check_updates: bool,
@@ -97,33 +97,25 @@ impl NetworkSettings {
         self.check_updates && !self.offline
     }
 
-    /// The variables child processes (uv, workers) get from these settings: `HF_ENDPOINT`,
-    /// `UV_DEFAULT_INDEX`, and `UV_OFFLINE` while offline.
-    pub fn child_env(&self) -> Vec<(&'static str, String)> {
-        let mut out = Vec::new();
-        if let Some(ep) = self.hf_endpoint.as_deref().filter(|e| !e.trim().is_empty()) {
-            out.push(("HF_ENDPOINT", ep.trim().trim_end_matches('/').to_owned()));
-        }
-        if let Some(ix) = self.pypi_index.as_deref().filter(|e| !e.trim().is_empty()) {
-            out.push(("UV_DEFAULT_INDEX", ix.trim().to_owned()));
-        }
-        if self.offline {
-            out.push(("UV_OFFLINE", "1".to_owned()));
-        }
-        out
+    /// `HF_ENDPOINT` for the workers.
+    pub fn worker_env(&self) -> Vec<(&'static str, String)> {
+        let mirror = self.hf_endpoint.as_deref().map(str::trim);
+        mirror
+            .filter(|e| !e.is_empty())
+            .map(|e| ("HF_ENDPOINT", e.trim_end_matches('/').to_owned()))
+            .into_iter()
+            .collect()
     }
 
-    /// Puts [`Self::child_env`] into this process's environment, so every uv and worker process
-    /// started afterwards inherits it. Call once at start-up, before the engine starts processes.
-    pub fn apply_to_process(&self) {
-        for (k, v) in self.child_env() {
-            if std::env::var_os(k).is_some() {
-                // A variable the user set outside Graft wins.
-                continue;
-            }
-            // SAFETY: called once at start-up from the UI thread, before the engine or any worker
-            // thread reads the environment (the same pattern as the installer's GRAFT_PYTHON_ROOT).
-            unsafe { std::env::set_var(k, v) };
-        }
+    /// `UV_DEFAULT_INDEX`, and `UV_OFFLINE` while offline, for uv.
+    pub fn uv_env(&self) -> Vec<(&'static str, String)> {
+        let index = self.pypi_index.as_deref().map(str::trim);
+        let index = index.filter(|e| !e.is_empty());
+        let offline = self.offline.then(|| ("UV_OFFLINE", "1".to_owned()));
+        index
+            .map(|ix| ("UV_DEFAULT_INDEX", ix.to_owned()))
+            .into_iter()
+            .chain(offline)
+            .collect()
     }
 }

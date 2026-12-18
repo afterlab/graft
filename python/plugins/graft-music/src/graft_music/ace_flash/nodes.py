@@ -113,7 +113,7 @@ def load_lm(ctx: g.Context, *, lm: g.ModelDirRef, loop_depth: str, dtype: str, r
     id="LoadAceFlash", version="1.0", title="Load ACE Flash DiT", category=CAT, keywords=["ace music", "flash", "dit", "music model"],
     description="Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow "
                 "transformer and the caption and lyrics encoders.",
-    type_params={"A": g.arch(bound=ARCH)},
+    type_params={"A": g.arch(bound=ARCH, from_model_file="model")},
     inputs=[In("model", "ModelDir<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
             In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True), g.residency_input()],
     outputs=[Out("model", "Model<A>")],
@@ -130,7 +130,7 @@ def load_dit(ctx: g.Context, *, model: g.ModelDirRef, dtype: str, residency: str
     keywords=["ace music", "flash", "decoder", "vocoder"],
     description="Load the ACE Music V1 Flash audio decoder (decoder/weights.safetensors): latents to 48 kHz stereo through a "
                 "predicted spectrum and an inverse STFT.",
-    type_params={"A": g.arch(bound=ARCH)},
+    type_params={"A": g.arch(bound=ARCH, from_model_file="decoder")},
     inputs=[In("decoder", "ModelFile<vae>", label="Decoder", widget=g.w.model("vae", ARCH)),
             In("dtype", "String", default="fp16", choices=["fp16", "fp32", "bf16"], advanced=True,
                description="fp16 as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32."),

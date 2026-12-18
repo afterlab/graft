@@ -6,6 +6,7 @@
     "title": "Whisper subtitles",
     "description": "Speech to an SRT subtitle file with Whisper (word timestamps). Kokoro speaks two lines as the sample speech; wire your own audio (Audio from file) into the Whisper node instead, and the cues output into Add soft subtitles for a video.",
     "tags": [
+      "whisper",
       "audio",
       "speech",
       "subtitles",
@@ -27,14 +28,16 @@
           "value": {
             "name": "*",
             "kind": "tts",
-            "arch": "kokoro"
+            "arch": "kokoro",
+            "folder": true
           }
         },
         "text_front_end": {
           "value": {
             "name": "*",
             "kind": "g2p_model",
-            "arch": "spacy_en"
+            "arch": "spacy_en",
+            "folder": true
           }
         },
         "text": {
@@ -56,7 +59,8 @@
           "value": {
             "name": "*",
             "kind": "stt",
-            "arch": "whisper_stt"
+            "arch": "whisper_stt",
+            "folder": true
           }
         },
         "audio": {
@@ -123,7 +127,7 @@
         "n_save": {
           "pos": [
             375,
-            300
+            475
           ]
         }
       }

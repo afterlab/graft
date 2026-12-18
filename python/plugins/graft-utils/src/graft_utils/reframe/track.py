@@ -1,4 +1,4 @@
-"""The crop path: a subject point per frame from a mask batch, held across gaps, smoothed in time, and the crop windows."""
+"""The crop path: a subject point per frame from a mask batch, gaps bridged, smoothed in time, and the crop windows."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ def window_size(width: int, height: int, aspect: tuple[int, int], zoom: float) -
 
 def subject_points(masks: torch.Tensor | None, frames: int, *, threshold: float, follow: str) -> list[tuple[float, float] | None]:
     """Per frame the subject's centre as fractions (x, y) of the frame, or None where the mask is empty.
-    A mask batch of one applies to every frame; a shorter batch holds its last mask."""
-    if masks is None:
+    A mask batch of one applies to every frame; a shorter batch holds its last mask; an empty batch finds nothing."""
+    if masks is None or masks.shape[0] == 0 or masks.shape[1:].numel() == 0:
         return [None] * frames
     out: list[tuple[float, float] | None] = []
     cache: dict[int, tuple[float, float] | None] = {}
@@ -45,18 +45,22 @@ def subject_points(masks: torch.Tensor | None, frames: int, *, threshold: float,
 
 
 def fill_gaps(points: list[tuple[float, float] | None]) -> tuple[list[tuple[float, float]], int]:
-    """Frames without a subject keep the last known position (the first known one before it); no subject at all = centre."""
-    known = [p for p in points if p is not None]
+    """A position for every frame. Between two sightings the point moves evenly from the one to the other, so the window never
+    jumps when the subject comes back somewhere else; before the first and after the last one it rests there; no subject at all =
+    the centre."""
+    known = [i for i, p in enumerate(points) if p is not None]
     if not known:
         return [(0.5, 0.5)] * len(points), len(points)
-    out, last, missing = [], known[0], 0
-    for p in points:
+    out = []
+    for i, p in enumerate(points):
         if p is None:
-            missing += 1
-        else:
-            last = p
-        out.append(last)
-    return out, missing
+            before = max((k for k in known if k < i), default=known[0])
+            after = min((k for k in known if k > i), default=known[-1])
+            t = (i - before) / (after - before) if after > before else 0.0
+            a, b = points[before], points[after]
+            p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        out.append(p)
+    return out, len(points) - len(known)
 
 
 def _median(x: torch.Tensor, radius: int) -> torch.Tensor:

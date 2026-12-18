@@ -6,6 +6,7 @@ use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::{
+    image,
     item::{Full, Item, Poster},
     json::Row,
     size,
@@ -427,6 +428,7 @@ impl Render for StillViewer {
             let _ = window.drop_image(image);
         }
         let width = self.layout.width;
+        self.want_poster_side(image::poster_side(width, window.scale_factor()));
         let root = div()
             .flex_none()
             .w(theme::rem_of(width))

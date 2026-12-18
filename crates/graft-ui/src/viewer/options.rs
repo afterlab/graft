@@ -13,7 +13,7 @@ pub struct ViewerOptions {
     pub files: Vec<PathBuf>,
     /// Files delivered as if dropped on the window (the first one's embedded graph is restored).
     pub drops: Vec<PathBuf>,
-    /// Gallery positions (0 = newest) to select as A and B once everything has loaded.
+    /// List positions (0 = newest) to select as A and B once everything has loaded.
     pub select_a: Option<usize>,
     pub select_b: Option<usize>,
     pub mode: Option<ViewMode>,

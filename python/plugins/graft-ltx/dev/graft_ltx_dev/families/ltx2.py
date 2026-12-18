@@ -12,7 +12,9 @@ states, as the recipe taps) with a word-level tokenizer embedded as `tokenizer_j
 Chains: the duration head on the prompt (a reference-layout head file), text to video with sound (distilled schedule, CFG 1), the GGUF copy, LoRA 0 / 1, dev at CFG 3 with LTX guidance
 (STG on block 1, modality guidance, audio CFG), image to video (frame guide at frame 0), a last-frame keyframe, and
 audio to video / video to audio (one part of the base run kept at denoise 0 through Join audio-video latent and
-Audio-video part sampling: the kept part must come back bit-exact, the other must change), and DFR (stage 1 with keyframe
+Audio-video part sampling: the kept part must come back bit-exact, the other must change), audio to video from a sound file
+(the tiny audio VAE encodes a WAV through graft-media's VAE encode audio, the result is joined, kept and decoded again;
+`checks/audio_latent.py` compares the values with the reference's packing), and DFR (stage 1 with keyframe
 slots, the spatial upscaler on the canvas and its keyframes, stage 2, one temporal round on the temporal upscaler, the keyframes
 rebuilt through the VAE, the tiled epilogue with the audio frozen, trim; tiny spatial and temporal upscaler files).
 """
@@ -36,10 +38,14 @@ _SPLIT = {"split.audio": (1, 128, round(FRAMES / FPS * 25))}
 # DFR: 9 frames pad to a 25-frame canvas (one 24-frame segment), x2 in space, one temporal round (49 frames at 48 fps), x2 in
 # space again with rebuilt keyframes, the tiled epilogue, then trimmed to 17 frames (and 17 / 48 s of audio).
 _DFR = {"dec.image": (17, SIZE * 4, SIZE * 4, 3), "split.audio": (1, 128, round(17 / 48 * 25) + 1)}
-SHAPES = {"loader": {"empty.latent": (1, 128, (FRAMES - 1) // 8 + 1, SIZE // 32, SIZE // 32)},
+SOUND = 9 * 640 / 16000  # seconds: nine audio latents of 4 mel frames of 160 samples at 16 kHz
+_SOUND = {"aenc.latent": (1, 128, 9), "split.audio": (1, 128, 9), "snd2.audio": (1, 2, (9 * 4 - 3) * 480), "snd1.audio": (1, 2, (9 * 4 - 3) * 480),
+          "dec.image": (FRAMES, SIZE, SIZE, 3)}
+SHAPES = {"sound": _SOUND, "loader": {"empty.latent": (1, 128, (FRAMES - 1) // 8 + 1, SIZE // 32, SIZE // 32)},
           **{n: {**_DEC, **_SPLIT} for n in ("base", "gguf", "lora0", "lora1", "dev", "i2v", "last", "a2v", "v2a")}, "dfr": _DFR}
 EQUAL = [("base", "dec.image", "lora0", "dec.image"), ("base", "split.audio", "a2v", "split.audio"),
-         ("base", "split.video", "v2a", "split.video")]
+         ("base", "split.video", "v2a", "split.video"), ("sound", "aenc.latent", "sound", "split.audio"),
+         ("sound", "snd1.audio", "sound", "snd2.audio")]
 DIFFERENT = [("base", "dec.image", "lora1", "dec.image"), ("base", "dec.image", "i2v", "dec.image"),
              ("base", "dec.image", "last", "dec.image"), ("base", "split.audio", "dev", "split.audio"),
              ("base", "split.video", "a2v", "split.video"), ("base", "split.audio", "v2a", "split.audio")]
@@ -181,6 +187,47 @@ def _vae(seed: int):
     return state
 
 
+AUDIO_CONFIG = {
+    "audio_vae": {"model": {"params": {"ddconfig": {"ch": 16, "ch_mult": [1, 2, 4], "num_res_blocks": 1}}}},
+    "vocoder": {"vocoder": {"upsample_initial_channel": 64, "resblock_kernel_sizes": [3], "resblock_dilation_sizes": [[1, 3]]},
+                "bwe": {"upsample_initial_channel": 32, "resblock_kernel_sizes": [3], "resblock_dilation_sizes": [[1, 3]]}}}
+
+
+def _audio_vae(seed: int):
+    """The audio VAE with its vocoder in the reference layout (16 wide), with per-feature statistics that all differ, so a
+    latent whose features are in another order does not decode to the same sound."""
+    import torch
+
+    from graft_ltx.audio.model import STATS, LtxAudioVAE
+
+    torch.manual_seed(seed)
+    state = {k: v.contiguous() for k, v in LtxAudioVAE(AUDIO_CONFIG).state_dict().items()}
+    gen = torch.Generator().manual_seed(seed)
+    for key in ("forward_basis", "inverse_basis"):
+        state[f"vocoder.mel_stft.stft_fn.{key}"] = torch.randn(514, 1, 512, generator=gen) * 0.05
+    state["vocoder.mel_stft.mel_basis"] = torch.rand(64, 257, generator=gen) * 0.05
+    state[STATS[0]] = torch.randn(128, generator=gen) * 0.5
+    state[STATS[1]] = 0.5 + torch.rand(128, generator=gen)
+    return state
+
+
+def _wav(path: Path, seconds: float = 1.0, rate: int = 48000) -> Path:
+    """Stereo 16-bit test sound: two rising tones and a click every eighth of a second."""
+    import wave
+
+    import numpy as np
+
+    t = np.arange(int(seconds * rate)) / rate
+    click = ((t * 8) % 1.0 < 0.02) * 0.4
+    sound = np.stack([0.3 * np.sin(2 * np.pi * (220 + 300 * t) * t) + click, 0.3 * np.sin(2 * np.pi * (500 + 900 * t) * t) - click], -1)
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+    return path
+
+
 def _duration(seed: int):
     """A duration head in the reference layout (one MultiheadAttention pooler) under `duration_head.`."""
     import torch
@@ -230,6 +277,8 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
                                          "transformer_blocks.0.ff.net.2": (64, 256)}, prefix="diffusion_model.", seed=seed + 4),
         "te": writers.write_safetensors(root / "tiny-gemma4-ltx.safetensors", te, metadata=te_meta),
         "vae": writers.write_safetensors(root / "tiny-ltx-video-vae.safetensors", _vae(seed + 3), dtype=torch.bfloat16),
+        "avae": writers.write_safetensors(root / "tiny-ltx-audio-vae.safetensors", _audio_vae(seed + 8),
+                                          metadata={"config": json.dumps(AUDIO_CONFIG)}),
         "duration": writers.write_safetensors(root / "tiny-ltx-duration-head.safetensors", _duration(seed + 5), dtype=torch.bfloat16),
         "spatial": writers.write_safetensors(root / "tiny-ltx-spatial-upscaler-x2.safetensors", _upscaler(seed + 6, False)),
         "temporal": writers.write_safetensors(root / "tiny-ltx-temporal-upscaler-x2.safetensors", _upscaler(seed + 7, True)),
@@ -240,6 +289,7 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     INPUT["picture"] = root.parent / "input" / "picture.png"
     INPUT["picture"].parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(INPUT["picture"])
+    INPUT["sound"] = _wav(INPUT["picture"].parent / "sound.wav")
     return files
 
 
@@ -302,6 +352,22 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "avp", "node": "AVPartSampling", "inputs": {"model": {"$from": "load.model"}, "part": part, "denoise": 0.0, "shift": 0.0}},
                 *rest("avp.model", latent="join.latent", seed=8)]
 
+    def sound() -> list[dict]:
+        """Audio to video from a sound file, as examples/ltx-2.5-audio-to-video.graft wires it."""
+        avae = {"$from": "avae.vae"}
+        return [
+            {"id": "avae", "node": "LoadVAE", "inputs": {"vae": _file(files["avae"], "vae", "ltx2"), "dtype": "fp32"}},
+            {"id": "wav", "node": "LoadAudioClip", "inputs": {"file": {"path": str(INPUT.get("sound", ""))}, "start": 0.0, "duration": SOUND,
+                                                              "sample_rate": 0}},
+            {"id": "aenc", "node": "VAEEncodeAudio", "inputs": {"vae": avae, "audio": {"$from": "wav.audio"}}},
+            {"id": "snd1", "node": "VAEDecodeAudio", "inputs": {"vae": avae, "latent": {"$from": "aenc.latent"}}},
+            {"id": "esplit", "node": "SplitAVLatent", "inputs": {"latent": {"$from": "empty.latent"}}},
+            {"id": "join", "node": "JoinAVLatent", "inputs": {"video": {"$from": "esplit.video"}, "audio": {"$from": "aenc.latent"}}},
+            {"id": "avp", "node": "AVPartSampling", "inputs": {"model": {"$from": "load.model"}, "part": "audio", "denoise": 0.0, "shift": 0.0}},
+            *rest("avp.model", latent="join.latent", seed=8),
+            {"id": "snd2", "node": "VAEDecodeAudio", "inputs": {"vae": avae, "latent": {"$from": "split.audio"}}},
+        ]
+
     lora = lambda s: {"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": _file(files["lora"], "lora"),  # noqa: E731
                                                                    "strength_model": s, "strength_clip": 0.0}}
     guidance = {"id": "guid", "node": "LTXGuidance", "inputs": {"model": {"$from": "load.model"}, "stg": 1.0, "modality": 3.0, "audio_cfg": 4.0,
@@ -361,6 +427,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "last": [load(), *prompt, *guides(-1), *rest(cond="ag.positive", ncond="ag.negative")],
         "a2v": [load(), *prompt, *keep("audio")],
         "v2a": [load(), *prompt, *keep("video")],
+        "sound": [load(), *prompt, *sound()],
         "dfr": [load(), *prompt, *dfr()],
     }
 
@@ -404,9 +471,9 @@ def _host_for(plugin_dir: Path):
 
     repo = Path(__file__).resolve().parents[6]
     host = NodeHost(repo / "python/plugins/graft-core-nodes")
-    root = Path(plugin_dir).resolve()
-    manifest = json.loads((root / "graft-plugin.json").read_text(encoding="utf-8"))
-    host.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root), manifest_hash=manifest["manifest_hash"]))
+    for root in (Path(plugin_dir).resolve(), repo / "python/plugins/graft-media"):  # graft-media: the audio file and audio VAE nodes
+        manifest = json.loads((root / "graft-plugin.json").read_text(encoding="utf-8"))
+        host.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root), manifest_hash=manifest["manifest_hash"]))
     host.nodes = {n.spec["id"]: n for n in host.plugins.by_entry.values()}
     return host
 

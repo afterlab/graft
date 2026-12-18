@@ -1062,6 +1062,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "view": {
+        "compare": {
+          "a": "a",
+          "b": "b",
+          "media": "audio"
+        }
+      },
       "keywords": [
         "ab audio",
         "before after audio",
@@ -1963,6 +1970,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "timeline"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -2401,6 +2418,16 @@
           "name": "filename_prefix",
           "ty": "String",
           "description": "May name sub-folders (a/b/name); empty = the job's name.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
           "constraints": {},
           "default": ""
         },
@@ -3543,6 +3570,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -3622,6 +3650,7 @@
         {
           "name": "prevent_clip",
           "ty": "Bool",
+          "label": "Prevent clipping",
           "constraints": {},
           "default": true
         }
@@ -3688,6 +3717,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "container",
@@ -4538,6 +4577,16 @@
           "default": "graft_remux"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4752,6 +4801,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4865,6 +4924,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -4932,7 +5001,7 @@
       "version": "1.0",
       "title": "Save image sequence",
       "category": "image/io",
-      "description": "Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on. png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames.",
+      "description": "Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on (in a folder set here, only files Graft wrote). png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames.",
       "inputs": [
         {
           "name": "images",
@@ -4960,6 +5029,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft_seq"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -5047,7 +5126,7 @@
         {
           "name": "overwrite",
           "ty": "Bool",
-          "description": "Replace files that already exist.",
+          "description": "Replace files that already exist. In a folder set here, only files Graft wrote.",
           "advanced": true,
           "constraints": {},
           "default": false
@@ -5122,6 +5201,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -5208,6 +5297,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         },
         {
           "name": "format",
@@ -5555,6 +5654,16 @@
           "default": "graft"
         },
         {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
           "name": "format",
           "ty": "String",
           "constraints": {
@@ -5871,6 +5980,16 @@
           "description": "May name sub-folders (a/b/name); only plain names are used.",
           "constraints": {},
           "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -6860,6 +6979,37 @@
     "video/subtitles": "Subtitles",
     "video/text": "Titles and subtitles"
   },
-  "manifest_hash": "2583c3da5619a14a9512545c67b38118ab5eeecce73a7410cebc33450a7941ff",
-  "code_hash": "587863c59901d19df3a01772452410f4d3d0dfb7814963f1cb5d713fcf54efdf"
+  "model_rules": [
+    {
+      "kind": "frame_interp",
+      "subtype": "rife",
+      "prefixes": [
+        "module."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.conv0.*"
+        },
+        {
+          "name": "encode.cnn*"
+        }
+      ],
+      "description": "RIFE 4.25 / 4.26 frame interpolation"
+    },
+    {
+      "kind": "frame_interp",
+      "subtype": "film",
+      "prefixes": [
+        "module."
+      ],
+      "tensors": [
+        {
+          "name": "extract.extract_sublevels.*"
+        }
+      ],
+      "description": "FILM frame interpolation"
+    }
+  ],
+  "manifest_hash": "c0045a2d91f06dc613a9a900462a5cd85035ada90bea3c2aa90163a4c6266e89",
+  "code_hash": "701381b99c4ea96e96d93869cc869841b889be27b80df8114380fe6493b823a0"
 }
