@@ -6910,7 +6910,23 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "qwen3vl_32b",
+                "qwen3vl_8b",
+                "qwen3vl_4b",
+                "qwen3vl_2b",
+                "qwen25vl_7b",
+                "qwen25vl_3b",
+                "qwen35_9b",
+                "qwen35_4b",
+                "qwen35_2b",
+                "qwen3_32b",
+                "qwen3_14b",
+                "qwen3_8b",
+                "qwen3_4b",
+                "qwen3_06b"
+              ]
             }
           },
           "constraints": {}
@@ -9368,7 +9384,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "umt5_xxl"
             }
           },
           "constraints": {}
@@ -23764,6 +23780,6 @@
       }
     }
   ],
-  "manifest_hash": "49eb8102c6e3f6f4fd87beba403f789059042e51ffa1e38ffecbeacd1717f6fb",
-  "code_hash": "f2c56a318154e7e0e7b4a4a7fd854d07bbb7b33c0dabada379840e51a4266db3"
+  "manifest_hash": "c20165742828d172d2fc95deeaedfcffe66fc27bda4480e4712438bf3a1bcb07",
+  "code_hash": "6f6887f2edd54e687820956c93c49ad9b7de37a132e0f71e3019f921c72c11ed"
 }

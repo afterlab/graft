@@ -489,6 +489,10 @@ pub enum WidgetHint {
         /// `family`): that input's value is looked up in `archs`; a value not listed leaves `arch`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         arch_from: Option<ArchFrom>,
+        /// Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is
+        /// `qwen3_4b` or `qwen3_8b`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        archs: Vec<ArchId>,
     },
     /// On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling
     /// `start_frame` / `frame_count` / `every_nth` inputs when present.
@@ -596,6 +600,28 @@ pub struct ArchFrom {
 }
 
 impl WidgetHint {
+    /// The architectures (or detected sub-types) a model picker lists, empty for every file of its kind.
+    /// `value` gives the text another input of the node holds.
+    pub fn model_archs(&self, value: impl Fn(&PortName) -> Option<String>) -> Vec<ArchId> {
+        let Self::Model {
+            arch,
+            arch_from,
+            archs,
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        let followed = arch_from
+            .as_ref()
+            .and_then(|from| from.archs.get(&value(&from.input)?).cloned());
+        match followed {
+            Some(a) => vec![a],
+            None if archs.is_empty() => arch.iter().cloned().collect(),
+            None => archs.clone(),
+        }
+    }
+
     /// The widget a port without one gets, by its type: `select` when it has choices, `number` for
     /// Int/Float, `text` for String, `toggle`, `seed`, the model picker, and for files `image`,
     /// `video`, `audio` or `text_file` by the mime's top-level type (else `file`). `None` for types
@@ -611,6 +637,7 @@ impl WidgetHint {
                 kind: kind.clone(),
                 arch: None,
                 arch_from: None,
+                archs: Vec::new(),
             },
             Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
                 "image" => Self::Image {},

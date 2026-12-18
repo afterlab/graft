@@ -197,8 +197,9 @@ and task (a LoRA of another width, or of the other expert, never fits); for two 
 family's standard release before its variants (a decoder-only or small-decoder autoencoder, or a name that says edit,
 inpaint, turbo, lightning, tiny, ...); the family's own autoencoder before one that only shares its layout;
 safetensors before GGUF; then the name order. A variant is asked for by its name (`*edit*`). A slot nothing fits stays
-as written: `model.missing` names what it needs ("no installed vae file fits: this slot needs the Qwen-Image VAE
-(qwen_image_vae.safetensors)"). A bare `*` for a text encoder, VAE or another kind that only works with its own family,
+open: `model.missing` names what it needs ("needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed vae file
+fits"), by the title of the declared model when Graft can download one, and a text encoder's slot always asks for the
+encoder of its node's family. A bare `*` for a text encoder, VAE or another kind that only works with its own family,
 with nothing that says which family, is never guessed: "choose a vae file: ...". A loader for one kind of network (Load Wan
 VACE model, Load Wan HuMo model, ...) takes only that kind, and its `expert` input (high or low noise) takes only that expert of
 a Wan 2.2 A14B pair, read from the file name.

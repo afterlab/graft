@@ -638,7 +638,11 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "qwen3_4b",
+                "qwen3_8b"
+              ]
             }
           },
           "constraints": {}
@@ -862,7 +866,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "mistral3_24b"
             }
           },
           "constraints": {}
@@ -1083,7 +1087,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "qwen3vl_4b"
             }
           },
           "constraints": {}
@@ -1188,7 +1192,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "qwen35_9b"
             }
           },
           "constraints": {}
@@ -1198,6 +1202,12 @@
           "ty": "ModelFile<text_encoder>",
           "description": "The upsampler's GGUF vision file (mmproj), for edits.",
           "optional": true,
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": "qwen35_9b_mmproj"
+            }
+          },
           "constraints": {}
         },
         {
@@ -1828,6 +1838,6 @@
       "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
-  "manifest_hash": "e3d63e567e969e9e2c9a40edf9f0a52f1aa29eeade82eb93082725899def1ff6",
-  "code_hash": "b24d63c4dd4c921829732e3b984229ad8a844703457067ac5442bc51119f8059"
+  "manifest_hash": "8d2f5e0b53e6738ccd80fb26de681ca2b60640bd5125a2461cf717d5edc3c2c4",
+  "code_hash": "56764b3d5f048941ab61168bb95d56e3451a955fa90567464870a26dfe111ecf"
 }

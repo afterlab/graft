@@ -100,7 +100,7 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer "
                 "by layer.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen25vl_7b")),
         In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16."),
         In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
@@ -126,7 +126,7 @@ def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, s
     description="Load the byT5-small glyph encoder of HunyuanVideo 1.5 (Glyph-SDXL-v2). It encodes the text a prompt quotes "
                 "(\"...\" or curly quotes) so the video can show it written; prompts without quotes do not use it.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "byt5_small")),
         In("device", "String", default="auto", choices=["auto", "gpu", "cpu"], advanced=True,
            description="auto follows the worker's memory mode; cpu keeps it off the card (it is small)."),
         g.residency_input(),

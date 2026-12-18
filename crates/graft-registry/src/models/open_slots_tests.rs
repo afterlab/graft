@@ -844,7 +844,7 @@ fn audio_files() -> Vec<ModelEntry> {
         "vae minimax_music3 - z/vae/minimax-music3-vae.safetensors",
         "diffusion_model stable_audio - z/diffusion_models/stable-audio-3-small-music.safetensors",
         "vae stable_audio - z/vae/stable-audio-3-small-music-vae.safetensors",
-        "text_encoder - - z/text_encoders/t5gemma-b-b-ul2.safetensors",
+        "text_encoder - t5gemma_b z/text_encoders/t5gemma-b-b-ul2.safetensors",
         "vae yue2 - z/vae/yue2-xcodec.safetensors",
         "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
         "mmaudio mmaudio_44k - z/mmaudio/mmaudio-large-44k-v2.safetensors",
@@ -1056,7 +1056,7 @@ fn a_vae_slot_takes_the_standard_vae_of_its_family() {
     assert_eq!(open.name, "*");
     assert_eq!(
         open.not_installed(),
-        "no installed vae file fits: this slot needs the Qwen-Image VAE (qwen_image_vae.safetensors)"
+        "needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed vae file fits"
     );
     let open = vae("qwen_image.layered", &without(&["layered"]));
     assert_eq!(open.name, "*");
