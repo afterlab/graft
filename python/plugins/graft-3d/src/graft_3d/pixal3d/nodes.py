@@ -27,7 +27,7 @@ from graft_3d.pixal3d import encoder as conditioner
 from graft_3d.pixal3d.flow import ProjContext
 from graft_3d.pixal3d.values import PROMPT_KIND, Pixal3DPrompt
 from graft_3d.trellis2.sampler import sample
-from graft_3d.trellis2.values import LATENT_KIND, Trellis2Latent
+from graft_3d.trellis2.values import LATENT_KIND, Trellis2Latent, draw
 from graft_core.image.tensors import mask_of, rgb_of
 
 MODEL = "Model<pixal3d>"
@@ -395,7 +395,7 @@ def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, 
         raise g.UserError("the sparse structure is empty (no occupied cell); try another seed, field of view or a clearer object image")
     ctx.log.info("Pixal3D sparse structure: %d of %d^3 cells occupied (latent mean %.4f std %.4f)", coords.shape[0], resolution,
                  float(z.mean()), float(z.std()))
-    return {"voxels": Voxels(coords, int(resolution)), "count": int(coords.shape[0])}
+    return {"voxels": Voxels(coords, int(resolution), drawn=noise.numel()), "count": int(coords.shape[0])}
 
 
 def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.Tensor, noise: torch.Tensor, concat: torch.Tensor | None,
@@ -439,10 +439,10 @@ def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed,
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
     cond = _context(ctx, encoder, prompt, flow, voxels.resolution, voxels.coords, image_size, upsample)
-    noise = ctx.noise(int(seed), (len(voxels), int(flow.descriptor["config"]["flow"]["in_channels"])))
+    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(flow.descriptor["config"]["flow"]["in_channels"]))
     feats = _slat(ctx, flow, cond, voxels.coords, noise, None, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     mean, std = _norm("shape")
-    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution)
+    latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}
 
@@ -479,9 +479,9 @@ def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed
     if extra <= 0:
         raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
     cond = _context(ctx, encoder, prompt, flow, shape.grid, shape.coords, image_size, upsample)
-    noise = ctx.noise(int(seed), (len(shape), extra))
+    noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
     feats = _slat(ctx, flow, cond, shape.coords, noise, shape_norm, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
     t_mean, t_std = _norm("tex")
-    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution)
+    latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)
     return {"latent": latent}

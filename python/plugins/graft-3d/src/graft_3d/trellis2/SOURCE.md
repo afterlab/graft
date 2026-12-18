@@ -31,8 +31,8 @@ Changes from upstream:
   occupied cell within two cells as a fallback) in place of the release's CUDA grid sampler; hole filling closes simple
   boundary loops with a centroid fan.
 - Configs come from the tensor shapes (heads from the q/k RMS-norm gains); the sibling `.json` is optional.
-- The release seeds the global generator once per run; here each stage takes its own seed (the sparse structure's noise
-  equals the release's for the same seed).
+- The release seeds the global generator once per run; here each stage takes its own seed and skips what the stages before it
+  drew, so the same seed on every stage gives the release's noise.
 - Background removal (BiRefNet / RMBG in the release) is not part of the encoder: the prompt node takes the object's mask.
 
 Watermark: neither the TRELLIS.2 pipeline nor its example scripts apply a watermark to meshes, renders or textures (checked

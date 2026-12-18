@@ -60,6 +60,23 @@ class _Bin:
         return len(self.accessors) - 1
 
 
+def unit_normals(mesh: Mesh) -> torch.Tensor:
+    """The vertex normals at unit length, as glTF demands. Where they cancel out (a thin sheet with faces on both sides) the
+    vertex takes the normal of one of its faces."""
+    n = torch.nn.functional.normalize(mesh.normals.double(), dim=1)
+    void = n.norm(dim=1) < 0.5
+    if bool(void.any()):
+        f = mesh.faces[void[mesh.faces].any(dim=1)]
+        p = mesh.vertices[f].double()
+        of_face = torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        of_face = torch.nn.functional.normalize(of_face, dim=1, eps=1e-300)
+        f, of_face = f[of_face.norm(dim=1) > 0.5], of_face[of_face.norm(dim=1) > 0.5]
+        up = torch.tensor([0.0, 1.0, 0.0], dtype=n.dtype).repeat(n.shape[0], 1)
+        up[f.reshape(-1)] = of_face.repeat_interleave(3, dim=0)
+        n = torch.where(void[:, None], up, n)
+    return n.float()
+
+
 def to_glb(mesh: Mesh) -> bytes:
     mesh = mesh.y_up()
     if mesh.num_vertices == 0 or mesh.num_faces == 0:
@@ -67,7 +84,7 @@ def to_glb(mesh: Mesh) -> bytes:
     b = _Bin()
     attrs = {"POSITION": b.accessor(mesh.vertices.numpy().astype(np.float32), _FLOAT, target=34962, minmax=True)}
     if mesh.normals is not None:
-        attrs["NORMAL"] = b.accessor(torch.nn.functional.normalize(mesh.normals, dim=1).numpy().astype(np.float32), _FLOAT, target=34962)
+        attrs["NORMAL"] = b.accessor(unit_normals(mesh).numpy().astype(np.float32), _FLOAT, target=34962)
     if mesh.uvs is not None:
         attrs["TEXCOORD_0"] = b.accessor(mesh.uvs.numpy().astype(np.float32), _FLOAT, target=34962)
     if mesh.colors is not None:

@@ -1,7 +1,8 @@
 """`Opaque<graft.mesh3d.voxels>`: the occupied cells of a cubic grid, and their blocky surface as a `Mesh`.
 
 `coords [N, 3]` int32 cell indices (x, y, z) in `0..resolution-1`; the grid spans the unit cube `[-0.5, 0.5]^3` (the
-TRELLIS frame, z up). Optional per-cell `colors [N, 3]` (0..1).
+TRELLIS frame, z up). Optional per-cell `colors [N, 3]` (0..1). `drawn` counts the noise values the sampling stages behind
+these cells took from their seed: the next stage draws after them, so equal seeds never give two stages the same noise.
 """
 
 from __future__ import annotations
@@ -18,13 +19,13 @@ KIND = "graft.mesh3d.voxels"
 
 @g.opaque(KIND)
 class Voxels:
-    def __init__(self, coords: torch.Tensor, resolution: int, colors: torch.Tensor | None = None, up: str = "z"):
+    def __init__(self, coords: torch.Tensor, resolution: int, colors: torch.Tensor | None = None, up: str = "z", drawn: int = 0):
         coords = torch.as_tensor(coords).detach().to("cpu", torch.int32)
         if coords.ndim != 2 or coords.shape[1] != 3:
             raise ValueError(f"voxels: coords must be [N, 3], got {tuple(coords.shape)}")
         if coords.numel() and (int(coords.min()) < 0 or int(coords.max()) >= resolution):
             raise ValueError(f"voxels: a coordinate lies outside 0..{resolution - 1}")
-        self.coords, self.resolution, self.up = coords.contiguous(), int(resolution), up
+        self.coords, self.resolution, self.up, self.drawn = coords.contiguous(), int(resolution), up, int(drawn)
         self.colors = None if colors is None else torch.as_tensor(colors).detach().to("cpu", torch.float32).reshape(-1, 3)
 
     def __len__(self) -> int:
@@ -37,11 +38,11 @@ class Voxels:
         tensors = {"coords": self.coords}
         if self.colors is not None:
             tensors["colors"] = self.colors
-        return tensors, {"resolution": self.resolution, "up": self.up}
+        return tensors, {"resolution": self.resolution, "up": self.up, "drawn": self.drawn}
 
     @classmethod
     def from_bundle(cls, tensors: dict[str, Any], meta: dict[str, Any]) -> "Voxels":
-        return cls(tensors["coords"], int(meta["resolution"]), tensors.get("colors"), str(meta.get("up", "z")))
+        return cls(tensors["coords"], int(meta["resolution"]), tensors.get("colors"), str(meta.get("up", "z")), int(meta.get("drawn", 0)))
 
 
 def _quads() -> list[tuple[int, int, list[tuple[int, int, int]]]]:

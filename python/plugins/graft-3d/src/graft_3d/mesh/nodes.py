@@ -177,7 +177,7 @@ def clean_mesh(ctx: g.Context, *, mesh: Mesh, target_faces, fill_holes, min_part
     attrs = torch.cat([t for _, t in names if t is not None], dim=1).to(device) if widths else None
     before = mesh.num_faces
     with torch.no_grad():
-        f = clean.clean(v, f)
+        v, f, attrs = clean.clean(v, f, attrs)
         if fix_winding:
             f = clean.unify_orientation(v, f, check=ctx.check_cancelled)
             v, f, attrs = clean.fill_holes(v, f, float(fill_holes) * diag, attrs)
@@ -187,7 +187,7 @@ def clean_mesh(ctx: g.Context, *, mesh: Mesh, target_faces, fill_holes, min_part
                 ctx.progress(max(0, before - n), max(1, before - int(target_faces)), "simplify")
                 ctx.check_cancelled()
             v, f, attrs = simplify(v, f, int(target_faces), attrs=attrs, check=check)
-            f = clean.clean(v, f)
+            v, f, attrs = clean.clean(v, f, attrs)
             if fix_winding:
                 f = clean.unify_orientation(v, f)
         out = clean.compact(v, f, *([attrs] if attrs is not None else []))
