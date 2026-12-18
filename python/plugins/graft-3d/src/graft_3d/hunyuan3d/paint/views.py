@@ -3,7 +3,7 @@
 The mesh's own frame is kept (y up, as the shape nodes write it); `front` names the axis the object faces, and azimuth 0
 looks at that side. Default views: front, right, back, left, top, bottom. The geometry maps are what the multi-view UNet
 is conditioned on: normals as (n + 1) / 2 (world space, or each camera's frame) and positions as (p + 1) / 2 of the
-normalised mesh, with the convention's background outside the object.
+normalised mesh, both on z-up axes (`z_up`), with the convention's background outside the object.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ class PaintViews:
         self.normal = normal.float().cpu()  # [N, H, W, 3] 0..1 condition images
         self.position = position.float().cpu()  # [N, H, W, 3] 0..1 condition images
         self.mask = mask.bool().cpu()  # [N, H, W]
-        self.points = points.float().cpu()  # [N, H, W, 3] normalised positions (-1..1, 0 outside)
+        self.points = points.float().cpu()  # [N, H, W, 3] normalised positions in the model's frame (-1..1, 0 outside)
         self.conv = dict(conv or {})
 
     @property
@@ -105,21 +105,30 @@ def render(vertices: torch.Tensor, faces: torch.Tensor, pairs: list[tuple[float,
     if conv.normal_space == "view":
         rot = torch.stack([c.view[:3, :3].to(device) for c in cams])  # [N, 3, 3]
         normal = torch.einsum("nij,nhwj->nhwi", rot, normal)
+    position = views.position
+    if conv.frame == "z_up":
+        position = z_up(position)
+        normal = z_up(normal) if conv.normal_space == "world" else normal
     bg = background_value(conv)
     m = mask.unsqueeze(-1)
     normal_img = torch.where(m, normal * 0.5 + 0.5, torch.full_like(normal, bg)).clamp(0, 1)
-    pos_img = torch.where(m, views.position * 0.5 + 0.5, torch.full_like(views.position, bg)).clamp(0, 1)
-    points = torch.where(m, views.position, torch.zeros_like(views.position))
+    pos_img = torch.where(m, position * 0.5 + 0.5, torch.full_like(position, bg)).clamp(0, 1)
+    points = torch.where(m, position, torch.zeros_like(position))
     return PaintViews(pairs, front, conv.ortho_half, center, scale, normal_img, pos_img, mask, points, conv.to_json())
 
 
-def voxel_indices(points: torch.Tensor, mask: torch.Tensor, side: int) -> torch.Tensor:
-    """[N, side*side, 3] voxel indices of each latent token on a side^3 grid over [-1, 1]^3 (nearest pixel; 0 outside)."""
-    n, h, w, _ = points.shape
-    pts = points.permute(0, 3, 1, 2)
+def z_up(v: torch.Tensor) -> torch.Tensor:
+    """[..., 3] y-up vectors in the paint model's z-up frame: (x, y, z) -> (x, -z, y)."""
+    return torch.stack([v[..., 0], -v[..., 2], v[..., 1]], dim=-1)
+
+
+def voxel_indices(points: torch.Tensor, mask: torch.Tensor, side: int, cells: int = 8) -> torch.Tensor:
+    """[N, side*side, 3] voxel indices of each latent token on a (side cells)^3 grid over [-1, 1]^3: the mean position of the
+    object pixels the token covers (0 where it covers none)."""
+    n = points.shape[0]
     msk = mask.float().unsqueeze(1)
-    pts = torch.nn.functional.interpolate(pts, size=(side, side), mode="nearest")
-    msk = torch.nn.functional.interpolate(msk, size=(side, side), mode="nearest") > 0.5
-    idx = ((pts + 1.0) * 0.5 * side).floor().clamp(0, side - 1).long()
-    idx = torch.where(msk, idx, torch.zeros_like(idx))
+    part = torch.nn.functional.adaptive_avg_pool2d(msk, side)  # share of the token's pixels on the object
+    pts = torch.nn.functional.adaptive_avg_pool2d((points * 0.5 + 0.5).permute(0, 3, 1, 2) * msk, side) / part.clamp(min=1e-6)
+    top = side * cells - 1
+    idx = (torch.where(part > 0, pts, torch.zeros_like(pts)) * top).round().clamp(0, top).long()
     return idx.permute(0, 2, 3, 1).reshape(n, side * side, 3)

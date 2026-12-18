@@ -38,9 +38,12 @@ class Conventions:
 
     cond_order: order of the two geometry latents after the noisy latent in the 12 input channels.
     normal_space: normals of the geometry views in world space (canonical) or in each camera's frame.
-    background: value of the geometry maps outside the object (white, black or mid grey).
+    frame: axes of the world-space normals and the positions the model reads: `z_up` = (x, -z, y) of Graft's y-up mesh, or the
+        mesh's own (`y_up`).
+    background: value of the geometry maps outside the object (white, black or mid grey); the painted views have mid grey there too.
     ortho_half: half-height of the orthographic views over the mesh normalised to [-1, 1]^3.
     rope: rotary positions in the multi-view attention from each token's voxel of the position map (`3d`) or none.
+    rope_cells: voxels per token along an axis: a level with s x s tokens per view counts on a grid of (s rope_cells)^3.
     ref_feature: what the reference UNet hands to the reference attention: the normalised input of its self-attention
         (`norm`) or the hidden state before that norm (`hidden`).
     ref_mr_query: the metallic-roughness branch reuses the albedo branch's reference attention weights (`shared`, its own
@@ -54,9 +57,11 @@ class Conventions:
 
     cond_order: str = "normal_position"
     normal_space: str = "world"
-    background: str = "white"
+    frame: str = "z_up"
+    background: str = "gray"
     ortho_half: float = 1.1
     rope: str = "3d"
+    rope_cells: int = 8
     ref_feature: str = "norm"
     ref_mr_query: str = "shared"
     dino_tokens: str = "all"
@@ -64,8 +69,8 @@ class Conventions:
     ref_timestep: int = 0
     negative: str = "zero"
 
-    CHOICES = {"cond_order": ("normal_position", "position_normal"), "normal_space": ("world", "view"),
-               "background": ("white", "black", "gray"), "ortho_half": (1.1, 1.0, 1.2), "rope": ("3d", "none"),
+    CHOICES = {"cond_order": ("normal_position", "position_normal"), "normal_space": ("world", "view"), "frame": ("z_up", "y_up"),
+               "background": ("gray", "white", "black"), "ortho_half": (1.1, 1.0, 1.2), "rope": ("3d", "none"), "rope_cells": (8, 1, 2, 4, 16),
                "ref_feature": ("norm", "hidden"), "ref_mr_query": ("shared", "own"), "dino_tokens": ("all", "cls"),
                "dino_size": (224, 518), "ref_timestep": (0,), "negative": ("zero", "drop")}
 

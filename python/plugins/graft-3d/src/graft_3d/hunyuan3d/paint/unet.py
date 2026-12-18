@@ -67,18 +67,15 @@ def _attend(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, heads: int) -> to
 
 
 def rope_dims(head_dim: int) -> tuple[int, int, int]:
-    """Rotated channels per axis (x, y, z): even, as equal as possible, every channel used (64 -> 22, 22, 20)."""
-    third = head_dim // 3
-    a = third + (third % 2)
-    b = a
-    c = head_dim - a - b
-    c -= c % 2
-    return a, b, c
+    """Rotated channels per axis (x, y, z): 3/8, 3/8 and 2/8 of the head (64 -> 24, 24, 16)."""
+    a = head_dim // 16 * 6
+    c = head_dim - 2 * a
+    return a, a, c - c % 2
 
 
 def rope_3d(x: torch.Tensor, voxels: torch.Tensor, theta: float = 10000.0) -> torch.Tensor:
-    """Rotate [G, H, S, D] queries or keys by the voxel index [G, S, 3] of each token, one channel block per axis
-    (rotate-half pairing within each block)."""
+    """Rotate [G, H, S, D] queries or keys by the voxel index [G, S, 3] of each token: one channel block per axis, neighbouring
+    channels (2i, 2i + 1) form a pair."""
     d = x.shape[-1]
     out, start = [], 0
     for axis, n in enumerate(rope_dims(d)):
@@ -86,11 +83,10 @@ def rope_3d(x: torch.Tensor, voxels: torch.Tensor, theta: float = 10000.0) -> to
             continue
         part = x[..., start:start + n].float()
         freqs = theta ** (-torch.arange(0, n, 2, device=x.device, dtype=torch.float32) / n)
-        ang = voxels[..., axis].float().unsqueeze(-1) * freqs  # [G, S, n/2]
-        cos, sin = ang.cos().repeat(1, 1, 2).unsqueeze(1), ang.sin().repeat(1, 1, 2).unsqueeze(1)
-        x1, x2 = part[..., : n // 2], part[..., n // 2:]
-        rot = torch.cat([-x2, x1], dim=-1)
-        out.append(part * cos + rot * sin)
+        ang = (voxels[..., axis].float().unsqueeze(-1) * freqs).unsqueeze(1)  # [G, 1, S, n/2]
+        cos, sin = ang.cos(), ang.sin()
+        a, b = part[..., 0::2], part[..., 1::2]
+        out.append(torch.stack([a * cos - b * sin, b * cos + a * sin], dim=-1).flatten(-2))
         start += n
     if start < d:
         out.append(x[..., start:].float())

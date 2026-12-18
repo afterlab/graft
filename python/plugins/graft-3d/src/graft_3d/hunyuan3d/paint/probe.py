@@ -1,9 +1,9 @@
 """Score the paint conventions on real weights: velocity error of the multi-view UNet on a textured mesh it should reproduce.
 
-    python -m graft_3d.hunyuan3d.paint.probe PAINT_FOLDER DINO_FOLDER [--mesh MESH.obj --texture TEX.png --front -z] --device cuda --out DIR
+    python -m graft_3d.hunyuan3d.paint.probe PAINT_FOLDER DINO_FOLDER [--mesh MESH.obj --texture TEX.png --front=-z] --device cuda --out DIR
 
 The mesh (an OBJ with UVs and its texture; without one a UV sphere with a procedural texture) is rendered from the paint views;
-its albedo views are the clean target, its front albedo render on white is the image prompt. For each convention (one changed
+its albedo views on mid grey are the clean target, its front albedo render on white is the image prompt. For each convention (one changed
 at a time from the defaults in config.Conventions) the albedo branch's velocity error at a few noise levels is measured with
 fixed noise; the lowest error wins. Writes probe.json (scores, the chosen conventions, defaults_hold, ok) and, for the
 defaults, the predicted clean views at t = 500 next to the targets (probe-views.png).
@@ -108,25 +108,24 @@ def main() -> None:
     nulls: list[float] = []
 
     def score(conv: Conventions, keep: bool = False) -> float:
-        key = (conv.ortho_half, conv.normal_space, conv.background)
+        key = (conv.ortho_half, conv.normal_space, conv.frame, conv.background)
         if key not in cache:
             views = render(verts, faces, pairs, a.front, a.size, conv, device=dev)
             center, scale = normalisation(verts.float())
             v = ((verts.float() - center) * scale).to(dev)
             rv = render_views(v, faces.to(dev), cameras(pairs, a.front, conv.ortho_half), a.size, uvs=uvs.to(dev), uv_faces=uv_faces.to(dev),
                               texture=tex.to(dev))
-            albedo = torch.where(rv.mask.unsqueeze(-1), rv.color, torch.ones_like(rv.color)).cpu()
+            albedo = torch.where(rv.mask.unsqueeze(-1), rv.color, torch.full_like(rv.color, 0.5)).cpu()
             ref = reference_image(albedo[0], rv.mask[0].float().cpu(), a.size)
             cache[key] = (views, albedo, ref)
         views, albedo, ref = cache[key]
         with torch.no_grad():
             geo = geometry(vae, views, conv)
             x_alb = encode(vae, albedo)
-            mr = torch.zeros_like(albedo)
-            mr[..., 1], mr[..., 2] = 0.7, 0.0
+            mr = torch.where(views.mask.unsqueeze(-1), torch.tensor([0.0, 0.7, 0.0]), torch.full_like(albedo, 0.5))  # no metal, rough 0.7
             x0 = torch.cat([x_alb, encode(vae, mr)])
             conds = Conditions(net, encode(vae, ref[None]), dino_features(dino, ref, conv), conv)
-            vox = {k: v.to(dev) for k, v in voxels(views, side).items()}
+            vox = {k: v.to(dev) for k, v in voxels(views, side, conv).items()}
             call = model_fn(net, geo.to(dev), conds, vox)
             m = torch.nn.functional.interpolate(views.mask.float().unsqueeze(1), size=(side, side), mode="area").to(dev)
             errs = []
@@ -155,11 +154,11 @@ def main() -> None:
         variants[k] = {str(getattr(base, k)): default}
         best, best_v = default, getattr(base, k)
         for o in options:
-            if o == getattr(base, k):
+            if o == getattr(base, k) or k == "ortho_half":  # errors at another zoom do not compare
                 continue
             s = score(base.but(**{k: o}))
             variants[k][str(o)] = s
-            if s < best * 0.98:
+            if s < best * 0.95:  # one mesh and one noise: smaller gains are chance
                 best, best_v = s, o
         chosen[k] = best_v
     final = base.but(**chosen)
