@@ -30,6 +30,8 @@ const MAX_SIDE: f32 = 2048.0;
 /// A full-size picture that takes longer than this (ms) is drawn at half its size while the pointer drags:
 /// 30 pictures per second, with room for showing them.
 const SMOOTH_MS: f32 = 25.0;
+/// So is a picture with more pixels than this, however quickly it draws: handing it to the screen takes the time then.
+const DRAG_PIXELS: u32 = 1_500_000;
 /// The smallest picture height, in design px.
 const MIN_PICTURE: f32 = 48.0;
 /// A node-body picture is this much as tall as it is wide.
@@ -69,7 +71,7 @@ impl MeshLayout {
 
 /// The size to draw at while the pointer drags, when the full `size` takes `full_ms`.
 fn drag_size(size: (u32, u32), full_ms: f32) -> (u32, u32) {
-    if full_ms > SMOOTH_MS {
+    if full_ms > SMOOTH_MS || size.0 * size.1 > DRAG_PIXELS {
         (size.0.div_ceil(2), size.1.div_ceil(2))
     } else {
         size
@@ -606,10 +608,11 @@ impl Render for MeshViewer {
 mod tests {
     use super::drag_size;
 
-    /// A mesh that draws slowly turns with fewer pixels; a quick one keeps them all.
+    /// A mesh that draws slowly turns with fewer pixels, and so does a very large picture; others keep them all.
     #[test]
     fn a_heavy_mesh_drags_at_half_the_size() {
         assert_eq!(drag_size((1281, 900), 8.0), (1281, 900));
         assert_eq!(drag_size((1281, 900), 40.0), (641, 450));
+        assert_eq!(drag_size((2048, 1172), 8.0), (1024, 586));
     }
 }

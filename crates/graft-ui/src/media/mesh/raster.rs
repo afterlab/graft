@@ -219,25 +219,34 @@ pub fn render(
         }
     });
 
-    // Triangles binned by the bands of rows they touch.
+    // Triangles binned by the bands of rows they touch, one set of bins per chunk of triangles.
     let bands = (height as usize).div_ceil(BAND_ROWS);
-    let mut bins: Vec<Vec<u32>> = vec![Vec::new(); bands];
-    for (t, tri) in mesh.triangles.iter().enumerate() {
-        let [a, b, c] = tri.map(|i| projected[i as usize]);
-        if a.inv_depth == 0.0 || b.inv_depth == 0.0 || c.inv_depth == 0.0 {
-            continue;
+    let chunk = mesh.triangles.len().div_ceil(threads).max(1);
+    let mut bins: Vec<Vec<Vec<u32>>> =
+        vec![vec![Vec::new(); bands]; mesh.triangles.len().div_ceil(chunk)];
+    std::thread::scope(|s| {
+        for (c, (triangles, bins)) in mesh.triangles.chunks(chunk).zip(&mut bins).enumerate() {
+            let projected = &projected;
+            s.spawn(move || {
+                for (i, tri) in triangles.iter().enumerate() {
+                    let [p0, p1, p2] = tri.map(|i| projected[i as usize]);
+                    if p0.inv_depth == 0.0 || p1.inv_depth == 0.0 || p2.inv_depth == 0.0 {
+                        continue;
+                    }
+                    let (lo_y, hi_y) = (p0.y.min(p1.y).min(p2.y), p0.y.max(p1.y).max(p2.y));
+                    let (lo_x, hi_x) = (p0.x.min(p1.x).min(p2.x), p0.x.max(p1.x).max(p2.x));
+                    if hi_y < 0.0 || lo_y >= height as f32 || hi_x < 0.0 || lo_x >= width as f32 {
+                        continue;
+                    }
+                    let first = (lo_y.max(0.0) as usize) / BAND_ROWS;
+                    let last = ((hi_y.min(height as f32 - 1.0)) as usize) / BAND_ROWS;
+                    for bin in &mut bins[first..=last.min(bands - 1)] {
+                        bin.push((c * chunk + i) as u32);
+                    }
+                }
+            });
         }
-        let (lo_y, hi_y) = (a.y.min(b.y).min(c.y), a.y.max(b.y).max(c.y));
-        let (lo_x, hi_x) = (a.x.min(b.x).min(c.x), a.x.max(b.x).max(c.x));
-        if hi_y < 0.0 || lo_y >= height as f32 || hi_x < 0.0 || lo_x >= width as f32 {
-            continue;
-        }
-        let first = (lo_y.max(0.0) as usize) / BAND_ROWS;
-        let last = ((hi_y.min(height as f32 - 1.0)) as usize) / BAND_ROWS;
-        for bin in &mut bins[first..=last.min(bands - 1)] {
-            bin.push(t as u32);
-        }
-    }
+    });
 
     let bg = [
         encode(srgb_to_linear(background[2])),
@@ -259,7 +268,7 @@ pub fn render(
                     draw_band(
                         mesh,
                         projected,
-                        &bins[band],
+                        bins.iter().flat_map(|b| &b[band]),
                         band * BAND_ROWS,
                         width as usize,
                         rows,
@@ -279,10 +288,10 @@ pub fn render(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_band(
+fn draw_band<'a>(
     mesh: &Mesh,
     projected: &[Projected],
-    triangles: &[u32],
+    triangles: impl Iterator<Item = &'a u32>,
     top: usize,
     width: usize,
     out: &mut [u8],
