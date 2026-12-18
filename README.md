@@ -12,8 +12,12 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
-Graft is a free desktop app for making images, video, music and speech with AI models on your own computer. You connect
-nodes into a workflow, press Run, and the result appears on the canvas.
+Graft makes images, video, music, speech and 3D models with AI on your own computer, all in one native app. There is no
+browser tab, no server to start and no Python to install: download it, let it set itself up, open a ready workflow and
+press Run. It is free and open source.
+
+**119 ready workflows for 33 model families** come with it.<!-- N2: confirm after card run --> Each is a graph of nodes you can open, change and make
+your own.
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window: a finished workflow that grades a photo of a mountain lake, with the result in its Save node and in the Outputs panel, above thumbnails of earlier pictures and a clip" width="100%">
@@ -21,23 +25,26 @@ nodes into a workflow, press Run, and the result appears on the canvas.
 
 ## Why try it
 
-- **No setup by hand.** Graft installs its own Python and PyTorch and leaves the ones on your system alone. It can
-  download a first model for you, and every model below comes with a ready workflow.
+- **One app for all of it.** Draw a picture, turn it into a clip, give the clip a sound and a voice, or turn the picture
+  into a 3D model. Pictures, clips, sounds and meshes all open in the same window, with players and viewers made for them.
+- **No setup by hand.** Graft installs its own Python and PyTorch and leaves the ones on your system alone.
+- **It finds the models for you.** A workflow says which files it still needs, right on the node, and for many models
+  offers the download there, with its size and licence.
 - **Use what you have.** Point Graft at your ComfyUI `models` folder, or any other, and it reads the files where they
   are. It also [opens ComfyUI workflows](docs/comfyui-to-graft.md) and lists what it could not convert.
+- **Large models on smaller cards.** A model bigger than your graphics card streams from system memory
+  ([with numbers](#large-models-on-smaller-cards)).
 - **Mistakes show early.** A wire that does not fit, such as an SDXL model into a FLUX node, is refused while you draw
   it and not halfway through a run.
 - **Quick changes.** Change one setting and only the steps after it run again.
-- **Large models on smaller cards.** A model that does not fit on the graphics card can be streamed from system memory:
-  slower, but it runs.
 - **Every PNG remembers its workflow.** Drop a saved PNG on the window to get the whole graph back.
 - **Scripts and AI agents.** The same workflows run from the [command line](docs/workflows.md#running-from-the-command-line),
-  and an agent such as Claude Code or Codex can [build and run them with you](docs/mcp.md).
-- **Yours.** Open source, no account, no telemetry.
+  and an agent can [build and run them with you](#for-ai-agents).
+- **Yours.** No account, no telemetry, and new nodes install from any git repository ([plugins](docs/plugins.md)).
 
 ## Models
 
-These work out of the box: each one was run with a workflow that ships with Graft.
+These work out of the box: each one was run with a workflow that ships with Graft, and the result was looked at.
 
 | Makes | Models |
 |---|---|
@@ -52,6 +59,8 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
+| **3D from a picture** | TRELLIS.2<!-- N2: confirm after card run --> · Pixal3D, from one picture or several views<!-- N2: confirm after card run --> · Hunyuan3D 2.1, shape and textures<sup>R</sup><!-- N2: confirm after card run --> |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B<!-- N2: confirm after card run --> · Video, 2x and 4x: RelayVSR<!-- N2: confirm after card run --> · Faces: GFPGAN v1.4<!-- N2: confirm after card run --> and RestoreFormer++<!-- N2: confirm after card run --> |
 
 And around them:
 
@@ -59,12 +68,47 @@ And around them:
 - **ControlNet** for SD 1.5, SDXL, Z-Image Turbo, Qwen-Image, Qwen-Image 2.1, FLUX.2 dev, Anima and MiniMax H3.
 - **Keep a face:** InstantID (SDXL) and PuLID (SDXL and FLUX.1 dev)<sup>NC</sup>.
 - **Sound tools:** waveforms with zoom and regions, A/B compare, a stems player, and a lyrics and ABC score editor.
+- **3D tools:** a mesh viewer for GLB, glTF and OBJ, mesh clean-up, and export as GLB or OBJ.
 - **Select and cut out:** SAM 3, face and person detectors, BiRefNet background removal.
+- **Clean up old footage:** take out interlacing, grain, flicker, camera shake and black bars, and straighten a photographed
+  page or a leaning building. These need no model.
 - **Finish:** upscaling, face repair, and smoother video with RIFE or FILM.
+- **Exact sizes:** ask for 1920x1080 and you get 1920x1080, also from a model that only works in other steps<!-- N2: confirm after card run -->
+  ([four exceptions](docs/models.md#known-limits)).
+- **Your own checkpoints:** merge two, or bake LoRAs into one. The new file is in the model list as soon as the run ends.
 
 <sub><b>NC</b>: the model's licence is for non-commercial use. <b>R</b>: the licence has limits by region or company
-revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Korea or the US.
+revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Korea or the US, and that of
+Hunyuan3D 2.1 does not cover the EU, the UK or South Korea.
 [Models](docs/models.md) has the licence, the link and a first workflow for each.</sub>
+
+## Large models on smaller cards
+
+Graft plans every run on the memory your graphics card really has free. What does not fit waits in system memory and moves
+to the card block by block, only for as long as it is needed. That is slower than a bigger card, but it runs.
+
+- **A 16 GB video model with 10 GB on the card.** Wan 2.1 image to video 14B has a
+  [ready workflow](examples/wan21-i2v-14b-streamed.graft) that keeps 10 GB of the model there and streams the rest.
+- **A 26 GB text encoder that never has to fit.** The full-size encoder of [LTX-2.5](docs/families/ltx-2.5.md) streams block by
+  block from its file.
+- **Music needs less than you think.** Measured peaks: 7.2 GB for [Stable Audio 3](docs/families/stable-audio-3.md), 7.8 GB for a
+  song with [YuE2](docs/families/yue2.md), 12.1 GB for a 60 second song with [ACE Music V1 Flash](docs/families/ace-flash.md).
+- **Small files welcome.** GGUF, fp8, int8 and 4-bit versions of a model load as they are.
+
+Set a limit for one model with its VRAM budget, or for everything in [Preferences](docs/models.md#memory).
+
+## For AI agents
+
+Graft has a built-in [MCP server](docs/mcp.md), so Claude Code, Codex or any other MCP client can work in it. Help > Connect
+an AI Agent shows the configuration to paste.
+
+- **It explains itself.** We gave an agent nothing but Graft's MCP tools: no documentation, no source code, no hints. From an
+  empty document it built an SDXL text-to-image workflow that passed validation at the first try, in seven calls and
+  without one error.
+- **You see what it does.** With the app open, its edits appear live on your canvas and can be undone like your own. Its runs
+  go through your queue, and it gets the pictures back to look at.
+- **You decide.** Downloads, plugin installs and runs that act outside Graft wait for your approval.
+- **Your workflows as tools.** Publish one, and an agent sees a tool with your inputs, such as prompt, seed and size.
 
 ## A look inside
 
@@ -78,6 +122,16 @@ revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the 
   <br><sub><b>Models</b> shows what is loaded and installed, and downloads starter models.</sub>
 </p>
 
+<p align="center">
+  <img src="docs/images/mesh-viewer.jpg" alt="The Outputs panel with a 3D model of a spotted cow, its triangle count, and the controls to turn, move and zoom it" width="60%">
+  <br><sub><b>3D models</b> open in Outputs too: turn, move and zoom them. A mesh of a million triangles still turns at about 30 pictures a second.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/model-offer.jpg" alt="A text encoder node without a file: its list says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence" width="60%">
+  <br><sub><b>A missing model</b> is named on its node, with the download next to it.</sub>
+</p>
+
 ## Download
 
 | System | File |
@@ -86,7 +140,8 @@ revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the 
 | **Linux** | [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage) |
 
 You need a 64-bit system, an **NVIDIA graphics card** with a current driver, and free disk space: PyTorch and the
-models take many gigabytes. Graft keeps itself up to date.
+models take many gigabytes. Video and sound also need ffmpeg: on Windows the setup offers it, on Linux it comes from your
+package manager. Graft keeps itself up to date.
 
 - **Windows:** this alpha is not code-signed yet, so SmartScreen says "Windows protected your PC". Choose **More
   info**, then **Run anyway**.
@@ -104,8 +159,8 @@ models take many gigabytes. Graft keeps itself up to date.
 
 ## Good to know
 
-Graft is an **alpha**. Files and the plugin interface may still change, and Windows is less tested than Linux. What
-the video models do less well is listed under [known limits](docs/models.md#known-limits). Found a problem?
+Graft is an **alpha**. Files and the plugin interface may still change, and on Windows this release was tested by automated
+tests only. What the models do less well is listed under [known limits](docs/models.md#known-limits). Found a problem?
 [Tell us](https://github.com/afterlab/graft/issues).
 
 [Documentation](docs/README.md) · [Plugins](docs/plugins.md) · [AI agents](docs/mcp.md) ·
