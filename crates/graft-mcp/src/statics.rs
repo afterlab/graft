@@ -73,8 +73,11 @@ fn add_node_op(ty: &NodeTypeRef, spec: &NodeSpec) -> (Value, Map<String, Value>)
         }
     }
     let mut id = String::new();
-    for (i, ch) in spec.id.chars().enumerate() {
-        if ch.is_uppercase() && i > 0 {
+    let name: Vec<char> = spec.id.chars().collect();
+    for (i, ch) in name.iter().enumerate() {
+        // A new word starts at a capital, but a row of them is one word: VAEDecode is vae_decode.
+        let next = name.get(i + 1).is_some_and(|c| c.is_lowercase());
+        if ch.is_uppercase() && i > 0 && (!name[i - 1].is_uppercase() || next) {
             id.push('_');
         }
         id.extend(ch.to_lowercase());

@@ -103,7 +103,7 @@ not protocol errors.
   as 1088 and cropped back.
 - **Type fields.** The node type is `type` in every input and result (also in error JSON); `ty` is still read as `type` in
   `describe_node` and in `add_node` / `insert_on_link` ops. `crates/graft-mcp/tests/agent.rs` calls every tool and checks it.
-- **The tool list is what an agent has.** The nine examples in the description of `edit_graph` build a text-to-image graph from an
+- **The tool list is what an agent has.** The examples in the description of `edit_graph` build a text-to-image graph from an
   empty document as they stand (tested). Its schema leaves out the ops only the app sends (`paste`, `restore`, `set_requires`,
   `set_run_count`, `set_viewport`) and the `widget` of an interface input; both are still read.
 - **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect

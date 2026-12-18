@@ -183,6 +183,9 @@ async fn describe_node_gives_an_op_that_works() {
         let spec = agent.ok("describe_node", json!({"type": ty})).await;
         let mut op = spec["add_node"].clone();
         assert_eq!(op["type"], spec["type"]);
+        if *ty == "VAEDecode" {
+            assert_eq!(op["id"], "vae_decode");
+        }
         op["id"] = json!(id);
         for (port, from) in *links {
             op["inputs"][port] = json!({"from": from});
