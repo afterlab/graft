@@ -403,6 +403,8 @@ impl LocalEngine {
 
 impl Drop for LocalEngine {
     fn drop(&mut self) {
+        // The model index is not written while the process ends (a leftover temporary file otherwise).
+        self.models.close();
         // Dropping a tokio runtime inside an async context panics; hand it to a background shutdown.
         if let Some(rt) = lock(&self.owned).take() {
             rt.shutdown_background();

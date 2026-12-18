@@ -50,6 +50,69 @@ pub fn load(path: &Path, detect_version: u32) -> Loaded {
     }
 }
 
+/// Removes what a process that ended while it was writing the index left beside it: `<index>.tmp-<pid>-<n>`
+/// (see `graft_types::fs_util::write_atomic`). The file of a process that is still running is another
+/// writer's and stays: where a process can be asked whether it lives (Unix) a dead one's file goes at once,
+/// elsewhere one that is older than ten minutes (a write takes milliseconds). Returns the names removed.
+pub fn sweep_leftovers(index: &Path) -> Vec<String> {
+    let (Some(dir), Some(name)) = (
+        index.parent().filter(|d| !d.as_os_str().is_empty()),
+        index.file_name().and_then(|n| n.to_str()),
+    ) else {
+        return Vec::new();
+    };
+    let prefix = format!("{name}.tmp-");
+    let Ok(read) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut removed = Vec::new();
+    for entry in read.flatten() {
+        let file = entry.file_name();
+        let Some(rest) = file.to_str().and_then(|f| f.strip_prefix(&prefix)) else {
+            continue;
+        };
+        let mut parts = rest.split('-');
+        let (Some(pid), Some(seq), None) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let (Ok(pid), Ok(_)) = (pid.parse::<u32>(), seq.parse::<u64>()) else {
+            continue;
+        };
+        if pid == std::process::id() || !abandoned(pid, &entry.path()) {
+            continue;
+        }
+        if graft_types::fs_util::remove_file(&entry.path()).is_ok() {
+            removed.push(file.to_string_lossy().into_owned());
+        }
+    }
+    removed
+}
+
+/// Whether the writer of a temporary file is gone.
+fn abandoned(pid: u32, path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        let _ = path;
+        // Signal 0 only asks whether the process exists; EPERM means it does (another user's).
+        let Ok(pid) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        unsafe {
+            libc::kill(pid, 0) == -1
+                && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        fs::metadata(path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > std::time::Duration::from_secs(600))
+    }
+}
+
 pub fn save(
     path: &Path,
     entries: Vec<ModelEntry>,
