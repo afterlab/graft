@@ -2,6 +2,8 @@
 //! concrete mime, size, dimensions and sidecar manifest path. When the job ends every fresh PNG gets the
 //! finished run manifest (outputs, timings) and the graph as its `graft.manifest` / `graft.graph`
 //! chunks, replacing the provisional manifest core `SaveImage` wrote while the job was still running.
+//! A node whose view plays `Audio` outputs (`stems`, `audio_range`) records, for those ports, the
+//! temp WAV the worker wrote of each sound (`ValueMeta::Audio.preview`) as a preview output.
 
 use crate::{
     exec::{JobCtx, Outs},
@@ -11,8 +13,8 @@ use crate::{
     value::{Val, Value},
 };
 use graft_compile::PlanNode;
-use graft_protocol::ValueRepr;
-use graft_types::{ConstValue, Type, TypeExpr, fs_util::sha256_file};
+use graft_protocol::{ValueMeta, ValueRepr};
+use graft_types::{ConstValue, NodeView, PortName, Type, TypeExpr, fs_util::sha256_file};
 use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
@@ -114,6 +116,53 @@ fn files(v: &Value, declared: Option<&str>, out: &mut Vec<Found>) {
     }
 }
 
+/// The temp WAVs a worker wrote of the `Audio` values of a port a node view plays.
+fn audio_previews(v: &Value, out: &mut Vec<Found>) {
+    match &v.v {
+        Val::Worker { desc, .. } => {
+            if let ValueMeta::Audio {
+                preview: Some(p),
+                sample_rate,
+                channels,
+                duration_ms,
+                ..
+            } = &desc.meta
+            {
+                let path = PathBuf::from(p);
+                if path.is_file() {
+                    let meta = serde_json::json!({
+                        "mime": "audio/wav",
+                        "sample_rate": sample_rate,
+                        "channels": channels,
+                        "duration_ms": duration_ms,
+                    });
+                    out.push(Found {
+                        path,
+                        mime: "audio/wav".into(),
+                        meta,
+                    });
+                }
+            }
+        }
+        Val::List(items) => items.iter().for_each(|i| audio_previews(i, out)),
+        _ => {}
+    }
+}
+
+/// The output ports a node's view plays as sound (`stems` sources, an `audio_range` source).
+fn view_audio_ports(n: &PlanNode) -> Vec<&PortName> {
+    match &n.spec.view {
+        Some(NodeView::Stems { sources }) => sources.iter().collect(),
+        Some(NodeView::AudioRange { source, .. }) => vec![source],
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a node records outputs: an output node, or one whose view plays its `Audio` outputs.
+pub(crate) fn records(n: &PlanNode) -> bool {
+    n.spec.output_node || !view_audio_ports(n).is_empty()
+}
+
 fn meta_u32(meta: &Json, key: &str) -> Option<u32> {
     meta.get(key)
         .and_then(Json::as_u64)
@@ -132,7 +181,12 @@ pub(crate) fn record(
     element: Option<u64>,
 ) {
     let mut recorded = Vec::new();
+    let viewed = view_audio_ports(n);
     for (port, v) in outs {
+        let plays = viewed.contains(&port);
+        if !n.spec.output_node && !plays {
+            continue;
+        }
         let ty = n
             .spec
             .outputs
@@ -145,6 +199,10 @@ pub(crate) fn record(
         let declared = declared_mime(ty.as_ref());
         let mut found = Vec::new();
         files(v, declared.as_deref(), &mut found);
+        let files_found = found.len();
+        if plays {
+            audio_previews(v, &mut found);
+        }
         // A node run once per element of a mapped list numbers its files by that element, so the
         // records sort in list order whatever order the elements finish in.
         let per_run = found.len() as u64;
@@ -159,7 +217,7 @@ pub(crate) fn record(
                 _ => (None, None),
             };
             let duration_ms = meta.get("duration_ms").and_then(Json::as_u64);
-            let kind = if path.starts_with(&job.rt.config.temp_dir) {
+            let kind = if i >= files_found || path.starts_with(&job.rt.config.temp_dir) {
                 OutputKind::Preview
             } else {
                 OutputKind::Saved

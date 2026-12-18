@@ -6,6 +6,7 @@ use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::{
+    image,
     item::{Full, Item, Poster},
     json::Row,
     size,
@@ -123,6 +124,9 @@ impl StillViewer {
         }
         match (&item.kind, &item.full) {
             (k, _) if k.is_picture() => self.picture(item, height, false),
+            (MediaKind::Text, Full::Text(t)) if super::abc::is_abc(&item.source) => {
+                super::abc::body(&item.source, &t.lines, height, cx)
+            }
             (MediaKind::Text, Full::Text(t)) => text_body(t, height),
             (MediaKind::Json, Full::Json(tree)) => self.json_body(tree, height, cx),
             (MediaKind::Value, Full::Value(v)) => value_body(v, height),
@@ -424,6 +428,7 @@ impl Render for StillViewer {
             let _ = window.drop_image(image);
         }
         let width = self.layout.width;
+        self.want_poster_side(image::poster_side(width, window.scale_factor()));
         let root = div()
             .flex_none()
             .w(theme::rem_of(width))

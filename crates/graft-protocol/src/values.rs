@@ -178,6 +178,10 @@ pub enum ValueMeta {
         duration_ms: Option<u64>,
         #[serde(default)]
         labels: Vec<String>,
+        /// A temp WAV of this sound the worker wrote because a node view plays the port (`stems`
+        /// sources, an `audio_range` source): the engine records it as the port's preview output.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preview: Option<String>,
     },
     Video {
         fps: f32,

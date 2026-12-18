@@ -132,3 +132,63 @@ pub fn cache_mode(s: &str) -> CliResult<graft_core::CacheMode> {
         ))),
     }
 }
+
+/// Folders the graph's nodes read (a `folder` widget on a node that is not an output node): a relative one
+/// written in the file is relative to the file's folder, like its input files; one given with `--set` is
+/// relative to where the command runs, like any shell argument. Both are made absolute here. An output
+/// node's folder is left as written: a relative one is inside the outputs folder.
+pub async fn anchor_folders(
+    api: &dyn graft_core::EngineApi,
+    request: &mut graft_core::RunRequest,
+    path: &Path,
+) {
+    let graft_core::RunRequest { source, set, .. } = request;
+    let graft_core::GraphSource::Graph { graph } = source else {
+        return;
+    };
+    let Some(dir) = std::path::absolute(path)
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+    else {
+        return;
+    };
+    let cwd = std::env::current_dir().ok();
+    let ids: Vec<graft_types::NodeId> = graph.nodes.keys().cloned().collect();
+    for id in ids {
+        let Some(node) = graph.nodes.get_mut(&id) else {
+            continue;
+        };
+        let Ok(spec) = api.describe_node(node.ty.clone()).await else {
+            continue;
+        };
+        if spec.output_node {
+            continue;
+        }
+        let folders = spec
+            .inputs
+            .iter()
+            .filter(|p| matches!(p.widget, Some(graft_types::WidgetHint::Folder {})));
+        for port in folders {
+            if let Some(graft_graph::Input::Const { value }) = node.inputs.get_mut(&port.name) {
+                anchor_folder(value, &dir);
+            }
+            let target = format!("{}:{}", id.0, port.name.as_str());
+            for (_, value) in set.iter_mut().filter(|(t, _)| *t == target) {
+                if let Some(cwd) = &cwd {
+                    anchor_folder(value, cwd);
+                }
+            }
+        }
+    }
+}
+
+/// A relative folder text as the folder of that name inside `dir`.
+fn anchor_folder(value: &mut serde_json::Value, dir: &Path) {
+    if let Some(text) = value.as_str()
+        && let Some(folder) = graft_types::folder::typed(text)
+        && folder.is_relative()
+        && let Ok(abs) = graft_types::folder::resolve(dir, text)
+    {
+        *value = serde_json::Value::String(abs.to_string_lossy().into_owned());
+    }
+}

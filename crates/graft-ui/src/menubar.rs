@@ -100,6 +100,18 @@ impl MenuBar {
         bar
     }
 
+    /// The menu that is open, by its position in the bar.
+    #[cfg(test)]
+    pub(crate) fn opened(&self) -> Option<usize> {
+        self.open.as_ref().map(|o| o.top)
+    }
+
+    /// Each menu name's bounds in the window, as last painted.
+    #[cfg(test)]
+    pub(crate) fn name_bounds(&self) -> Vec<Bounds<Pixels>> {
+        self.bounds.borrow().clone()
+    }
+
     /// The menus as they are now (File > Open Recent follows the recent list, the Run menu the jobs),
     /// with each row's enabled and checked state (`state`: read them from the shell).
     fn rebuild(&mut self, state: bool, cx: &App) {

@@ -1,0 +1,186 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b1-5d3e-7a10-8c44-6e2b9a1f3c50",
+  "meta": {
+    "title": "Stable Audio 3 music",
+    "description": "A music clip or a sound effect from a prompt with Stable Audio 3 (distilled: 8 steps, no guidance), saved as FLAC. Change the duration (up to 120 s on the small models, 380 s on medium).",
+    "tags": [
+      "stable_audio",
+      "music",
+      "audio"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_dit": {
+      "type": "graft.music@1.0/LoadStableAudio3",
+      "title": "Stable Audio 3",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*small*music*",
+            "kind": "diffusion_model",
+            "arch": "stable_audio"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadStableAudio3VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*small*music*",
+            "kind": "vae",
+            "arch": "stable_audio"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadStableAudio3TextEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*t5gemma*",
+            "kind": "text_encoder"
+          }
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/StableAudio3Generate",
+      "title": "Text to audio",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "prompt": {
+          "value": "warm lo-fi piano with soft brushed drums, slow tempo, vinyl crackle"
+        },
+        "negative_prompt": {
+          "value": ""
+        },
+        "mode": {
+          "value": "text2audio"
+        },
+        "duration": {
+          "value": 10
+        },
+        "init_noise_level": {
+          "value": 0.8
+        },
+        "region_start": {
+          "value": 0
+        },
+        "region_end": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        },
+        "steps": {
+          "value": 0
+        },
+        "cfg": {
+          "value": 0
+        }
+      }
+    },
+    "n_save_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_gen:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_enc:file"
+        },
+        "filename_prefix": {
+          "value": "stable-audio-3"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            25
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            275
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            475
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_save_enc": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            175
+          ]
+        }
+      }
+    }
+  }
+}

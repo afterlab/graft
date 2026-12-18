@@ -21,6 +21,11 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Select { .. } => select_trigger(&row).into_any_element(),
         WidgetKind::Text { .. } if tall_text(row.kind, row.value) => super::rich::text_area(&row, window, cx),
         WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text { .. } => text_like(&row, window, cx).into_any_element(),
+        WidgetKind::Abc => super::abc::control(&row, window, cx),
+        WidgetKind::Lyrics { .. } => super::lyrics::control(&row, window, cx),
+        WidgetKind::Caption => super::caption::control(&row, window, cx),
+        WidgetKind::Variable => super::publish::variable(&row, window, cx),
+        WidgetKind::Fields => super::publish::fields(&row),
         _ => super::rich::control(&row, window, cx),
     }
 }

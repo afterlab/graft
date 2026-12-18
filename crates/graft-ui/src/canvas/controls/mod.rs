@@ -14,11 +14,15 @@
 //! user. A difference alone is never an edit. The numbers of sliders and rows are typed in a field of their own
 //! (`number`), which follows the same rule.
 
+pub mod abc;
 pub mod bbox;
+pub mod caption;
 pub mod crop;
 pub mod kit;
+pub mod lyrics;
 pub(crate) mod number;
 pub mod pose;
+pub mod publish;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
@@ -77,6 +81,8 @@ pub enum WidgetState {
     Area(Entity<TextareaState>),
     Slider(Entity<SliderState>),
     Select(Entity<SelectState<Vec<SharedString>>>),
+    /// Several fields composing one text value (the structured caption form).
+    Form(Entity<caption::Form>),
 }
 
 /// Things a card asks the canvas view to do besides setting a value.
@@ -118,6 +124,8 @@ pub enum RowAct {
     SocketMenu(Socket),
     /// Type the number of a slider or of a repeat-rows cell.
     EditNumber(number::Spot),
+    /// Open the rows editor of an HTTP request's fields.
+    EditFields(Key),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -140,6 +148,9 @@ pub struct RowActions {
     pub prompt: Rc<crate::canvas::prompt::Sources>,
     /// The number being typed, and where Tab stops.
     pub(crate) numbers: Rc<number::Numbers>,
+    /// The variables saved in Preferences > Variables (names, whether secret, whether set), as last read: what the
+    /// Variable node's list and chip show.
+    pub variables: Rc<RefCell<Vec<graft_core::VariableName>>>,
 }
 
 /// Everything one row's control needs.
@@ -160,14 +171,18 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Number { .. }
         | WidgetKind::Seed
         | WidgetKind::Prompt
+        | WidgetKind::Abc
+        | WidgetKind::Lyrics { .. }
+        | WidgetKind::Caption
         | WidgetKind::Color
         | WidgetKind::Bbox { .. }
         | WidgetKind::Points { .. }
         | WidgetKind::Crop { .. }
         | WidgetKind::File { .. }
+        | WidgetKind::Variable
         | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields => false,
     }
 }
 
@@ -192,7 +207,7 @@ pub fn tall_text(kind: &WidgetKind, value: &Value) -> bool {
 
 /// Whether a row's text needs the field that keeps every character.
 fn wants_area(kind: &WidgetKind, value: &Value) -> bool {
-    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. });
+    let one_line = matches!(kind, WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Variable);
     tall_text(kind, value) || (one_line && matches!(value, Value::Text(t) if has_breaks(t)))
 }
 
@@ -204,6 +219,7 @@ fn watch(state: &WidgetState, edited: Rc<Cell<bool>>, cx: &mut App) -> Subscript
         WidgetState::Area(s) => cx.subscribe(s, move |_, e: &InputEvent, _| edited.set(edited.get() || matches!(e, InputEvent::Change))),
         WidgetState::Slider(s) => cx.subscribe(s, move |_, _: &SliderEvent, _| edited.set(true)),
         WidgetState::Select(s) => cx.subscribe(s, move |_, _: &SelectEvent<Vec<SharedString>>, _| edited.set(true)),
+        WidgetState::Form(f) => cx.subscribe(f, move |_, _: &caption::FormChanged, _| edited.set(true)),
     }
 }
 
@@ -224,6 +240,14 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
                 _ => None,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
+        }
+        WidgetKind::Caption => {
+            let text = input_text(value, kind);
+            WidgetState::Form(cx.new(|cx| caption::Form::new(&text, window, cx)))
+        }
+        WidgetKind::Abc | WidgetKind::Lyrics { .. } => {
+            let text = input_text(value, kind);
+            WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
         }
         _ if wants_area(kind, value) => {
             let text = input_text(value, kind);
@@ -246,12 +270,19 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
-        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. }) => {
+        (WidgetState::Form(f), _) => Value::Text(f.read(cx).text(cx)),
+        (WidgetState::Input(s), WidgetKind::Text { .. } | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Variable) => {
             Value::Text(s.read(cx).value())
         }
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
+            // A field showing the text the value prints as holds that value: a value finer than the
+            // step (a region set to the millisecond on a 0.01 step) is not re-sent rounded.
+            let text = s.read(cx).value();
+            if text.trim() == current.display(Some(kind)).as_ref() {
+                return current.clone();
+            }
             let (lo, hi) = float_range(*min, *max);
-            numeric::parse(&s.read(cx).value()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
+            numeric::parse(&text).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
         }
         (WidgetState::Input(s), _) => {
             let (lo, hi) = int_range(kind);
@@ -288,6 +319,9 @@ impl Entry {
 #[derive(Default)]
 pub struct WidgetCache {
     entries: HashMap<Key, Entry>,
+    /// Rows a gesture just wrote (a region dragged on a waveform): the next rebind shows the
+    /// model's value in them even while one holds focus, so a stale draft is never committed.
+    resync: Vec<Key>,
     frame: u64,
     evicted: u64,
 }
@@ -349,6 +383,7 @@ impl WidgetCache {
         let handle = match self.entries.get(&key).map(|e| &e.state) {
             Some(WidgetState::Area(s)) => s.read(cx).focus_handle(cx),
             Some(WidgetState::Input(s)) => s.read(cx).focus_handle(cx),
+            Some(WidgetState::Form(f)) => f.read(cx).first_focus(cx),
             _ => return,
         };
         window.focus(&handle, cx);
@@ -399,10 +434,17 @@ impl WidgetCache {
         changed
     }
 
+    /// Marks rows (keys of the projection before the edit) to show the model's value at the next
+    /// rebind, focused or not.
+    pub fn resync(&mut self, keys: impl IntoIterator<Item = Key>) {
+        self.resync.extend(keys);
+    }
+
     /// After the model was rebuilt from the document (an edit, undo, redo): keys follow their
     /// rows through `remap` (rows that are gone lose their entity), and every entity shows the model's
     /// value again. A field being typed into keeps its text unless the value changed elsewhere.
     pub fn rebind(&mut self, remap: impl Fn(Key) -> Option<Key>, graph: &CanvasGraph, window: &mut Window, cx: &mut App) {
+        let forced: Vec<Key> = std::mem::take(&mut self.resync).into_iter().filter_map(&remap).collect();
         let old = std::mem::take(&mut self.entries);
         for (key, e) in old {
             match remap(key) {
@@ -417,13 +459,15 @@ impl WidgetCache {
             let Some(kind) = row.widget.as_ref() else { continue };
             let same = e.model == row.value;
             e.model = row.value.clone();
-            // Typed text not read yet becomes an edit in `changes`.
-            if e.edited.get() || outgrown(&e.state, kind, &row.value) || (same && focused(&e.state, window, cx)) || read(&e.state, kind, &row.value, cx) == row.value {
+            // Typed text not read yet becomes an edit in `changes`; a row a gesture just wrote shows the model.
+            let keep = !forced.contains(key) && (e.edited.get() || outgrown(&e.state, kind, &row.value) || (same && focused(&e.state, window, cx)));
+            if keep || read(&e.state, kind, &row.value, cx) == row.value {
                 continue;
             }
             match &e.state {
                 WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
                 WidgetState::Area(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Form(f) => f.update(cx, |f, cx| f.set_text(&row.value.display(Some(kind)), window, cx)),
                 WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
                 WidgetState::Select(s) => {
                     if let Value::Choice(i) = row.value {
@@ -473,6 +517,7 @@ pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
     match state {
         WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
         WidgetState::Area(s) => s.read(cx).focus_handle(cx).is_focused(window),
+        WidgetState::Form(f) => f.read(cx).focused(window, cx),
         _ => false,
     }
 }

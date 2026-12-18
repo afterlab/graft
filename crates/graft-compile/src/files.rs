@@ -40,6 +40,17 @@ impl InputDir {
         file.resolve_in(&self.root)
     }
 
+    /// The folder a node reads, when `text` names a relative one: inside this input folder, as relative
+    /// input files are. `None` for an empty text, a full path or a folder of a Windows computer named on
+    /// another system (the node reports that one as missing).
+    pub fn folder_of(&self, text: &str) -> Option<PathBuf> {
+        if graft_types::folder::resolve(&self.root, text).is_err() {
+            return None;
+        }
+        let dir = graft_types::folder::typed(text)?;
+        dir.is_relative().then(|| self.root.join(dir))
+    }
+
     /// The SHA-256 of the file a reference names, or why it cannot be read.
     pub fn hash_of(&self, file: &FileRef) -> Result<Sha256, String> {
         let path = self.path_of(file);

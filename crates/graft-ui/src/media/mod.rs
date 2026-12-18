@@ -11,10 +11,11 @@ pub mod kind;
 pub mod node;
 pub mod pool;
 pub mod probe;
+pub mod stems;
 pub mod still;
 pub mod video;
 pub(crate) mod widgets;
-pub use widgets::dock_width;
+pub use widgets::{RowExtra, dock_width};
 
 pub use clock::PlaybackClock;
 pub use compare::{CompareMedia, CompareMode, CompareView};

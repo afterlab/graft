@@ -24,6 +24,7 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 | [Image sequences](image-sequences.md) | Numbered frames and timecode |
 | [Text encoder cache](text-encoder-cache.md) | Why a repeated prompt starts faster |
 | [Nodes](nodes.md) | Every built-in node, by category |
+| [Variables and secrets](variables.md) | Addresses and API keys for the publishing nodes, kept out of your workflows |
 | [Model families](families/) | Files, settings and limits of each model |
 
 ## Connect and extend

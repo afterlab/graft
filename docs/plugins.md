@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
@@ -175,7 +175,7 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 | `text()`, `prompt()` | String; `text` is one line, or several when the input is `multiline` or its text has line breaks or tabs; `prompt` is multiline with weight-syntax highlighting |
 | `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
 | `color(alpha=False)`, `curve(channels)` | String |
-| `folder()` | String, on an output node's `folder` input: where it saves, with a button for the folder dialog. Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder |
+| `folder()` | String, with a button for the folder dialog. On an output node's `folder` input: where it saves; Graft makes the folder and gives it to the node as `ctx.sink().output_dir`; empty is the outputs folder. On any other node: a folder the node reads; a relative one reaches the node as the full path inside the workflow's folder, like relative input files |
 | `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |
 | `file(*extensions)`, `text_file(*extensions)`, `video()`, `audio()` | `File<...>` pick / drop with previews |
 | `model(kind, arch=None)` | `ModelFile<kind>`: the registry's files of that kind (and arch), with badges |
@@ -246,6 +246,9 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   picks from the free memory) and unpins on exit. `ctx.models.fits(workspace, *entries)` says whether a call fits;
   switch to a tiled path when it does not.
 - Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
+- Host memory you keep between calls outside any model (parsed files and the like) is declared with
+  `graft.memory.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
+  memory card counts it, and calls `release()` on Unload All Models, Unload Model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
 
 ## Environments

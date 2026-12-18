@@ -1,5 +1,9 @@
 # The window
 
+The menus (File, Edit, View, Graph, Run, Window, Help) are in the title bar. On Windows the bar is Graft's own and also holds
+the minimize, maximize and close buttons: the menu names take the click, while the logo and the empty part of the bar move the
+window, and a double click there maximizes it. The Preferences window has the same bar.
+
 The canvas is in the middle. Around it are three areas that stay closed until you need them.
 
 <p align="center">
@@ -21,6 +25,9 @@ the sizes and what was open; Window > Reset Layout brings the first layout back.
 - A wire dropped on an empty spot offers the nodes that fit it.
 - F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
+- Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
+  solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
+  with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).
 
 ## Run widget
 
@@ -41,8 +48,15 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 ## Outputs
 
-Outputs shows the selected picture, clip or sound in a box with its controls and its name, size, date and seed. Under it are
-all results as thumbnails, with a search.
+Outputs shows the selected picture, clip or sound in a box with its controls and its name, size, date (in your local time) and seed. Under it are
+all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
+for both: play, time and loop, with the three-dot menu at the right end of the same row.
+
+- A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
+  move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
+  as it arrives.
+- To compare two pictures, clips or sounds, select one, then Ctrl+click the other (or right-click it and choose Compare with This). Sounds and clips
+  switch between A and B on the same clock.
 
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
@@ -84,6 +98,7 @@ again says so and has the button for it.
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
 | Plugins | What is installed, reloading |
 | Agents and Approvals | [Connecting an AI agent](mcp.md), what asks before it happens |
+| Variables | Addresses and keys the [publishing nodes](variables.md) read: plain values, secrets in the system keychain with the sites each may be sent to, a `.env` file to paste or import |
 | Network | Working offline, mirrors, the addresses Graft connects to |
 | Keyboard Shortcuts | Every shortcut, each can be changed |
 

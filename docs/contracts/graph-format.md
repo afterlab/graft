@@ -147,7 +147,10 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   found in the input store by hash or by name); a file whose content no longer matches its `sha256` is
   `file.hash_changed`. Locate (`EngineApi::locate_file`) points the input at a picked file, copied
   into the store at once when the document has a folder. Models are never copied: they stay
-  `ModelRef` hash references.
+  `ModelRef` hash references. A folder a node reads (a `folder` widget on a node that is not an output
+  node, such as Load images from folder) follows the same rule: a relative one is inside the document's
+  folder (without one: `<data>/inputs`), and the engine gives the node the full path; `graft run`
+  reads it next to the graph file, and one given with `--set` from where the command runs.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
   laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The

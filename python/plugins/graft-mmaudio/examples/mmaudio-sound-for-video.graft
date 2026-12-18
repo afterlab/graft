@@ -1,0 +1,120 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
+  "meta": {
+    "title": "MMAudio sound for a barking dog",
+    "description": "A 5 s clip of a small dog barking on a porch (input/dog-bark.mp4, 24 fps, made with Wan 2.2 TI2V 5B) goes to MMAudio with the 44.1 kHz model and the prompt \"a small dog barking\": the barks it writes come when the dog opens its mouth, and the clip is saved as an MP4 with the sound. Pick your own clip on Load video clip (the first 8 s are sounded) and say what should be heard in the prompt. The small 16 kHz model can fall silent on still images.",
+    "tags": [
+      "audio",
+      "video",
+      "mmaudio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.mmaudio": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/dog-bark.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_sound": {
+      "type": "graft.mmaudio@1.0/MMAudio",
+      "title": "Sound for video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "mmaudio",
+            "arch": "mmaudio_44k"
+          }
+        },
+        "prompt": {
+          "value": "a small dog barking"
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_sound:video"
+        },
+        "filename_prefix": {
+          "value": "mmaudio"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_clip": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_sound": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 340
+        },
+        "n_save": {
+          "pos": [
+            800,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

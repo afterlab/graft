@@ -27,6 +27,7 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
         .filter(|p| !p.advanced)
         .map(|p| {
             let one = match values::widget_for(p, p.ty.concrete()) {
+                Some(super::model::WidgetKind::Abc) => caption + super::controls::abc::empty_height(width),
                 Some(kind) => caption + rows::control_height(&kind, &super::model::Value::Text("".into()), width),
                 None => rows::row(),
             };

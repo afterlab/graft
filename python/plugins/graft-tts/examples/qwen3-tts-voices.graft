@@ -1,0 +1,230 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a64",
+  "meta": {
+    "title": "Qwen3-TTS clone, custom voice and voice design",
+    "description": "Kokoro speaks a 7 second reference line; Qwen3-TTS 0.6B Base clones that voice (with the transcript), the 1.7B CustomVoice model speaks as a built-in speaker with a style instruction, and the 1.7B VoiceDesign model invents a voice from a description.",
+    "tags": [
+      "qwen3_tts",
+      "audio",
+      "speech",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ref": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Reference voice (Kokoro)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro",
+            "folder": true
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        },
+        "voice": {
+          "value": "af_heart"
+        }
+      }
+    },
+    "n_clone": {
+      "type": "graft.tts@1.0/Qwen3TTSSpeak",
+      "title": "Qwen3-TTS 0.6B Base (clone)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*0.6b-base*",
+            "kind": "tts",
+            "arch": "qwen3_tts",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Graft can clone a voice from a short reference clip and speak any sentence in it."
+        },
+        "language": {
+          "value": "english"
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        },
+        "reference_text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        }
+      }
+    },
+    "n_custom": {
+      "type": "graft.tts@1.0/Qwen3TTSSpeak",
+      "title": "Qwen3-TTS 1.7B CustomVoice",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*1.7b-customvoice*",
+            "kind": "tts",
+            "arch": "qwen3_tts",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "The new model ships with nine built-in speakers, and I can change how I sound."
+        },
+        "language": {
+          "value": "english"
+        },
+        "speaker": {
+          "value": "ryan"
+        },
+        "instruct": {
+          "value": "Speak warmly and a little faster, with a smile."
+        }
+      }
+    },
+    "n_design": {
+      "type": "graft.tts@1.0/Qwen3TTSSpeak",
+      "title": "Qwen3-TTS 1.7B VoiceDesign",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*1.7b-voicedesign*",
+            "kind": "tts",
+            "arch": "qwen3_tts",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "This voice does not exist yet; it was described in one sentence."
+        },
+        "language": {
+          "value": "english"
+        },
+        "instruct": {
+          "value": "A calm older man with a low, warm voice, speaking slowly."
+        }
+      }
+    },
+    "n_save_clone": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_clone:audio"
+        },
+        "filename_prefix": {
+          "value": "qwen3-clone"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_custom": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_custom:audio"
+        },
+        "filename_prefix": {
+          "value": "qwen3-custom"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_design": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_design:audio"
+        },
+        "filename_prefix": {
+          "value": "qwen3-design"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_clone:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ref": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_clone": {
+          "pos": [
+            400,
+            -300
+          ]
+        },
+        "n_custom": {
+          "pos": [
+            400,
+            350
+          ]
+        },
+        "n_design": {
+          "pos": [
+            400,
+            1000
+          ]
+        },
+        "n_save_clone": {
+          "pos": [
+            900,
+            -300
+          ]
+        },
+        "n_save_custom": {
+          "pos": [
+            900,
+            0
+          ]
+        },
+        "n_save_design": {
+          "pos": [
+            900,
+            300
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            900,
+            600
+          ]
+        }
+      }
+    }
+  }
+}

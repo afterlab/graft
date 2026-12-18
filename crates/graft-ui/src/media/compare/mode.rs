@@ -19,6 +19,8 @@ impl CompareMode {
     ];
     /// Video compare has no pixel-level modes.
     pub const VIDEO: [CompareMode; 2] = [CompareMode::Wipe, CompareMode::SideBySide];
+    /// Audio compare stacks the two waveforms and toggles which one plays: no picture modes.
+    pub const AUDIO: [CompareMode; 0] = [];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -58,6 +60,8 @@ impl CompareMode {
 pub enum CompareMedia {
     Image,
     Video,
+    /// Two sounds on one clock: stacked waveforms, an instant A/B toggle at the same position.
+    Audio,
 }
 
 impl CompareMedia {
@@ -65,6 +69,7 @@ impl CompareMedia {
         match self {
             CompareMedia::Image => &CompareMode::IMAGE,
             CompareMedia::Video => &CompareMode::VIDEO,
+            CompareMedia::Audio => &CompareMode::AUDIO,
         }
     }
 }

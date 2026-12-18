@@ -30,6 +30,7 @@ mod diagnostics;
 mod display;
 mod docops;
 mod editor;
+mod fields_editor;
 mod file_dialog;
 mod folders;
 mod frame;
@@ -180,13 +181,7 @@ pub fn run_with(launch: Launch) {
             };
             // Windows: the menu row is the title bar (gpui-component's TitleBar draws the window controls).
             #[cfg(target_os = "windows")]
-            {
-                options.titlebar = Some(TitlebarOptions {
-                    title: Some(about::PRODUCT.into()),
-                    ..gpui_kit::component::TitleBar::title_bar_options()
-                });
-                options.app_owns_titlebar_drag = true;
-            }
+            titlebar::own_title_bar(&mut options, about::PRODUCT);
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let bridge = cx.new(|cx| Bridge::new(engine, events, cx));
                 cx.new(|cx| {

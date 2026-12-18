@@ -227,7 +227,8 @@ Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ct
 `--input` (`{"path": "photo.png"}`) is read from the current directory; input files named inside a workflow
 (`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
 (`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
-agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions").
+agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions"). The publishing nodes read the
+variables Graft keeps (`graft vars list`, `set` and `delete`; [Variables and secrets](variables.md)).
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
@@ -389,4 +390,9 @@ pattern, not a file: opening, validating or running one fills each loader with a
 Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Templates
 tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
-The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).
+The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
+bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
+(`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
+`kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices` and `whisper-subtitles` (`graft-tts`). Templates for the audio families
+(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
+`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`) are in Library sidebar > Templates.

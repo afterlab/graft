@@ -138,6 +138,7 @@ pub fn value_height(v: Option<&ValueData>, layout: &StillLayout, width: f32) -> 
 pub fn body_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
     match item.kind {
         k if k.is_picture() => picture_height(item, layout, width),
+        MediaKind::Text if super::abc::is_abc(&item.source) => super::abc::preferred_height(item, layout, width),
         MediaKind::Text => text_height(item, layout, width),
         MediaKind::Json => json_height(item, layout),
         MediaKind::Value => value_height(

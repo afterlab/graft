@@ -29,6 +29,28 @@ const COMPACT_PANEL_WIDTHS: f32 = 2.2;
 /// How far from the divider a double click still counts as on it.
 const DIVIDER_GRAB: f32 = 6.0;
 
+/// The "More actions" button at the end of a clip's or sound's control row in the viewer (for every
+/// other output it sits in the row under the view). One closure for the life of the panel.
+pub(super) fn more_in_player(panel: WeakEntity<OutputsPanel>) -> crate::media::RowExtra {
+    std::rc::Rc::new(move |_, _| {
+        let panel = panel.clone();
+        crate::media::widgets::button("output-more", false)
+            .child(crate::icons::icon_rem(Icon::MoreVertical, tk::Size::IconSmall, tk::ColorRole::Muted))
+            .aria_label("More actions")
+            .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
+            .on_click(move |e: &ClickEvent, window, cx| {
+                panel
+                    .update(cx, |this, cx| {
+                        if let Some(id) = this.a {
+                            popup::open(this.menu(id, cx), e.position(), window, cx);
+                        }
+                    })
+                    .ok();
+            })
+            .into_any_element()
+    })
+}
+
 impl OutputsPanel {
     /// The region header: Show in Folder, and the "..." menu with what is about the whole list.
     pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
@@ -271,10 +293,21 @@ impl OutputsPanel {
         cx.notify();
     }
 
-    /// The row under the view: the zoom controls of a picture, and the output's menu.
+    /// The row under the view: the zoom controls of a picture, and the output's menu. A single clip or
+    /// sound has none: its menu sits at the end of the player's control row.
     fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
+        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio) && !item.viewable();
+        // A player (or a pair of players) carries the menu button at the end of its own control row.
+        let same_b = self.selected(self.b).is_some_and(|b| b.media() == item.media() && !b.viewable());
+        let shown = match self.b {
+            None => self.mode == ViewMode::Single,
+            Some(_) => same_b && self.mode.needs_b(),
+        };
+        if player && shown && item.problem.is_none() {
+            return None;
+        }
         let mut row = div()
             .w_full()
             .flex_none()
@@ -436,10 +469,20 @@ const ZOOM_PERCENT_MIN: f32 = 260.0;
 /// What a zoom button multiplies the zoom by.
 const ZOOM_STEP: f32 = 1.25;
 
+/// The local date of `time` as `2026-12-17`, as the Queue reads its times (a file made at 01:12 local
+/// time is from that day, whatever the date in UTC).
+fn local_date(time: std::time::SystemTime) -> String {
+    date_in(time, &jiff::tz::TimeZone::system())
+}
+
+fn date_in(time: std::time::SystemTime, zone: &jiff::tz::TimeZone) -> String {
+    jiff::Timestamp::try_from(time).map_or_else(|_| graft_types::fs_util::date_label(time), |t| t.to_zoned_datetime(zone.clone()).strftime("%Y-%m-%d").to_string())
+}
+
 /// The facts of an output the box shows under its name: size, file size, date, seed and length.
 fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
     let mut facts = vec![item.dims_label(), size_label(item.bytes)];
-    facts.extend(item.modified.map(graft_types::fs_util::date_label));
+    facts.extend(item.modified.map(local_date));
     if let Some(manifest) = item.manifest() {
         let mut seeds: Vec<u64> = manifest.seeds.values().copied().collect();
         seeds.sort_unstable();
@@ -595,8 +638,17 @@ impl OutputsPanel {
 }
 #[cfg(test)]
 mod tests {
-    use super::facts_of;
+    use super::{date_in, facts_of};
     use crate::viewer::item;
+
+    /// Dates are the local day: 2026-12-16 23:12 UTC is the 17th seven hours east of Greenwich.
+    #[test]
+    fn the_date_is_the_local_day() {
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_797_462_720);
+        let east = jiff::tz::TimeZone::fixed(jiff::tz::offset(7));
+        assert_eq!(date_in(time, &jiff::tz::TimeZone::UTC), "2026-12-16");
+        assert_eq!(date_in(time, &east), "2026-12-17");
+    }
 
     #[test]
     fn the_box_lists_size_date_and_length_of_the_output() {

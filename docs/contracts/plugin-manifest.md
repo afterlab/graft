@@ -65,7 +65,7 @@ was wrong).
 | `output_node` | default compile target (save, preview) |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
-| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
+| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video"\|"audio", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion; audio: stacked waveforms with an A/B toggle at the same position), or `{"audio_range": {"source": <output>, "start": <input>, "end": <input>}}` the sound of `source` with a region dragged on its waveform written to the two `Float` seconds inputs in one edit, or `{"stems": {"sources": [<output>, ...]}}` the node's audio outputs as lanes with solo, mute and gain on one clock (Apply writes the mix as Gain, Make list and Mix audio list nodes); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
 
 ### 3.1 Category tree
 
@@ -101,11 +101,17 @@ increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: t
 `pose {image_port}` (on `String`: OpenPose keypoint JSON, drag joints over the image `image_port` holds),
 `bbox {image_port, single}` and `points {image_port}` (on `String`: boxes or points in 0..1 drawn over the image
 `image_port` holds), `crop {image_port}` (on the `x` input of a node with `x`, `y`, `width`, `height` Int inputs),
+`variable {}` (on the `String` input `name` of the Variable node: a field with the list of the variables saved in Preferences > Variables and a chip that says whether the name is a secret), `fields {}` (on a `String` of JSON rows `[{"name", "value", "kind"}]`, HTTP request's fields: a summary and a rows editor; the stored text stays that JSON),
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
 badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
 `start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
 playback), `folder {}` (on the `String` input `folder` of an output node: the folder it saves into, a path field with the
-folder dialog; empty = the job's outputs folder, which the field shows), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
+folder dialog; empty = the job's outputs folder, which the field shows), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines),
+`abc_score {}` (on a `String` of ABC notation: lead sheet drawn as it is typed, click a note to select its text, structure
+check, sine audition), `lyrics {max_chars?, max_tokens?}` (on a `String` of song lyrics: section tags highlighted and
+checked, outline, insert-section, counts against the limits), `structured_caption {}` (on a `String`: a music caption
+form whose value is the composed `Label: value` lines, control-media.md §6), `time_range {audio_port, start, end}` (on a `Float` seconds input: a region dragged on the waveform of the
+audio file input `audio_port` writes the `start` and `end` inputs in one edit, beat-snapped to a `bpm` input when there is one).
 A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
 number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
 `File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a

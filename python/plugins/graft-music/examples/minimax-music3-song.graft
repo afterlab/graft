@@ -1,0 +1,154 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e5a1-9d4b-7f12-8c6e-5a2b7d9e1f43",
+  "meta": {
+    "title": "MiniMax Music 3 song from a caption and lyrics",
+    "description": "A structured music caption and lyrics with section tags to a 30 s song with MiniMax Music 3 (reference recipe: code guidance 1.5, top-k 50; 30 flow steps per window, guidance 1.7), decoded at 44.1 kHz stereo and saved as FLAC. The synthesize node continues the generate node's random stream, so one seed fixes the whole song.",
+    "tags": [
+      "music",
+      "minimax_music3",
+      "song",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.music": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.music@1.0/LoadMiniMaxMusic3",
+      "inputs": {
+        "text_encoder": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "minimax_music3"
+          }
+        },
+        "dit": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "minimax_music3"
+          }
+        },
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "minimax_music3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/MiniMaxMusic3Generate",
+      "inputs": {
+        "text_encoder": {
+          "from": "n_load:text_encoder"
+        },
+        "caption": {
+          "value": "Genre: Synth pop\nSubgenre: Dream pop\nBPM: 104\nKey: A minor\nTime signature: 4/4\nMood: wistful verses opening into an uplifting chorus\nVocals: female\nTimbre: airy, warm, close-miked\nInstruments: analog synth pads, electric piano, punchy drum machine, round synth bass\nArrangement: soft pad intro, sparse beat under the verse, full drums and layered backing vocals in the chorus"
+        },
+        "lyrics": {
+          "value": "[Intro]\n\n[Verse]\nStreetlights hum a quiet tune\nPaper boats beneath the moon\nEvery window holds a spark\nCarry it across the dark\n\n[Chorus]\nRun with me, the sky is wide\nNothing left for us to hide\nHold the night and let it go\nMorning's waiting down below"
+        },
+        "max_seconds": {
+          "value": 30
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 304512
+          }
+        }
+      }
+    },
+    "n_syn": {
+      "type": "graft.music@1.0/MiniMaxMusic3Synthesize",
+      "inputs": {
+        "dit": {
+          "from": "n_load:dit"
+        },
+        "frames": {
+          "from": "n_gen:frames"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 1.7
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.music@1.0/MiniMaxMusic3Decode",
+      "inputs": {
+        "vae": {
+          "from": "n_load:vae"
+        },
+        "latent": {
+          "from": "n_syn:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_dec:audio"
+        },
+        "filename_prefix": {
+          "value": "minimax-music3/song"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_syn": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

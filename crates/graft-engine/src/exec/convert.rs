@@ -38,11 +38,21 @@ fn constant(job: &JobCtx, c: &ConstValue, ty: Option<Type>, path: &str) -> Resul
                 "model file"
             };
             let entry = job.rt.models.resolve(m).ok_or_else(|| {
-                Fail::error(
-                    path,
-                    "model_load",
-                    format!("{what} {} is not installed", m.name),
-                )
+                // A pattern (`*`) an example left open names no file: say which model it wants.
+                let message = if m.name.contains('*') {
+                    let arch = m
+                        .arch
+                        .as_ref()
+                        .map(|a| format!(", architecture {}", a.as_str()))
+                        .unwrap_or_default();
+                    format!(
+                        "no installed {what} fits (kind {}{arch}): download one in Models",
+                        m.kind.as_str()
+                    )
+                } else {
+                    format!("{what} {} is not installed", m.name)
+                };
+                Fail::error(path, "model_load", message)
             })?;
             let sha = m.sha256.clone().or(entry.sha256.clone());
             let folder = entry.is_folder();

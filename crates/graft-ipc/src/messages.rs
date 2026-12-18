@@ -125,6 +125,7 @@ pub(crate) enum ApiCall {
         q: ModelQuery,
     },
     ListRecipes,
+    ListVariables,
     RequestApproval {
         req: ApprovalRequest,
     },
@@ -216,6 +217,7 @@ impl ApiCall {
             Self::Outputs { .. } => "outputs",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
+            Self::ListVariables => "list_variables",
             Self::RequestApproval { .. } => "request_approval",
             Self::CloseDocument { .. } => "close_document",
             Self::SetActiveDocument { .. } => "set_active_document",
@@ -277,6 +279,7 @@ pub(crate) async fn call_engine(
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
+        ApiCall::ListVariables => value(engine.list_variables().await?),
         ApiCall::RequestApproval { req } => value(engine.request_approval(req).await?),
         ApiCall::CloseDocument { doc } => value(engine.close_document(doc).await?),
         ApiCall::SetActiveDocument { doc } => value(engine.set_active_document(doc).await?),

@@ -28,7 +28,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     {
         job.count(true);
         job.set_node(&path, NodeRunState::Cached);
-        if n.spec.output_node && !memory::is_memory(n) {
+        if outputs::records(n) && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
         }
         memory::after_use(&inst, i, &hit);
@@ -54,7 +54,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
             {
                 store::save(&job, k, n, outs.clone(), &path);
             }
-            if n.spec.output_node && !memory::is_memory(n) {
+            if outputs::records(n) && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());
             }
             let ms = job
@@ -215,7 +215,13 @@ async fn execute(
         }
         ExecTarget::Region(_) => unreachable!("regions return above"),
     };
-    if let Some(key) = idem {
+    // An effect that answers `ok = false` (a request the server refused, with "continue" on error) did not
+    // take effect: it is not recorded, so the next run tries it again.
+    let refused = matches!(
+        outs.get(&PortName::new("ok")).and_then(|v| v.as_const()),
+        Some(ConstValue::Bool(false))
+    );
+    if let Some(key) = idem.filter(|_| !refused) {
         let consts = outs
             .iter()
             .filter_map(|(p, v)| {

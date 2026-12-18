@@ -126,6 +126,9 @@ impl CanvasView {
             self.close_menu(window, cx);
             return;
         }
+        if self.is_variable_row(key) {
+            self.refresh_variables(cx);
+        }
         let current = self.menu_current(key);
         let menu = Menu { key, highlight: current.unwrap_or(0), viewport: self.viewport, focus: cx.focus_handle() };
         window.focus(&menu.focus, cx);
@@ -162,10 +165,18 @@ impl CanvasView {
             self.close_menu(window, cx);
             if self.is_seed_row(key) {
                 self.set_seed_mode(key, SeedMode::ALL[choice.min(SeedMode::ALL.len() - 1)], cx);
+            } else if self.is_variable_row(key) {
+                if let Some(name) = self.variable_name_at(choice) {
+                    self.set_value(key, Value::Text(name.into()), window, cx);
+                }
             } else {
                 self.set_value(key, Value::Choice(choice), window, cx);
             }
         }
+    }
+
+    fn is_variable_row(&self, key: Key) -> bool {
+        matches!(self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget, Some(WidgetKind::Variable))
     }
 
     fn is_seed_row(&self, key: Key) -> bool {
@@ -178,6 +189,7 @@ impl CanvasView {
         let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
         match (&row.widget, &row.value) {
             (Some(WidgetKind::Seed), _) => Some(row.seed_mode.index()),
+            (Some(WidgetKind::Variable), Value::Text(t)) => self.actions.variables.borrow().iter().position(|v| v.name == t.as_ref()),
             (_, Value::Choice(i)) => Some(*i),
             _ => None,
         }
@@ -188,6 +200,7 @@ impl CanvasView {
         match &self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget {
             Some(WidgetKind::Select { options }) => Some(options.clone()),
             Some(WidgetKind::Seed) => Some(SeedMode::ALL.iter().map(|m| SharedString::from(m.label())).collect()),
+            Some(WidgetKind::Variable) => Some(self.variable_options()),
             _ => None,
         }
     }

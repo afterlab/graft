@@ -196,6 +196,8 @@ impl OutputsPanel {
             .or_else(|| bridge.read(cx).engine().map(|e| e.outputs_folder()));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
         let media = cx.new(|_| MediaViewer::dock());
+        let more = super::render::more_in_player(cx.weak_entity());
+        media.update(cx, |m, cx| m.set_row_extra(Some(more), cx));
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
         let mut panel = Self {
             focus: cx.focus_handle(),

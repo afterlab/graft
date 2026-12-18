@@ -195,6 +195,7 @@ fn value_zoo() -> BTreeMap<PortName, ValueDesc> {
                     batch: Some(1),
                     duration_ms: Some(2000),
                     labels: Vec::new(),
+                    preview: None,
                 },
             ),
         ),

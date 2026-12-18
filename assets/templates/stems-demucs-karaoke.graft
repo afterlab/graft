@@ -1,0 +1,166 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a72",
+  "meta": {
+    "title": "Stem separation with Demucs: four stems and a karaoke mix",
+    "description": "Split a song into drums, bass, other and vocals with Demucs, save the vocals, and recombine the rest into a karaoke track with a per-stem gain. Point the first node at your own audio file.",
+    "tags": [
+      "audio",
+      "stems",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.stems": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.0/AudioFromFile",
+      "title": "Song",
+      "inputs": {
+        "duration": {
+          "value": 30
+        }
+      }
+    },
+    "n_sep": {
+      "type": "graft.stems@1.0/DemucsStems",
+      "title": "Separate stems",
+      "inputs": {
+        "audio": {
+          "from": "n_load:audio"
+        },
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "stems",
+            "arch": "demucs"
+          }
+        }
+      }
+    },
+    "n_mix": {
+      "type": "graft.stems@1.0/Recombine",
+      "title": "Karaoke",
+      "inputs": {
+        "drums": {
+          "from": "n_sep:drums"
+        },
+        "bass": {
+          "from": "n_sep:bass"
+        },
+        "other": {
+          "from": "n_sep:other"
+        },
+        "vocals": {
+          "from": "n_sep:vocals"
+        },
+        "vocals_gain": {
+          "value": -96
+        }
+      }
+    },
+    "n_e1": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_sep:vocals"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_e2": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_mix:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_vocals": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_e1:file"
+        },
+        "filename_prefix": {
+          "value": "vocals"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_karaoke": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_e2:file"
+        },
+        "filename_prefix": {
+          "value": "karaoke"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_sep": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_mix": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_e1": {
+          "pos": [
+            750,
+            625
+          ]
+        },
+        "n_e2": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_vocals": {
+          "pos": [
+            1125,
+            300
+          ]
+        },
+        "n_karaoke": {
+          "pos": [
+            1500,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

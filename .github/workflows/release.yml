@@ -315,10 +315,19 @@ jobs:
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
       # - graph and built-in nodes: documents and their edits, and what the nodes give.
+      # - publishing nodes: HTTP request, object storage and metadata stripping against local servers only.
+# - the real keychain, on Windows only: a throwaway Credential Manager entry, made and deleted by the test.
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft-core -p graft-engine -p graft-graph -p graft-std -p graft-ui --tests
+        run: cargo test --locked -p graft-core -p graft-engine -p graft-graph -p graft-std -p graft-publish -p graft-ui --tests
+
+      # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
+      # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a
+      # 100 MB clip, names in other alphabets, wrong keys; downloads are compared by hash. Linux only.
+      - name: Object storage (SeaweedFS in Docker)
+        if: runner.os == 'Linux'
+        run: tools/s3-test.sh
 
   publish:
     name: Publish

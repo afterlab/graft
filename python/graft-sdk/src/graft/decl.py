@@ -182,9 +182,10 @@ class w:
 
     @staticmethod
     def folder() -> dict[str, Any]:
-        """On a `String` input of an output node: the folder it saves into, with a button that opens the folder
-        dialog. The engine makes it and gives it as `ctx.sink()["output_dir"]` (empty: the outputs folder; a relative
-        one is inside that), so the node never reads the input itself."""
+        """A folder, with a button that opens the folder dialog. On a `String` input of an output node: the folder it
+        saves into. The engine makes it and gives it as `ctx.sink()["output_dir"]` (empty: the outputs folder; a relative
+        one is inside that), so the node never reads the input itself. On any other node: a folder the node reads; the
+        engine gives a relative one as the full path inside the workflow's folder (as relative input files are)."""
         return {"folder": {}}
 
     @staticmethod
@@ -193,6 +194,27 @@ class w:
         return {"text_file": {"extensions": list(extensions)}}
 
     @staticmethod
+    def abc_score() -> dict[str, Any]:
+        """`String` holding ABC notation: lead sheet, click a note to select its text, audition."""
+        return {"abc_score": {}}
+
+    @staticmethod
+    def time_range(audio_port: str, start: str, end: str) -> dict[str, Any]:
+        """`Float` seconds (the range's start or end input): a region dragged on the waveform of the
+        audio file input `audio_port` writes `start` and `end` in one edit."""
+        return {"time_range": {"audio_port": audio_port, "start": start, "end": end}}
+
+    @staticmethod
+    def lyrics(max_chars: int | None = None, max_tokens: int | None = None) -> dict[str, Any]:
+        """`String` of song lyrics: section tags highlighted and checked, outline, insert-section,
+        character / line / estimated token counts against the model's limits."""
+        return {"lyrics": {"max_chars": max_chars, "max_tokens": max_tokens}}
+
+    @staticmethod
+    def structured_caption() -> dict[str, Any]:
+        """`String` music caption edited as a form (genre, BPM, key, …); the value is the composed
+        `Label: value` lines (control-media.md §6)."""
+        return {"structured_caption": {}}
     def rows(*columns: dict[str, Any], files: str | None = None, tags_from: str | None = None) -> dict[str, Any]:
         """Rows the user adds, removes and reorders, one cell per column (`w.row_model`, `w.row_toggle`,
         `w.row_number`). On a `String` port the value is a JSON array of row objects keyed by column name;
@@ -223,18 +245,29 @@ class w:
 class views:
     """The closed set of node views (`NodeSpec.view`)."""
 
-    MEDIA = ("image", "video")
+    MEDIA = ("image", "video", "audio")
 
     @staticmethod
     def compare(a: str, b: str, media: str = "image", mode_input: str | None = None) -> dict[str, Any]:
         """Output ports `a` and `b` shown against each other (wipe, side by side, difference, onion);
         `mode_input` names the input that holds the initial mode."""
         if media not in views.MEDIA:
-            raise ValueError(f"compare media must be image or video, got {media!r}")
+            raise ValueError(f"compare media must be image, video or audio, got {media!r}")
         view: dict[str, Any] = {"a": a, "b": b, "media": media}
         if mode_input:
             view["mode_input"] = mode_input
         return {"compare": view}
+
+    @staticmethod
+    def audio_range(source: str, start: str, end: str) -> dict[str, Any]:
+        """The sound of output `source` with a region kept in the `Float` seconds inputs `start` and
+        `end`: dragging on the waveform writes both in one edit."""
+        return {"audio_range": {"source": source, "start": start, "end": end}}
+
+    @staticmethod
+    def stems(sources: list[str]) -> dict[str, Any]:
+        """The audio outputs `sources` as stacked lanes on one clock with solo, mute and gain."""
+        return {"stems": {"sources": list(sources)}}
 
 
 def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None,

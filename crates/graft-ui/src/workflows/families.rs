@@ -15,22 +15,34 @@ const TOOLS: &str = "Image and Video Tools";
 
 /// Tag and group, in the order the groups are listed.
 const FAMILIES: &[(&str, &str)] = &[
+    ("ace_flash", "ACE Music V1 Flash"),
+    ("ace_step", "ACE-Step 1.5"),
     ("anima", "Anima"),
+    ("chatterbox", "Chatterbox"),
     ("flux", "FLUX.1"),
     ("flux2", "FLUX.2"),
     ("flux3", "FLUX 3"),
     ("hunyuan", "HunyuanVideo 1.5"),
+    ("kokoro", "Kokoro"),
     ("krea-2", "Krea 2"),
     ("ltx", "LTX-2.5"),
     ("h3", "MiniMax H3"),
     ("h3_image", "MiniMax H3-Image"),
+    ("minimax_music3", "MiniMax Music 3"),
+    ("mmaudio", "MMAudio"),
     ("moss", "MOSS-Image"),
     ("qwen-image", "Qwen-Image"),
     ("qwen-image-2.1", "Qwen-Image 2.1"),
+    ("qwen3_tts", "Qwen3-TTS"),
     ("sd15", "SD 1.5"),
     ("sdxl", "SDXL"),
+    ("stable_audio", "Stable Audio 3"),
+    ("stems", "Stem separation"),
     ("wan", "Wan"),
+    ("whisper", "Whisper"),
+    ("yue2", "YuE2"),
     ("zimage", "Z-Image"),
+    ("publish", "Publishing"),
     ("image", TOOLS),
     ("video", TOOLS),
     ("media", TOOLS),
@@ -151,7 +163,9 @@ mod tests {
                     .strip_prefix(*name)
                     .is_some_and(|r| r.starts_with(' '))
             };
-            if ![TOOLS, TECHNICAL_TESTS, OTHER].contains(&group) && !names.iter().any(starts) {
+            if ![TOOLS, TECHNICAL_TESTS, OTHER, "Publishing"].contains(&group)
+                && !names.iter().any(starts)
+            {
                 wrong.push(format!("{title:?} does not start with one of {names:?}"));
             }
             if ["img2img", "fp8", "safetensors", "Q4_"]

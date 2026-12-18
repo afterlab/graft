@@ -15,6 +15,7 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 | `Latent<arch>` | N-D in model space + optional noise mask: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` or `[B,C,L,F]` audio, or named `parts` for a joint audio + video latent; which form is the arch's `LatentSpec` (§2), so a joint latent never meets an image sampler |
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
+| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3) |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
@@ -83,6 +84,7 @@ canvas uses to rank snap candidates and to explain refusals.
 | `File<image/png>` → `File<image/*>` | ok (mime pattern) |
 | `List<T>` → `U` where `T` → `U` | `ImplicitMap`: the node is mapped over the list |
 | `T` → variable `V` | binds `V := T`, or checks the existing binding; a bounded variable (`TypeParamKind::Type { one_of }`) refuses types outside its bound (`Mismatch::Bound`) |
+| `Opaque<graft.secret>` (or a list of it) → variable `V` | refused (`Mismatch::Kind`): a Secret fits only a Secret input, so no Preview value, Switch or Make list carries it on |
 | anything else | `Mismatch::Kind` with a readable reason |
 
 Precedence and details (`crates/graft-types/src/assign.rs`):

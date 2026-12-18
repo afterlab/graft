@@ -63,6 +63,15 @@ pub struct NodeFiles {
     pub records: Vec<OutputRecord>,
 }
 
+/// The sound a node streamed while it ran: interleaved samples, `channels` wide at `rate`.
+#[derive(Clone, Debug)]
+pub struct AudioStream {
+    pub job: JobId,
+    pub rate: u32,
+    pub channels: u16,
+    pub samples: Vec<f32>,
+}
+
 /// A node that failed in the latest run: the engine's message and the fix it offers.
 #[derive(Clone, Debug)]
 pub struct Failure {
@@ -86,6 +95,8 @@ pub struct Visual {
 pub struct RunLog {
     nodes: HashMap<String, NodeRun>,
     previews: HashMap<String, Preview>,
+    /// The sound each node streamed in the latest run (`node_audio` chunks), for streamed playback.
+    streams: HashMap<String, AudioStream>,
     /// The output files per node path (the media slots read them).
     files: HashMap<String, NodeFiles>,
     failures: HashMap<String, Failure>,
@@ -111,6 +122,22 @@ impl RunLog {
     #[cfg(feature = "dev")]
     pub fn previews_alive(&self) -> usize {
         self.previews.len()
+    }
+
+    /// The streamed sound of the first of `paths` that has one.
+    pub fn stream_any(&self, paths: &[String]) -> Option<&AudioStream> {
+        paths.iter().find_map(|p| self.streams.get(p))
+    }
+
+    /// A chunk of a node's streamed sound: little-endian f32 samples appended in order (a new job
+    /// starts the node's stream over).
+    fn add_audio(&mut self, job: &JobId, node: &str, rate: u32, channels: u32, pcm: &[u8]) {
+        let channels = channels.clamp(1, u32::from(u16::MAX)) as u16;
+        let entry = self.streams.entry(node.to_owned()).or_insert_with(|| AudioStream { job: job.clone(), rate, channels, samples: Vec::new() });
+        if entry.job != *job || entry.rate != rate || entry.channels != channels {
+            *entry = AudioStream { job: job.clone(), rate, channels, samples: Vec::new() };
+        }
+        entry.samples.extend(pcm.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)));
     }
 
     /// The latest output files of the first of `paths` that has some.
@@ -262,6 +289,7 @@ impl RunLog {
                 }
             }
             RunEvent::NodeOutputs { job, node, outputs } => self.add_files(job, node, outputs),
+            RunEvent::NodeAudio { job, node, sample_rate, channels, pcm, .. } => self.add_audio(job, node, *sample_rate, *channels, pcm),
             RunEvent::JobFinished { job, error, status, outputs } => {
                 // Nodes the job reported no `node_outputs` for (an older engine): their files from the final list.
                 let mut by_node: HashMap<&str, Vec<OutputRecord>> = HashMap::new();
@@ -313,6 +341,7 @@ impl RunLog {
         }
         self.retired.extend(self.previews.drain().map(|(_, p)| p.image));
         self.failures.clear();
+        self.streams.clear();
         self.active = None;
     }
 

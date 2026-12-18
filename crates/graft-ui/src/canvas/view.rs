@@ -285,6 +285,7 @@ impl CanvasView {
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
             prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
             numbers: Default::default(),
+            variables: Default::default(),
         };
         actions.prompt.note_doc(&editor.doc());
         let shared = Shared {
@@ -382,6 +383,7 @@ impl CanvasView {
         if let Some(p) = problem {
             view.notice(p);
         }
+        view.refresh_variables(cx);
         for path in view.options.extra_graphs.clone() {
             view.open_workflow_path(path, cx);
         }

@@ -1,0 +1,471 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a20",
+  "meta": {
+    "title": "ACE-Step 1.5 text to music, repaint and extract vocals",
+    "description": "A 30 s song from a structured caption and lyrics with the turbo model at 8 steps, then 10-20 s of it repainted, then the base model extracting the vocals of the song. The batch proof graph of the ACE-Step family.",
+    "tags": [
+      "ace_step",
+      "music",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_caption": {
+      "type": "graft.music@1.0/MusicCaption",
+      "inputs": {
+        "caption": {
+          "value": "Genre: pop\nSubgenre: synth-pop\nBPM: 120\nKey: A minor\nTime signature: 4/4\nVocals: female, airy\nInstruments: synthesizer, drum machine, bass\nMood: bright, nostalgic\nLanguage: English\nDuration: 30 s"
+        },
+        "target": {
+          "value": "ace_step"
+        }
+      }
+    },
+    "n_lyrics": {
+      "type": "graft.music@1.0/FormatLyrics",
+      "inputs": {
+        "lyrics": {
+          "value": "[Verse]\nCity lights are humming low\nEvery window tells me so\n\n[Chorus]\nHold on, hold on tonight\nWe are running out of light\n\n[Outro]\nHold on"
+        },
+        "target": {
+          "value": "ace_step"
+        }
+      }
+    },
+    "n_dit": {
+      "type": "graft.music@1.0/LoadAceStep",
+      "title": "ACE-Step 1.5 turbo",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*turbo*",
+            "kind": "diffusion_model",
+            "arch": "ace_step"
+          }
+        },
+        "variant": {
+          "value": "turbo"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadAceStepTextEncoder",
+      "inputs": {
+        "encoder": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "ace_step",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadAceStepVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "ace_step"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/AceStepGenerate",
+      "title": "Text to music",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "task": {
+          "value": "text2music"
+        },
+        "caption": {
+          "from": "n_caption:caption"
+        },
+        "lyrics": {
+          "from": "n_lyrics:lyrics"
+        },
+        "bpm": {
+          "from": "n_caption:bpm"
+        },
+        "keyscale": {
+          "from": "n_caption:keyscale"
+        },
+        "time_signature": {
+          "from": "n_caption:time_signature"
+        },
+        "language": {
+          "from": "n_caption:language"
+        },
+        "duration": {
+          "from": "n_caption:duration"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "shift": {
+          "value": 3
+        },
+        "guidance": {
+          "value": 7
+        }
+      }
+    },
+    "n_repaint": {
+      "type": "graft.music@1.0/AceStepGenerate",
+      "title": "Repaint 10-20 s",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "task": {
+          "value": "repaint"
+        },
+        "caption": {
+          "from": "n_caption:caption"
+        },
+        "lyrics": {
+          "from": "n_lyrics:lyrics"
+        },
+        "bpm": {
+          "from": "n_caption:bpm"
+        },
+        "keyscale": {
+          "from": "n_caption:keyscale"
+        },
+        "time_signature": {
+          "from": "n_caption:time_signature"
+        },
+        "language": {
+          "from": "n_caption:language"
+        },
+        "duration": {
+          "from": "n_caption:duration"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        "steps": {
+          "value": 8
+        },
+        "shift": {
+          "value": 3
+        },
+        "guidance": {
+          "value": 7
+        },
+        "src_audio": {
+          "from": "n_gen:audio"
+        },
+        "repaint_start": {
+          "value": 10
+        },
+        "repaint_end": {
+          "value": 20
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.music@1.0/LoadAceStep",
+      "title": "ACE-Step 1.5 base",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*base*",
+            "kind": "diffusion_model",
+            "arch": "ace_step"
+          }
+        },
+        "variant": {
+          "value": "base"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_extract": {
+      "type": "graft.music@1.0/AceStepGenerate",
+      "title": "Extract vocals (base)",
+      "inputs": {
+        "model": {
+          "from": "n_base:model"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "task": {
+          "value": "extract"
+        },
+        "caption": {
+          "from": "n_caption:caption"
+        },
+        "lyrics": {
+          "from": "n_lyrics:lyrics"
+        },
+        "bpm": {
+          "from": "n_caption:bpm"
+        },
+        "keyscale": {
+          "from": "n_caption:keyscale"
+        },
+        "time_signature": {
+          "from": "n_caption:time_signature"
+        },
+        "language": {
+          "from": "n_caption:language"
+        },
+        "duration": {
+          "from": "n_caption:duration"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 44
+          }
+        },
+        "steps": {
+          "value": 32
+        },
+        "shift": {
+          "value": 1
+        },
+        "guidance": {
+          "value": 7
+        },
+        "track": {
+          "value": "vocals"
+        },
+        "src_audio": {
+          "from": "n_gen:audio"
+        }
+      }
+    },
+    "n_save_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_gen:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-step-song"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_repaint_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_repaint:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_repaint": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_repaint_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-step-repaint"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_vocals_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_extract:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save_vocals": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_vocals_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-step-vocals"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            75
+          ]
+        },
+        "n_caption": {
+          "pos": [
+            0,
+            325
+          ]
+        },
+        "n_lyrics": {
+          "pos": [
+            0,
+            1075
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            1575
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            1775
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            375.0,
+            450
+          ]
+        },
+        "n_base": {
+          "pos": [
+            375.0,
+            1750
+          ]
+        },
+        "n_save_enc": {
+          "pos": [
+            750.0,
+            50
+          ]
+        },
+        "n_repaint": {
+          "pos": [
+            750.0,
+            325
+          ]
+        },
+        "n_extract": {
+          "pos": [
+            750.0,
+            1350
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1125.0,
+            0
+          ]
+        },
+        "n_save_repaint_enc": {
+          "pos": [
+            1125.0,
+            700
+          ]
+        },
+        "n_save_vocals_enc": {
+          "pos": [
+            1125.0,
+            1725
+          ]
+        },
+        "n_save_repaint": {
+          "pos": [
+            1500.0,
+            650
+          ]
+        },
+        "n_save_vocals": {
+          "pos": [
+            1500.0,
+            1675
+          ]
+        }
+      }
+    }
+  }
+}

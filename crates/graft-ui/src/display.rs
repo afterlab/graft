@@ -167,6 +167,9 @@ pub fn title(text: &str) -> String {
         );
         let shown = if core.chars().any(char::is_uppercase) {
             core.to_owned()
+        } else if core == "clip" || core == "clips" {
+            // A node title writes the CLIP text encoder in capitals; lowercase "clip" is a video or audio clip.
+            capitalise(core)
         } else if let Some(t) = term(core) {
             t.to_owned()
         } else if i > 0 && SMALL.contains(&core) {
@@ -318,4 +321,18 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
         rest = tail;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title;
+
+    #[test]
+    fn a_lowercase_clip_in_a_title_is_a_media_clip_and_a_capital_one_is_the_encoder() {
+        assert_eq!(title("Save video clip"), "Save Video Clip");
+        assert_eq!(title("Save audio clip"), "Save Audio Clip");
+        assert_eq!(title("Preview video clip"), "Preview Video Clip");
+        assert_eq!(title("Set CLIP last layer"), "Set CLIP Last Layer");
+        assert_eq!(title("Load CLIP vision"), "Load CLIP Vision");
+    }
 }

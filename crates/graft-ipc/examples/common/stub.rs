@@ -519,6 +519,9 @@ impl EngineApi for StubEngine {
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>> {
         Ok(vec![stub_recipe()])
     }
+    async fn list_variables(&self) -> Result<Vec<graft_core::VariableName>> {
+        Ok(Vec::new())
+    }
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         if self.headless {
             return Ok(ApprovalDecision::Denied {

@@ -126,6 +126,15 @@ impl EngineApi for LocalEngine {
         Ok(self.recipes())
     }
 
+    async fn list_variables(&self) -> Result<Vec<crate::VariableName>> {
+        let vars = self.variables();
+        let list = tokio::task::spawn_blocking(move || vars.list())
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))?
+            .map_err(|e| crate::util::other(e.to_string()))?;
+        Ok(list.iter().map(crate::VariableName::from).collect())
+    }
+
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.request_approval_with(req, None).await
     }

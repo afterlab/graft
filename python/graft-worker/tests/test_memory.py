@@ -7,8 +7,10 @@ from __future__ import annotations
 import gc
 import os
 import sys
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
@@ -16,6 +18,7 @@ os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 import graft as g
 import torch
 from graft.memory import is_streamed, mark_streamed
+from safetensors.torch import save_file
 from graft_worker import _protocol as p
 from graft_worker import errors, ram, sizes, system, values
 from graft_worker.models import SimulatedBackend, offload
@@ -231,6 +234,39 @@ class FullCard:
         return torch.empty(*size, **kw)
 
 
+class DroppedModules(unittest.TestCase):
+    def test_a_module_moved_by_to_device_is_freed_when_dropped(self):
+        """`to_device` remembers the file tensors of a module (to bind them again in `to_host`); a module whose own top-level
+        tensors came from a file must still be freed, with its device copies, once nothing else holds it."""
+        import weakref
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "w.bin"
+            n = (offload.SMALL // 4) * 4
+            torch.arange(n, dtype=torch.float32).numpy().tofile(path)
+            import numpy as np
+
+            mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
+
+            class Top(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
+                    self.inner = torch.nn.Linear(4, 4)
+
+            m = Top()
+            files = offload.FileMap()
+            offload.to_device(torch, m, "cpu", files=files)
+            if not files.enabled:
+                self.skipTest("no file-backed tensors on this platform")
+            self.assertIn(m, offload._HOST)
+            alive = weakref.ref(m)
+            del m
+            gc.collect()
+            self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
+            self.assertEqual(len(offload._HOST), 0)
+
+
 class NothingFits(unittest.TestCase):
     def setUp(self):
         self.x = torch.randn(2, 256)
@@ -316,6 +352,85 @@ class ModuleDevice(unittest.TestCase):
             self.assertTrue(torch.equal(holder.net(x), want))
             self.assertEqual(s.stats["uploads"] > 0, True)
             s.remove()
+
+
+class HeldCaches(unittest.TestCase):
+    """The parsed LoRA files (graft_core.loras.files) stay in the worker between runs: the memory card counts them while they
+    are held, and Unload All Models, Unload Model for their key and Free VRAM release them."""
+
+    KEY = "loras.files"
+
+    def setUp(self):
+        from graft_core.loras import files
+
+        self.files = files
+        files.release_files()
+        self.addCleanup(files.release_files)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        path = Path(self.dir.name) / "tiny.safetensors"
+        save_file({"lora_down.weight": torch.zeros(8, 16), "lora_up.weight": torch.zeros(16, 8)}, str(path))
+        self.path, self.size = path, 2 * 8 * 16 * 4
+
+    def held(self, m: ModelManager) -> list:
+        return [e for e in m.state().entries if e.key == self.KEY]
+
+    def hold(self, m: ModelManager) -> None:
+        self.files.read_lora(self.path, "tiny")
+        (entry,) = self.held(m)
+        self.assertEqual((entry.bytes, entry.tier, entry.pinned, entry.label), (self.size, "cpu", False, "Parsed LoRA files"))
+
+    def test_the_memory_card_counts_the_parsed_files_while_they_are_held(self):
+        m = ModelManager(None, 0)
+        self.assertEqual(self.held(m), [])
+        self.hold(m)
+        self.assertEqual(m._ram_used(), self.size)
+        self.files.read_lora(self.path, "tiny")  # a second read is a cache hit: counted once
+        self.assertEqual(self.held(m)[0].bytes, self.size)
+
+    def test_unload_all_models_releases_them(self):
+        m = ModelManager(None, 0)
+        self.hold(m)
+        m.unload_all()
+        self.assertEqual((self.held(m), self.files.held_bytes(), len(self.files._files)), ([], 0, 0))
+
+    def test_free_vram_releases_them_in_every_mode(self):
+        m = ModelManager(None, 0)
+        for mode in ("offload", "unload", "trim"):
+            self.hold(m)
+            m.free_vram(mode, 1 << 20)
+            self.assertEqual((self.held(m), len(self.files._files)), ([], 0), mode)
+
+    def test_unload_model_for_their_key_releases_them_and_a_model_key_leaves_them(self):
+        m = ModelManager(None, 0)
+        self.hold(m)
+        m.unload("some model")
+        self.assertEqual(len(self.held(m)), 1)
+        m.unload(self.KEY)
+        self.assertEqual(self.held(m), [])
+
+    def test_the_schedulers_trim_keeps_them(self):
+        m = ModelManager(None, 0)
+        self.hold(m)
+        m.trim(1 << 40)
+        self.assertEqual(len(self.held(m)), 1)
+
+    def test_a_ram_budget_counts_them_and_drops_them_only_when_no_model_can_leave(self):
+        m = ModelManager(None, 0, ram_budget_bytes=self.size // 2)
+        self.hold(m)
+        self.assertEqual(m._ram_used(), self.size)
+        m._enforce_ram()
+        self.assertEqual((self.held(m), m._ram_used()), ([], 0))
+
+    def test_a_pickle_is_still_refused_and_a_failing_counter_does_not_break_the_picture(self):
+        with self.assertRaises(self.files.LoraFileError):
+            self.files.read_lora(Path(self.dir.name) / "x.ckpt", "bad")
+        from graft.memory import hold_cache
+
+        hold_cache("test.broken", "Broken", lambda: 1 // 0, lambda: None)
+        self.addCleanup(lambda: hold_cache("test.broken", "Broken", lambda: 0, lambda: None))
+        with self.assertLogs("graft.models", "ERROR"):
+            self.assertEqual(self.held(ModelManager(None, 0)), [])
 
 
 class Machine(unittest.TestCase):

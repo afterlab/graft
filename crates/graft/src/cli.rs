@@ -64,6 +64,35 @@ pub enum Command {
         #[command(subcommand)]
         cmd: PluginCmd,
     },
+    /// Variables the Variable node reads (Preferences > Variables); secret values stay in the keychain.
+    Vars {
+        #[command(subcommand)]
+        cmd: VarsCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum VarsCmd {
+    /// List the variables: plain values, and for secrets only their sites and whether a value is saved.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set a plain variable to VALUE, or with --secret a secret whose value is read from standard input.
+    Set {
+        name: String,
+        /// The value of a plain variable.
+        #[arg(required_unless_present = "secret")]
+        value: Option<String>,
+        /// A secret: its value is read from standard input (one line; nothing typed keeps the saved one).
+        #[arg(long, conflicts_with = "value")]
+        secret: bool,
+        /// A site the secret may be sent to (repeat for more): api.example.com.
+        #[arg(long = "send-to", requires = "secret")]
+        send_to: Vec<String>,
+    },
+    /// Delete a variable (and a secret's keychain entry).
+    Delete { name: String },
 }
 
 #[derive(Args)]

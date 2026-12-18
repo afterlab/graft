@@ -1,0 +1,50 @@
+[project]
+name = "graft-music-nodes"
+version = "0.1.0"
+description = "Graft music nodes: song and music generation models (YuE2, ACE-Step 1.5, ACE Music V1 Flash), music captions and lyrics, tempo and beat tools."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.music"
+title = "Graft music"
+sdk = ">=0.1, <0.2"
+# Every model folder's nodes module (graft_music/<model>/nodes.py, and helpers/nodes.py), so a new model needs no edit
+# here, plus the caption and lyrics nodes shared by the music models.
+modules = ["graft_music.*.nodes", "graft_music.caption"]
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+opaque_types = [
+    { kind = "graft.music.yue2_plan", title = "YuE2 plan", description = "A YuE2 song request and its ABC score (exact token ids)." },
+    { kind = "graft.music.yue2_tokens", title = "YuE2 tokens", description = "YuE2 semantic codec tokens (25 per second) and their plan." },
+    { kind = "graft.music.ace_flash_song", title = "ACE Flash song", description = "An ACE Music V1 Flash plan, DiT condition, ABC score and music tokens (25 per second)." },
+    { kind = "graft.music.minimax_music3_frames", title = "MiniMax Music 3 frames", description = "MiniMax Music 3 per-frame language-model hidden states (25 per second) and codes." },
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_music"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

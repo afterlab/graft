@@ -483,7 +483,7 @@ fn file_name(name: &str) -> Div {
 }
 
 /// The small chip beside a model's name: its architecture, or "missing" when the file is not installed.
-fn chip(text: SharedString) -> Div {
+pub(super) fn chip(text: SharedString) -> Div {
     div()
         .flex_none()
         .px(rem_space(Space::Xs))

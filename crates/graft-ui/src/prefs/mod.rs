@@ -18,6 +18,7 @@ mod performance;
 mod plugins;
 mod python;
 mod rows;
+pub(crate) mod variables;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
@@ -54,12 +55,13 @@ pub enum Page {
     Plugins,
     Agents,
     Approvals,
+    Variables,
     Network,
     Keys,
 }
 
 impl Page {
-    const LIST: [Page; 10] = [Page::General, Page::Appearance, Page::Canvas, Page::Models, Page::Performance, Page::Python, Page::Plugins, Page::Agents, Page::Network, Page::Keys];
+    const LIST: [Page; 11] = [Page::General, Page::Appearance, Page::Canvas, Page::Models, Page::Performance, Page::Python, Page::Plugins, Page::Agents, Page::Variables, Page::Network, Page::Keys];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -71,6 +73,7 @@ impl Page {
             Page::Python => "Python and Media",
             Page::Plugins => "Plugins",
             Page::Agents | Page::Approvals => "Agents and Approvals",
+            Page::Variables => "Variables",
             Page::Network => "Network",
             Page::Keys => "Keyboard Shortcuts",
         }
@@ -108,6 +111,10 @@ pub(super) enum Field {
     Ffprobe,
     HfMirror,
     PypiMirror,
+    /// The Variables form: NAME, value, and a secret's "Only send to" sites.
+    VarName,
+    VarValue,
+    VarSites,
 }
 
 /// What the window asks the shell for.
@@ -151,6 +158,14 @@ pub struct PrefsWindow {
     /// The remembered approvals (`None` until they are read).
     remembered: Option<Vec<graft_core::RememberedApproval>>,
     busy: bool,
+    /// Variables: the list (`None` until read), the form's Secret switch, the saved variable being edited, the one
+    /// Delete was clicked on once, and what the value field shows.
+    vars: Option<Result<Vec<graft_core::variables::VariableInfo>, String>>,
+    var_secret: bool,
+    var_editing: Option<String>,
+    var_confirm: Option<String>,
+    var_mask_dirty: bool,
+    var_hint: &'static str,
     /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
     key_recording: Option<usize>,
     canvas_seen: CanvasSettings,
@@ -180,6 +195,9 @@ impl PrefsWindow {
             (Field::Ffprobe, "Found automatically", shown(media.ffprobe)),
             (Field::HfMirror, graft_core::sources::network::DEFAULT_HF_ENDPOINT, net.hf_endpoint.clone().unwrap_or_default()),
             (Field::PypiMirror, "https://pypi.org/simple", net.pypi_index.clone().unwrap_or_default()),
+            (Field::VarName, variables::field_hints()[0].1, String::new()),
+            (Field::VarValue, variables::field_hints()[1].1, String::new()),
+            (Field::VarSites, variables::field_hints()[2].1, String::new()),
         ];
         let mut subscriptions = vec![
             cx.observe(&bridge, |this, _, cx| {
@@ -196,6 +214,7 @@ impl PrefsWindow {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.load_remembered(cx);
+                    this.load_variables(cx);
                     cx.notify();
                 }
             }),
@@ -233,6 +252,12 @@ impl PrefsWindow {
             copied: false,
             remembered: None,
             busy: false,
+            vars: None,
+            var_secret: false,
+            var_editing: None,
+            var_confirm: None,
+            var_mask_dirty: false,
+            var_hint: "",
             key_recording: None,
             place: None,
             first: Page::General,
@@ -240,6 +265,7 @@ impl PrefsWindow {
         };
         this.check_media(cx);
         this.load_remembered(cx);
+        this.load_variables(cx);
         for secret in models::SECRETS {
             this.read_secret(secret, cx);
         }
@@ -256,6 +282,7 @@ impl PrefsWindow {
             s.set_query("", window, cx);
             s.set_selected_index(page.index(), cx);
         });
+        cx.notify();
     }
 
     /// A row, with what its last change said and what replaces it.
@@ -317,7 +344,8 @@ impl PrefsWindow {
             Field::HfMirror | Field::PypiMirror => self.save_mirror(field, &text, cx),
             Field::NewFolder if enter => self.add_typed_folder(text, cx),
             Field::HfToken | Field::CivitaiKey if enter => self.save_secret(field, cx),
-            Field::NewFolder | Field::HfToken | Field::CivitaiKey => {}
+            Field::VarName | Field::VarValue | Field::VarSites if enter => self.save_variable(cx),
+            Field::NewFolder | Field::HfToken | Field::CivitaiKey | Field::VarName | Field::VarValue | Field::VarSites => {}
         }
     }
 
@@ -371,6 +399,7 @@ impl PrefsWindow {
             Page::Python => self.python_page(cx),
             Page::Plugins => self.plugins_page(cx),
             Page::Agents | Page::Approvals => self.agents_page(cx),
+            Page::Variables => self.variables_page(cx),
             Page::Network => self.network_page(cx),
             Page::Keys => self.keys_page(cx),
         };
@@ -391,6 +420,7 @@ impl Render for PrefsWindow {
         for (field, text) in std::mem::take(&mut self.refill) {
             self.fields[&field].update(cx, |s, cx| s.set_value(text, window, cx));
         }
+        self.variables_draw(window, cx);
         let pages: Vec<SettingPage> = Page::LIST.into_iter().map(|p| self.page(p, cx)).collect();
         let open = self.user_file.is_some().then(|| {
             div()
@@ -416,12 +446,22 @@ impl Render for PrefsWindow {
                 Some(_) => cx.propagate(),
                 None => cx.emit(PrefsEvent::Quit),
             }))
-            .relative()
             .size_full()
+            .flex()
+            .flex_col()
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
-            .children(open)
+            // Windows: the title bar is ours (the same bar as the main window's).
+            .children(cfg!(target_os = "windows").then(|| crate::titlebar::window_title_bar(div().type_role(tk::TypeRole::Title).child("Preferences"))))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
+                    .children(open),
+            )
     }
 }

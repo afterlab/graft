@@ -5,6 +5,98 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-18
+
+The Audio and music release: music generation, stem separation, sound for video, speech synthesis and transcription, with
+the audio tools in the interface to match. It also brings the publishing nodes (variables, secrets, HTTP requests and
+uploads to object storage), a ready layout for every shipped workflow, and a second run of the video checks that alpha.5
+could not finish. [Models](docs/models.md) lists what works out of the box.
+
+### Known limits
+
+- **MMAudio, 16 kHz model:** on a slideshow of still pictures it gives about 4 seconds of sound and then silence
+  (the model's own answer to stills; footage with movement fills the whole clip). The shipped example and template sound a
+  moving clip of a barking dog with the 44.1 kHz model. MMAudio's sound is mono.
+- **Not for commercial use:** YuE2 and MMAudio (CC BY-NC 4.0), and the CLIP file MMAudio needs (research use only). ACE Music
+  V1 Flash, Stable Audio 3 and MiniMax Music 3 have community licences with their own conditions. See
+  [Models](docs/models.md#audio).
+- ACE-Step 1.5 can end a 30 second song early and leave a few seconds of silence at the end: the model's own ending, the
+  official code gives the same.
+- Chatterbox Turbo reads the tag `[chuckle]` but the laugh is not always clear. Kokoro's British voice `bm_george` is
+  band-limited at about 10 kHz. The 4-source Demucs models give silent guitar and piano stems.
+- Stable Audio 3 runs with plain attention; its medium model was not compared with Flash Attention 2.
+- Hands and small faces still blur in fast movement in SCAIL-2, VACE 1.3B and Wan Animate; VACE 1.3B breaks them most. In
+  a Wan Animate clip of 77 frames the last 4 driving frames are not rendered.
+- These can be loaded but have not been checked with the real model files yet: Wan 2.1 text to video 14B and VACE 14B, Wan 2.2
+  text to video A14B, Fun Control-Camera, Animate-2, MultiTalk, the LTX-2.5 dev model, and HunyuanVideo 1.5 at 1080p.
+- Publishing: no OAuth, logins, cookies or sessions. A run that Isekai Core starts itself (its Generation page) speaks
+  ComfyUI's API and cannot reach Graft. A headless Graft cannot read secrets, and the question before a workflow from someone
+  else belongs to the window; `graft run` sends without asking. Uploads were tested against SeaweedFS and MinIO in Docker;
+  Cloudflare R2 and AWS S3 use the same protocol but were not tried with a real account.
+- On Windows, the menus were checked by hand in 0.1.0-alpha.5.1; the new Preferences title bar was tested by the
+  automated tests only, and secrets in Credential Manager by one automated round trip on a Windows runner.
+
+### Added
+
+- **Music models.** ACE-Step 1.5 (turbo and base, with the 5 Hz language model; text to music, repaint and extract),
+  ACE Music V1 Flash (a song with an ABC score, streamed playback and a re-render with another seed), YuE2 (lyrics to song,
+  driven by an editable ABC score), MiniMax Music 3 (caption and lyrics to a 44.1 kHz stereo song) and Stable Audio 3 (small
+  music, small sfx and medium; text, variation, inpaint and continuation). Music caption, lyrics formatting and tempo tools
+  come with them.
+- **Stems and sound for video.** Stem separation (BS-RoFormer, Mel-Band RoFormer and Demucs htdemucs, htdemucs_ft and
+  htdemucs_6s) with a karaoke and a vocals template, and MMAudio (the 16 kHz small and 44.1 kHz large models), which
+  generates sound for a video.
+- **Speech.** Kokoro v1.0, Chatterbox (English, Turbo and multilingual, with voice cloning and a Perth watermark on by default,
+  and a Perth detector) and Qwen3-TTS (Base with voice cloning, CustomVoice and VoiceDesign) text to speech.
+  They run offline; the checks ran with the network off.
+- **Transcription and subtitles.** Whisper large-v3 turbo with word timestamps (a 5 minute clip shows its progress), SRT and
+  WebVTT load and save, a segment list for Map, and a Mux Subtitles node for soft subtitles.
+- **Interface for sound.** Audio waveforms with zoom and regions, A/B audio compare and streamed audio preview; a stems view
+  that plays, solos and mutes each stem and adds the mix as nodes; a lyrics editor with a structured music caption form; an
+  ABC score viewer that you edit as text with a live re-render and a sine-wave audition.
+- Each family comes with a template, an example workflow and a family page in `docs/families`.
+- **Publishing.** Variables and secrets (Preferences > Variables, `graft vars`, the `list_variables` tool for agents): plain
+  values, and secrets kept in the system keychain with the sites each may be sent to. Four nodes: **Variable**, **HTTP
+  request** (a file as a form, JSON or text, with a fields rows editor), **JSON value** and **Upload to object storage**
+  (S3-compatible: R2, S3, SeaweedFS, MinIO; one signed upload up to 5 GB). Pictures go without their metadata unless you turn
+  it off. A workflow from someone else asks once, naming the host, before its first run. Two templates, Send a picture to
+  an API and Upload to object storage. See [Variables and secrets](docs/variables.md).
+- **Layout.** Every shipped workflow now opens laid out left to right, not as one stacked column with tangled wires; a
+  test keeps it so. The stems view puts the nodes it adds clear of the existing ones.
+
+### Changed
+
+- **Preferences on Windows** has the same title bar as the main window (logo, name, minimize, maximize and close).
+- **Outputs players.** The controls of a sound and of a clip sit on the bottom edge of the viewer and the waveform or clip is
+  centred above them, in the same place for both; the menu is on that row. A video A/B compare does the same.
+- **Outputs dates** show your local time, as the Queue does. A clip's length reads the same in its thumbnail and in the
+  player, and a sound's thumbnail shows its waveform.
+- **Video checks run again.** SCAIL-2 (clip, long clip and template), VACE 1.3B, Wan 2.1 first and last frame 14B and
+  the Wan 2.2 Animate replacement ran once more on the final code with the real models and passed. The Animate memory plan
+  that alpha.5 had not proven on the card holds: no allocator failure (1485 in alpha.5), and it runs in 402 seconds instead
+  of 451.
+
+### Fixed
+
+- **Memory.** Unload All Models and Free VRAM release the parsed LoRA files the worker kept (1.4 GB for one large LoRA), and
+  the memory card lists them while they are held. A model whose weights sit in file tensors, such as the ACE Music V1
+  Flash DiT, is freed when it is dropped (it kept 5.6 GB on the card).
+- The example "folder-batch" and `graft run` read a relative folder next to the workflow, not in the directory Graft was
+  started from.
+- Model folders without a `config.json` (Chatterbox, spaCy, Perth) are listed; the released files of the music, stems and
+  MMAudio packs (ACE Flash folders, one Stable Audio 3 checkpoint as both model and VAE, Demucs `.th` files, MMAudio `.pth`
+  files) fill their slots; the Whisper picker no longer takes a Florence-2 folder.
+- Chatterbox voice cloning ran on the wrong device and failed; Whisper cue times and its progress bar on long clips are right.
+- A saved sound now plays in the Save node behind an Encode Audio, a Save video node keeps showing its clip, and Compare
+  Audio shows its two sounds as an A/B pair.
+- Windows: a menu name in the title bar is cut out of the window's drag area, so a click on it opens the menu (alpha.5.1
+  fixed this in the main window; a test now checks it).
+- Node titles read "Save Video Clip" and "Save Audio Clip" (not "CLIP"), and the Mix, Mix List and Recombine switch reads
+  "Prevent clipping".
+- The welcome tour names the right menu: Edit > Add Node.
+- A picture in a wide Save node is decoded at the size it shows on screen, so it is no longer blurry when zoomed out.
+- A cancelled model download reads "Cancelled" in grey, not as a red error.
+
 ## [0.1.0-alpha.5.1] - 2026-12-17
 
 A fix for Windows.
@@ -494,7 +586,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...v0.1.0-alpha.6
 [0.1.0-alpha.5.1]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5...v0.1.0-alpha.5.1
 [0.1.0-alpha.5]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...v0.1.0-alpha.4

@@ -1520,6 +1520,9 @@ class ValueMetaAudio:
     channels: int
     duration_ms: int | None = None
     labels: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
+    # A temp WAV of this sound the worker wrote because a node view plays the port (`stems`
+    # sources, an `audio_range` source): the engine records it as the port's preview output.
+    preview: str | None = None
     sample_rate: int
     samples: int
 
@@ -1531,6 +1534,7 @@ class ValueMetaAudio:
             channels=_field(d, "channels", _int, "ValueMetaAudio"),
             duration_ms=_field_or(d, "duration_ms", _opt(_int), "ValueMetaAudio", None),
             labels=_field_or(d, "labels", _list(_str), "ValueMetaAudio", lambda: _list(_str)(_json.loads("[]"))),
+            preview=_field_or(d, "preview", _opt(_str), "ValueMetaAudio", None),
             sample_rate=_field(d, "sample_rate", _int, "ValueMetaAudio"),
             samples=_field(d, "samples", _int, "ValueMetaAudio"),
         )
@@ -1541,6 +1545,7 @@ class ValueMetaAudio:
             "channels": self.channels,
             "duration_ms": self.duration_ms,
             "labels": self.labels,
+            "preview": self.preview,
             "sample_rate": self.sample_rate,
             "samples": self.samples,
         }

@@ -1,6 +1,7 @@
 //! Viewers for still media (contract §5.3, §10): pictures (images, masks, latent previews), text,
 //! JSON trees, value summaries and lists of them, each at three levels of detail.
 
+pub(crate) mod abc;
 pub(crate) mod image;
 mod item;
 mod json;

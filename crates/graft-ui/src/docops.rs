@@ -166,7 +166,10 @@ impl Shell {
             .and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned()))
             .and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
         match graph {
-            Ok(doc) => self.graph_do(cx, |c, cx| c.open_workflow(doc, None, cx)),
+            Ok(doc) => self.graph_do(cx, |c, cx| {
+                c.flag_outside(&doc);
+                c.open_workflow(doc, None, cx)
+            }),
             Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
         }
     }

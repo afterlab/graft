@@ -41,6 +41,8 @@ impl std::fmt::Display for ModelName {
 pub enum CanvasEvent {
     /// A model input was clicked: open the picker for this kind of file at a window position.
     PickModel { target: InputTarget, kind: String, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
+    /// An HTTP request's fields were clicked: the shell opens the rows editor on this text.
+    EditFields { target: InputTarget, node: String, text: String },
     /// "Model Info" on a node that holds a model: show it in the Models panel.
     ModelInfo { model: ModelName },
     /// The hover card's "Download": a missing model a plugin declares (plugin name, model id).

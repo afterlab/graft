@@ -1296,6 +1296,94 @@
           ]
         },
         {
+          "description": "On a `String` port holding ABC notation: the lead sheet drawn as the text is typed, a click\non a note selects its text, the structure check's problems, and a sine audition.",
+          "type": "object",
+          "properties": {
+            "abc_score": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "abc_score"
+          ]
+        },
+        {
+          "description": "On a `Float` port holding seconds (the range's start or end): a region dragged on the\nwaveform of `audio_port` (an audio file input) writes `start` and `end` in one edit.",
+          "type": "object",
+          "properties": {
+            "time_range": {
+              "type": "object",
+              "properties": {
+                "audio_port": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audio_port",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "time_range"
+          ]
+        },
+        {
+          "description": "On a `String` port of song lyrics: section tags (`[Verse]`, `[Chorus]`) highlighted, warnings\nfor unknown tags and tags not on their own line, an outline, an insert-section menu, and the\ncharacter and line counts (and an estimated token count) against the model's limits.",
+          "type": "object",
+          "properties": {
+            "lyrics": {
+              "type": "object",
+              "properties": {
+                "max_chars": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                },
+                "max_tokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "default": null,
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lyrics"
+          ]
+        },
+        {
+          "description": "On a `String` port: a music caption form (genre, subgenre, BPM, key, scale, time signature,\nvocals, timbre, instruments, arrangement, mood, language, duration) whose value is the\ncomposed caption, one `Label: value` line per filled field (control-media.md §6).",
+          "type": "object",
+          "properties": {
+            "structured_caption": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "structured_caption"
+          ]
+        },
+        {
           "description": "On a `String` port of an output node: the folder it saves into, a path field with a button that opens\nthe folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes\nthe folder and hands it to the node as `output_dir`.",
           "type": "object",
           "properties": {
@@ -1306,6 +1394,32 @@
           "additionalProperties": false,
           "required": [
             "folder"
+          ]
+        },
+        {
+          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "type": "object",
+          "properties": {
+            "variable": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "variable"
+          ]
+        },
+        {
+          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "fields"
           ]
         },
         {

@@ -142,6 +142,9 @@ impl LocalEngine {
         rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
+        // The publishing nodes run in this process and read the variables at the moment of sending.
+        runtime.set_rust_nodes(graft_publish::node);
+        graft_publish::install(Arc::new(crate::Variables::for_config(&config)));
         let seeds = Arc::new(
             JsonSeedState::open(config.data_dir.join("seed-state.json"))
                 .map_err(|e| crate::util::io_err("seed state", e))?,
@@ -216,6 +219,17 @@ impl LocalEngine {
     /// The OS keychain facade.
     pub fn credentials(&self) -> &CredentialStore {
         &self.credentials
+    }
+
+    /// Preferences > Variables: the variables workflows read through the Variable node (secrets in the
+    /// keychain). The store reads its file on every call, so a change applies to the next run.
+    pub fn variables(&self) -> crate::Variables {
+        crate::Variables::for_config(&self.config)
+    }
+
+    /// Which workflows from someone else may contact their sites (asked once before the first run).
+    pub fn publish_trust(&self) -> crate::PublishTrust {
+        crate::PublishTrust::new(&self.config.data_dir)
     }
 
     /// The state of every planned worker environment (Ready, Missing, Outdated, Disabled, …).

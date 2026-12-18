@@ -50,6 +50,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "install_plugin",
     "sync_plugins",
     "list_models",
+    "list_variables",
     "list_declared_models",
     "download_models",
 ];

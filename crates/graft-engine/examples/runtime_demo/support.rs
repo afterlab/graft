@@ -564,6 +564,16 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                 RunEvent::WorkerState { env, state } => {
                     say(format!("event   worker {env}: {state}"))
                 }
+                RunEvent::NodeAudio {
+                    node,
+                    sample_rate,
+                    channels,
+                    pcm,
+                    ..
+                } => say(format!(
+                    "event   audio {node}: {} frames at {sample_rate} Hz",
+                    pcm.len() / 4 / (channels.max(1) as usize)
+                )),
                 RunEvent::NodeOutputs { node, outputs, .. } => say(format!(
                     "event   node_outputs {node}: {} file(s)",
                     outputs.len()

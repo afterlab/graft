@@ -48,6 +48,7 @@ mod context;
 mod context_menu;
 mod curve;
 mod curve_edit;
+mod publish_acts;
 pub mod controls;
 mod decor;
 mod drop;

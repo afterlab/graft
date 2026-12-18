@@ -110,6 +110,7 @@ pub fn mime_for(path: &Path) -> &'static str {
         Some("mkv") => "video/x-matroska",
         Some("avi") => "video/x-msvideo",
         Some("txt") => "text/plain",
+        Some("abc") => "text/vnd.abc",
         Some("json") => "application/json",
         _ => "application/octet-stream",
     }

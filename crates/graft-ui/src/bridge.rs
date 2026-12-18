@@ -509,7 +509,8 @@ impl EngineBridge {
             | RunEvent::JobFinished { error: None, .. }
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
-            | RunEvent::NodePreview { .. } => {}
+            | RunEvent::NodePreview { .. }
+            | RunEvent::NodeAudio { .. } => {}
         }
     }
 }

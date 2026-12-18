@@ -16,8 +16,9 @@ use gpui_kit::*;
 use self::{body::Body, loader::Loader};
 pub use self::loader::FrameRange;
 use super::{
-    CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource,
+    CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource, RowExtra,
     audio::AudioLayout,
+    stems::{PlacedClip, StemLane},
     video::{self, PlayerLayout},
 };
 use crate::canvas::viewport::Lod;
@@ -79,6 +80,8 @@ pub struct MediaHost {
     _forward: Option<Subscription>,
     /// Drawn over a single video's picture (the Outputs viewer's guides and scopes).
     video_overlay: Option<video::PictureOverlay>,
+    /// Put at the end of a single player's control row (the Outputs viewer's "More actions").
+    row_extra: Option<RowExtra>,
 }
 
 /// Node-body slot: one entity per node, created by the canvas.
@@ -103,7 +106,27 @@ impl MediaHost {
             _observe: None,
             _forward: None,
             video_overlay: None,
+            row_extra: None,
         }
+    }
+
+    /// Put `extra` at the end of the control row whenever this host shows a single clip or sound.
+    pub fn set_row_extra(&mut self, extra: Option<RowExtra>, cx: &mut Context<Self>) {
+        self.row_extra = extra;
+        let extra = self.row_extra.clone();
+        match &self.body {
+            Body::Video(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
+            Body::Audio(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
+            Body::Compare(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
+            _ => {}
+        }
+    }
+
+    /// The height a dock body fills (the stage less the numbers under a list), `None` for node slots,
+    /// before the stage was measured, and for bodies that keep their own height.
+    fn dock_stage(&self) -> Option<f32> {
+        let (_, height) = self.dock_fit?;
+        matches!(self.body, Body::Video(_) | Body::Audio(_)).then(|| (height - self.strip_height()).max(1.0))
     }
 
     /// Draw `overlay` over the picture whenever this host shows a single video (None removes it).
@@ -121,26 +144,28 @@ impl MediaHost {
         if self.size != HostSize::Dock || width < 1.0 || height < 1.0 || self.dock_fit == Some((width, height)) {
             return;
         }
-        // Pictures reach the panel's edges as stills do; text and waveforms keep a margin.
-        let edge = matches!(self.body, Body::Video(_) | Body::Compare(_));
+        // Players and pictures reach the panel's edges as stills do; text keeps a margin.
+        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_));
         let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
         self.frame.0 = w;
-        let strip = if self.sources.len() > 1 { tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0 } else { 0.0 };
-        let picture = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0 - strip).max(48.0);
-        let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0, fill: None };
+        // A clip or sound fills the stage: its controls sit on the stage's bottom edge, the same place for both.
+        let stage = (height - self.strip_height()).max(1.0);
+        let picture = (stage - video::transport_height()).max(48.0);
+        let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0, fill: None, stage: None };
         match &self.body {
-            Body::Video(p) => p.update(cx, |p, cx| p.set_layout(player, cx)),
+            Body::Video(p) => p.update(cx, |p, cx| p.set_layout(PlayerLayout { stage: Some(stage), ..player }, cx)),
             Body::Compare(v) => {
                 let rows = v.read(cx).rows_height();
-                let player = PlayerLayout { max_height: (height - rows).max(48.0), ..player };
+                let stage = (height - rows).max(48.0);
+                let player = PlayerLayout { max_height: stage, stage: Some(stage), ..player };
                 v.update(cx, |v, cx| v.set_layout(player, cx));
             }
             Body::Audio(p) => p.update(cx, |p, cx| p.set_layout({
                 let dock = AudioLayout::dock();
-                // The waveform leaves room for the transport row under it.
-                let wave = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0).clamp(24.0, dock.wave_height);
-                AudioLayout { width: w, wave_height: wave, ..dock }
+                // The waveform takes what the control rows leave, up to the dock's waveform height.
+                let wave = (stage - p.overhead()).clamp(24.0, dock.wave_height);
+                AudioLayout { width: w, wave_height: wave, stage: Some(stage), ..dock }
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Empty => return,
@@ -180,7 +205,7 @@ impl MediaHost {
         let body = match &self.body {
             Body::Still(v) => v.read(cx).overhead(),
             Body::Video(_) => super::video::transport_height(),
-            Body::Audio(_) => super::audio::audio_transport_height(),
+            Body::Audio(p) => p.read(cx).overhead(),
             Body::Compare(v) => v.read(cx).overhead(),
             Body::Empty => 0.0,
         };
@@ -234,10 +259,20 @@ impl MediaHost {
         self.sources.clear();
         self.dock_fit = None;
         let view = body::compare_view(&mut self.body, self.size, cx);
+        let extra = self.row_extra.clone();
+        view.update(cx, |v, cx| v.set_row_extra(extra, cx));
         match media {
             CompareMedia::Image => view.update(cx, |v, cx| v.set_images(a, b, mode, cx)),
             CompareMedia::Video => match (body::video_source(a.first()), body::video_source(b.first())) {
                 (Some(a), Some(b)) => view.update(cx, |v, cx| v.set_videos(a, b, mode, cx)),
+                _ => {
+                    self.body = Body::Empty;
+                    cx.notify();
+                    return;
+                }
+            },
+            CompareMedia::Audio => match (a.first(), b.first()) {
+                (Some(a), Some(b)) => view.update(cx, |v, cx| v.set_audios(&a.path, &b.path, cx)),
                 _ => {
                     self.body = Body::Empty;
                     cx.notify();
@@ -283,6 +318,71 @@ impl MediaHost {
         if let Some(loader) = &mut self.loader {
             loader.range = range;
             self.push_frame(cx);
+            cx.notify();
+        }
+    }
+
+    /// The region an audio body shows from the node's inputs (`TimeRange` hint or `AudioRange` view),
+    /// in seconds, and the tempo it snaps to; dragging a region emits `MediaEvent::RangeChanged`.
+    pub fn set_audio_region(&mut self, region: Option<(f64, f64)>, bpm: Option<f64>, cx: &mut Context<Self>) {
+        if let Body::Audio(p) = &self.body {
+            p.update(cx, |p, cx| {
+                p.set_region(region, cx);
+                p.set_bpm(bpm, cx);
+            });
+        }
+    }
+
+    /// A streamed preview of the node's sound while it runs: `samples` are the interleaved float
+    /// samples received so far (`channels` wide at `rate`); only the part past what the player has is
+    /// appended. A file that arrives later replaces the stream at the same position.
+    pub fn set_stream(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) {
+        let player = match &self.body {
+            Body::Audio(p) if p.read(cx).is_streaming() => p.clone(),
+            _ => {
+                self.sources.clear();
+                self.loader = None;
+                let player = cx.new(|cx| super::audio::AudioPlayer::new(self.size.audio(), cx));
+                player.update(cx, |p, cx| p.begin_stream(rate, channels, cx));
+                self.body = Body::Audio(player.clone());
+                self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+                self.apply(cx);
+                player
+            }
+        };
+        let have = player.read(cx).pcm().map_or(0, |p| p.frames()) * usize::from(channels.max(1));
+        if samples.len() > have {
+            let channels = usize::from(channels.max(1));
+            player.update(cx, |p, cx| p.push_stream(&samples[have - have % channels..], channels, cx));
+        }
+        cx.notify();
+    }
+
+    /// A stems view: one lane per sound (the node's audio outputs that have a file), on one clock,
+    /// with solo, mute and gain; "Apply" emits `MediaEvent::ApplyStems`. The same lanes again change
+    /// nothing (the mix state stays).
+    pub fn set_stems(&mut self, lanes: Vec<(StemLane, PathBuf)>, cx: &mut Context<Self>) {
+        self.sources.clear();
+        self.loader = None;
+        self.dock_fit = None;
+        let player = match &self.body {
+            Body::Audio(p) if p.read(cx).is_stems() => p.clone(),
+            _ => {
+                let player = cx.new(|cx| super::audio::AudioPlayer::new(self.size.audio(), cx));
+                self.body = Body::Audio(player.clone());
+                self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+                player
+            }
+        };
+        player.update(cx, |p, cx| p.set_stems(lanes, cx));
+        self.apply(cx);
+        cx.notify();
+    }
+
+    /// The clips a `PlaceAt` node puts on the stems, for the read-only lane.
+    pub fn set_placed(&mut self, placed: Vec<PlacedClip>, cx: &mut Context<Self>) {
+        if let Body::Audio(p) = &self.body {
+            p.update(cx, |p, cx| p.set_placed(placed, cx));
             cx.notify();
         }
     }
@@ -377,6 +477,9 @@ impl MediaHost {
             Body::Video(p) => Some(cx.observe(p, |_, _, cx| cx.notify())),
             _ => None,
         };
+        if let Body::Audio(p) = &self.body {
+            self._forward = Some(cx.subscribe(p, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+        }
         self.apply(cx);
         cx.notify();
     }
@@ -401,4 +504,53 @@ impl MediaHost {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::MediaHost;
+    use crate::media::MediaSource;
+    use gpui_kit::{AppContext as _, Bounds, IntoElement as _, Pixels, TestAppContext, point, px, size};
+
+    fn near(a: Pixels, b: Pixels) -> bool {
+        (f32::from(a) - f32::from(b)).abs() < 1.5
+    }
+
+    /// In the Outputs viewer a sound's waveform is centred and a clip's picture too, with the control
+    /// rows on the viewer's bottom edge, the same place for both, at every height and width.
+    #[gpui_kit::test]
+    fn the_controls_sit_on_the_bottom_edge(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let cx = cx.add_empty_window();
+        let mut bottoms = Vec::new();
+        for (file, controls, content, inner) in [("sound.wav", "audio-controls", "audio-sound", "audio-wave"), ("clip.mp4", "video-controls", "video-picture", "video-frame")] {
+            for (w, h) in [(300.0, 240.0), (300.0, 480.0), (300.0, 900.0), (900.0, 480.0), (900.0, 1000.0)] {
+                let host = cx.update(|_, cx| cx.new(|_| MediaHost::dock()));
+                cx.update(|_, cx| {
+                    host.update(cx, |m, cx| {
+                        m.set_sources(vec![MediaSource::from_path(std::env::temp_dir().join("graft-u1-missing").join(file))], cx);
+                        m.fit_dock(w, h, cx);
+                    })
+                });
+                let stage = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
+                let drawn = host.clone();
+                cx.draw(stage.origin, stage.size, move |_, _| drawn.into_any_element());
+                let mut found = |name: &'static str| cx.debug_bounds(name).unwrap_or_else(|| panic!("{file} {w} x {h}: no {name}"));
+                let (frame, rows, area, inside) = (found("media-host"), found(controls), found(content), found(inner));
+                let tall = cx.update(|window, _| crate::theme::rem_of(h).to_pixels(window.rem_size()));
+                assert!(near(frame.size.height, tall), "{file} {w} x {h}: the viewer is {:?} tall, not the stage's {tall:?}", frame.size.height);
+                assert!(near(rows.bottom(), frame.bottom()), "{file} {w} x {h}: the controls end at {:?}, the viewer at {:?}", rows.bottom(), frame.bottom());
+                assert!(near(area.top(), frame.top()) && near(area.bottom(), rows.top()), "{file} {w} x {h}: the content area {area:?} is not above the controls {rows:?}");
+                let (above, below) = (inside.top() - area.top(), area.bottom() - inside.bottom());
+                assert!(near(above, below) || (above <= px(1.0) && below <= px(1.0)), "{file} {w} x {h}: not centred, {above:?} above and {below:?} below");
+                bottoms.push((w, h, f32::from(rows.bottom() - frame.bottom())));
+            }
+        }
+        let (sounds, clips) = bottoms.split_at(bottoms.len() / 2);
+        assert_eq!(sounds, clips, "the controls sit in the same place for a sound and a clip");
+    }
 }

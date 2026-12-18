@@ -81,6 +81,26 @@ LoRAs come with licences of their own.
 | [HuMo 1.7B and 17B](https://huggingface.co/bytedance-research/HuMo) | [1.7B](../examples/wan-humo-1.7b.graft), [17B](../examples/wan-humo-17b.graft) | Apache 2.0 |
 | [InfiniteTalk](https://huggingface.co/MeiGen-AI/InfiniteTalk) (one speaker) | [picture and speech](../assets/templates/wan21-infinitetalk-talking-video.graft) | Apache 2.0 |
 
+### Audio
+
+| Model | Workflows to start with | Licence |
+|---|---|---|
+| [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (82M, English voices) | [speech](../assets/templates/kokoro-speech.graft), [voices and blends](../python/plugins/graft-tts/examples/kokoro-voices.graft) | Apache 2.0 |
+| [Chatterbox](https://huggingface.co/ResembleAI/chatterbox), [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) and Chatterbox Multilingual (23 languages), with the Perth watermark and its detector | [clone a voice](../assets/templates/chatterbox-clone.graft), [all three models](../python/plugins/graft-tts/examples/chatterbox-clone.graft) | MIT |
+| Qwen3-TTS 12Hz: [0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base), [1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) and [1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | [clone a voice](../assets/templates/qwen3-tts-clone.graft), [all three modes](../python/plugins/graft-tts/examples/qwen3-tts-voices.graft) | Apache 2.0 |
+| [Whisper large-v3 turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (speech to text, word timestamps) | [subtitles](../assets/templates/whisper-subtitles.graft) | MIT |
+| [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (turbo and base, 5 Hz language model) | [a song](../assets/templates/ace-step-song.graft), [repaint and extract](../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | MIT |
+| [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License&lt;sup&gt;R&lt;/sup&gt;: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
+| [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence&lt;sup&gt;R&lt;/sup&gt;: read it before you use the music for work |
+| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (44.1 kHz stereo) | [a song](../assets/templates/minimax-music3-song.graft) | MiniMax-Music3 Community License&lt;sup&gt;R&lt;/sup&gt;: "MiniMax-Music3" shown in a commercial product; written permission above 20 million USD yearly revenue |
+| [YuE2](https://huggingface.co/m-a-p/YuE2-3B) | [a song from lyrics, with an ABC score](../assets/templates/yue2-song.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt; |
+| Stem separation: BS-RoFormer (ep 317), Mel-Band RoFormer ([safetensors copy](https://huggingface.co/Kijai/MelBandRoFormer_comfy)) and [Demucs](https://github.com/facebookresearch/demucs) htdemucs, htdemucs_ft and htdemucs_6s | [vocals](../assets/templates/stems-vocals.graft), [karaoke](../assets/templates/stems-demucs-karaoke.graft) | MIT for Demucs and Mel-Band RoFormer; the BS-RoFormer file states none |
+| [MMAudio](https://huggingface.co/hkchengrex/MMAudio) (sound for a video: small 16 kHz and large 44.1 kHz) | [sound for a video](../assets/templates/mmaudio-sound-for-video.graft) | CC BY-NC 4.0&lt;sup&gt;NC&lt;/sup&gt;; its CLIP file (Apple DFN5B) is for research only |
+
+The checks listed under [Known limits](#known-limits) apply. Models of these families that ran only as far as loading their files,
+such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other Qwen3-TTS sizes, are on their
+[family page](families/) but not in this list.
+
 ### Helpers
 
 | What | Files | Workflows to start with |
@@ -104,6 +124,11 @@ LoRAs come with licences of their own.
 - InfiniteTalk tends to hold a smile in the pauses of the speech.
 - HunyuanVideo 1.5 turns small, distant lettering into scribble.
 - There is no inpainting for the Wan models and FLUX 3.
+- MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
+  model there, or a clip with movement. Its sound is mono.
+- Speech and music were measured and read from spectrograms against reference runs; how they sound varies with the voice,
+  the seed and the prompt. Chatterbox Turbo's `[chuckle]` is not always a clear laugh, and ACE-Step 1.5 can end a song early
+  with a few seconds of silence.
 
 The pages in [families](families/) have the files, settings and limits of each model.
 
@@ -138,6 +163,15 @@ This table says which files the loaders read. It names more variants than the li
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
 | Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
+| ACE-Step 1.5 | the DiT, the 5 Hz language model, the VAE and the text encoder; text to music, repaint and extract; pack `graft-music`; [family page](families/ace-step.md) |
+| ACE Music V1 Flash | the DiT, the looped language model and the audio decoder, with streamed playback; [family page](families/ace-flash.md) |
+| YuE2 | lyrics and style tags to a song through an ABC score you can edit; [family page](families/yue2.md) |
+| MiniMax Music 3 | a structured music caption and lyrics to a song of up to 6 minutes; [family page](families/minimax-music3.md) |
+| Stable Audio 3 | small music, small sfx and medium models, the VAE and the text encoder; text, variation, inpaint and continuation; [family page](families/stable-audio-3.md) |
+| Stem separation | BS-RoFormer, Mel-Band RoFormer and Demucs files; pack `graft-stems`; [family page](families/stems.md) |
+| MMAudio | the 16 kHz and 44 kHz models for sound made to fit a video; pack `graft-mmaudio`; [family page](families/mmaudio.md) |
+| Speech (Kokoro, Chatterbox, Qwen3-TTS) | model folders for text to speech and voice cloning; pack `graft-tts`; family pages [Kokoro](families/kokoro-tts.md), [Chatterbox](families/chatterbox-tts.md), [Qwen3-TTS](families/qwen3-tts.md) |
+| Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts`; [family page](families/whisper.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
 | LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff, DoRA, OFT, BOFT and GLoRA, for every family above (kohya, XLabs, diffusers, ai-toolkit and musubi layouts), streamed or baked |
@@ -205,7 +239,8 @@ search over it, has these groups; one with nothing in it does not show:
   recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
   in the status bar counts them.
 - **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
-- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results.
+- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results. Parsed LoRA files the worker keeps for the next run are listed
+  there too ("Parsed LoRA files") while it holds them; Unload All Models and Free VRAM drop them.
 - **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
   after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
   a right click has the same actions.

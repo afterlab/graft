@@ -1,0 +1,291 @@
+{
+  "manifest_version": 1,
+  "name": "graft.mmaudio",
+  "version": "0.1.0",
+  "title": "Graft MMAudio",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "mmaudio_16k",
+      "title": "MMAudio 16 kHz"
+    },
+    {
+      "id": "mmaudio_44k",
+      "title": "MMAudio 44.1 kHz"
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "MMAudio",
+      "version": "1.0",
+      "title": "MMAudio (sound for video)",
+      "category": "audio/video",
+      "description": "Make a soundtrack for a video clip that follows what happens on screen, guided by a text prompt. The clip is read at 8 frames per second by CLIP (what is shown) and at 25 by a Synchformer (when things happen); the model writes up to 8 seconds of mono audio (16 kHz or 44.1 kHz, as the chosen model is). The video output is the input clip with the new audio under it, replacing any audio it had; the audio output is the sound alone. The model file needs its four companion files in the same folder (audio VAE, vocoder, Synchformer, DFN5B CLIP). Runs offline; every file is read without running pickled code.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<mmaudio>",
+          "widget": {
+            "model": {
+              "kind": "mmaudio",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "What the sound should be, e.g. \"footsteps on gravel\". May be empty.",
+          "widget": {
+            "text": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "negative_prompt",
+          "ty": "String",
+          "description": "What the sound should not be; empty uses the model's own empty text.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds of the clip to sound, from its start; 0 uses the clip's length up to 8 s (what the models were trained on).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 8.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Euler steps.",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 25
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance strength.",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.5
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "precision",
+          "ty": "String",
+          "description": "auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_mmaudio.nodes:mmaudio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "add sound",
+        "foley",
+        "mmaudio",
+        "sound effects",
+        "sound for video",
+        "synchronised audio",
+        "video to audio"
+      ],
+      "category_labels": {
+        "audio/video": "Sound for video"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "audio/video": "Sound for video"
+  },
+  "model_rules": [
+    {
+      "kind": "mmaudio",
+      "arch": "mmaudio_16k",
+      "tensors": [
+        {
+          "name": "latent_mean",
+          "shape": [
+            1,
+            1,
+            20
+          ]
+        },
+        {
+          "name": "audio_input_proj.0.weight",
+          "shape": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "sync_pos_emb",
+          "shape": [
+            1,
+            1,
+            8,
+            null
+          ]
+        },
+        {
+          "name": "empty_clip_feat",
+          "shape": [
+            1,
+            null
+          ]
+        }
+      ],
+      "description": "MMAudio flow transformer (16 kHz, 20-channel latent)"
+    },
+    {
+      "kind": "mmaudio",
+      "arch": "mmaudio_44k",
+      "tensors": [
+        {
+          "name": "latent_mean",
+          "shape": [
+            1,
+            1,
+            40
+          ]
+        },
+        {
+          "name": "audio_input_proj.0.weight",
+          "shape": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "sync_pos_emb",
+          "shape": [
+            1,
+            1,
+            8,
+            null
+          ]
+        },
+        {
+          "name": "empty_clip_feat",
+          "shape": [
+            1,
+            null
+          ]
+        }
+      ],
+      "description": "MMAudio flow transformer (44.1 kHz, 40-channel latent)"
+    }
+  ],
+  "manifest_hash": "49e2ec82c5ba7fc37d9ceaff97311f9d5392bfc34a1b209fbdf52a2e09de0a62",
+  "code_hash": "8e35332c3b796983d1ff22b0eba3f82263d148a59a348107528b2b0871aa6f2f"
+}

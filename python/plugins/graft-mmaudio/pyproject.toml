@@ -1,0 +1,53 @@
+[project]
+name = "graft-mmaudio-nodes"
+version = "0.1.0"
+description = "Graft MMAudio: synchronised sound for video (16 kHz and 44.1 kHz), model code vendored from MMAudio."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "einops>=0.8",
+    "regex>=2024.11",
+    "safetensors>=0.6",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.mmaudio"
+title = "Graft MMAudio"
+sdk = ">=0.1, <0.2"
+modules = ["graft_mmaudio.nodes"]
+# The node reuses the core pack's video helpers (audio fitted to a clip's length).
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+archs = [
+    { id = "mmaudio_16k", title = "MMAudio 16 kHz" },
+    { id = "mmaudio_44k", title = "MMAudio 44.1 kHz" },
+]
+
+[tool.graft.category_labels]
+"audio/video" = "Sound for video"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_mmaudio"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

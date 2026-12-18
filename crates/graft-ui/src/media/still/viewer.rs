@@ -47,6 +47,8 @@ pub struct StillViewer {
     pub(super) omitted: usize,
     pub(super) selected: usize,
     generation: u64,
+    /// The side posters are decoded at: the larger the node, the larger the poster (see `image::poster_side`).
+    poster_side: u32,
     pub(super) retired: Vec<Arc<RenderImage>>,
     events: async_channel::Sender<Event>,
     _listen: Task<()>,
@@ -71,6 +73,7 @@ impl StillViewer {
             omitted: 0,
             selected: 0,
             generation: 0,
+            poster_side: POSTER_SIDE,
             retired: Vec::new(),
             events,
             _listen: listen,
@@ -100,6 +103,20 @@ impl StillViewer {
             self.ensure_loaded();
             cx.notify();
         }
+    }
+
+    /// The posters must be at least `side` wide where the files are: the ones held at a smaller side are decoded again.
+    pub(super) fn want_poster_side(&mut self, side: u32) {
+        if side <= self.poster_side {
+            return;
+        }
+        self.poster_side = side;
+        for item in &mut self.items {
+            if let Poster::Ready(t) = std::mem::replace(&mut item.poster, Poster::Idle) {
+                self.retired.push(t.image);
+            }
+        }
+        self.ensure_loaded();
     }
 
     /// Hidden or culled viewers give their textures back; showing loads them again.
@@ -273,6 +290,7 @@ impl StillViewer {
                     index,
                     item.kind,
                     item.source.path.clone(),
+                    self.poster_side,
                 );
             }
         }
@@ -286,8 +304,11 @@ impl StillViewer {
                 index,
                 result,
             } if generation == self.generation => {
+                let wanted = self.poster_side;
                 if let Some(item) = self.items.get_mut(index) {
                     item.poster = match result {
+                        // Decoded before the node grew: too small for it now, so decode again.
+                        Ok(d) if d.bgra.width().max(d.bgra.height()) < wanted.min(d.original.0.max(d.original.1)) => Poster::Idle,
                         Ok(d) => Poster::Ready(Tex::new(d)),
                         Err(e) => {
                             tracing::debug!("poster for {}: {e}", item.source.file_name());
@@ -295,6 +316,7 @@ impl StillViewer {
                         }
                     };
                 }
+                self.ensure_loaded();
             }
             Event::Full {
                 generation,
@@ -333,9 +355,10 @@ fn request_poster(
     index: usize,
     kind: MediaKind,
     path: std::path::PathBuf,
+    side: u32,
 ) {
     run(move || {
-        let result = image::decode(&path, kind, POSTER_SIDE);
+        let result = image::decode(&path, kind, side);
         let _ = tx.send_blocking(Event::Poster {
             generation,
             index,

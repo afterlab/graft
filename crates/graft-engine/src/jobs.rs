@@ -161,6 +161,17 @@ pub enum RunEvent {
         height: u32,
         rgb: Vec<u8>,
     },
+    /// A piece of the sound a node streams while it runs (`ctx.audio_chunk`): `channels` interleaved
+    /// little-endian f32 samples at `sample_rate` for output `port`, in order. Not progress: a
+    /// subscriber gets every chunk.
+    NodeAudio {
+        job: JobId,
+        node: String,
+        port: String,
+        sample_rate: u32,
+        channels: u32,
+        pcm: Vec<u8>,
+    },
     JobFinished {
         job: JobId,
         status: JobStatus,

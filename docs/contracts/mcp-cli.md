@@ -77,6 +77,7 @@ not protocol errors.
 | `plugin_gc` | `{apply?: bool}` | `PluginGcReport {entries[{source, commit, bytes}], bytes, kept, removed}`: store versions that `plugins.lock` does not name and no open document records; `apply: true` deletes them, with no approval (unused copies; a workflow that records one fetches it again) |
 | `sync_plugins` | `{doc?, path?, graph?}` | `SyncReport {installed[], failed[[name, why]], remaining: PluginCheck}`: installs every recorded commit that is missing or different, after one question in the app; denied headless |
 | `list_models` | `{kind?, arch?, query?, folder?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed; a folder's content hash), folder, display path |
+| `list_variables` | `{}` | `[{name, secret, set}]`: the variables of Preferences > Variables (`docs/variables.md`); never a value, plain or secret |
 | `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
 | `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
 

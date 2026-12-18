@@ -168,12 +168,22 @@ fn body_rows(spec: &NodeSpec, node: &Node, doc: &GraphDoc) -> Vec<InputRow> {
 /// What the node's media slot shows: a compare view (`view: compare`), the files of an output node,
 /// or the file of its first unlinked `video` / `audio` / `text_file` input; `None` for other nodes.
 fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
+    let row_of = |name: &str| inputs.iter().position(|r| r.port.name.as_ref() == name);
+    if let Some(NodeView::AudioRange { source, start, end }) = &spec.view
+        && let (Some(start), Some(end)) = (row_of(start.as_str()), row_of(end.as_str()))
+    {
+        return Some(MediaSpec::AudioRange { source: source.to_string().into(), start, end });
+    }
+    if let Some(NodeView::Stems { sources }) = &spec.view {
+        return Some(MediaSpec::Stems { sources: sources.iter().map(|p| p.to_string().into()).collect() });
+    }
     if let Some(NodeView::Compare { a, b, media, mode_input }) = &spec.view {
         let mode = mode_input.as_ref().and_then(|m| inputs.iter().find(|r| r.port.name.as_ref() == m.as_str())).map(|r| r.value.display(r.widget.as_ref()));
         return Some(MediaSpec::Compare {
             a: a.to_string().into(),
             b: b.to_string().into(),
             video: *media == CompareMedia::Video,
+            audio: *media == CompareMedia::Audio,
             mode_input: mode_input.as_ref().map(|m| m.to_string().into()),
             mode,
         });
@@ -183,7 +193,14 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
     }
     inputs.iter().enumerate().find_map(|(i, r)| match &r.widget {
         Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text | FileKind::Image), extensions }) if !r.linked => {
-            Some(MediaSpec::Loader { input: i, kind: *kind, extensions: extensions.clone() })
+            // A `time_range` hint naming this audio input ties its start and end inputs to the waveform.
+            let range = spec.inputs.iter().find_map(|p| match &p.widget {
+                Some(WidgetHint::TimeRange { audio_port, start, end }) if audio_port.as_str() == r.port.name.as_ref() => {
+                    Some((row_of(start.as_str())?, row_of(end.as_str())?))
+                }
+                _ => None,
+            });
+            Some(MediaSpec::Loader { input: i, kind: *kind, extensions: extensions.clone(), range: range.filter(|_| *kind == FileKind::Audio) })
         }
         _ => None,
     })
