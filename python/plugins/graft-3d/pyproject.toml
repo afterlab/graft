@@ -223,7 +223,7 @@ id = "hunyuan3d-2.1-shape"
 title = "Hunyuan3D 2.1 shape (DiT, ShapeVAE, DINOv2)"
 kind = "mesh_model"
 arch = "hunyuan3d"
-license = { name = "Tencent Hunyuan 3D 2.1 Community License", url = "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE" }
+license = { name = "Tencent Hunyuan 3D 2.1 Community License", url = "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE", note = "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model." }
 huggingface = { repo = "Comfy-Org/Hunyuan-3D-2.1", revision = "d28dcff0eb85a3740955e24cb1d53def66591278", patterns = ["hunyuan_3d_v2.1.safetensors"] }
 files = [{ path = "hunyuan_3d_v2.1.safetensors", size = 7365943290, sha256 = "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72" }]
 

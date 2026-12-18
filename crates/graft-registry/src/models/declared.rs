@@ -206,16 +206,17 @@ impl ModelRegistry {
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
             })
             .or_else(|| {
-                let arch = m
-                    .arch
-                    .as_ref()
-                    .filter(|_| super::open_slots::is_pattern(&m.name))?;
-                s.declared.iter().find(|d| {
-                    d.model.kind == m.kind
-                        && d.model.folder == m.folder
-                        && d.model.arch.as_ref() == Some(arch)
-                        && super::open_slots::glob(&m.name, &d.name)
-                })
+                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN, the YuNet detector) takes a declared
+                // model that has none either.
+                s.declared
+                    .iter()
+                    .filter(|_| super::open_slots::is_pattern(&m.name))
+                    .find(|d| {
+                        d.model.kind == m.kind
+                            && d.model.folder == m.folder
+                            && d.model.arch == m.arch
+                            && super::open_slots::glob(&m.name, &d.name)
+                    })
             })
             .cloned()
     }
@@ -283,7 +284,7 @@ mod tests {
                 m.models.into_iter().map(move |model| (name.clone(), model))
             })
             .collect();
-        assert!(declared.len() >= 38, "only {} declared", declared.len());
+        assert!(declared.len() >= 44, "only {} declared", declared.len());
         let (offered, refused) = checked(declared.clone());
         assert_eq!(refused, Vec::<String>::new());
         assert_eq!(offered.len(), declared.len());
@@ -300,6 +301,69 @@ mod tests {
                 model.id
             );
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The open slots of the face restoration and Hunyuan3D templates name no architecture (the files are pickles):
+    /// each is offered the declared file of its kind and name, and a slot of another architecture is not.
+    #[test]
+    fn open_slots_without_an_architecture_are_offered_the_declared_file() {
+        let declared: Vec<(PluginName, DeclaredModel)> = committed()
+            .into_iter()
+            .flat_map(|m| {
+                let name = m.name.clone();
+                m.models.into_iter().map(move |model| (name.clone(), model))
+            })
+            .collect();
+        let (models, dir) = registry("declared-open");
+        models.set_declared(declared);
+        let slot = |name: &str, kind: &str, arch: Option<&str>, folder: bool| -> ModelRef {
+            serde_json::from_value(serde_json::json!({
+                "name": name, "kind": kind, "folder": folder,
+                "arch": arch,
+            }))
+            .expect("a reference")
+        };
+        let offered = |m: ModelRef| models.declared_for(&m).map(|d| d.model.id);
+        assert_eq!(
+            offered(slot("*gfpgan*", "face_restore", None, false)).as_deref(),
+            Some("gfpgan-v1-4")
+        );
+        assert_eq!(
+            offered(slot("*restoreformer*", "face_restore", None, false)).as_deref(),
+            Some("restoreformer-plus-plus")
+        );
+        assert_eq!(
+            offered(slot("*yunet*", "annotator", None, false)).as_deref(),
+            Some("yunet-2023mar")
+        );
+        assert_eq!(
+            offered(slot("*RealESRGAN*x4*", "upscale", None, false)).as_deref(),
+            Some("realesrgan-x4plus")
+        );
+        assert_eq!(
+            offered(slot(
+                "*paintpbr*",
+                "mesh_model",
+                Some("hunyuan3d_paint"),
+                true
+            ))
+            .as_deref(),
+            Some("hunyuan3d-paintpbr-v2-1")
+        );
+        assert_eq!(
+            offered(slot("*birefnet*", "matting", Some("birefnet"), false)).as_deref(),
+            Some("birefnet")
+        );
+        // No pattern, a name that is not declared, or another architecture: no offer.
+        assert_eq!(
+            offered(slot("*gfpgan*", "face_restore", Some("sdxl"), false)),
+            None
+        );
+        assert_eq!(
+            offered(slot("*nothing-of-the-sort*", "upscale", None, false)),
+            None
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

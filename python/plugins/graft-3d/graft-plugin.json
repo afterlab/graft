@@ -4087,7 +4087,8 @@
       "arch": "hunyuan3d",
       "license": {
         "name": "Tencent Hunyuan 3D 2.1 Community License",
-        "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE"
+        "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
       }
     },
     {
@@ -4126,6 +4127,81 @@
       "license": {
         "name": "apache-2.0",
         "url": "https://huggingface.co/facebook/dinov2-giant"
+      }
+    },
+    {
+      "id": "hunyuan3d-paintpbr-v2-1",
+      "title": "Hunyuan3D 2.1 paint (multi-view PBR UNet, VAE)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "tencent/Hunyuan3D-2.1",
+        "revision": "0b94677654c57bb9a6b6845cd7b704ccf551d327"
+      },
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 617,
+          "sha256": "5b4d5d7cf32171ae93cbed10e2b775419cc2a7cd23c2c2442657c357f454801c",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/model_index.json"
+        },
+        {
+          "path": "scheduler/scheduler_config.json",
+          "size": 387,
+          "sha256": "9a6a7268e4d7c1bc5000450927070e338dc57a51f4530078627c88f5828e792d",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/scheduler/scheduler_config.json"
+        },
+        {
+          "path": "unet/config.json",
+          "size": 911,
+          "sha256": "ce0c6d379e3b1d3e1f79338de70c80a1e36f17a6372439a8249b6fb0dfa1b608",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/unet/config.json"
+        },
+        {
+          "path": "unet/diffusion_pytorch_model.bin",
+          "size": 3925293863,
+          "sha256": "675a1b5cd0098b2002637c443946529c03c5cd54427f40245263350feb3dd5b8",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/unet/diffusion_pytorch_model.bin"
+        },
+        {
+          "path": "vae/config.json",
+          "size": 553,
+          "sha256": "424117cb534ce03497c41305ed868980123917b2b6abba4bbaa615e968772903",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/vae/config.json"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.bin",
+          "size": 334707217,
+          "sha256": "1b4889b6b1d4ce7ae320a02dedaeff1780ad77d415ea0d744b476155c6377ddc",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/vae/diffusion_pytorch_model.bin"
+        }
+      ],
+      "arch": "hunyuan3d_paint",
+      "folder": true,
+      "license": {
+        "name": "Tencent Hunyuan 3D 2.1 Community License",
+        "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
+      }
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "title": "Real-ESRGAN x4plus (upscaler for the painted views)",
+      "kind": "upscale",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RealESRGAN_x4plus.pth",
+          "size": 67040989,
+          "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+          "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+        }
+      ],
+      "license": {
+        "name": "bsd-3-clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
       }
     },
     {
@@ -4205,5 +4281,5 @@
     }
   ],
   "manifest_hash": "c187cf8e2962c36808d4376c5dfc8406ecba48d6ca5133d5235b75829a09f815",
-  "code_hash": "907f570a68f9fa523d1070d0c195d1a41079f4135282d41f36f6ddab5d1a2679"
+  "code_hash": "25d14bd7ef803415f22b2ed14849c09ee366a8514e4d9124a8cd82157a6fa183"
 }

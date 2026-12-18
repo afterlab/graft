@@ -1969,6 +1969,71 @@
   ],
   "models": [
     {
+      "id": "gfpgan-v1-4",
+      "title": "GFPGAN v1.4 (face restoration)",
+      "kind": "face_restore",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "GFPGANv1.4.pth",
+          "size": 348632874,
+          "sha256": "e2cd4703ab14f4d01fd1383a8a8b266f9a5833dacee8e6a79d3bf21a1b6be5ad",
+          "url": "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.4/GFPGANv1.4.pth"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE"
+      }
+    },
+    {
+      "id": "restoreformer-plus-plus",
+      "title": "RestoreFormer++ (face restoration)",
+      "kind": "face_restore",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RestoreFormer++.ckpt",
+          "size": 294028815,
+          "sha256": "613fe52805f86bf8c2bffff08ae9f7a0b99f408be1bf221767af6183038be3a2",
+          "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/releases/download/v1.0.0/RestoreFormer%2B%2B.ckpt"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE"
+      }
+    },
+    {
+      "id": "yunet-2023mar",
+      "title": "YuNet face detector (ONNX, OpenCV Zoo)",
+      "kind": "annotator",
+      "source": {
+        "type": "hugging_face",
+        "repo": "opencv/face_detection_yunet",
+        "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+        "patterns": [
+          "face_detection_yunet_2023mar.onnx"
+        ]
+      },
+      "files": [
+        {
+          "path": "face_detection_yunet_2023mar.onnx",
+          "size": 232589,
+          "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+        }
+      ],
+      "required": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE"
+      }
+    },
+    {
       "id": "relayvsr-x4-int8",
       "title": "RelayVSR x4 reference model (int8)",
       "kind": "diffusion_model",
@@ -2195,5 +2260,5 @@
     }
   ],
   "manifest_hash": "faea56ff68e0df27bcf18be49b679dfa0262ea58cbebee7c6981f414fc4b5c0e",
-  "code_hash": "0c132d7eb48592b78d85ced17fae096d9a76769c104ae0cdca597c4092c40923"
+  "code_hash": "f09afba1e817a205f098fd027935b0efd3a1e034d01147fc951c496c761437e5"
 }

@@ -1,0 +1,233 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e4ff-4155-7401-9c1c-1eb41ac3ec3b",
+  "meta": {
+    "title": "SeedVR2 restore and upscale a picture",
+    "description": "Restores and upscales a picture 2x in one step with SeedVR2 3B: the picture is encoded, cleaned by the transformer and decoded, and its colours are fixed against the original. Pick another picture on the Picture node, or the 7B model for more detail (it needs more memory).",
+    "tags": [
+      "restore",
+      "upscale",
+      "seedvr2"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker-low-res.jpg"
+          }
+        }
+      }
+    },
+    "n_dit": {
+      "type": "graft.restore@1.0/LoadSeedVR2Model",
+      "title": "SeedVR2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*seedvr2_3b*",
+            "kind": "diffusion_model",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.restore@1.0/LoadSeedVR2VAE",
+      "title": "SeedVR2 VAE",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*vae*",
+            "kind": "vae",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/SeedVR2Upscale",
+      "title": "SeedVR2 upscale",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "scale": {
+          "value": 2
+        },
+        "resolution": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "color_fix": {
+          "value": "wavelet"
+        },
+        "tile_size": {
+          "value": 1024
+        },
+        "tile_overlap": {
+          "value": 128
+        },
+        "input_noise": {
+          "value": 0
+        },
+        "guidance": {
+          "value": 1
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save picture",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "seedvr2"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Picture",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "scale",
+        "type": "Float",
+        "label": "Scale",
+        "group": "Upscale",
+        "bind": [
+          "n_up:scale"
+        ],
+        "default": 2,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.25,
+          "max": 8.0,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Upscale",
+        "bind": [
+          "n_up:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "SeedVR2 model (3B or 7B)",
+        "group": "Models",
+        "bind": [
+          "n_dit:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "seedvr2"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_up:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_dit": {
+          "pos": [
+            0,
+            300
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

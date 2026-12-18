@@ -38,6 +38,8 @@ pub(super) struct Inner {
     index_path: PathBuf,
     pub(super) state: RwLock<State>,
     save_lock: Mutex<()>,
+    /// Set by [`ModelRegistry::close`]: the index is not written any more.
+    closed: AtomicBool,
     hashing: AtomicBool,
 }
 
@@ -70,6 +72,12 @@ impl ModelRegistry {
     /// Opens the registry and loads the persisted index (a missing or foreign one is just empty).
     pub fn open(roots: Vec<ModelRoot>, index_path: PathBuf) -> Result<Self, io::Error> {
         let loaded = index::load(&index_path, DETECT_VERSION);
+        // A process that ended in the middle of writing the index left its temporary file behind.
+        for name in index::sweep_leftovers(&index_path) {
+            tracing::debug!(
+                "removed {name}, left by a process that ended while writing the model index"
+            );
+        }
         // Entries of a folder that is no longer a root are gone at once, before any scan.
         let state = State {
             entries: loaded
@@ -89,6 +97,7 @@ impl ModelRegistry {
                 index_path,
                 state: RwLock::new(state),
                 save_lock: Mutex::new(()),
+                closed: AtomicBool::new(false),
                 hashing: AtomicBool::new(false),
             }),
         })
@@ -479,8 +488,19 @@ impl ModelRegistry {
         self.save()
     }
 
+    /// Waits for an index write that is under way and stops later ones. Called when the engine ends: the
+    /// hashing thread of a scan is detached, and a process that exits while it writes leaves its temporary
+    /// file (`model-index.json.tmp-<pid>-<n>`) behind. What was hashed since the last write is only a cache.
+    pub fn close(&self) {
+        let _serial = self.inner.save_lock.lock().expect("index lock");
+        self.inner.closed.store(true, Ordering::Release);
+    }
+
     fn save(&self) -> io::Result<()> {
         let _serial = self.inner.save_lock.lock().expect("index lock");
+        if self.inner.closed.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let (entries, rules) = {
             let s = self.inner.state.read().expect("registry state");
             (
@@ -565,6 +585,58 @@ impl ModelTypes for ModelRegistry {
 mod tests {
     use super::*;
     use crate::models::{ModelQuery, ModelRoot, RootLayout};
+
+    fn index_in(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("graft-index-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        (dir.clone(), dir.join("model-index.json"))
+    }
+
+    /// A process that ended while it wrote the index (`graft validate` ending under the hashing thread) leaves
+    /// `model-index.json.tmp-<pid>-<n>`. Opening the registry removes it, and only a dead process's.
+    #[test]
+    fn opening_removes_the_temporary_index_of_a_process_that_is_gone() {
+        let (dir, index) = index_in("sweep");
+        // A process that has ended: start one and wait for it.
+        let mut child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "true" })
+            .args(if cfg!(windows) {
+                vec!["/C", "exit"]
+            } else {
+                vec![]
+            })
+            .spawn()
+            .unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
+        let gone = dir.join(format!("model-index.json.tmp-{dead}-4"));
+        let mine = dir.join(format!("model-index.json.tmp-{}-0", std::process::id()));
+        let other = dir.join("model-index.json.tmp-notapid-1");
+        let unrelated = dir.join("other.json.tmp-1-1");
+        for f in [&gone, &mine, &other, &unrelated] {
+            std::fs::write(f, b"{}").unwrap();
+        }
+        ModelRegistry::open(Vec::new(), index).unwrap();
+        // On Windows a dead process's file is told by age only, so a fresh one stays there.
+        assert_eq!(gone.exists(), cfg!(windows));
+        assert!(mine.exists() && other.exists() && unrelated.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Once the engine has ended, the hashing thread that is still running no longer writes the index.
+    #[test]
+    fn a_closed_registry_writes_no_index() {
+        let (dir, index) = index_in("close");
+        let reg = ModelRegistry::open(Vec::new(), index.clone()).unwrap();
+        reg.save().unwrap();
+        assert!(index.exists());
+        std::fs::remove_file(&index).unwrap();
+        reg.close();
+        reg.save().unwrap();
+        assert!(!index.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A plugin's folder rule claims a folder that has no config.json, under a kind folder of another
     /// kind: the spaCy English pipeline a speech pack declares as `g2p_model`, kept in `tts/`.
