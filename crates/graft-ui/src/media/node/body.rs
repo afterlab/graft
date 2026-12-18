@@ -127,7 +127,11 @@ pub(super) fn rebuild(host: &mut MediaHost, cx: &mut Context<MediaHost>) {
                 Body::Mesh(v) => v.clone(),
                 _ => cx.new(|cx| MeshViewer::new(size.mesh(), cx)),
             };
-            viewer.update(cx, |v, cx| v.set_source(Some(current), cx));
+            let extra = host.row_extra.clone();
+            viewer.update(cx, |v, cx| {
+                v.set_source(Some(current), cx);
+                v.set_row_extra(extra, cx);
+            });
             host.body = Body::Mesh(viewer);
         }
     }

@@ -899,7 +899,12 @@ fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Erro
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         r => r,
     };
+    // What Graft wrote beside a mesh goes with it; a mesh from elsewhere keeps its material and textures.
+    let beside = if item::sidecar_of(path).exists() { item::mesh_files(path) } else { Vec::new() };
     gone(std::fs::remove_file(path))?;
+    for file in beside {
+        let _ = std::fs::remove_file(file);
+    }
     Ok(gone(std::fs::remove_file(item::sidecar_of(path))).err())
 }
 
@@ -955,6 +960,22 @@ mod tests {
         assert!(!file.exists() && !item::sidecar_of(&file).exists());
         assert!(other.exists(), "nothing else is touched");
         assert!(remove_output(&file).unwrap().is_none(), "gone already is fine");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A mesh Graft saved goes with everything written beside it; one from elsewhere goes alone.
+    #[test]
+    fn deleting_a_mesh_takes_its_poster_and_textures_along() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-mesh-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = ["cup.obj", "cup.mtl", "cup.obj.png", "cup_base_color.png", "own.obj", "own.mtl"].map(|f| dir.join(f));
+        for path in files.iter().chain([&item::sidecar_of(&files[0])]) {
+            std::fs::write(path, b"x").unwrap();
+        }
+        remove_output(&files[0]).unwrap();
+        remove_output(&files[4]).unwrap();
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name()).collect();
+        assert_eq!(left, ["own.mtl"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

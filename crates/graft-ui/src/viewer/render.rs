@@ -29,7 +29,7 @@ const COMPACT_PANEL_WIDTHS: f32 = 2.2;
 /// How far from the divider a double click still counts as on it.
 const DIVIDER_GRAB: f32 = 6.0;
 
-/// The "More actions" button at the end of a clip's or sound's control row in the viewer (for every
+/// The "More actions" button at the end of a clip's, sound's or mesh's control row in the viewer (for every
 /// other output it sits in the row under the view). One closure for the life of the panel.
 pub(super) fn more_in_player(panel: WeakEntity<OutputsPanel>) -> crate::media::RowExtra {
     std::rc::Rc::new(move |_, _| {
@@ -293,17 +293,18 @@ impl OutputsPanel {
         cx.notify();
     }
 
-    /// The row under the view: the zoom controls of a picture, and the output's menu. A single clip or
-    /// sound has none: its menu sits at the end of the player's control row.
+    /// The row under the view: the zoom controls of a picture, and the output's menu. A single clip,
+    /// sound or mesh has none: its menu sits at the end of the player's control row.
     fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
-        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio) && !item.viewable();
+        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio | MediaKind::Mesh) && !item.viewable();
         // A player (or a pair of players) carries the menu button at the end of its own control row.
         let same_b = self.selected(self.b).is_some_and(|b| b.media() == item.media() && !b.viewable());
         let shown = match self.b {
             None => self.mode == ViewMode::Single,
-            Some(_) => same_b && self.mode.needs_b(),
+            // Two meshes have no view of their own to compare in.
+            Some(_) => same_b && self.mode.needs_b() && item.media() != MediaKind::Mesh,
         };
         if player && shown && item.problem.is_none() {
             return None;
