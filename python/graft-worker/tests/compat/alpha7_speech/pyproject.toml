@@ -1,0 +1,17 @@
+[project]
+name = "compat-speech"
+version = "0.1.0"
+description = "Compatibility fixture: a speech node as an outside plugin built it with 0.1.0-alpha.7."
+requires-python = ">=3.13,<3.14"
+dependencies = ["torch>=2.9"]
+
+[tool.graft]
+name = "graftext.compat_speech"
+title = "Compatibility speech node"
+license = "Apache-2.0 (plugin code); a pipeline's weights carry their own licence"
+sdk = ">=0.1, <0.2"
+modules = ["compat_speech.nodes"]
+environment = { group = "compat_speech", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.graft.category_labels]
+"audio/speech" = "Speech"
