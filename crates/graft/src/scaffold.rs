@@ -81,8 +81,10 @@ name = "{dist}"
 version = "0.1.0"
 description = "{title}: Graft nodes."
 requires-python = ">=3.13,<3.14"
-# Graft's environment brings graft-sdk and graft-worker itself. List what the nodes import besides
-# them (numpy, pillow, torch, ...); `uv lock` then updates uv.lock, and `graft env sync {plugin}` builds.
+# Graft's environment brings graft-sdk and graft-worker itself. List what the nodes import besides them,
+# each with the range of versions that works ("numpy>=2.2", not "numpy" or "numpy==2.3.1"): uv.lock keeps
+# the versions you tested with, the ranges say where the plugin may run. `uv lock` then updates uv.lock,
+# and `graft env sync {plugin}` builds.
 dependencies = []
 
 [tool.graft]
@@ -91,8 +93,9 @@ title = "{title}"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect the node declarations (`python -m graft build-manifest .`).
 modules = ["{package}.nodes"]
-# Plugins of one group share an environment when their dependencies agree; a group of its own keeps
-# this plugin's environment small. The Python version must match the one Graft installs.
+# A group of its own keeps this plugin's environment small. A plugin that requires another one, as in
+# requires = {{ "graft.core" = "^0.1" }} for graft_core.toolkit, runs in that one's environment instead,
+# with the package versions there. The Python version must match the one Graft installs.
 environment = {{ group = "{plugin}", python = "3.13" }}
 
 [build-system]
@@ -172,8 +175,8 @@ graft run example.graft       # Greeting -> Preview text
 ## Change it
 
 Edit `src/{package}/nodes.py`: declare more nodes with `@g.node(...)`, import more modules in
-`pyproject.toml` (`[tool.graft] modules`), list extra Python packages in `dependencies` (then run
-`uv lock` so `uv.lock` pins them). Then
+`pyproject.toml` (`[tool.graft] modules`), list extra Python packages in `dependencies`, each with the
+range of versions that works (then run `uv lock` so `uv.lock` pins the ones you tested with). Then
 
 ```sh
 graft plugin reload                # rebuilds graft-plugin.json when the code changed, restarts the worker
