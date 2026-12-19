@@ -136,36 +136,57 @@ fn hunyuan3d_release(relative: &Path) -> bool {
         && (parts.any(says) || file == "model" || file == "model.fp16")
 }
 
-/// Annotator files that are never parsed take their subtype from their name: ONNX pose models
-/// (`dwpose_det` for a detector stem: `det` or a `yolo` family name; `dwpose_pose` for a `pose`
-/// stem or a pose model in a `*pose*` folder) and pickled edge and line models (`hed`,
-/// `lineart_coarse`, `lineart` by stem). Anything else is left unset.
+/// Annotator files that are never parsed take their subtype from their name (a generic name such as
+/// `pytorch_model.bin` from its folder's): the ONNX pose, face and person models and the pickled edge,
+/// line and segmentation models. A name that says nothing known is left unset, so pickers still offer it.
 fn annotator_subtype(relative: &Path) -> Option<String> {
-    let stem = relative.file_stem()?.to_str()?.to_ascii_lowercase();
-    let ext = relative
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    let folder = relative
-        .parent()
-        .and_then(|p| p.file_name())
-        .and_then(|f| f.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    let sub = if ext.as_deref() == Some("onnx") {
-        if stem.contains("det") || stem.starts_with("yolo") {
+    let lower = |s: Option<&std::ffi::OsStr>| {
+        s.and_then(|s| s.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default()
+    };
+    let folder = lower(relative.parent().and_then(|p| p.file_name()));
+    let mut stem = lower(relative.file_stem());
+    if matches!(stem.as_str(), "model" | "pytorch_model") {
+        stem = folder.clone();
+    }
+    let has = |words: &[&str]| words.iter().any(|w| stem.contains(w));
+    let sub = if lower(relative.extension()) == "onnx" {
+        // InsightFace names its detectors `det_10g`, `det_500m` and its recognisers `w600k_r50`, `glintr100`.
+        let face_detector = stem
+            .strip_prefix("det_")
+            .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_digit()));
+        if has(&["yunet"]) {
+            "yunet"
+        } else if face_detector || has(&["scrfd"]) {
+            "scrfd"
+        } else if has(&["arcface", "glintr", "w600k"]) {
+            "arcface"
+        } else if has(&["face"]) || stem.starts_with(|c: char| c.is_ascii_digit()) {
+            return None; // another face model, or InsightFace's landmark models (`2d106det`, `1k3d68`)
+        } else if has(&["det"]) || stem.starts_with("yolo") {
             "dwpose_det"
-        } else if stem.contains("pose") || folder.contains("pose") {
+        } else if has(&["pose"]) || folder.contains("pose") {
             "dwpose_pose"
         } else {
             return None;
         }
-    } else if stem.contains("hed") {
+    } else if has(&["pidinet"]) {
+        "pidinet"
+    } else if has(&["hed"]) {
         "hed"
-    } else if stem.contains("lineart") && stem.contains("coarse") {
+    } else if has(&["mlsd"]) {
+        "mlsd"
+    } else if stem == "netg" || (has(&["lineart"]) && has(&["anime"])) {
+        "lineart_anime"
+    } else if stem == "sk_model2" || (has(&["lineart"]) && has(&["coarse"])) {
         "lineart_coarse"
-    } else if stem.contains("lineart") {
+    } else if stem == "sk_model" || has(&["lineart"]) {
         "lineart"
+    } else if has(&["upernet"]) {
+        "upernet"
+    } else if has(&["bisenet"]) || stem == "79999_iter" {
+        "bisenet"
     } else {
         return None;
     };
@@ -198,6 +219,39 @@ mod tests {
             ("comfy/ultralytics/segm/person.pt", "detector", "segm"),
             ("comfy/ultralytics/face.pt", "detector", ""),
             ("tools/annotators/ControlNetHED.pth", "annotator", "hed"),
+            ("annotators/table5_pidinet.pth", "annotator", "pidinet"),
+            ("annotators/mlsd_large_512_fp32.pth", "annotator", "mlsd"),
+            ("annotators/netG.pth", "annotator", "lineart_anime"),
+            ("annotators/lineart_anime.pth", "annotator", "lineart_anime"),
+            ("annotators/sk_model.pth", "annotator", "lineart"),
+            ("annotators/sk_model2.pth", "annotator", "lineart_coarse"),
+            (
+                "annotators/upernet-convnext-small/pytorch_model.bin",
+                "annotator",
+                "upernet",
+            ),
+            ("annotators/79999_iter.pth", "annotator", "bisenet"),
+            ("annotators/yolox_l.onnx", "annotator", "dwpose_det"),
+            (
+                "annotators/pose/dw-ll_ucoco_384.onnx",
+                "annotator",
+                "dwpose_pose",
+            ),
+            ("annotators/scrfd_10g_bnkps.onnx", "annotator", "scrfd"),
+            ("annotators/det_10g.onnx", "annotator", "scrfd"),
+            ("annotators/glintr100.onnx", "annotator", "arcface"),
+            ("annotators/w600k_r50.onnx", "annotator", "arcface"),
+            (
+                "annotators/face_detection_yunet_2023mar.onnx",
+                "annotator",
+                "yunet",
+            ),
+            // names that say nothing known, or another face model
+            ("annotators/dw-ll_ucoco_384.onnx", "annotator", ""),
+            ("annotators/2d106det.onnx", "annotator", ""),
+            ("annotators/genderage.onnx", "annotator", ""),
+            ("annotators/facedet.onnx", "annotator", ""),
+            ("annotators/something.pth", "annotator", ""),
             // the outer kind folder wins, and a repo's own folders further down say nothing
             ("controlnet/vae/x.safetensors", "controlnet", ""),
             (

@@ -206,15 +206,18 @@ impl ModelRegistry {
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
             })
             .or_else(|| {
-                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN, the YuNet detector) takes a declared
-                // model that has none either.
+                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN) takes a declared model that has none
+                // either. An annotator's says what it finds, which a slot need not name (`*yunet*`).
                 s.declared
                     .iter()
                     .filter(|_| super::open_slots::is_pattern(&m.name))
                     .find(|d| {
                         d.model.kind == m.kind
                             && d.model.folder == m.folder
-                            && d.model.arch == m.arch
+                            && (d.model.arch == m.arch
+                                || (m.arch.is_none()
+                                    && m.kind.as_str() == "annotator"
+                                    && m.name != "*"))
                             && super::open_slots::glob(&m.name, &d.name)
                     })
             })
