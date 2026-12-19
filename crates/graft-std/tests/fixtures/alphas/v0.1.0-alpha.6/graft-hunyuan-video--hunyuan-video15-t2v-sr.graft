@@ -1,0 +1,507 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "ce2b3515-4dac-79bd-a74c-42bd745fa55d",
+  "meta": {
+    "title": "HunyuanVideo 1.5 text to video, enlarged to 720p, 20 steps",
+    "description": "The release's cascade: a 480p cfg-distilled clip (848x480, 49 frames, 20 Euler steps, CFG 1), its latent brought to 1280x720 by the 720p latent upsampler, then the 720p super-resolution transformer (noise augmentation 0.7, 6 steps, CFG 1, flow shift 2 from the file). Saves the 480p clip, a decode of the upsampled latent before super-resolution, and the 720p result. The 480p transformer unloads after its pass so the super-resolution one has the card.",
+    "tags": [
+      "hunyuan",
+      "hunyuan video 1.5",
+      "video",
+      "text to video",
+      "super resolution",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.hunyuan_video": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15Model",
+      "title": "HunyuanVideo 1.5 model (480p T2V)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*480p*t2v*",
+            "kind": "diffusion_model",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_glyph": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15GlyphEncoder",
+      "title": "Glyph encoder (byT5)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "byt5_small"
+          }
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (HunyuanVideo 1.5)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "family": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "glyph": {
+          "from": "n_glyph:glyph"
+        },
+        "text": {
+          "value": "A red fox trots slowly through fresh snow past a large wooden trail sign that stands close to the camera. The sign reads \"WINTER TRAIL\" in big white carved letters and stays in view the whole time. Pine forest at dawn, soft golden light through the trees, the camera tracking slowly beside the fox at shoulder height."
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.hunyuan_video@1.0/TextEncodeHunyuanVideo15",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_empty": {
+      "type": "graft.hunyuan_video@1.0/EmptyHunyuanVideo15Latent",
+      "inputs": {
+        "width": {
+          "value": 848
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 49
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_empty:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.hunyuan_video@1.0/HunyuanVideo15LatentUpsample",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "upsampler": {
+          "value": {
+            "name": "*upsampler*720p*",
+            "kind": "latent_upscaler",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "width": {
+          "value": 1280
+        },
+        "height": {
+          "value": 720
+        }
+      }
+    },
+    "n_srmodel": {
+      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15Model",
+      "title": "Super-resolution model (720p)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*720p*sr*",
+            "kind": "diffusion_model",
+            "arch": "hunyuan_video15"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_sr": {
+      "type": "graft.hunyuan_video@1.0/HunyuanVideo15SuperResolution",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "noise_augmentation": {
+          "value": 0.7
+        },
+        "noise_seed": {
+          "value": 0
+        }
+      }
+    },
+    "n_sample_sr": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_srmodel:model"
+        },
+        "positive": {
+          "from": "n_sr:positive"
+        },
+        "negative": {
+          "from": "n_sr:negative"
+        },
+        "latent": {
+          "from": "n_sr:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 6
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample_sr:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "hunyuan-video15-t2v-sr720"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    },
+    "n_decode_lr": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save_lr": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode_lr:video"
+        },
+        "filename_prefix": {
+          "value": "hunyuan-video15-t2v-480p"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    },
+    "n_decode_up": {
+      "type": "graft.core@1.0/VAEDecodeVideo",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "fps": {
+          "value": 0
+        },
+        "tiled": {
+          "value": false
+        },
+        "temporal_chunk": {
+          "value": 0
+        }
+      }
+    },
+    "n_save_up": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode_up:video"
+        },
+        "filename_prefix": {
+          "value": "hunyuan-video15-t2v-upsampled"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            375.0,
+            650
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            275
+          ]
+        },
+        "n_glyph": {
+          "pos": [
+            0,
+            75
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750.0,
+            1000
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            375
+          ]
+        },
+        "n_empty": {
+          "pos": [
+            375.0,
+            850
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750.0,
+            450
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1125.0,
+            525
+          ]
+        },
+        "n_srmodel": {
+          "pos": [
+            1500.0,
+            450
+          ]
+        },
+        "n_sr": {
+          "pos": [
+            1500.0,
+            50
+          ]
+        },
+        "n_sample_sr": {
+          "pos": [
+            1875.0,
+            250
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            2250.0,
+            575
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2625.0,
+            500
+          ]
+        },
+        "n_decode_lr": {
+          "pos": [
+            1125.0,
+            850
+          ]
+        },
+        "n_save_lr": {
+          "pos": [
+            1500.0,
+            650
+          ]
+        },
+        "n_decode_up": {
+          "pos": [
+            1500.0,
+            1150
+          ]
+        },
+        "n_save_up": {
+          "pos": [
+            1875.0,
+            800
+          ]
+        }
+      }
+    }
+  }
+}

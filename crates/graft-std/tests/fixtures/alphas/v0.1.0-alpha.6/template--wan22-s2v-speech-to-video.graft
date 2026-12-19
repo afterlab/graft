@@ -1,0 +1,309 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "53d21e68-7b03-4de3-9464-f074cc72b01d",
+  "meta": {
+    "title": "Wan 2.2 S2V picture and speech to video",
+    "description": "Wan 2.2 S2V 14B: a picture speaks a speech clip, 80 frames (one clip) at 832x480 and 16 fps, 40 UniPC steps at CFG 4.5 (the release's defaults). For a longer speech, chain a second Wan sound to video with clip 1 and the first video as previous_video.",
+    "tags": [
+      "wan",
+      "video",
+      "speech-to-video"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWanS2V",
+      "title": "Wan 2.2 S2V 14B",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.s2v"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a woman with short dark hair sits at a wooden desk in front of a bookshelf and talks warmly to the camera, natural head movement, small hand gestures, soft warm light"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "画面模糊，最差质量，画面模糊，细节模糊不清，情绪激动剧烈，手快速抖动，字幕，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Reference picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker.jpg"
+          }
+        }
+      }
+    },
+    "n_audio": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Speech",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speech.wav"
+          }
+        },
+        "start": {
+          "value": 0
+        },
+        "duration": {
+          "value": 0
+        }
+      }
+    },
+    "n_s2v": {
+      "type": "graft.core@1.0/WanSoundToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_encoder": {
+          "value": {
+            "name": "*",
+            "kind": "audio_encoder",
+            "arch": "wav2vec2_large"
+          }
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "ref_image": {
+          "from": "n_ref:image"
+        },
+        "clip": {
+          "value": 0
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 80
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_s2v:positive"
+        },
+        "negative": {
+          "from": "n_s2v:negative"
+        },
+        "latent": {
+          "from": "n_s2v:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 40
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "sampler": {
+          "value": "uni_pc"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/WanS2VDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "positive": {
+          "from": "n_s2v:positive"
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-s2v"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            1000
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            375.0,
+            0
+          ]
+        },
+        "n_audio": {
+          "pos": [
+            375.0,
+            250
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            375.0,
+            550
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375.0,
+            825
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375.0,
+            1125
+          ]
+        },
+        "n_model": {
+          "pos": [
+            750.0,
+            225
+          ]
+        },
+        "n_s2v": {
+          "pos": [
+            750.0,
+            425
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125.0,
+            250
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500.0,
+            400
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1875.0,
+            275
+          ]
+        }
+      }
+    }
+  }
+}

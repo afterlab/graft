@@ -1,0 +1,62 @@
+{
+  "n_clip": {"type": "graft.media@1/LoadVideoClip", "inputs": {
+    "every_nth": {"value":1},
+    "file": {"value":{"path":"input/driving.mp4","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}},
+    "force_fps": {"value":0.0},
+    "frame_count": {"value":0},
+    "height": {"value":0},
+    "mode": {"value":"lazy"},
+    "resize": {"value":"none"},
+    "start_frame": {"value":0},
+    "width": {"value":0}}},
+  "n_join": {"type": "graft.media@1/JoinVideoChunks", "inputs": {
+    "chunks": {"from":"n_map:file"},
+    "filename_prefix": {"value":"long-video"},
+    "folder": {"value":""},
+    "job": {"from":"n_split:job"},
+    "keep_chunks": {"value":true},
+    "sound": {"value":"source"}}},
+  "n_map": {"type": "graft.flow@1/Map", "inputs": {
+    "chunk": {"from":"n_split:chunks"},
+    "continue_on_error": {"value":false},
+    "index": {"from":"n_split:indexes"},
+    "job": {"from":"n_split:job"}}},
+  "n_split": {"type": "graft.media@1/SplitVideoChunks", "inputs": {
+    "chunk_frames": {"value":96},
+    "job": {"value":"long-video"},
+    "overlap": {"value":0},
+    "resume": {"value":true},
+    "video": {"from":"n_clip:video"}}},
+  "region 0": {"type": {"map":["chunk","index"]}, "inputs": {
+    "chunk": {"from":"n_split:chunks"},
+    "index": {"from":"n_split:indexes"},
+    "job": {"from":"n_split:job"}}},
+  "region 0/n_map/n_frames": {"type": "graft.core@1/VideoFrames", "inputs": {
+    "video": {"from":"$in:chunk"}}},
+  "region 0/n_map/n_save": {"type": "graft.media@1/SaveVideoChunk", "inputs": {
+    "codec": {"value":"auto"},
+    "format": {"value":"mp4"},
+    "index": {"from":"$in:index"},
+    "job": {"from":"$in:job"},
+    "pixel_format": {"value":"yuv420p"},
+    "quality": {"value":80},
+    "video": {"from":"n_map/n_video:video"}}},
+  "region 0/n_map/n_scale": {"type": "graft.core@1/ImageScale", "inputs": {
+    "crop": {"value":"none"},
+    "divisible_by": {"value":2},
+    "factor": {"value":0.5},
+    "height": {"value":1024},
+    "image": {"from":"n_map/n_frames:images"},
+    "megapixels": {"value":1.0},
+    "method": {"value":"lanczos"},
+    "mode": {"value":"by_factor"},
+    "pad": {"value":false},
+    "pad_color": {"value":"#000000"},
+    "pad_mode": {"value":"color"},
+    "round": {"value":"nearest"},
+    "size": {"value":1024},
+    "width": {"value":1024}}},
+  "region 0/n_map/n_video": {"type": "graft.core@1/VideoFromFrames", "inputs": {
+    "fps": {"from":"n_map/n_frames:fps"},
+    "images": {"from":"n_map/n_scale:image"}}}
+}

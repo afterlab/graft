@@ -1,0 +1,98 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b41",
+  "meta": {
+    "title": "Merge two checkpoints and bake a LoRA",
+    "description": "Pick two SDXL checkpoints (and a LoRA): the first node writes a 50/50 weighted merge, the second bakes the LoRA into checkpoint A. Both files land in the output folder under merges/.",
+    "tags": [
+      "models",
+      "merge",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_merge": {
+      "type": "graft.utils@1.0/MergeCheckpoints",
+      "inputs": {
+        "model_a": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "model_b": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "mode": {
+          "value": "weighted"
+        },
+        "ratio": {
+          "value": 0.5
+        },
+        "filename": {
+          "value": "sdxl-merge"
+        },
+        "store": {
+          "value": "fp16"
+        }
+      }
+    },
+    "n_bake": {
+      "type": "graft.utils@1.0/BakeLoRA",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "lora_1": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        },
+        "strength_1": {
+          "value": 0.8
+        },
+        "filename": {
+          "value": "sdxl-baked"
+        },
+        "store": {
+          "value": "fp16"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_merge": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_bake": {
+          "pos": [
+            375,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

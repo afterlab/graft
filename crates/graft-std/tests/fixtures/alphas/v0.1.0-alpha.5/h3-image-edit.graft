@@ -1,0 +1,216 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e6a1-4c2b-7d35-9e48-6f1a2b3c4d62",
+  "meta": {
+    "title": "MiniMax H3-Image edit a picture",
+    "description": "MiniMax H3-Image edit: input/source.png as Picture 1, read by the Qwen3-VL encoder (a vision block) and by the VAE (a reference latent at its own size), the prompt refers to it as Picture 1; 2048x2048 canvas, 6 fixed steps, no guidance.",
+    "tags": [
+      "h3_image",
+      "edit",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMiniMaxH3Image",
+      "title": "MiniMax H3-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3_image"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "h3_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Picture 1",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_edit": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Prompt with pictures",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "text": {
+          "value": "Turn Picture 1 into a watercolour painting on textured paper, keep the composition and the colours"
+        },
+        "picture_1": {
+          "from": "n_load:image"
+        }
+      }
+    },
+    "n_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "title": "Canvas",
+      "inputs": {
+        "width": {
+          "value": 2048
+        },
+        "height": {
+          "value": 2048
+        },
+        "min_megapixels": {
+          "value": 4.19
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (6 fixed steps, no guidance)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_canvas:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 6
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Resize back to the requested size",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_canvas:width"
+        },
+        "height": {
+          "from": "n_canvas:height"
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scale:image"
+        },
+        "filename_prefix": {
+          "value": "h3-image-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

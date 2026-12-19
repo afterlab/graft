@@ -1,0 +1,294 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "6e8bae9e-7e45-4647-8b44-1436c7173395",
+  "meta": {
+    "title": "Wan 2.2 Animate a character",
+    "description": "Wan 2.2 Animate 14B: the character in input/character-close.jpg performs the motion of a driving clip (input/driving-close.mp4, one person) at its own frame rate: YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE.",
+    "tags": [
+      "wan",
+      "video",
+      "character-animation",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadWanAnimate",
+      "title": "Wan 2.2 Animate 14B",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "wan21.animate"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "title": "Text encoder (umT5-XXL)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "umt5_xxl"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE (Wan 2.1)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "视频中的人在做动作"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeWan",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+        }
+      }
+    },
+    "n_char": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Character",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/character-close.jpg"
+          }
+        }
+      }
+    },
+    "n_drive": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Driving clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving-close.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "force_fps": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_pre": {
+      "type": "graft.core@1.0/WanAnimatePreprocess",
+      "inputs": {
+        "video": {
+          "from": "n_drive:video"
+        },
+        "detector": {
+          "value": {
+            "name": "*yolov10m*",
+            "kind": "annotator"
+          }
+        },
+        "pose_model": {
+          "value": {
+            "name": "*vitpose*",
+            "kind": "annotator"
+          }
+        },
+        "fps": {
+          "value": 30
+        },
+        "mask_grow": {
+          "value": 3
+        },
+        "mask_grid": {
+          "value": 1
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_anim": {
+      "type": "graft.core@1.0/WanAnimateToVideo",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "clip_vision": {
+          "value": {
+            "name": "*",
+            "kind": "clip_vision",
+            "arch": "vit_h"
+          }
+        },
+        "ref_image": {
+          "from": "n_char:image"
+        },
+        "pose_video": {
+          "from": "n_pre:pose_video"
+        },
+        "face_video": {
+          "from": "n_pre:face_video"
+        },
+        "segment": {
+          "value": 0
+        },
+        "overlap": {
+          "value": 1
+        },
+        "width": {
+          "value": 832
+        },
+        "height": {
+          "value": 480
+        },
+        "length": {
+          "value": 77
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_anim:positive"
+        },
+        "negative": {
+          "from": "n_anim:negative"
+        },
+        "latent": {
+          "from": "n_anim:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/WanAnimateDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "positive": {
+          "from": "n_anim:positive"
+        },
+        "max_frames": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_decode:video"
+        },
+        "filename_prefix": {
+          "value": "wan22-animate"
+        },
+        "format": {
+          "value": "mp4"
+        }
+      }
+    }
+  }
+}
