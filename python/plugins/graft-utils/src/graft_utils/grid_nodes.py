@@ -148,7 +148,7 @@ def image_grid(ctx: g.Context, *, images, columns, spacing, background) -> dict:
         In("title", "String", default="", description="Optional line above the grid."),
         In("spacing", "Int", default=8, min=0, max=1024, step=1, advanced=True, description="Gap between the images in pixels."),
         In("background", "String", default="#202020", advanced=True),
-        In("text_color", "String", default="#f0f0f0", advanced=True, label="text colour", was=["text_colour"]),
+        In("text_color", "String", default="#f0f0f0", advanced=True, label="text color", was=["text_colour"]),
     ],
     outputs=[Out("image", "Image")],
     device="cpu",

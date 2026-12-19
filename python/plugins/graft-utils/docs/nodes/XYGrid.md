@@ -12,7 +12,7 @@ An image grid with a label above every column and beside every row, for comparin
 - **title** (`String`, default ""): Optional line above the grid.
 - **spacing** (`Int`, default 8, advanced): Gap between the images in pixels.
 - **background** (`String`, default #202020, advanced)
-- **text colour** (`String`, default #f0f0f0, advanced)
+- **text color** (`String`, default #f0f0f0, advanced)
 
 ## Outputs
 

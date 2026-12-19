@@ -4670,7 +4670,7 @@
         {
           "name": "text_color",
           "ty": "String",
-          "label": "text colour",
+          "label": "text color",
           "advanced": true,
           "aliases": [
             "text_colour"
@@ -4758,6 +4758,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "910a11c60feeab83b7946cf555d226b8f24178dc63186bdb0d9c6db9bf021e5d",
-  "code_hash": "fca94d78bff7a268e756bdc70dab0243226a4553de76e8511e99bda22ea78ed8"
+  "manifest_hash": "ba634a64437579b2c78527b653675fd80a4a2a3be63a070ca316e1ab89fbb4e2",
+  "code_hash": "5973a48bd8fba4d19bd5f9f35349eaad8d39f12b35cd266dfee87b9e352dfed5"
 }
