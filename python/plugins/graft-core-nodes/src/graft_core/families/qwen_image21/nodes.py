@@ -174,7 +174,7 @@ _N = C.MAX_REFERENCES
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("image_1", "Image", was=["image1"]),
         *[In(f"image_{k}", "Image", optional=True, was=[f"image{k}"]) for k in range(2, _N + 1)],
-        *[In(f"alpha{k}", "Mask", optional=True, description=f"Alpha of image_{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
+        *[In(f"alpha_{k}", "Mask", optional=True, was=[f"alpha{k}"], description=f"Alpha of image_{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
         In("resolution", "Int", default=C.REFERENCE_SIDE, min=256, max=2048, step=32,
            description="Side of the square area each picture and the target latent are sized to (the release uses 1024)."),
     ],
@@ -190,7 +190,7 @@ def text_encode_qwen_image21_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g
     from graft_core.text.vision.resize import area_size
 
     images = [pictures.get(f"image_{k}") for k in range(1, _N + 1)]
-    alphas = [pictures.get(f"alpha{k}") for k in range(1, _N + 1)]
+    alphas = [pictures.get(f"alpha_{k}") for k in range(1, _N + 1)]
     pics = [_resized(rgb, a, int(resolution)) for rgb, a in _pictures(images, alphas)]
     if not pics:
         raise g.UserError("wire at least one condition image")

@@ -271,13 +271,13 @@
         "image_1": {
           "from": "n_d_a:image"
         },
-        "alpha1": {
+        "alpha_1": {
           "from": "n_d_a:alpha"
         },
         "image_2": {
           "from": "n_d_b:image"
         },
-        "alpha2": {
+        "alpha_2": {
           "from": "n_d_b:alpha"
         },
         "image_3": {
