@@ -208,15 +208,15 @@ impl NodeRegistry {
                 .iter()
                 .map(|c| (c.manifest.name.to_string(), c.manifest.version.clone()))
                 .collect();
-            let Some(pos) = active
+            let off = &self.disabled;
+            let found = active
                 .iter()
-                .position(|c| unmet(&c.manifest, &versions).is_some())
-            else {
+                .enumerate()
+                .find_map(|(i, c)| Some((i, unmet(&c.manifest, &versions, off)?)));
+            let Some((pos, reason)) = found else {
                 return;
             };
-            let c = active.remove(pos);
-            let reason = unmet(&c.manifest, &versions).unwrap_or_default();
-            self.disable(c, reason);
+            self.disable(active.remove(pos), reason);
         }
     }
 
@@ -542,8 +542,13 @@ fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
     }
 }
 
-/// The reason a plugin's requirements are not met by the active set, if they are not.
-fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Option<String> {
+/// The reason a plugin's requirements are not met by the active set, if they are not. `off`: the plugins that are
+/// installed and turned off.
+fn unmet(
+    m: &PluginManifest,
+    active: &BTreeMap<String, semver::Version>,
+    off: &[DisabledPlugin],
+) -> Option<String> {
     let mut missing = BTreeSet::new();
     for (dep, range) in &m.requires {
         let req = match semver::VersionReq::parse(range) {
@@ -555,6 +560,9 @@ fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Opti
             }
         };
         match active.get(dep) {
+            None if off.iter().any(|d| d.name.as_str() == dep) => {
+                missing.insert(format!("it needs {dep}, which is turned off"));
+            }
             None => {
                 missing.insert(format!("{dep} {range} is not installed"));
             }
