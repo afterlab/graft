@@ -76,7 +76,8 @@ the uv cache).
 - [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`,
       with `size_step` when the sides must be a multiple of more than `downscale`, and `max_pixels`, the largest size it is made for;
       dotted children for variants: `myfam.v2`), or `g.arch_spec(...)` in its own module. Reuse an existing id when
-      the model really is that family.
+      the model really is that family. With it the family is among the choices of **Empty latent** (an image or a video latent); add
+      `text_encoder = "qwen3_4b"` (the encoder its text slot reads) for **Load text encoder** and `vae = true` for **Load VAE**.
 - [ ] A family the shared latent, sampling, LoRA and VAE nodes serve registers a `FamilySpec`
       (docs/contracts/families.md) from its own folder: `family.py` (spec + `toolkit.family.register_family`), `inspect.py` (header-only
       variant, storage, config from shapes), `network.py` (build on meta, key conversion, quantised load), `text.py`,

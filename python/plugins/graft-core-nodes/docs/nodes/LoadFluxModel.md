@@ -1,4 +1,4 @@
-# Load diffusion model
+# Load FLUX.1 model
 
 Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.
 
@@ -14,4 +14,4 @@ Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single fi
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadDiffusionModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadFluxModel`, category `loaders/diffusion-model`.

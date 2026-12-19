@@ -15,4 +15,4 @@ Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8,
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadQwenImage21`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadQwenImage21Model`, category `loaders/diffusion-model`.

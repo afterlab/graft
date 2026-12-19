@@ -43,7 +43,7 @@
     {
       "id": "Detect",
       "version": "1.1",
-      "title": "Detect",
+      "title": "Detect objects (YOLO)",
       "category": "detail/detect",
       "description": "Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the score threshold as detections and the union of their masks (filled boxes for a box detector). `labels` keeps only the listed classes (comma separated names). A .pt file may hold weights and ultralytics network layers; one that holds anything else is refused.",
       "inputs": [
@@ -977,6 +977,6 @@
       }
     }
   ],
-  "manifest_hash": "67d1fffe4d4da3dc54c305e9a92d18704f7b7c374f9cb8d917dd997bb4c3d2dd",
-  "code_hash": "a5a6c77ccc5b351d73f056bfc88c3b48a3f576ee7efaaf9ffe2b3ff374e6bc3e"
+  "manifest_hash": "66244970d81cefce91627be3dcdb83c79fbb3e77a772c54a876ddd250497b196",
+  "code_hash": "007be01996cb0ad01ddd0a44de89dc0c0724dfaf70e6de43691d83772a4ab02a"
 }

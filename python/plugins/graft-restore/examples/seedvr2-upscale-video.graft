@@ -80,7 +80,7 @@
       }
     },
     "n_up": {
-      "type": "graft.restore@1.0/SeedVR2UpscaleVideo",
+      "type": "graft.restore@1.1/SeedVR2UpscaleVideo",
       "inputs": {
         "model": {
           "from": "n_dit:model"
@@ -115,7 +115,7 @@
         "input_noise": {
           "value": 0
         },
-        "guidance": {
+        "cfg": {
           "value": 1
         },
         "batch_frames": {

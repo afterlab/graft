@@ -223,7 +223,7 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model") -> list[dict]:
-        return [{"id": "load", "node": "LoadMiniMaxH3Image", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
+        return [{"id": "load", "node": "LoadMiniMaxH3ImageModel", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                                        "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
                                                                    "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},

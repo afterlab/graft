@@ -1,1 +1,1 @@
-"""Sigma tools: schedule editing and the Detail Daemon curve (pure functions; the nodes wrap them)."""
+"""Sigma tools: schedule editing and the Detail daemon curve (pure functions; the nodes wrap them)."""

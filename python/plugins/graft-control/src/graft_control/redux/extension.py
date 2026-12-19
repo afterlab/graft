@@ -71,7 +71,7 @@ def register() -> bool:
         from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register_extension(KEY, style_bias_factory, title="Apply style model")
+    extensions.register_extension(KEY, style_bias_factory, title="Apply style model (FLUX.1 Redux)")
     return True
 
 

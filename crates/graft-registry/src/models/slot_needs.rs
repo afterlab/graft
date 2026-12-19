@@ -37,7 +37,7 @@ impl Need {
     }
 }
 
-/// The plain Wan networks (`LoadWan`); every other Wan file has a loader of its own.
+/// The plain Wan networks (`LoadWanModel`); every other Wan file has a loader of its own.
 const WAN: &[&str] = &[
     "wan21.t2v1_3b",
     "wan21.t2v14b",
@@ -83,16 +83,18 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("Caption", "model") => Need::Only("florence2"),
         ("TagImage", "model") => Need::Only("wd_tagger"),
         ("SamSegment" | "FaceDetailer", "sam") => Need::NoArch,
-        ("LoadWan", "file") => Need::Variants(WAN),
-        ("LoadWanVace", "file") => Need::Variants(VACE),
-        ("LoadWanFun", "file") => Need::Variants(FUN),
-        ("LoadWanHuMo", "file") => Need::Variants(&["wan21.humo17b", "wan21.humo1_7b"]),
-        ("LoadScail", "file") => Need::Variants(&["wan21.scail2"]),
-        ("LoadWanAnimate", "file") => Need::Variants(&["wan21.animate"]),
-        ("LoadWanAnimate2", "file") => Need::Variants(&["wan21.animate2"]),
-        ("LoadWanS2V", "file") => Need::Variants(&["wan21.s2v"]),
-        ("LoadWanInfiniteTalk", "file") => Need::Variants(&["wan21.i2v14b", "wan21.infinitetalk"]),
-        ("LoadWanInfiniteTalk", "patch") => Need::Only("wan21.infinitetalk"),
+        ("LoadWanModel", "file") => Need::Variants(WAN),
+        ("LoadWanVaceModel", "file") => Need::Variants(VACE),
+        ("LoadWanFunModel", "file") => Need::Variants(FUN),
+        ("LoadWanHuMoModel", "file") => Need::Variants(&["wan21.humo17b", "wan21.humo1_7b"]),
+        ("LoadScail2Model", "file") => Need::Variants(&["wan21.scail2"]),
+        ("LoadWanAnimateModel", "file") => Need::Variants(&["wan21.animate"]),
+        ("LoadWanAnimate2Model", "file") => Need::Variants(&["wan21.animate2"]),
+        ("LoadWanS2VModel", "file") => Need::Variants(&["wan21.s2v"]),
+        ("LoadWanInfiniteTalkModel", "file") => {
+            Need::Variants(&["wan21.i2v14b", "wan21.infinitetalk"])
+        }
+        ("LoadWanInfiniteTalkModel", "patch") => Need::Only("wan21.infinitetalk"),
         (
             "WanImageToVideo"
             | "WanMagrefToVideo"
@@ -106,7 +108,7 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("WanSoundToVideo", "audio_encoder") => Need::Only("wav2vec2_large"),
         ("WanInfiniteTalkToVideo", "audio_encoder") => Need::Only("wav2vec2_base"),
         ("WanHuMoToVideo", "audio_encoder") => Need::Only("whisper_large"),
-        ("HunyuanVideo15ImageToVideo", "image_encoder") => Need::Only("siglip"),
+        ("HunyuanVideo15ImageToVideo", "clip_vision") => Need::Only("siglip"),
         // Text encoder loaders of one family: another family's encoder never fills their slot.
         ("LoadHunyuanVideo15TextEncoder", "file") => Need::Only("qwen25vl_7b"),
         ("LoadHunyuanVideo15GlyphEncoder", "file") => Need::Only("byt5_small"),

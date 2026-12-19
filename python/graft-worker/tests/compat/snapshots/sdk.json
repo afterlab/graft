@@ -97,7 +97,8 @@
         "requires": "list[str] | None = None",
         "arch_defaults": "dict[str, Any] | None = None",
         "was": "list[str] | None = None",
-        "choices_were": "dict[str, str] | None = None"
+        "choices_were": "dict[str, str] | None = None",
+        "arch_choices": "str | None = None"
       },
       "members": {
         "spec": {"def": {}, "returns": "dict[str, Any]"}
@@ -247,7 +248,15 @@
       "returns": "dict[str, Any]"
     },
     "arch_spec": {
-      "def": {"id": "str", "title": "str", "*": "", "parent": "str | None = None", "latent": "dict[str, Any] | None = None"},
+      "def": {
+        "id": "str",
+        "title": "str",
+        "*": "",
+        "parent": "str | None = None",
+        "latent": "dict[str, Any] | None = None",
+        "text_encoder": "str | None = None",
+        "vae": "bool = False"
+      },
       "returns": "dict[str, Any]"
     },
     "category_label": {"def": {"path": "str", "label": "str"}, "returns": "None"},

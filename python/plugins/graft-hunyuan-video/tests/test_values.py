@@ -31,7 +31,7 @@ class Values(unittest.TestCase):
         ctx = context(models=SimpleNamespace(use=lambda *_a, **_k: nullcontext()))
         with mock.patch.object(nodes, "_upsampler", return_value=SimpleNamespace(module=None)), mock.patch.object(nodes.sr, "describe", return_value=""), \
                 mock.patch.object(nodes.sr, "upsample", lambda _m, x, h, w, _d: torch.ones(*x.shape[:3], h, w)):
-            out = nodes.hunyuan_video15_latent_upsample(ctx, latent=latent(fps=30.0, batch_index=[5], noise_mask=torch.ones(1, 1, 3, 4, 4)), upsampler=None,
+            out = nodes.hunyuan_video15_latent_upsample(ctx, latent=latent(fps=30.0, batch_index=[5], noise_mask=torch.ones(1, 1, 3, 4, 4)), upscaler=None,
                                                         width=128, height=128)["latent"]
         self.assertEqual((out.fps, out.batch_index, out.noise_mask, tuple(out.samples.shape)), (30.0, [5], None, (1, 32, 3, 8, 8)))
 

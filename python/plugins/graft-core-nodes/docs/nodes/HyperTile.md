@@ -1,4 +1,4 @@
-# HyperTile
+# HyperTile (SD 1.x, SDXL)
 
 Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it needs max_depth 1 or more. A tile size as large as the picture leaves the model unchanged.
 

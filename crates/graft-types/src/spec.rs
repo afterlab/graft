@@ -102,6 +102,12 @@ pub struct ArchSpec {
     pub title: String,
     #[serde(default)]
     pub latent: Option<LatentSpec>,
+    /// The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_encoder: Option<ArchId>,
+    /// Its latents are decoded by a shared autoencoder: Load VAE offers the family then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vae: bool,
 }
 
 /// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
@@ -447,6 +453,10 @@ pub struct Constraints {
     /// What a choice was called before → the choice it is now.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub choice_aliases: BTreeMap<String, String>,
+    /// The choices are model families: the registry adds those of the installed plugins to them, with an image or a video
+    /// latent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch_choices: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -876,7 +886,7 @@ pub enum CachePolicy {
     /// Never cached, and everything downstream is recomputed.
     None,
     /// Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so
-    /// the nodes downstream keep their cache keys (Free VRAM, Unload Model).
+    /// the nodes downstream keep their cache keys (Free VRAM, Unload model).
     Passthrough,
 }
 

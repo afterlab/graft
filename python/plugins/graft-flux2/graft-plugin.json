@@ -499,7 +499,7 @@
       "version": "1.0",
       "title": "FLUX 3 reference image",
       "category": "image/transform",
-      "description": "Size a picture as FLUX 3 takes a reference (diffusers' Flux3ImageProcessor, from BFL's pipeline). one: the only reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the 16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then VAE encode (FLUX 3 VAE) and Reference latent.",
+      "description": "Size a picture as FLUX 3 takes a reference (diffusers' Flux3ImageProcessor, from BFL's pipeline). one: the only reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the 16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then VAE encode (FLUX.2 VAE for FLUX 3) and Reference latent.",
       "inputs": [
         {
           "name": "image",
@@ -579,7 +579,7 @@
     {
       "id": "Flux3VAE",
       "version": "1.0",
-      "title": "FLUX 3 VAE",
+      "title": "FLUX.2 VAE for FLUX 3",
       "category": "loaders/vae",
       "description": "Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 latents so VAE encode / decode connect to FLUX 3's sampler and references.",
       "inputs": [
@@ -765,7 +765,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "flux2"
             }
           },
           "constraints": {}
@@ -866,6 +866,9 @@
         "flux2",
         "klein 4b",
         "klein 9b",
+        "load diffusion model",
+        "load unet",
+        "unet",
         "UNETLoader"
       ],
       "category_labels": {
@@ -951,7 +954,8 @@
       "outputs": [
         {
           "name": "clip",
-          "ty": "Clip<flux2>"
+          "ty": "Clip<flux2>",
+          "label": "Text encoder"
         }
       ],
       "type_params": [],
@@ -995,7 +999,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "flux3"
             }
           },
           "constraints": {}
@@ -1096,6 +1100,9 @@
         "flux 3 image klein",
         "flux3",
         "klein",
+        "load diffusion model",
+        "load unet",
+        "unet",
         "UNETLoader"
       ],
       "category_labels": {
@@ -1885,6 +1892,6 @@
       "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
-  "manifest_hash": "0d7f38fd2412cfa54932c54b1102b469c09b3ef97441e5f9927fd9d95caa6983",
-  "code_hash": "328e9c8a06fa7438b6987e3925353fb23e4e03edeb3512d9845079d22e3d3866"
+  "manifest_hash": "e12f5213fbee0620176995a2c81fd2a1b731a197927b228bf367ac2c1cc1c053",
+  "code_hash": "8b910a607a9635c991c49bb5be06b49aca4f0739cb7dc676fa0a9fd9ab302e6b"
 }

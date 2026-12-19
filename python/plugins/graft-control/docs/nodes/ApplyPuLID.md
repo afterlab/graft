@@ -1,4 +1,4 @@
-# Apply PuLID
+# Apply PuLID (SDXL, FLUX.1)
 
 Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) becomes id tokens the network attends to. The PuLID file decides the family. SDXL: fidelity keeps the face closer, style leaves the prompt more room; the release suggests weight 0.8 there, 1.0 on FLUX.
 

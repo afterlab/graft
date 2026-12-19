@@ -72,7 +72,7 @@ the same projection with the time embedder.
   channels at every audio latent, then the right's), on the video's rotary clock (one unit per audio latent at 40 per
   second = 24 fps x 5/3), with no height coordinate and the width pinned to the two ends of the video's width axis.
   Video latent frames step the rotary time non-uniformly by 5/3 x (1, 4, 4, 4, 4) from the text length.
-- Nodes: `LoadMiniMaxH3`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
+- Nodes: `LoadMiniMaxH3Model`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
   video VAE and the H3 audio VAE), `TextEncodeMiniMaxH3` (T2VA) or `TextEncodeMiniMaxH3Keyframes` (FL2VA),
   `EmptyMiniMaxH3Latent`, then the shared `Sampler`, `SplitAVLatent`, `VAEDecode` (video) and graft.media's
   `VAEDecodeAudio`, joined by `VideoFromFrames` and saved by `SaveVideoClip` (one MP4 with the stereo 32 kHz sound).
@@ -97,7 +97,7 @@ the same projection with the time embedder.
 - LoRA: the release's module names as for H3-Image (ai-toolkit / ComfyUI, bare, musubi, DiffSynth, diffusers names),
   audio projections included; the registry labels MiniMax DiT LoRAs `lora/h3` (H3-Image LoRAs have the same names).
 - Ref2VA (reference to video with sound; the Ref2VA file, told apart from the T2VA / FL2VA one by its name only, since the
-  shapes are the same: `LoadMiniMaxH3` logs which one it loaded and the sampler warns once when references meet the
+  shapes are the same: `LoadMiniMaxH3Model` logs which one it loaded and the sampler warns once when references meet the
   other file): `MiniMaxH3Reference` nodes build an ordered list (up to 9 pictures, 3 videos with their sound, 3 audio
   clips, 12 in all; audio never alone) for `TextEncodeMiniMaxH3References` with the latent and both VAEs. The order is
   the meaning: labels `<Picture i>`, `<Video k>`, `<Audio j>` are numbered per kind in list order (a video's sound is
@@ -132,7 +132,7 @@ the same projection with the time embedder.
 - Templates `h3-text-to-video`, `h3-first-last-frame`, `h3-reference-to-video`, `h3-identity-by-editing` (an H3-Image
   edit of a portrait as Picture 1 of a Ref2VA clip), `h3-continue-clip`, `h3-continue-clip-ref2va`, `h3-regenerate-2k`;
   examples `h3-t2va`, `h3-fl2va`, `h3-ref2va`, `h3-ref2va-turbo`, `h3-continue`.
-- Derivatives: fine-tunes in the release's layout (for example a `quantized/s3_w4a8` export) load with `LoadMiniMaxH3`
+- Derivatives: fine-tunes in the release's layout (for example a `quantized/s3_w4a8` export) load with `LoadMiniMaxH3Model`
   like the base files, and LoRA releases (for example a ComfyUI-converted FL2VA adapter) with `LoadLoRA`; their own
   schedules (a fixed step grid) are set on the Sampler by hand.
 - Limits: in-between keyframes, reference and control guides are refused by FL2VA (the release anchors the first and
@@ -151,7 +151,7 @@ the same projection with the time embedder.
   self-attention, modality AdaLN (row = timestep index x 3 + tag: 0 image, 1 text, 2 audio), 3-axis RoPE over
   (t, h, w). Sizes are read from the file; full and pruned modulation both load. Patch projection, timestep table and
   output heads run in float32, the rest in bf16.
-- Nodes: `LoadMiniMaxH3Image` (the transformer; quantised and GGUF files stay as stored), `LoadTextEncoder` (family
+- Nodes: `LoadMiniMaxH3ImageModel` (the transformer; quantised and GGUF files stay as stored), `LoadTextEncoder` (family
   `h3_image`), `LoadVAE` (the H3-Image VAE), `TextEncodeMiniMaxH3Image`, `TextEncodeMiniMaxH3ImageEdit`,
   `MiniMaxH3ImageCanvas`, then the shared `Sampler`, `VAEDecode` and `ImageScale`.
 - Sampling: step-distilled (Parallel Decoding Distillation): the saved grid `1.0, 0.9675, 0.8875, 0.75, 0.5328, 0.2320,

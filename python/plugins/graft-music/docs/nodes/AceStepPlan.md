@@ -1,6 +1,6 @@
 # ACE-Step plan and audio codes
 
-The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step Generate.
+The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step generate.
 
 ## Inputs
 

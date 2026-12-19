@@ -72,7 +72,7 @@ def face_of(det, rec, frame: np.ndarray, what: str) -> analysis.Face:
 @g.node(
     id="ApplyInstantID",
     version="1.1",
-    title="Apply InstantID",
+    title="Apply InstantID (SDXL)",
     category="conditioning/identity",
     keywords=["InstantID", "ApplyInstantID", "face id", "identity", "face swap prompt", "IdentityNet"],
     description="Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross "

@@ -88,6 +88,8 @@ fn archs() {
         parent: parent.map(Into::into),
         title: id.into(),
         latent: None,
+        text_encoder: None,
+        vae: false,
     };
     for (label, s) in [
         ("duplicate", arch("sdxl", None)),

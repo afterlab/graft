@@ -2,9 +2,12 @@
 //! and the edit transaction that adds the node with the file already chosen.
 
 use gpui_kit::*;
-use graft_graph::{EditOp, Input, Scope, Transaction};
+use graft_graph::loaders::loader_of;
+use graft_graph::{EditOp, Input, Scope, SpecSource, Transaction};
 use graft_registry::ModelEntry;
-use graft_types::{ModelRef, NodeId, NodeTypeRef, PortName};
+use graft_types::{
+    ArchCtor, ModelRef, NodeId, NodeSpec, NodeTypeRef, PluginName, PortName, PortSpec, Type,
+};
 use std::sync::Arc;
 
 use crate::theme::{self, StyledExt};
@@ -16,50 +19,58 @@ pub struct LoaderRequest {
     /// `plugin@version/Name`, e.g. the checkpoint loader.
     pub node_type: String,
     /// The model input the file goes into.
-    pub input: &'static str,
+    pub input: PortName,
     pub model: ModelRef,
     /// The label shown while dragging and in the undo history.
     pub label: String,
 }
 
-/// The loader for a model kind, with the input that takes the file; `None` for kinds that no loader
-/// takes alone (LUTs are read by their own node, detectors by Detect).
-pub fn loader_for(entry: &ModelEntry) -> Option<(&'static str, &'static str)> {
+/// The loader of a model file, with the input that takes the file: of a network or a text encoder the installed node that
+/// says it loads its architecture. `None` for what no loader takes alone (LUTs are read by their own node, detectors by
+/// Detect).
+pub fn loader_for(entry: &ModelEntry, specs: &dyn SpecSource) -> Option<(String, PortName)> {
     let d = &entry.detected;
     if d.unsupported.is_some() {
         return None;
     }
-    match d.kind.as_str() {
-        "checkpoint" => Some(("graft.core@1.0/LoadCheckpoint", "ckpt")),
-        "vae" => Some(("graft.core@1.0/LoadVAE", "vae")),
-        "lora" => Some(("graft.core@1.0/LoadLoRA", "lora")),
-        "upscale" => Some(("graft.core@1.0/LoadUpscaleModel", "file")),
-        "diffusion_model" => Some(("graft.core@1.0/LoadDiffusionModel", "file")),
-        "text_encoder" => match d.subtype.as_deref() {
-            Some("clip_l") => Some(("graft.core@1.0/LoadFluxTextEncoders", "clip_l")),
-            Some("t5xxl") => Some(("graft.core@1.0/LoadFluxTextEncoders", "t5")),
-            _ => None,
-        },
-        _ => None,
+    let named = |id: &str, input: &str| {
+        let plugin = PluginName::new("graft.core");
+        let newest = specs.versions(&plugin, id).pop()?;
+        Some((
+            format!("{plugin}@{}/{id}", newest.version),
+            PortName::new(input),
+        ))
+    };
+    match (d.kind.as_str(), d.subtype.as_deref()) {
+        ("checkpoint", _) => named("LoadCheckpoint", "ckpt"),
+        ("vae", _) => named("LoadVAE", "vae"),
+        ("lora", _) => named("LoadLoRA", "lora"),
+        ("upscale", _) => named("LoadUpscaleModel", "file"),
+        ("text_encoder", Some("clip_l")) => named("LoadFluxTextEncoders", "clip_l"),
+        ("text_encoder", Some("t5xxl")) => named("LoadFluxTextEncoders", "t5"),
+        _ => loader_of(specs, &d.kind, &|a| entry.fits(a))
+            .map(|(plugin, spec, port)| (format!("{plugin}@{}/{}", spec.version, spec.id), port)),
     }
 }
 
-/// The model kind a loader node type takes (the inverse of [`loader_for`]); `None` for other nodes.
-pub fn kind_of_loader(node_type: &str) -> Option<&'static str> {
-    match node_type.rsplit('/').next()? {
-        "LoadCheckpoint" => Some("checkpoint"),
-        "LoadVAE" => Some("vae"),
-        "LoadLoRA" => Some("lora"),
-        "LoadUpscaleModel" => Some("upscale"),
-        "LoadDiffusionModel" => Some("diffusion_model"),
-        "LoadFluxTextEncoders" => Some("text_encoder"),
-        _ => None,
-    }
+/// The model input of a loader node whose file a click chooses (the inverse of [`loader_for`]); `None` for other nodes.
+pub fn input_of_loader(spec: &NodeSpec) -> Option<&PortSpec> {
+    let loads = |c: ArchCtor| {
+        spec.outputs
+            .iter()
+            .any(|o| o.ty.to_string().starts_with(c.name()))
+    };
+    let loader = [ArchCtor::Model, ArchCtor::Clip, ArchCtor::Vae]
+        .into_iter()
+        .any(loads)
+        || spec.id == "LoadUpscaleModel";
+    let is_file = |p: &&PortSpec| matches!(p.ty.concrete(), Some(Type::ModelFile(_)));
+    loader.then(|| spec.inputs.iter().find(is_file)).flatten()
 }
 
 impl LoaderRequest {
-    pub fn for_entry(entry: &ModelEntry) -> Option<Self> {
-        let (node_type, input) = loader_for(entry)?;
+    pub fn for_entry(entry: &ModelEntry, specs: &dyn SpecSource) -> Option<Self> {
+        let (node_type, input) = loader_for(entry, specs)?;
         let model = ModelRef {
             sha256: entry.sha256.clone(),
             name: entry.name.clone(),
@@ -70,7 +81,7 @@ impl LoaderRequest {
             sources: Vec::new(),
         };
         Some(Self {
-            node_type: node_type.to_owned(),
+            node_type,
             input,
             model,
             label: format!("Add loader for {}", entry.name),
@@ -86,7 +97,7 @@ impl LoaderRequest {
     ) -> Result<Transaction, String> {
         let ty: NodeTypeRef = self.node_type.parse()?;
         let mut inputs = std::collections::BTreeMap::new();
-        inputs.insert(PortName::new(self.input), self.value()?);
+        inputs.insert(self.input.clone(), self.value()?);
         let op = EditOp::AddNode {
             scope,
             id,

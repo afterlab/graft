@@ -324,9 +324,12 @@ impl CanvasView {
             .iter()
             .filter_map(|&i| {
                 let s = &entries[i].spec;
+                // As over MCP when every word is in a name, a keyword or the category; else letters in order ("ldimg").
+                let words = q.split_whitespace().count() as u32;
+                let by_words = graft_registry::nodes::search::rank(s, &q).filter(|&r| words > 0 && r >= 15 * words);
                 let aliases = s.keywords.iter().map(String::as_str).chain(s.comfy.iter().map(|c| c.class_type.as_str()));
                 let by_alias = aliases.filter_map(|a| fuzzy(&q, a)).max().map(|v| v - 5);
-                let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20), by_alias].into_iter().flatten().max();
+                let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20), by_alias, by_words.map(|r| 1000 + r as i32)].into_iter().flatten().max();
                 // A node whose first input takes the dragged wire (first output makes it) ranks first.
                 let first = link.as_ref().is_some_and(|l| l.first_fits(s, src.as_ref()));
                 best.map(|v| (v + if first { 40 } else { 0 }, i))

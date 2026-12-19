@@ -9,7 +9,7 @@ adapter that ships inside the diffusion model file and uses T5 token ids as its 
 |---|---|---|
 | Diffusion model | `diffusion_models/` | base, aesthetic, turbo (bf16 `net.*` release files), Civitai merges (`model.diffusion_model.*`, the DiT only), fp8 copies; detected as `diffusion_model` / `anima` |
 | Text encoder | `text_encoders/` | Qwen3 0.6B base (`qwen_3_06b_base`, subtype `qwen3_06b`), loaded with **Load text encoder**, family `anima` |
-| VAE | `vae/` | the Qwen-Image VAE (`qwen_image_vae`), loaded with **Load VAE** and handed to Anima through **Anima VAE** |
+| VAE | `vae/` | the Qwen-Image VAE (`qwen_image_vae`), loaded with **Load VAE** and handed to Anima through **Qwen-Image VAE for Anima** |
 | LoRA | `loras/` | original names (`diffusion_model.blocks.N.self_attn.q_proj`, PEFT or kohya `lora_unet_blocks_N_...`), the LLM adapter (`diffusion_model.llm_adapter.*`), diffusers transformer names (`transformer.transformer_blocks.N.attn1.to_q`) |
 
 A plain Cosmos-Predict2 file (no `llm_adapter.*`, T5-XXL conditioning) is refused with that reason.
@@ -20,7 +20,7 @@ A plain Cosmos-Predict2 file (no `llm_adapter.*`, T5-XXL conditioning) is refuse
 - **Load text encoder** (family `anima`): Qwen3 0.6B, every layer (the final norm's states are read).
 - **Text encode (Anima)**: the prompt as written through Qwen3 (no chat template, at most 512 tokens) plus its T5 ids. `(tag:1.5)`
   weights scale the tag's T5 tokens after the adapter (use larger weights than for SDXL); `\(` `\)` are literal parentheses.
-- **Anima VAE**: the Qwen-Image VAE typed for Anima latents (the same loaded weights).
+- **Qwen-Image VAE for Anima**: the Qwen-Image VAE typed for Anima latents (the same loaded weights).
 - The shared **Empty latent** (arch `anima`: 16 channels, sides a multiple of 16), **Sampler**, **VAE encode / decode**, **Load LoRA**,
   **Set flow shift**.
 

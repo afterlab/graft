@@ -216,7 +216,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -446,7 +446,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -714,7 +714,7 @@
       "id": "BurnSubtitles",
       "version": "1.0",
       "title": "Burn subtitles",
-      "category": "video/text",
+      "category": "video/subtitles",
       "description": "Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVTT text or a JSON list of {start, end, text} cues (seconds); offset shifts every cue (seconds, negative = earlier). Cues are drawn at the anchor with the chosen font, outline and box; size and margin are percentages of the frame height. Audio is kept.",
       "inputs": [
         {
@@ -931,9 +931,8 @@
         "vtt"
       ],
       "category_labels": {
-        "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/subtitles": "Subtitles"
       }
     },
     {
@@ -2202,7 +2201,7 @@
     {
       "id": "Gain",
       "version": "1.0",
-      "title": "Gain",
+      "title": "Audio gain",
       "category": "audio/edit",
       "description": "Change the level by a number of decibels.",
       "inputs": [
@@ -2379,7 +2378,7 @@
     {
       "id": "JoinChannels",
       "version": "1.0",
-      "title": "Join channels",
+      "title": "Join audio channels",
       "category": "audio/edit",
       "description": "Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence).",
       "inputs": [
@@ -2655,7 +2654,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -3065,7 +3064,7 @@
       "id": "LoadText",
       "version": "1.0",
       "title": "Load text",
-      "category": "text/load",
+      "category": "text/io",
       "description": "Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines (starting with the comment prefix) and, when skip_empty is on, blank lines.",
       "inputs": [
         {
@@ -3171,7 +3170,7 @@
       ],
       "category_labels": {
         "text": "Text and Prompts",
-        "text/load": "Load"
+        "text/io": "Load and Save"
       }
     },
     {
@@ -6105,7 +6104,7 @@
     {
       "id": "SplitChannels",
       "version": "1.0",
-      "title": "Split channels",
+      "title": "Split audio channels",
       "category": "audio/edit",
       "description": "The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice).",
       "inputs": [
@@ -6543,7 +6542,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -6650,7 +6649,7 @@
     {
       "id": "ToMono",
       "version": "1.0",
-      "title": "To mono",
+      "title": "Audio to mono",
       "category": "audio/edit",
       "description": "Average all channels into one.",
       "inputs": [
@@ -6696,7 +6695,7 @@
     {
       "id": "ToStereo",
       "version": "1.0",
-      "title": "To stereo",
+      "title": "Audio to stereo",
       "category": "audio/edit",
       "description": "Copy a mono clip to left and right; a clip with more than two channels keeps its first two.",
       "inputs": [
@@ -7052,10 +7051,10 @@
     "preview": "Preview and Compare",
     "preview/compare": "Compare",
     "text": "Text and Prompts",
-    "text/load": "Load",
+    "text/io": "Load and Save",
     "video": "Video",
     "video/subtitles": "Subtitles",
-    "video/text": "Titles and subtitles"
+    "video/text": "Titles"
   },
   "model_rules": [
     {
@@ -7088,6 +7087,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "5922c5d1e42eb5db4d9f5202c6506495c2c44c7e287fa2c3ef0320bc7baad71a",
-  "code_hash": "d8c70e82ce55c7f6a473b606949f2a480f29ed803ae95b819935c12c8021070b"
+  "manifest_hash": "1a8fbe077847083d362b08f2957f8d8f505f467281f8dbb622b1710943d2d432",
+  "code_hash": "cc87206e365a230c8fe792163791bae528dbb24ffd86b24275a8d66c1df65338"
 }

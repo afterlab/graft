@@ -13,4 +13,4 @@ Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single 
 
 - **model** (`Model<wan21>`)
 
-Node type `graft.core@1.0/LoadScail`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadScail2Model`, category `loaders/diffusion-model`.

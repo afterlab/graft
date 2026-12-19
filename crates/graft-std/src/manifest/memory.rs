@@ -1,4 +1,4 @@
-//! The memory nodes of `graft.std` (category `utils/memory`): Free VRAM and Unload Model. Their specs
+//! The memory nodes of `graft.std` (category `utils/memory`): Free VRAM and Unload model. Their specs
 //! live here; the engine runs them itself (they talk to the worker pool), so `graft_std::node` has no
 //! implementation for their entries.
 
@@ -67,7 +67,7 @@ pub(super) fn nodes() -> Vec<Value> {
     };
     let unload = node(
         "UnloadModel",
-        "Unload Model",
+        "Unload model",
         "utils/memory",
         "Unloads exactly the models wired in (VRAM and RAM) once every other node that uses them has finished, then passes the \
          trigger on. Models kept loaded are unloaded too: this is an explicit request.",

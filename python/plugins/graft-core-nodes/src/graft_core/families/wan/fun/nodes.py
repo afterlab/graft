@@ -56,19 +56,22 @@ def _role(name: str, chosen: str) -> str:
 
 
 @g.node(
-    id="LoadWanFun",
-    version="1.0",
+    id="LoadWanFunModel",
+    was=["LoadWanFun"],
+    version="1.1",
     title="Load Wan Fun model",
     category="loaders/diffusion-model",
-    keywords=["wan fun", "fun control", "fun camera", "control camera", "videox-fun", "wan2.2 fun", "control video", "camera control",
-              "UNETLoader"],
+    keywords=[
+        "wan fun", "fun control", "fun camera", "control camera", "videox-fun", "wan2.2 fun", "control video", "camera control",
+        "UNETLoader", "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or "
                 "lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) "
                 "or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and "
                 "the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.fun_control_a14b", "wan21.fun_camera_a14b", "wan22.fun_control5b", "wan22.fun_camera5b"))),
         In("expert", "String", default="auto", choices=EXPERTS,
            description="A14B only: auto reads high_noise / low_noise from the file name (high when it says neither)."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,

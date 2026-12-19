@@ -254,6 +254,6 @@ class DyPEHook:
         return call(x_in, t, sigma, rows, extra)
 
 
-extensions.register_hook(HOOK, lambda info, params: DyPEHook(info, params), title="DyPE")
+extensions.register_hook(HOOK, lambda info, params: DyPEHook(info, params), title="DyPE (beyond-native resolution)")
 
 __all__ = ["HOOK", "METHODS", "DyPEHook", "Scaling", "axis_frequencies", "ids_forward", "qwen_forward", "zimage_rope"]

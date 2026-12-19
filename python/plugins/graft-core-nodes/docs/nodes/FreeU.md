@@ -1,4 +1,4 @@
-# FreeU
+# FreeU (SD 1.x, SDXL)
 
 UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.
 

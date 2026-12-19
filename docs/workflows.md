@@ -241,7 +241,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 |---|---|
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
-| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
+| `--target n1` | (repeat for more, or `n1,n2`; `--targets` is the same) run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times, 1 to 9999: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
 | `--out DIR` | write the outputs to this folder (a save node with a folder of its own writes there; a relative one is inside DIR). Change a node's folder with `--set 'n_save:folder="shots"'` |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
@@ -370,7 +370,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `regional-zimage-area` | Z-Image Turbo regional prompts, one area: Z-Image Turbo (9 euler steps, CFG 0) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
 | `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
-| `sdxl-detail-daemon` | SDXL with a Detail Daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
+| `sdxl-detail-daemon` | SDXL with a Detail daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
 | `sdxl-detail-pass` | SDXL group image, SAM 3 finds the people, Detail Pass redraws each at denoise 0.4, then a 2x upscale colour matched back (needs a SAM 3 file) |
 | `sdxl-instantid` | SDXL InstantID, keep a face: A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8) |
 | `sdxl-named-wires` | SDXL text to image with named wires: sdxl-basic with the checkpoint's model, clip and vae carried by Set and Get (named wires) instead of long links: it compiles to the same plan as the wired graph |

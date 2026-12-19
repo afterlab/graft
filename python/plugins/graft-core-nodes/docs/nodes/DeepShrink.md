@@ -1,4 +1,4 @@
-# Deep Shrink
+# Deep shrink (SD 1.x, SDXL)
 
 Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the features after one input block are downscaled, so the deep blocks lay out one subject at the size they know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged.
 

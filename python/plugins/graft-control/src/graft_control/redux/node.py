@@ -79,7 +79,7 @@ class ClipVisionOutput:
 @g.node(
     id="LoadStyleModel",
     version="1.1",
-    title="Load style model",
+    title="Load style model (FLUX.1 Redux)",
     category="loaders/style-model",
     keywords=["StyleModelLoader", "redux", "flux redux", "style model loader"],
     description="Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens "
@@ -107,7 +107,7 @@ def load_style_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "
                 "Hugging Face layout.",
     inputs=[
         In("file", "ModelFile<clip_vision>", widget=g.w.model("clip_vision")),
-        In("dtype", "String", default="fp16", choices=list(siglip.DTYPES), advanced=True, description="Compute dtype of the tower."),
+        In("dtype", "String", default="auto", choices=["auto", *siglip.DTYPES], advanced=True, description="Compute dtype of the tower (auto: fp16)."),
         g.residency_input(),
     ],
     outputs=[Out("clip_vision", f"Opaque<{VISION_KIND}>")],
@@ -116,6 +116,7 @@ def load_style_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "
     comfy=g.comfy("CLIPVisionLoader", inputs={"clip_name": "file"}, outputs=["clip_vision"], widgets=["file"]),
 )
 def load_clip_vision(ctx: g.Context, *, file: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "fp16" if dtype == "auto" else dtype
     path = ctx.resolve_model(file)
     descriptor = siglip.image_encoder_descriptor(path, sha256=file.sha256, dtype=dtype, name=file.name or path.name)
     ctx.log.info("image encoder %s: %s, %d tokens of %d, patch %d, %s", descriptor["name"], descriptor["subtype"], descriptor["tokens"],
@@ -174,7 +175,7 @@ def _bias_of(strength: float) -> float:
 @g.node(
     id="ApplyStyleModel",
     version="1.0",
-    title="Apply style model",
+    title="Apply style model (FLUX.1 Redux)",
     category="conditioning/style",
     keywords=["StyleModelApply", "redux", "style reference", "image variation"],
     description="Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 "

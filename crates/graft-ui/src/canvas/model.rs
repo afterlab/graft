@@ -355,7 +355,7 @@ impl InputRow {
 /// stays calm, and a Run that needs the node is refused with one status line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IssueKind {
-    /// A validation problem: the message in the hover card, its one-click fix in the node menu.
+    /// A validation problem: the message in the hover card, its one-click fix there and in the node menu.
     #[default]
     Validation,
     /// A required input with no value or link: only a calm ring on its socket and a line in the hover

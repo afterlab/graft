@@ -20,10 +20,10 @@
   },
   "nodes": {
     "n_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*small*music*",
             "kind": "diffusion_model",

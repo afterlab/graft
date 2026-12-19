@@ -24,7 +24,7 @@ first).
 
 ## Nodes
 
-- **Load Wan model** (`LoadWan`): the transformer. The variant and its schedule come from the shapes; `expert` tells a
+- **Load Wan model** (`LoadWanModel`): the transformer. The variant and its schedule come from the shapes; `expert` tells a
   Wan 2.1 14B file from a Wan 2.2 A14B expert when the file name does not (`high_noise` / `low_noise`). A 14B model
   that does not fit the card streams block by block (the worker's memory mode decides); `budget_gb` (VRAM budget)
   keeps that many GB of it on the card and streams the rest, so a 16 GB fp8 file runs next to its text encoder and VAE.

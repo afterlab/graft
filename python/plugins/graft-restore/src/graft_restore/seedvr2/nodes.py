@@ -55,7 +55,10 @@ for _id, _title, _kind, _path, _size, _sha in (
     version="1.0",
     title="Load SeedVR2 model",
     category="loaders/restore",
-    keywords=["seedvr2", "seedvr", "upscale", "video upscale", "restoration", "super resolution", "one step"],
+    keywords=[
+        "seedvr2", "seedvr", "upscale", "video upscale", "restoration", "super resolution", "one step", "load diffusion model",
+        "UNETLoader",
+    ],
     description="Read a SeedVR2 transformer (3B, 7B or 7B sharp) from a single-file checkpoint that carries the release's text "
                 "embeddings. fp8, int8 and fp4 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only "
                 "machine.",
@@ -116,13 +119,13 @@ def _common_inputs() -> list[In]:
         In("tile_overlap", "Int", default=128, min=0, max=1024, step=16, advanced=True, description="Overlap of VAE tiles in px."),
         In("input_noise", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="Noise mixed into the encoded input before the step (0 = the release; a little can soften heavy artefacts)."),
-        In("guidance", "Float", default=1.0, min=0.0, max=10.0, step=0.1, label="CFG", advanced=True,
-           description="Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass)."),
+        In("cfg", "Float", default=1.0, min=0.0, max=10.0, step=0.1, label="CFG", advanced=True,
+           description="Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).", was=["guidance"]),
     ]
 
 
 def _run(ctx: g.Context, model, vae, frames: torch.Tensor, *, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
-         guidance, index: int) -> torch.Tensor:
+         cfg, index: int) -> torch.Tensor:
     """One clip `[F, H, W, 3]` 0..1 -> restored at the target size."""
     th, tw = pipeline.target_size(frames.shape[1], frames.shape[2], float(scale), int(resolution))
     resized = pipeline.resize(frames.float(), th, tw)
@@ -149,14 +152,14 @@ def _run(ctx: g.Context, model, vae, frames: torch.Tensor, *, scale, resolution,
         with ctx.models.use(entry, workspace=0 if entry is d_entry else work):
             yield entry.module
 
-    out = pipeline.restore(stage, resized, noise=noise, guidance=float(guidance), input_noise=float(input_noise), tile=tile,
+    out = pipeline.restore(stage, resized, noise=noise, guidance=float(cfg), input_noise=float(input_noise), tile=tile,
                            overlap=min(int(tile_overlap), tile // 2))
     return pipeline.color_fix(out, resized, color_fix)
 
 
 @g.node(
     id="SeedVR2Upscale",
-    version="1.0",
+    version="1.1",
     title="SeedVR2 upscale image",
     category="restore/seedvr2",
     keywords=["seedvr2", "upscale", "super resolution", "restore", "enhance", "detail", "one step", "sharpen"],
@@ -169,14 +172,14 @@ def _run(ctx: g.Context, model, vae, frames: torch.Tensor, *, scale, resolution,
     cache="disk",
 )
 def seedvr2_upscale(ctx: g.Context, *, model, vae, image, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
-                    guidance) -> dict:
+                    cfg) -> dict:
     unread_settings(ctx, model, vae)
     frames = rgb_of(image)
     results = []
     for i in range(frames.shape[0]):
         ctx.check_cancelled()
         results.append(_run(ctx, model, vae, frames[i:i + 1], scale=scale, resolution=resolution, seed=seed, color_fix=color_fix,
-                            tile_size=tile_size, tile_overlap=tile_overlap, input_noise=input_noise, guidance=guidance, index=i)[0])
+                            tile_size=tile_size, tile_overlap=tile_overlap, input_noise=input_noise, cfg=cfg, index=i)[0])
         ctx.progress(i + 1, frames.shape[0], "SeedVR2")
     out = torch.stack(results)
     ctx.log.info("SeedVR2 %s: %d image(s) %dx%d -> %dx%d", model.descriptor.get("variant", ""), out.shape[0], frames.shape[2], frames.shape[1],
@@ -197,7 +200,7 @@ def _batches(total: int, size: int, overlap: int) -> list[tuple[int, int]]:
 
 @g.node(
     id="SeedVR2UpscaleVideo",
-    version="1.0",
+    version="1.1",
     title="SeedVR2 upscale video",
     category="restore/seedvr2",
     keywords=["seedvr2", "video upscale", "video super resolution", "video restore", "enhance video", "temporal"],
@@ -214,7 +217,7 @@ def _batches(total: int, size: int, overlap: int) -> list[tuple[int, int]]:
     cache="disk",
 )
 def seedvr2_upscale_video(ctx: g.Context, *, model, vae, video, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
-                          guidance, batch_frames, overlap) -> dict:
+                          cfg, batch_frames, overlap) -> dict:
     unread_settings(ctx, model, vae)
     if video.frames is None:
         raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
@@ -227,7 +230,7 @@ def seedvr2_upscale_video(ctx: g.Context, *, model, vae, video, scale, resolutio
     for i, (a, b) in enumerate(spans):
         ctx.check_cancelled()
         clip = _run(ctx, model, vae, frames[a:b], scale=scale, resolution=resolution, seed=seed, color_fix=color_fix, tile_size=tile_size,
-                    tile_overlap=tile_overlap, input_noise=input_noise, guidance=guidance, index=i)
+                    tile_overlap=tile_overlap, input_noise=input_noise, cfg=cfg, index=i)
         if out is None:
             out = torch.zeros(total, *clip.shape[1:])
             weight = torch.zeros(total, 1, 1, 1)

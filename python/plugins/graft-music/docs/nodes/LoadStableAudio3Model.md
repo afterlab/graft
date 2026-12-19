@@ -13,4 +13,4 @@ Load a Stable Audio 3 checkpoint (small music, small sfx or medium; the file als
 
 - **model** (`Model<A>`)
 
-Node type `graft.music@1.0/LoadStableAudio3`, category `music/stable_audio3`.
+Node type `graft.music@1.0/LoadStableAudio3Model`, category `music/stable_audio3`.

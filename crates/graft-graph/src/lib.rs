@@ -14,6 +14,7 @@ pub mod flow;
 pub mod fragment;
 pub mod frames;
 pub mod history;
+pub mod loaders;
 pub mod migrate;
 pub mod named;
 pub mod ops;

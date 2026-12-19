@@ -3,7 +3,7 @@
     python -m graft_core_dev.tools.flux_nodes_gate --flux-dir <models dir> --out <evidence dir> \
         [--only dev,schnell,img2img,inpaint,nf4,memory] [--lora <flux lora>]
 
-Sections: dev (LoadDiffusionModel fp8, LoadFluxTextEncoders, TextEncodeFlux at the resolved T5 length, FluxGuidance,
+Sections: dev (LoadFluxModel fp8, LoadFluxTextEncoders, TextEncodeFlux at the resolved T5 length, FluxGuidance,
 EmptyLatent, Sampler, VAEDecode), schnell (4 steps, T5 256), img2img (VAEEncode, Sampler denoise < 1), inpaint
 (SetLatentNoiseMask), nf4 (quantize nf4 next to fp8: resident VRAM, render, optional LoRA), memory (peak VRAM per
 memory mode under emulated 8 / 12 / 16 GiB cards). Run it under the GPU lock.
@@ -55,7 +55,7 @@ class Gate:
 
     # -- sections -----------------------------------------------------------------------------
     def dev(self) -> None:
-        print("== dev: LoadDiffusionModel fp8, LoadFluxTextEncoders fp16 T5, euler / simple, 20 steps, guidance 3.5")
+        print("== dev: LoadFluxModel fp8, LoadFluxTextEncoders fp16 T5, euler / simple, 20 steps, guidance 3.5")
         model = self.rig.load_model(self.files.dev)
         clip = self.rig.load_encoders(self.files)
         print(f"  arch {model.arch}; sampling block {model.descriptor['sampling']}; T5 length resolved from the manifest: {self.rig.resolved_length(model)}")

@@ -2,7 +2,7 @@
 
 use super::links::{replace_input, unlink};
 use super::*;
-use crate::migrate::{move_inputs, settle_node, upgrade_node};
+use crate::migrate::{move_inputs, rename_output, settle_node, upgrade_node};
 use crate::topology::call_cycle;
 use serde_json::Value;
 
@@ -367,6 +367,100 @@ pub(super) fn change_version(
     let plugin = plugin.clone();
     upgrade_node(&mut w.doc, scope, id, &plugin, &spec).map_err(|e| w.bad(e.to_string()))?;
     settle_node(&mut w.doc, w.specs, scope, id);
+    Ok(vec![undo])
+}
+
+/// Another type in the place of a node. What has the same name in both stays; a value the new type does not take and a
+/// wire of another kind go (a wire of another architecture stays and is reported, as after changing the model file).
+pub(super) fn replace_node(
+    w: &mut Work,
+    scope: &Scope,
+    id: &NodeId,
+    ty: &NodeTypeRef,
+) -> Result<Inverse, EditError> {
+    w.node(scope, id)?;
+    let old = w.typer().node_spec(scope, id).ok().map(|(_, s)| s);
+    let new = w
+        .typer()
+        .spec(ty)
+        .ok_or_else(|| EditError::UnknownNodeType { ty: ty.clone() })?;
+    let undo = w.snapshot(std::slice::from_ref(scope), scope.is_root());
+
+    move_inputs(&mut w.doc, scope, id, &|p| {
+        new.input_port(p)
+            .map(|_| p.clone())
+            .or_else(|| new.renamed_input(p))
+    });
+    let used: Vec<PortName> = w
+        .doc
+        .consumers(scope, id)
+        .into_iter()
+        .map(|(_, p)| p)
+        .chain(w.doc.interface.outputs.iter().map(|o| o.from.port.clone()))
+        .collect();
+    for port in used {
+        if new.outputs.iter().any(|o| o.name == port) {
+            continue;
+        }
+        let was = old.as_ref().map(|s| s.outputs.as_slice()).unwrap_or(&[]);
+        // `Model` of `Model<flux1>` and of `Model<A>`.
+        let kind = |o: &OutPortSpec| o.ty.to_string().split('<').next().map(str::to_owned);
+        let is_same_kind =
+            |o: &&OutPortSpec| was.iter().any(|w| w.name == port && kind(w) == kind(o));
+        let mut same = new.outputs.iter().filter(is_same_kind);
+        let only = same.next().filter(|_| same.next().is_none());
+        let now = new
+            .renamed_output(&port)
+            .or_else(|| only.map(|o| o.name.clone()));
+        if let Some(now) = now {
+            rename_output(&mut w.doc, scope, id, &port, &now);
+        }
+    }
+
+    let node = w.node_mut(scope, id)?;
+    node.ty = ty.clone();
+    node.inputs.retain(|port, input| {
+        let (Input::Const { value }, Some(p)) = (input, new.input_port(port)) else {
+            return true;
+        };
+        if let Some(now) = p.constraints.current_choice(value) {
+            *value = now;
+        }
+        crate::check_const(p.ty.concrete(), p, value).is_ok()
+    });
+    let into = node.inputs.iter().filter_map(|(port, input)| match input {
+        Input::Link { from } => Some((
+            InPortRef {
+                node: id.clone(),
+                port: port.clone(),
+            },
+            from.clone(),
+        )),
+        Input::Const { .. } => None,
+    });
+    let into: Vec<(InPortRef, OutPortRef)> = into.collect();
+    let out = w.doc.consumers(scope, id).into_iter().map(|(to, port)| {
+        let node = id.clone();
+        (to, OutPortRef { node, port })
+    });
+    for (to, from) in into.into_iter().chain(out.collect::<Vec<_>>()) {
+        let fits = match w.typer().can_connect(scope, &from, &to) {
+            Ok(Connectable::No(why)) => matches!(
+                why,
+                Mismatch::Arch { .. } | Mismatch::Binding { .. } | Mismatch::Bound { .. }
+            ),
+            other => other.is_ok(),
+        };
+        if !fits {
+            unlink(w, scope, &to)?;
+        }
+    }
+    if scope.is_root() {
+        let has = |o: &InterfaceOutput| {
+            &o.from.node != id || new.outputs.iter().any(|p| p.name == o.from.port)
+        };
+        w.doc.interface.outputs.retain(has);
+    }
     Ok(vec![undo])
 }
 

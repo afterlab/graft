@@ -15,4 +15,4 @@ Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-I
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadQwenImage`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadQwenImageModel`, category `loaders/diffusion-model`.

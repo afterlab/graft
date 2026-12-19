@@ -3,6 +3,7 @@
 
 use crate::CompileOptions;
 use crate::diags::Diags;
+use graft_graph::loaders::settle_encoder_families;
 use graft_graph::{
     GraphDoc, Input, Scope, Severity, SpecSource, check_const, current_input, migrate_document,
 };
@@ -77,6 +78,7 @@ pub(crate) fn prepare(
     for (to, value) in &opts.set {
         set(doc, &current_input(doc, specs, to), value, diags);
     }
+    settle_encoder_families(doc, specs, &crate::Types(opts.models));
 }
 
 fn set(doc: &mut GraphDoc, to: &InPortRef, value: &Value, diags: &mut Diags) {

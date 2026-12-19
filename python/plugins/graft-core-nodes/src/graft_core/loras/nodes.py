@@ -28,7 +28,7 @@ from graft_core.sdxl.descriptors import file_identity
     type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"),
-        In("clip", "Clip<A>", label="CLIP", optional=True, description="Leave empty to patch the model only."),
+        In("clip", "Clip<A>", label="Text encoder", optional=True, description="Leave empty to patch the model only."),
         In("lora", "ModelFile<lora>", label="LoRA", widget=g.w.model("lora")),
         In("strength_model", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
         In("strength_clip", "Float", label="Strength CLIP", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
@@ -38,7 +38,7 @@ from graft_core.sdxl.descriptors import file_identity
                        "stochastic rounding, base speed; for a LoRA set that stays the same)."),
         g.residency_input(),
     ],
-    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="CLIP")],
+    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     models=["model", "clip"],
     comfy=g.comfy("LoraLoader", inputs={"lora_name": "lora"}, outputs=["model", "clip"],

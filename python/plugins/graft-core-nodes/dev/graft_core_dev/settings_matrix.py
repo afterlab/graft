@@ -48,7 +48,7 @@ NOT_DIFFUSION = {"dinov2", "dinov3", "pixal3d_encoder", "hunyuan3d_vae", "hunyua
 LARGER = {"sd15", "sdxl"}  # a 256 px picture: at the harness' 64 px the middle of the tiny UNet is one token, which has nothing to attend to
 
 MODEL: dict[str, dict[str, Any]] = {
-    "VariationSeed": dict(variation_seed=99, strength=0.9), "SetFlowShift": dict(mode="sigma_shift", base_shift=0.5, max_shift=1.15, shift=9.0),
+    "VariationSeed": dict(variation_seed=99, strength=0.9), "SetFlowShift": dict(shift_mode="sigma_shift", base_shift=0.5, max_shift=1.15, shift=9.0),
     "ModelSamplingOverride": dict(prediction="auto", shift_mode="shift", shift=9.0),
     "StepCache": dict(method="auto", threshold=5.0, start_percent=0.0, end_percent=1.0), "AdaptiveProjectedGuidance": dict(eta=0.0, norm_threshold=0.5, momentum=-0.5),
     "CFGZeroStar": dict(zero_init_steps=1), "FreSca": dict(scale_low=0.5, scale_high=3.0, freq_cutoff=2), "FreeU": dict(b1=1.5, b2=1.6, s1=0.5, s2=0.2),

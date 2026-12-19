@@ -83,7 +83,10 @@ def _part(h: g.ModelHandle, want: str, port: str) -> None:
     version="1.0",
     title="Load Hunyuan3D 2.1 paint",
     category="loaders/3d",
-    keywords=["hunyuan3d", "hunyuan 3d paint", "texture generation", "pbr texture", "multiview", "paintpbr", "dinov2"],
+    keywords=[
+        "hunyuan3d", "hunyuan 3d paint", "texture generation", "pbr texture", "multiview", "paintpbr", "dinov2",
+        "load diffusion model", "UNETLoader",
+    ],
     description="Read the Hunyuan3D 2.1 paint folder (hunyuan3d-paintpbr-v2-1: the multi-view PBR UNet with its reference UNet, and "
                 "the VAE; its text and image encoder folders are not used) and the DINOv2 ViT-g/14 folder the paint model reads "
                 "the image prompt with. auto computes in fp16 on a GPU and fp32 on a CPU-only machine. The paint weights carry the "
@@ -144,7 +147,7 @@ def hunyuan3d_paint_views(ctx: g.Context, *, mesh: Mesh, views, front, resolutio
 
 @g.node(
     id="Hunyuan3DPaint",
-    version="1.0",
+    version="1.1",
     title="Hunyuan3D paint",
     category="3d/hunyuan3d",
     keywords=["texture generation", "pbr", "albedo", "metallic roughness", "multiview diffusion", "hunyuan3d paint"],
@@ -163,16 +166,16 @@ def hunyuan3d_paint_views(ctx: g.Context, *, mesh: Mesh, views, front, resolutio
                        "background: 1 = background."),
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=30, min=2, max=100, widget=g.w.slider()),
-        In("guidance", "Float", default=3.0, min=1.0, max=10.0, step=0.1, label="CFG",
+        In("cfg", "Float", default=3.0, min=1.0, max=10.0, step=0.1, label="CFG",
            description="Classifier-free guidance on the image prompt (1 = one pass per step). 2 keeps the picture's colours; 3 and above make them "
-                       "more saturated and darker."),
+                       "more saturated and darker.", was=["guidance"]),
     ],
     outputs=[Out("albedo", "Image"), Out("metallic_roughness", "Image")],
     device="gpu", models=["paint", "vae", "encoder"], chain=True,
     cache="memory",
 )
 def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle, encoder: g.ModelHandle, views: PaintViews, image, mask=None,
-                    mask_is="object", seed, steps, guidance) -> dict:
+                    mask_is="object", seed, steps, cfg) -> dict:
     unread_settings(ctx, paint, vae, encoder)
     _part(paint, "paint", "paint")
     _part(vae, "vae", "vae")
@@ -207,12 +210,12 @@ def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle,
         net = p_entry.module
         device = next(net.parameters()).device
         lat = run_paint(net, geo.to(device), views, ref_latent.to(device), feats.to(device), noise.to(device), scheduler_config(Path(paint.descriptor["folder"])),
-                    conv, steps=int(steps), guidance=float(guidance), on_step=lambda i, _x: (step(i), ctx.check_cancelled()))
+                    conv, steps=int(steps), guidance=float(cfg), on_step=lambda i, _x: (step(i), ctx.check_cancelled()))
     with ctx.models.use(v_entry):
         images = decode(v_entry.module, lat.flatten(0, 1))
     albedo, mr = images[:n], gltf_metallic_roughness(images[n:])
     ctx.log.info("painted %d views at %d px (%d steps, CFG %.1f); albedo mean %.3f, roughness mean %.3f, metallic mean %.3f", n, views.size, int(steps),
-                 float(guidance), float(albedo.mean()), float(mr[..., 1][views.mask].mean()), float(mr[..., 2][views.mask].mean()))
+                 float(cfg), float(albedo.mean()), float(mr[..., 1][views.mask].mean()), float(mr[..., 2][views.mask].mean()))
     return {"albedo": g.ImageValue(albedo), "metallic_roughness": g.ImageValue(mr)}
 
 

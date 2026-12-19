@@ -133,7 +133,7 @@ def _decode(latent: str) -> dict:
 
 def magref_steps(files: dict[str, Path], references=None) -> list[dict]:
     """`references`: None = the loaded picture on the unindexed port; else {"references.<i>": value} (resident values)."""
-    load = [{"id": "load", "node": "LoadWan", "inputs": {"file": _file(files["magref"], "diffusion_model"), "expert": "auto",
+    load = [{"id": "load", "node": "LoadWanModel", "inputs": {"file": _file(files["magref"], "diffusion_model"), "expert": "auto",
                                                          "weight_dtype": "auto", "memory_mode": "auto"}}]
     mg = {"id": "mg", "node": "WanMagrefToVideo",
           "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"}, "vae": {"$from": "vae.vae"},
@@ -143,7 +143,7 @@ def magref_steps(files: dict[str, Path], references=None) -> list[dict]:
 
 
 def humo_steps(files: dict[str, Path], role: str, *, picture: bool = True, audio=None, references=None) -> list[dict]:
-    load = [{"id": "load", "node": "LoadWanHuMo", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
+    load = [{"id": "load", "node": "LoadWanHuMoModel", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                              "memory_mode": "auto"}}]
     inputs = {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"}, "vae": {"$from": "vae.vae"},
               "width": SIZE, "height": SIZE, "frames": FRAMES, "audio_scale": 5.5, "image_scale": 4.0, "step_change": 980.0, "batch": 1}

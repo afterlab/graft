@@ -5,7 +5,7 @@
 use gpui_kit::*;
 use graft_core::DeclaredModelInfo;
 use graft_tokens as tk;
-use graft_types::fs_util::size_label;
+use graft_types::{ArchId, fs_util::size_label};
 
 use super::panel::{Mode, ModelsEvent, ModelsPanel};
 use crate::theme::{self, StyledExt};
@@ -27,10 +27,9 @@ impl ModelsPanel {
                     d.model.kind.as_str() == kind
                         && d.model.folder == *folder
                         && (archs.is_empty()
-                            || d.model
-                                .arch
-                                .as_ref()
-                                .is_some_and(|m| archs.iter().any(|a| m.as_str() == a)))
+                            || d.model.arch.as_ref().is_some_and(|m| {
+                                archs.iter().any(|a| m.is_within(&ArchId::new(a)))
+                            }))
                 }
                 Mode::Browser => true,
             })

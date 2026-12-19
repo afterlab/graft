@@ -9,7 +9,7 @@ LoRA, reference and VAE nodes.
 |---|---|---|
 | Transformer | `diffusion_models/` | BFL names, bare or under `model.diffusion_model.`; bf16 safetensors or GGUF (blocks stay quantised). Detected by the per-mode modulation `early_stream_modulations.image.lin` with the klein widths (3072 wide, text 20480): `flux3.klein` is the step-distilled file (a flow map: it also has `ref_time_in`), `flux3.base` the undistilled one. 5 mode blocks per token mode, 28 joint single blocks, 24 heads of 128 |
 | Text encoder | `text_encoders/` | Qwen3-VL-4B (bf16, fp8, int8 safetensors or GGUF), loaded with **Load FLUX 3 text encoder** |
-| VAE | `vae/` | the FLUX.2 VAE (32 channels, batch-norm statistics) with **Load VAE**, then **FLUX 3 VAE** (the same weights typed for FLUX 3 latents) |
+| VAE | `vae/` | the FLUX.2 VAE (32 channels, batch-norm statistics) with **Load VAE**, then **FLUX.2 VAE for FLUX 3** (the same weights typed for FLUX 3 latents) |
 | Prompt upsampler | anywhere | the Qwen3.5-9B fine-tune as a llama.cpp GGUF (detected as `text_encoder` / `qwen35_9b`) and its GGUF mmproj vision file (`qwen35_9b_mmproj`), with **Load FLUX 3 prompt upsampler**. Its four system prompts ship with the weights as `system_prompts.json` (keys `t2i`, `i2i`, `t2i_bbox`, `i2i_bbox`); put that file beside the upsampler or the mmproj file (`<model name>.system_prompts.json` also works, or `system_prompt_<mode>.txt`). Graft does not ship these texts |
 | LoRA | `loras/` | BFL names (`diffusion_model.single_blocks.0.q_proj`), kohya (`lora_unet_single_blocks_0_q_proj`) and diffusers names; LoRA, LoCon, LoHa, LoKr, DoRA |
 
@@ -20,7 +20,7 @@ LoRA, reference and VAE nodes.
 - **Text encode (FLUX 3)**: the prompt as one user turn of the Qwen3-VL chat template, as written (no weight markup: line breaks and
   brackets reach the encoder), right-padded to a multiple of 80 tokens with the pads at position 1 and kept, truncated at 8192; the
   hidden states after layers 4, 8, ..., 32 side by side (20480 wide). An optional **layout** is appended as the caption's box table.
-- **FLUX 3 VAE**, **Empty latent (FLUX 3)** (128 channels at 1/16, sides multiples of 16).
+- **FLUX.2 VAE for FLUX 3**, **Empty latent (FLUX 3)** (128 channels at 1/16, sides multiples of 16).
 - **FLUX 3 reference image** sizes a picture as the release does: `one` (the only reference of an edit) downscales it so its canvas fits
   under 4 megapixels and reflect-pads it to the 16-pixel grid, with the canvas size (generate at it) and the box to crop the decoded
   picture back to; `several` fits each reference under 1 megapixel and centre-crops it to the grid. Then VAE encode and **Reference

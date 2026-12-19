@@ -75,6 +75,32 @@ class EverySettingHasAnAnswer(unittest.TestCase):
                 self.assertTrue(reaches(*functions[node["id"]], {"unread_settings"}), f"{node['id']} does not call unread_settings")
 
 
+class Titles(unittest.TestCase):
+    OF_A_FAMILY = {  # set by the family itself, not by a node the user wired
+        "Qwen-Image Layered's schedule", "HuMo's text, picture and audio guidance", "InfiniteTalk's text and audio guidance",
+        "The area or mask of a prompt", "Prompt schedule", "FLUX 3's schedule", "The MeanFlow schedule",
+    }
+
+    def test_a_warning_calls_a_setting_by_the_title_of_its_node(self):
+        from graft_core.sampling.ext.guiders.methods import HOOKS
+
+        shown = {node["title"] for _, manifest in manifests() for node in manifest["nodes"]}
+        named = [(title, "methods.HOOKS") for _, title in HOOKS.values()]
+        for path in MANIFESTS:
+            for file in (path.parent / "src").rglob("*.py"):
+                for call in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                    name = getattr(call.func, "attr", getattr(call.func, "id", "")) if isinstance(call, ast.Call) else ""
+                    if name in ("register_hook", "register_extension"):
+                        named += [(k.value.value, file.name) for k in call.keywords if k.arg == "title" and isinstance(k.value, ast.Constant)]
+                    elif name == "note" and len(call.args) > 2 and isinstance(call.args[2], ast.Constant):
+                        named.append((call.args[2].value, file.name))
+        self.assertGreater(len(named), 25)
+        for title, where in named:
+            for part in title.split(" / "):
+                with self.subTest(title=part, file=where):
+                    self.assertIn(part, shown | self.OF_A_FAMILY)
+
+
 DOES_NOT_SAMPLE = {"AceStepAudioToCodes"}  # runs the model's tokenizer on a recording
 
 

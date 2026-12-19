@@ -1,4 +1,4 @@
-"""Sigma tools and Detail Daemon (X1): nodes that feed the Sampler's `sigmas` input and a model hook that lowers the sigma the
+"""Sigma tools and Detail daemon (X1): nodes that feed the Sampler's `sigmas` input and a model hook that lowers the sigma the
 network is told on a schedule curve (sigma_tools: `tools.py`).
 
 Flow families use t in [0, 1] as their sigma, discrete families sigmas; every list is validated (falling, ends at 0 unless it
@@ -172,7 +172,7 @@ class DetailDaemonHook:
         return self.ms.from_x0(x0, x, sigma_d).to(pred.dtype)
 
 
-extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params), title="Detail Daemon")
+extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params), title="Detail daemon")
 
 
 def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int = 192) -> torch.Tensor:
@@ -192,7 +192,7 @@ def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int =
 @g.node(
     id="DetailDaemon",
     version="1.1",
-    title="Detail Daemon",
+    title="Detail daemon",
     category="sampling/sigmas",
     keywords=["detail", "detail daemon", "sharpness", "more detail", "sigma", "schedule"],
     description="Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma "

@@ -152,7 +152,7 @@
     }
   },
   "SeedVR2Upscale@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "model": {"type": "Model<seedvr2>"},
       "vae": {"type": "Model<seedvr2_vae>"},
@@ -164,14 +164,14 @@
       "tile_size": {"type": "Int", "default": 1024, "min": 0.0, "max": 8192.0},
       "tile_overlap": {"type": "Int", "default": 128, "min": 0.0, "max": 1024.0},
       "input_noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
-      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0}
+      "cfg": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0, "aliases": ["guidance"]}
     },
     "outputs": {
       "image": {"type": "Image"}
     }
   },
   "SeedVR2UpscaleVideo@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "model": {"type": "Model<seedvr2>"},
       "vae": {"type": "Model<seedvr2_vae>"},
@@ -183,7 +183,7 @@
       "tile_size": {"type": "Int", "default": 1024, "min": 0.0, "max": 8192.0},
       "tile_overlap": {"type": "Int", "default": 128, "min": 0.0, "max": 1024.0},
       "input_noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
-      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "cfg": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0, "aliases": ["guidance"]},
       "batch_frames": {"type": "Int", "default": 33, "min": 1.0, "max": 1025.0},
       "overlap": {"type": "Int", "default": 4, "min": 0.0, "max": 64.0}
     },

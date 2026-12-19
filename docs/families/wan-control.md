@@ -13,7 +13,7 @@ nodes.
 | Fun Control-Camera 5B | 100: 48 + 4 + 48 | `wan22` | `control_adapter` (unshuffle 16) |
 | Fun Control-Camera A14B (high / low noise) | 36: 16 + 4 + 16 | `wan21` | `control_adapter` (unshuffle 8) |
 
-- **Load Wan Fun model** (`LoadWanFun`): the file's layout is read from its shapes. A14B: wire the high-noise expert to
+- **Load Wan Fun model** (`LoadWanFunModel`): the file's layout is read from its shapes. A14B: wire the high-noise expert to
   the Sampler's `model`, the low-noise one to `model_2` (hand-off at model time 0.9); `expert` overrides the file name.
 - **Wan Fun control** (`WanFunControl`), on both prompts: `control_frames` (one control picture per frame: depth, pose,
   canny, lines ... from the preprocessors; the last is held when there are fewer), `start_image` / `end_image` (the
@@ -35,7 +35,7 @@ nodes.
 Character animation and replacement on Wan 2.1 14B: the reference picture is one more frame before the clip, the pose
 video's latent (at half size) is extra tokens, and colour-coded masks tie characters to motions.
 
-- **Load SCAIL-2 model** (`LoadScail`): fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as
+- **Load SCAIL-2 model** (`LoadScail2Model`): fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as
   stored. The DPO and relight LoRAs load with **Load LoRA**.
 - **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_frames` with `driving_person` (the
   driving clip's own frames and the person on each of them, from **Remove background**: SCAIL-2's recommended way), or
@@ -63,7 +63,7 @@ Reference pictures and a control video on Wan 2.1 VACE 1.3B / 14B and the Wan 2.
 a Wan T2V network plus the VACE branch (`vace_patch_embedding` and 15 `vace_blocks` on 1.3B, 8 on 14B / A14B), whose
 hints are added to every second (1.3B) or fifth (14B, A14B) network block.
 
-- **Load Wan VACE model** (`LoadWanVace`): fp16 / bf16, scaled fp8 and GGUF stay as stored. A file whose name says
+- **Load Wan VACE model** (`LoadWanVaceModel`): fp16 / bf16, scaled fp8 and GGUF stay as stored. A file whose name says
   high_noise / low_noise (or Wan 2.2) is a Wan 2.2 VACE Fun A14B expert: wire the high-noise one to the Sampler's
   `model` and the low-noise one to `model_2` (hand-off at model time 0.875); `expert` overrides the name. Each expert
   runs its own VACE branch.

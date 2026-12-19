@@ -526,26 +526,66 @@ pub fn migrate_document(doc: &mut GraphDoc, specs: &dyn SpecSource) -> Vec<Migra
         .collect()
 }
 
-/// The default of `LoadTextEncoder.family` was `krea2` in 0.1.0-alpha.3 and is another since, at the same node
-/// version, and a document does not say which app saved it. A loader without a stored family whose wires do not
-/// take the default, while exactly one other family fits them all, gets that family. The type check refuses
-/// such a document otherwise, so nothing that works changes.
+/// Text encoder loaders whose `family` had a default before `auto` was it, at node version 1.0.
+const FAMILY_DEFAULTS: &[(&str, &str)] = &[
+    ("LoadTextEncoder", "anima"),
+    ("LoadWanTextEncoder", "wan21"),
+];
+
+/// A text encoder loader saved before `auto` was the default of `family`, without a stored family, gets the default of
+/// its time, so it loads what it loaded. That default was `krea2` in 0.1.0-alpha.3, at the same node version, and a
+/// document does not say which app saved it: a loader whose wires do not take the later default, while exactly one
+/// other family fits them all, gets that family. The type check refuses such a document otherwise.
 fn text_encoder_families(doc: &mut GraphDoc, specs: &dyn SpecSource, log: &mut Log) {
     let family = PortName::new("family");
     let mut loaders = Vec::new();
+    let mut old = Vec::new();
     for scope in doc.scopes() {
         for (id, node) in doc.scope_nodes(&scope).into_iter().flat_map(|n| n.iter()) {
-            let is_loader = matches!(&node.ty, NodeTypeRef::Plugin { plugin, name, .. }
-                if plugin.as_str() == "graft.core" && name == "LoadTextEncoder");
+            let NodeTypeRef::Plugin {
+                plugin,
+                name,
+                version,
+            } = &node.ty
+            else {
+                continue;
+            };
+            let default = FAMILY_DEFAULTS.iter().find(|(n, _)| n == name);
+            let Some((_, default)) = default.filter(|_| plugin.as_str() == "graft.core") else {
+                continue;
+            };
+            let now = specs.versions(plugin, name).into_iter().next_back();
+            let Some(now) =
+                now.filter(|s| (version.major, version.minor) == (1, 0) && s.version > *version)
+            else {
+                continue;
+            };
+            let unset = !node.inputs.contains_key(&family);
+            old.push((
+                scope.clone(),
+                id.clone(),
+                spec_ref(plugin, &now),
+                unset.then_some(*default),
+            ));
             let bound = InPortRef {
                 node: id.clone(),
                 port: family.clone(),
             };
             let field =
                 scope.is_root() && doc.interface.inputs.iter().any(|i| i.bind.contains(&bound));
-            if is_loader && !field && !node.inputs.contains_key(&family) {
+            if unset && !field {
                 loaders.push((scope.clone(), id.clone()));
             }
+        }
+    }
+    for (scope, id, ty, default) in old {
+        let Some(node) = doc.node_mut(&scope, &id) else {
+            continue;
+        };
+        node.ty = ty; // so an `auto` chosen from now on stays one
+        if let Some(default) = default {
+            let value = json!(default);
+            node.inputs.insert(family.clone(), Input::Const { value });
         }
     }
     for (scope, id) in loaders {
@@ -560,6 +600,7 @@ fn text_encoder_families(doc: &mut GraphDoc, specs: &dyn SpecSource, log: &mut L
             .unwrap_or_default();
         let fits: Vec<String> = choices
             .into_iter()
+            .filter(|choice| choice != BindRule::AUTO)
             .filter(|choice| {
                 let mut tried = doc.clone();
                 let value = json!(choice);
@@ -642,7 +683,13 @@ pub(crate) fn migrate_layout(doc: &mut GraphDoc) -> bool {
 
 /// Every reference to `node:from` in the scope (links, subgraph outputs, interface outputs) now
 /// names `node:to`.
-fn rename_output(doc: &mut GraphDoc, scope: &Scope, id: &NodeId, from: &PortName, to: &PortName) {
+pub(crate) fn rename_output(
+    doc: &mut GraphDoc,
+    scope: &Scope,
+    id: &NodeId,
+    from: &PortName,
+    to: &PortName,
+) {
     let fix = |r: &mut OutPortRef| {
         if &r.node == id && &r.port == from {
             r.port = to.clone();

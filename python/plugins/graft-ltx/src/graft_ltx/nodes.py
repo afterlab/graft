@@ -81,14 +81,17 @@ def _variant(name: str, asked: str) -> str:
     version="1.0",
     title="Load LTX-2.5 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "ltx", "ltx-2", "ltx 2.5", "ltxv", "video model", "audio video model", "LTXVModelLoader"],
+    keywords=[
+        "UNETLoader", "ltx", "ltx-2", "ltx 2.5", "ltxv", "video model", "audio video model", "LTXVModelLoader", "load diffusion model",
+        "diffusion model loader", "load unet", "unet",
+    ],
     description="Load an LTX-2.5 audio-video transformer (22B, distilled or dev) from a single file: GGUF, fp8 or bf16 safetensors, kept "
                 "in the file's format. The text connectors in the file run with it. The distilled file samples 8 steps at CFG 1 on its "
                 "saved schedule; dev about 30 steps at CFG 3 with LTX guidance and a negative prompt. variant auto reads 'distilled' "
                 "in the file name.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "ltx2")),
         In("variant", "String", default="auto", choices=["auto", *_family.VARIANTS],
            description="distilled: the 8 saved sigmas; dev: the token-count shift (sampling defaults only, same network)."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -150,7 +153,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
            description="auto follows the worker's memory mode; stream runs it block by block; cpu is very slow."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<ltx2>")],
+    outputs=[Out("clip", "Clip<ltx2>", label="Text encoder")],
     device="cpu",
     cache="memory",
 )

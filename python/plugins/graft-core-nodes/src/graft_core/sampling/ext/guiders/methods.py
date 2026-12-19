@@ -480,13 +480,16 @@ def _unless_off(cls: type, name: str) -> Any:
     return lambda info, params: cls(info, params) if float(params.get(name, 1.0)) != 0.0 else None
 
 
-HOOKS = {"guider.apg": (APG, "APG"), "guider.cfg_zero_star": (CFGZeroStar, "CFG-Zero*"), "guider.tcfg": (TCFG, "TCFG"),
-         "guider.mahiro": (Mahiro, "Mahiro guidance"), "guider.fresca": (FreSca, "FreSca"), "guider.pag": (_unless_off(PAG, "scale"), "PAG"),
-         "guider.slg": (_unless_off(SLG, "scale"), "SLG"), "guider.sag": (_unless_off(SAG, "scale"), "SAG"), "guider.freeu": (FreeU, "FreeU")}
+HOOKS = {  # with the title of the node that sets it, which is what a warning calls it
+    "guider.apg": (APG, "APG (adaptive projected guidance)"), "guider.cfg_zero_star": (CFGZeroStar, "CFG-Zero*"),
+    "guider.tcfg": (TCFG, "TCFG (tangential damping CFG)"), "guider.mahiro": (Mahiro, "Mahiro guidance"),
+    "guider.fresca": (FreSca, "FreSca (frequency-scaled guidance)"), "guider.pag": (_unless_off(PAG, "scale"), "PAG (perturbed-attention guidance)"),
+    "guider.slg": (_unless_off(SLG, "scale"), "SLG (skip layer guidance)"),
+    "guider.sag": (_unless_off(SAG, "scale"), "SAG (self-attention guidance, SD 1.x and SDXL)"), "guider.freeu": (FreeU, "FreeU (SD 1.x, SDXL)")}
 
 
 def register_all() -> None:
     for hook_id, (factory, title) in HOOKS.items():
         extensions.register_hook(hook_id, factory, title=title)
-    extensions.register_extension(NAG_KEY, lambda info, rows: NAG(info), title="NAG")
+    extensions.register_extension(NAG_KEY, lambda info, rows: NAG(info), title="NAG (normalized attention guidance)")
     extensions.register_extension(PERP_NEG_KEY, lambda info, rows: PerpNeg(info), title="Perp-Neg")

@@ -1,4 +1,4 @@
-"""Krea 2 nodes: LoadKrea2 (the transformer), TextEncodeKrea2, and for reference editing TextEncodeKrea2Edit (the
+"""Krea 2 nodes: LoadKrea2Model (the transformer), TextEncodeKrea2, and for reference editing TextEncodeKrea2Edit (the
 instruction grounded on the pictures) and Krea2EditReference (a picture fitted to the output, encoded and attached).
 The text encoder is LoadTextEncoder (family krea2, a Qwen3-VL-4B file), the VAE is LoadVAE (the Qwen-Image VAE, family
 krea2); sampling, latents, LoRA and VAE encode / decode are the shared nodes."""
@@ -31,11 +31,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadKrea2",
-    version="1.0",
+    id="LoadKrea2Model",
+    was=["LoadKrea2"],
+    version="1.1",
     title="Load Krea 2 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "krea 2", "krea2", "krea-2", "turbo", "raw", "diffusion model loader", "load unet"],
+    keywords=[
+        "UNETLoader", "krea 2", "krea2", "krea-2", "turbo", "raw", "diffusion model loader", "load unet", "load diffusion model",
+        "unet",
+    ],
     description="Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other "
                 "quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with "
                 "guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. "

@@ -17,7 +17,7 @@ from graft_music.stable_audio3 import family as fam
 
 ARCH = fam.ARCH
 AUDIO = "Audio"
-CAT = "music/stable_audio3"
+CAT = "music/stable-audio3"
 LOADER = "graft_music.stable_audio3_dit"
 MAX_SECONDS = dit.MAX_SECONDS
 
@@ -48,28 +48,29 @@ def _variant(path: Path, choice: str) -> str:
 
 
 @g.node(
-    id="LoadStableAudio3", version="1.0", title="Load Stable Audio 3", category=CAT, keywords=["stable audio", "sa3", "stable audio 3", "sfx", "music model"],
+    id="LoadStableAudio3Model", was=["LoadStableAudio3"], version="1.1", title="Load Stable Audio 3 model", category=CAT, keywords=["stable audio", "sa3", "stable audio 3", "sfx", "music model", "load diffusion model", "UNETLoader"],
     description="Load a Stable Audio 3 checkpoint (small music, small sfx or medium; the file also holds the SAME autoencoder, which "
                 "Load Stable Audio 3 VAE reads). variant auto takes 'base' from the file name: distilled models sample in 8 ping-pong "
                 "steps without guidance, base models in about 50 steps with guidance.",
-    type_params={"A": g.arch(from_model_file="model")},
-    inputs=[In("model", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
+    type_params={"A": g.arch(from_model_file="file")},
+    inputs=[In("file", "ModelFile<diffusion_model>", was=["model"], widget=g.w.model("diffusion_model", ARCH)),
             In("variant", "String", default="auto", choices=["auto", "distilled", "base"]),
-            In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True), g.residency_input()],
+            In("dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp32"], advanced=True, description="auto: bf16."), g.residency_input()],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
 )
-def load_stable_audio3(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
+def load_stable_audio3(ctx: g.Context, *, file: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     from graft_core.toolkit.weights import read_header
 
-    path = ctx.resolve_model(model)
+    path = ctx.resolve_model(file)
     try:
         tensors, _ = read_header(path)
         cfg = dit.config_from_shapes({k: tuple(v.shape) for k, v in tensors.items()})
     except (KeyError, ValueError, OSError) as err:
-        raise g.ModelLoadError(f"{model.name or path.name}: not a Stable Audio 3 checkpoint ({err})") from err
+        raise g.ModelLoadError(f"{file.name or path.name}: not a Stable Audio 3 checkpoint ({err})") from err
     v = _variant(path, variant)
-    desc = d.component(LOADER, "DiT", ref=model, path=path, identity=d.file_identity(model, path), dtype=dtype, arch=ARCH,
+    desc = d.component(LOADER, "DiT", ref=file, path=path, identity=d.file_identity(file, path), dtype=dtype, arch=ARCH,
                        nbytes=path.stat().st_size, variant=v, family=ARCH)
     desc = g.with_residency(desc, residency)
     ctx.log.info("Stable Audio 3 %s: %d blocks, width %d, %d memory tokens, %s time features", v, cfg["depth"], cfg["embed_dim"],
@@ -80,15 +81,16 @@ def load_stable_audio3(ctx: g.Context, *, model: g.ModelFileRef, variant: str, d
 
 
 @g.node(
-    id="LoadStableAudio3VAE", version="1.0", title="Load Stable Audio 3 VAE", category=CAT, keywords=["same autoencoder", "stable audio vae"],
+    id="LoadStableAudio3VAE", version="1.1", title="Load Stable Audio 3 VAE", category=CAT, keywords=["same autoencoder", "stable audio vae"],
     description="Load the SAME autoencoder of Stable Audio 3 (44.1 kHz stereo, 256 channels, 4096x), from its own file or from the "
                 "checkpoint that holds it (pretransform.model.*). The core Load VAE node loads the same files.",
     inputs=[In("vae", "ModelFile<vae>", label="VAE", widget=g.w.model("vae", ARCH)),
-            In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True), g.residency_input()],
+            In("dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp32"], advanced=True, description="auto: bf16."), g.residency_input()],
     outputs=[Out("vae", f"Vae<{ARCH}>", label="VAE")],
     device="cpu",
 )
 def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     from graft_core.toolkit.weights import read_header
 
     path = ctx.resolve_model(vae)
@@ -149,7 +151,7 @@ def _text(ctx: g.Context, clip: g.ModelHandle, prompt: str) -> torch.Tensor:
 
 
 @g.node(
-    id="StableAudio3Generate", version="1.0", title="Stable Audio 3 Generate", category=CAT,
+    id="StableAudio3Generate", version="1.0", title="Stable Audio 3 generate", category=CAT,
     keywords=["stable audio", "text to audio", "sound effect", "music", "audio to audio", "inpaint", "continue", "extend"],
     description="Generate audio with Stable Audio 3 from a prompt (T5Gemma). text2audio makes duration seconds from noise. audio2audio "
                 "varies the source (init_noise_level: 1 = from scratch, small = close to the source). inpaint regenerates "

@@ -97,7 +97,7 @@ impl CanvasView {
     }
 
     /// The failures and warnings of the latest run as issues, merged into the validation issues the cards show
-    /// (compactly: a slim title accent, the message in the hover card, the one-click fix in the node menu).
+    /// (compactly: a slim title accent, the message and the one-click fix in the hover card, the fix in the node menu too).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
         let mut issues = self.issue_cache.1.clone();
         for (node, list) in self.files.issues() {

@@ -33,18 +33,22 @@ for _v in HC.VARIANTS.values():
 
 
 @g.node(
-    id="LoadWanHuMo",
-    version="1.0",
+    id="LoadWanHuMoModel",
+    was=["LoadWanHuMo"],
+    version="1.1",
     title="Load Wan HuMo model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "humo", "HuMo", "audio driven", "talking", "lip sync", "human video", "wan"],
+    keywords=[
+        "UNETLoader", "humo", "HuMo", "audio driven", "talking", "lip sync", "human video", "wan", "load diffusion model",
+        "diffusion model loader", "load unet", "unet",
+    ],
     description="Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the "
                 "Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio "
                 "projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and "
                 "GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.humo17b", "wan21.humo1_7b"))),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,

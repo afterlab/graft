@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_unet": {
-      "type": "graft.core@1.0/LoadDiffusionModel",
+      "type": "graft.core@1.1/LoadFluxModel",
       "inputs": {
         "file": {
           "value": {

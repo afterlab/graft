@@ -36,7 +36,7 @@ pub struct Params {
     pub sampler: Option<String>,
     pub schedule: Option<String>,
     pub cfg: Option<f64>,
-    /// Forge's FLUX guidance ("Distilled CFG Scale").
+    /// Forge's FLUX.1 guidance ("Distilled CFG Scale").
     pub distilled_cfg: Option<f64>,
     pub seed: Option<i64>,
     pub size: Option<(u32, u32)>,

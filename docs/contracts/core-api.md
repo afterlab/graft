@@ -46,7 +46,8 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
 Edit operations (`EditOp`, JSON `{"op": "<snake_case>", …}`; full list in `ops.rs`): `add_node`,
 `remove_nodes` (`reconnect` splices through like bypass), `connect` (replaces an existing link on the
 target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_mode`, `set_node_title`,
-`set_node_props`, `change_node_version`, `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
+`set_node_props`, `change_node_version`, `replace_node` (another type in the place of a node: id, title, place, colour, mode and every
+input and output both have by name stay; a value the new type does not take and a wire of another kind go), `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
 `set_node_layout`, `set_node_color` (label token or `#RRGGBB`, `null` clears), `set_node_locked`,
 `dissolve_nodes` (remove and feed each consumer from the producer of the node's first linked input that
 fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
@@ -105,7 +106,8 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 
 `Diagnostic { severity, code, message, scope, node?, port?, port_label?, hint?, fix? }` (`port` is the port name, always set when the message is about a port; `port_label` the label its node type declares for it, filled in by `validate` and compile). Codes: `type.mismatch`,
 `type.arch`, `type.unbound`, `input.required`, `input.range`, `input.choice`, `model.missing`,
-`model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
+`model.hash_changed`, `model.unsupported`, `model.wrong_loader` (the file is of a family this node does not load and an installed node
+does: the message names it and `fix` is a `replace_node`), `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments),
 `file.missing` (an input file a `File` constant names cannot be found: compile and `validate`, with a Locate `fix` when a copy is in an open document's input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`), `bank.hash_changed` (compile, a warning: a bank file the document references differs from its recorded `sha256`),
@@ -336,7 +338,7 @@ runs again, `graft run` prints it; sent again when the result comes from the cac
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
 progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
-freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
+freed and remaining VRAM and the models that moved; Unload model: what it unloaded), for the node hover card.
 Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) need no approval: nothing is asked for them before the job is
 queued and nothing about them travels in `ExecHints`. The nodes read them weights-only.
 

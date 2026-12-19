@@ -35,7 +35,10 @@ FPS = family.LATENT.fps
     version="1.0",
     title="Load HunyuanVideo 1.5 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "hunyuan video 1.5", "hunyuanvideo", "text to video", "image to video", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "hunyuan video 1.5", "hunyuanvideo", "text to video", "image to video", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
     description="Load a HunyuanVideo 1.5 transformer (480p or 720p, text or image to video, cfg- or step-distilled, or the 720p / "
                 "1080p super-resolution one) from a single file: bf16 / fp16 / scaled fp8 safetensors, kept in the file's format. "
                 "The variant (and so the flow shift, step count and CFG the release uses) is read from the file; set it when the "
@@ -43,7 +46,7 @@ FPS = family.LATENT.fps
                 "step-distilled 480p I2V file 8 to 12 steps at CFG 1; super-resolution shift 2, CFG 1, 6 steps (720p) or 8 (1080p).",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "hunyuan_video15")),
         In("variant", "String", default="auto", choices=VARIANT_CHOICES, advanced=True,
            description="auto: from the file's metadata or name. Sets the flow shift (the Sampler's steps and CFG stay yours)."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -246,8 +249,8 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
         In("positive", f"Conditioning<{ARCH}>"),
         In("negative", f"Conditioning<{ARCH}>"),
         In("vae", f"Vae<{ARCH}>", label="VAE", requires=["encoder"]),
-        In("image_encoder", "ModelFile<clip_vision>", widget=g.w.model("clip_vision"),
-           description="The SigLIP so400m-patch14-384 vision tower of the release."),
+        In("clip_vision", "ModelFile<clip_vision>", widget=g.w.model("clip_vision"),
+           description="The SigLIP so400m-patch14-384 vision tower of the release.", was=["image_encoder"]),
         In("start_image", "Image"),
         In("width", "Int", default=848, min=64, max=4096, step=16),
         In("height", "Int", default=480, min=64, max=4096, step=16),
@@ -257,10 +260,10 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
     ],
     outputs=[Out("positive", f"Conditioning<{ARCH}>"), Out("negative", f"Conditioning<{ARCH}>"), Out("latent", f"Latent<{ARCH}>")],
     device="gpu",
-    models=["vae", "image_encoder"],
+    models=["vae", "clip_vision"],
 )
 def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                                   image_encoder: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, frames: int,
+                                   clip_vision: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, frames: int,
                                    batch: int, residency: str = "auto") -> dict:
     from graft_core.toolkit.family import vae_for
     from graft_core.toolkit.images import compute_device, pil_to_tensor, rgb_of
@@ -274,7 +277,7 @@ def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningVa
     with ctx.models.use(entry):
         lat = vae_for(vae.descriptor).encode(entry.module, pixels, check=ctx.check_cancelled)
     lat = lat.float().cpu()
-    enc = _image_encoder(ctx, image_encoder, residency)
+    enc = _image_encoder(ctx, clip_vision, residency)
     with ctx.models.use(enc, device=compute_device(ctx)), torch.inference_mode():
         tokens = encode_images(enc.module, [pic])["last_hidden_state"]
     tokens = tokens.float().cpu()
@@ -311,7 +314,7 @@ def _video_samples(latent: g.LatentValue) -> torch.Tensor:
 
 @g.node(
     id="HunyuanVideo15LatentUpsample",
-    version="1.0",
+    version="1.1",
     title="Latent upsample (HunyuanVideo 1.5)",
     category="latent/upscale",
     keywords=["HunyuanVideo15LatentUpscaleWithModel", "latent upsampler", "super resolution", "720p", "1080p", "upscale video latent"],
@@ -321,23 +324,23 @@ def _video_samples(latent: g.LatentValue) -> torch.Tensor:
                 "directly gives a soft preview of the upscale.",
     inputs=[
         In("latent", f"Latent<{ARCH}>"),
-        In("upsampler", "ModelFile<latent_upscaler>", widget=g.w.model("latent_upscaler"),
-           description="hunyuanvideo15_latent_upsampler_720p or _1080p."),
+        In("upscaler", "ModelFile<latent_upscaler>", widget=g.w.model("latent_upscaler"),
+           description="hunyuanvideo15_latent_upsampler_720p or _1080p.", was=["upsampler"]),
         In("width", "Int", default=1280, min=64, max=4096, step=16),
         In("height", "Int", default=720, min=64, max=4096, step=16),
         g.residency_input(),
     ],
     outputs=[Out("latent", f"Latent<{ARCH}>")],
-    device="gpu", models=["upsampler"],
+    device="gpu", models=["upscaler"],
 )
-def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, upsampler: g.ModelFileRef, width: int, height: int,
+def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.ModelFileRef, width: int, height: int,
                                     residency: str = "auto") -> dict:
     from graft_core.toolkit.images import compute_device
 
     if width % SPATIAL or height % SPATIAL:
         raise g.UserError(f"HunyuanVideo 1.5 latents need sides that are multiples of {SPATIAL}, got {width}x{height}")
     samples = _video_samples(latent)
-    entry = _upsampler(ctx, upsampler, residency)
+    entry = _upsampler(ctx, upscaler, residency)
     device = compute_device(ctx)
     with ctx.models.use(entry, device=device):
         out = sr.upsample(entry.module, samples, height // SPATIAL, width // SPATIAL, device)

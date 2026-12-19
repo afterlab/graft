@@ -1,6 +1,6 @@
-"""Deep Shrink and HyperTile for SD UNets (diffusers `UNet2DConditionModel`: SD 1.x, SDXL), as model hooks.
+"""Deep shrink and HyperTile for SD UNets (diffusers `UNet2DConditionModel`: SD 1.x, SDXL), as model hooks.
 
-Deep Shrink (kohya's "Deep Shrink" high-resolution fix; written from its description): while the sigma is inside a
+Deep shrink (kohya's "Deep shrink" high-resolution fix; written from its description): while the sigma is inside a
 window at the start of the run, the features after one input block (`block`, counted as the UNet's skip outputs: 0 is
 conv_in, then every resnet / attention pair and every downsampler in order, the LDM `input_blocks` numbering) are
 downscaled by `factor`, so the deeper blocks see the native-size layout and compose one subject instead of repeating it.
@@ -90,7 +90,7 @@ class DeepShrinkHook:
         self.down = str(params.get("downscale_method", "bicubic"))
         self.up = str(params.get("upscale_method", "bicubic"))
         if self.down not in DOWN_METHODS or self.up not in UP_METHODS:
-            raise g.UserError(f"Deep Shrink methods: downscale one of {list(DOWN_METHODS)}, upscale one of {list(UP_METHODS)}")
+            raise g.UserError(f"Deep shrink methods: downscale one of {list(DOWN_METHODS)}, upscale one of {list(UP_METHODS)}")
         self.top = float(info.ms.percent_to_sigma(float(params.get("start", 0.0))))
         self.bottom = float(info.ms.percent_to_sigma(float(params.get("end", 0.35))))
         self.active = self.shrunk = False
@@ -106,10 +106,10 @@ class DeepShrinkHook:
         return resize(x, (max(1, round(h / self.factor)), max(1, round(w / self.factor))), self.down)
 
     def install(self) -> None:
-        unet = find_unet(self.info.network, "Deep Shrink")
+        unet = find_unet(self.info.network, "Deep shrink")
         sites = skip_sites(unet)
         if not 0 <= self.block < len(sites):
-            raise g.UserError(f"Deep Shrink: block must be 0..{len(sites) - 1} for this UNet, got {self.block}")
+            raise g.UserError(f"Deep shrink: block must be 0..{len(sites) - 1} for this UNet, got {self.block}")
         producer, reader = sites[self.block]
         if self.after_skip:
             def pre(_m, args, kwargs):
@@ -151,7 +151,7 @@ class DeepShrinkHook:
 
         self.handles.append(unet.register_forward_pre_hook(size_in, with_kwargs=True))
         self.handles.append(unet.conv_out.register_forward_pre_hook(size_out))
-        self.info.ctx.log.info("Deep Shrink: block %d by %g for sigma %.4g .. %.4g (%s skip)", self.block, self.factor, self.top,
+        self.info.ctx.log.info("Deep shrink: block %d by %g for sigma %.4g .. %.4g (%s skip)", self.block, self.factor, self.top,
                                self.bottom, "after" if self.after_skip else "before")
 
     def restore(self) -> None:
@@ -256,7 +256,7 @@ class HyperTileHook:
                 del m._graft_tile
 
 
-extensions.register_hook(SHRINK, lambda info, params: DeepShrinkHook(info, params), title="Deep Shrink")
-extensions.register_hook(TILE, lambda info, params: HyperTileHook(info, params), title="HyperTile")
+extensions.register_hook(SHRINK, lambda info, params: DeepShrinkHook(info, params), title="Deep shrink (SD 1.x, SDXL)")
+extensions.register_hook(TILE, lambda info, params: HyperTileHook(info, params), title="HyperTile (SD 1.x, SDXL)")
 
 __all__ = ["SHRINK", "TILE", "DeepShrinkHook", "HyperTileHook", "random_divisor", "skip_sites"]

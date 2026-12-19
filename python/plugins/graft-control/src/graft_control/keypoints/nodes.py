@@ -1,4 +1,4 @@
-"""Pose Editor (keypoints edited in the app's pose editor, over an optional image) and Render Pose (keypoints ->
+"""Pose editor (keypoints edited in the app's pose editor, over an optional image) and Render pose (keypoints ->
 OpenPose control map)."""
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def _image_size(file) -> tuple[int, int] | None:
 @g.node(
     id="PoseEditor",
     version="1.0",
-    title="Pose Editor",
+    title="Pose editor",
     category=CATEGORY,
     category_labels=LABELS,
     keywords=["openpose editor", "pose", "skeleton", "keypoints", "posing"],
@@ -67,7 +67,7 @@ def pose_editor(ctx: g.Context, *, pose: str = "", background=None, keypoints: s
 @g.node(
     id="RenderPose",
     version="1.0",
-    title="Render Pose",
+    title="Render pose",
     category=CATEGORY,
     category_labels=LABELS,
     keywords=["draw pose", "pose to image", "openpose map", "skeleton image"],

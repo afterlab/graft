@@ -23,7 +23,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWanVace",
+      "type": "graft.core@1.1/LoadWanVaceModel",
       "title": "Wan VACE Fun A14B high-noise expert",
       "inputs": {
         "file": {
@@ -39,7 +39,7 @@
       }
     },
     "n_model2": {
-      "type": "graft.core@1.0/LoadWanVace",
+      "type": "graft.core@1.1/LoadWanVaceModel",
       "title": "Wan VACE Fun A14B low-noise expert",
       "inputs": {
         "file": {
@@ -55,7 +55,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {

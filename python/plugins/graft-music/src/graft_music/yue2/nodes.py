@@ -88,7 +88,7 @@ def _prefix(tok, plan: YuE2Plan) -> list[int]:
 
 
 @g.node(
-    id="LoadYuE2", version="1.0", title="Load YuE2", category=CATEGORY, keywords=["yue", "song", "music generation", "lyrics to song"],
+    id="LoadYuE2", version="1.0", title="Load YuE2", category=CATEGORY, keywords=["yue", "song", "music generation", "lyrics to song", "load diffusion model", "UNETLoader"],
     description="Load the YuE2 music model folder (config.json, model.safetensors, qwen.tiktoken) and the YuE2 VAE.",
     inputs=[
         In("model", f"ModelDir<{family.MODEL_KIND}>", widget=g.w.model(family.MODEL_KIND, "yue2"), description="The YuE2-3B folder."),
