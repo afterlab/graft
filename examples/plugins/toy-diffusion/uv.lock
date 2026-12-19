@@ -178,7 +178,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "gguf" },
-    { name = "graft-sdk" },
     { name = "numpy" },
     { name = "safetensors" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
@@ -188,17 +187,11 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "gguf", specifier = ">=0.17" },
-    { name = "graft-sdk", editable = "../../../python/graft-sdk" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "safetensors", specifier = ">=0.6" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
 ]
-
-[[package]]
-name = "graft-sdk"
-version = "0.1.0"
-source = { editable = "../../../python/graft-sdk" }
 
 [[package]]
 name = "idna"
