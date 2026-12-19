@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - unreleased
+
 ### Changed
 
 - **Pickled model files** (`.pt`, `.pth`, `.ckpt`, `.bin`) are read for their weights only, in every node. A file that holds anything
