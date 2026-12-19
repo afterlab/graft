@@ -9,9 +9,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Before you update
 
-- **Windows, portable mode only** (you put a file named `graft.portable` beside the program): the updater of the alphas deletes your data. Close
-  Graft and move `data`, `config.toml` and `graft.portable` out of the folder `current`, one folder up, next to `Update.exe`. Then update.
-  0.1.0 finds them there. Without that file there is nothing to do.
+- **Windows: did you keep files in the folder `current`, where the program is?** The update replaces that folder. 0.1.0 takes everything of yours
+  out of it first, also when an alpha updates or you run the new Setup.exe, and puts it in `My files` beside `current`; portable mode
+  (`graft.portable`, `data`, `workflows`, `config.toml`) goes one folder up and works on. There is nothing to do, but since it is still the alpha's updater that
+  replaces the folder, copy what you cannot replace somewhere else first.
 - **The first start may ask to renew the Python packages.** Choose **Set up**. Most of them are in Graft's cache already, so the download is small.
 
 ### The big things
@@ -73,7 +74,10 @@ again, also with a card limited to 12 and 8 GB.
 
 - **Restart to Update on Linux** started the new version with the Python nodes of the one before until Graft was started again. 0.1.0 uses
   its own from the first start, also when an alpha updated to it.
-- **Portable mode on Windows** keeps its data in an update: Graft moves `data`, `config.toml` and the marker out of the folder that is replaced.
+- **An update on Windows no longer deletes files you keep in the program's folder** (`current`): workflows, pictures, models, whole folders, examples
+  you edited, portable mode's data. They move to `My files` beside it, and your settings, open tabs and linked plugins follow. When a file is in
+  use Graft does not update and names it. Running Setup.exe again and uninstalling leave them too. [What an update replaces](docs/getting-started.md#what-an-update-replaces).
+- **On Linux** the same goes for workflows saved beside the examples, which went with the version they came with.
 - A full disk or a data folder that cannot be written is said with what to do about it, on Linux also in a small window when Graft was started
   from the menu. It no longer empties the favourites, the run options or the state of the Python environment.
 - A workflow of a newer Graft keeps the fields this one does not know when it is opened and saved here: inputs, model sources and controls of

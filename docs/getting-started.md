@@ -18,7 +18,7 @@ You do not need Python. Graft keeps its own and never touches the one on your sy
 **Windows.** Run [graft-app-win-Setup.exe](https://github.com/afterlab/graft/releases/latest/download/graft-app-win-Setup.exe).
 It needs no administrator rights, adds a Start menu entry and opens `.graft` files. The app is not code-signed yet: when
 SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Remove it under Settings > Apps >
-Installed apps; your data folder stays.
+Installed apps; your data folder and [your files](#what-an-update-replaces) stay.
 
 **Linux.** Download [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage),
 then:
@@ -114,11 +114,36 @@ set a prompt or a model for one run.
 
 An installed copy looks for a newer version after it starts and every 12 hours, and downloads it in the background. The status
 bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates. Graft waits for running jobs and asks about
-unsaved work first, and it never touches your models, outputs, plugins or settings. Updates can be turned off in Preferences >
+unsaved work first, and it never deletes your models, outputs, plugins, settings or workflows. Updates can be turned off in Preferences >
 General. A copy built from source does not update itself.
 
 The Python packages are checked after an update. When they have to be renewed, Graft asks with the **Python setup** window; most of them
 are in its cache already, so this is a small download.
+
+### What an update replaces
+
+**Windows.** An installed Graft is in `%LOCALAPPDATA%\graft-app`, a portable one where you unpacked the zip. In there:
+
+| Folder | What it is | An update |
+|---|---|---|
+| `current` | the program, the examples, the built-in nodes | replaces it as a whole |
+| `My files` | what you had put or saved in `current` | leaves it alone |
+| `data`, `workflows`, `config.toml`, `graft.portable` | portable mode, when you use it | leaves them alone |
+
+Better keep nothing in `current`. When there is something of yours in it, Graft moves it to `My files` before it updates, in the same folders as before,
+and says so once. The outputs, model and workflow folders in Preferences, recent files, open tabs and linked plugins then lead to the new
+place. A file of the same name is never replaced: the new one gets a number. A node pack you had put into `current\python\plugins` has to be added
+again from there (Window > Plugins > Link folder). When a file cannot be moved because a program has it open, Graft does not update and says which file it is.
+
+Running a newer `Setup.exe` over an installed Graft keeps these folders as well. The uninstaller removes the program and leaves your files in
+`graft-app - My files`, beside where `graft-app` was; Graft takes them back when you install it again, or delete the folder when you do not need it.
+The `Setup.exe` of an alpha does not do this: uninstall 0.1.0 before you run one.
+
+**Linux.** An update replaces the AppImage file and nothing beside it. Graft copies its examples and nodes to
+`~/.local/share/graft-app/<version>` and removes the copy of the version before; what you saved in there moves to
+`~/.local/share/graft/My files` first.
+
+Everything else is where [Troubleshooting](troubleshooting.md#where-things-are) lists it, away from the program, and no update touches it.
 
 ### Going back to an older version
 

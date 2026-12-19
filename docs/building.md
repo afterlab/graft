@@ -126,11 +126,15 @@ python/graft-sdk, python/graft-worker   the Python SDK and the worker every envi
 python/plugins/*                        the built-in node packs
 examples/                               the example workflows (File > Open starts there on a fresh start)
 LICENSE, assets/fonts/LICENSE-*         licences
+graft.files                             the list of all these files with their hashes (packaging/filelist.py)
 ```
+
+An update replaces this folder on Windows, and by `graft.files` Graft knows what in it is the user's and has to move out first
+(`crates/graft-core/src/program_folder`). A copy whose list is missing or incomplete does not update itself.
 
 [Velopack](https://velopack.io) turns that folder into the release packages. The package id is `graft-app`, not
 `graft`: Windows installs into `%LOCALAPPDATA%\graft-app` and removes that whole folder on uninstall, so it must
-never be the data folder (`%LOCALAPPDATA%\graft\data`). With the `vpk` tool (`dotnet tool install -g vpk`, the
+never be the data folder (`%LOCALAPPDATA%\graft\data`); the uninstall hook takes the user's files out of it first. With the `vpk` tool (`dotnet tool install -g vpk`, the
 same version as the `velopack` crate in `Cargo.toml`) and `squashfs-tools` on Linux:
 
 ```sh

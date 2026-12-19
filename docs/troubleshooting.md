@@ -8,6 +8,7 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | What | Linux | Windows |
 |---|---|---|
 | The program (installed) | the AppImage, where you keep it | `%LOCALAPPDATA%\graft-app` |
+| Files of yours that were in the program's folder ([why](getting-started.md#what-an-update-replaces)) | `~/.local/share/graft/My files` | `%LOCALAPPDATA%\graft-app\My files` |
 | Downloaded updates | `/var/tmp/velopack/graft-app` | `%LOCALAPPDATA%\graft-app\packages` |
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
