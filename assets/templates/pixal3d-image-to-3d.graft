@@ -4,7 +4,7 @@
   "id": "0193e481-4661-7f7a-9972-efbe30e56beb",
   "meta": {
     "title": "Pixal3D photo to textured 3D model",
-    "description": "Turns a photo of one object into a textured 3D model with Pixal3D: BiRefNet cuts the object out, the image prompt sets the camera (49 degree field of view), and the 1024 cascade samples a pixel-aligned sparse structure, the 512 shape, its grown cells at 1024 and the texture, decoded by the TRELLIS.2 decoders into a GLB with its colours on the surface.",
+    "description": "Turns a photo of one object into a textured 3D model with Pixal3D: BiRefNet cuts the object out, the image prompt sets the camera (20 degree field of view of the crop around the object), and the 1024 cascade samples a pixel-aligned sparse structure, the 512 shape, its grown cells at 1024 and the texture, decoded by the TRELLIS.2 decoders into a GLB with its colours on the surface.",
     "tags": [
       "3d",
       "pixal3d",
@@ -72,7 +72,7 @@
           "value": "object"
         },
         "fov": {
-          "value": 49.13
+          "value": 20
         }
       }
     },
@@ -404,7 +404,7 @@
         "bind": [
           "n_prompt:fov"
         ],
-        "default": 49.13,
+        "default": 20,
         "widget": {
           "slider": {
             "log": false

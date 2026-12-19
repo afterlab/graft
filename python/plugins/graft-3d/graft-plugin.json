@@ -613,7 +613,7 @@
           "name": "guidance",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance on the image prompt (1 = one pass per step).",
+          "description": "Classifier-free guidance on the image prompt (1 = one pass per step). 2 keeps the picture's colours; 3 and above make them more saturated and darker.",
           "constraints": {
             "min": 1.0,
             "max": 10.0,
@@ -1460,7 +1460,7 @@
       "version": "1.0",
       "title": "Pixal3D image prompt",
       "category": "3d/pixal3d",
-      "description": "One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, with the camera Pixal3D projects through. The field of view is the photo's horizontal one; the release's default 49.13 degrees suits most product shots, a narrow one (about 11 degrees) removes perspective distortion of telephoto shots. Remove the background first (a background-removal node gives the mask).",
+      "description": "One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, with the camera Pixal3D projects through. The field of view is that of the cropped square, not of the whole photo, and it is not estimated: 20 degrees is a good start, and the template uses it. Remove the background first (a background-removal node gives the mask).",
       "inputs": [
         {
           "name": "image",
@@ -1493,7 +1493,7 @@
           "name": "fov",
           "ty": "Float",
           "label": "Field of view",
-          "description": "Horizontal field of view of the photo in degrees.",
+          "description": "Horizontal field of view in degrees of the square around the object, which is narrower than the photo's. Product pictures and shots from a distance: 10 to 20. A phone photo: about 40 when the object fills half of its width, 25 when it fills a third. Too wide a value bends the object and can leave loose parts beside it.",
           "constraints": {
             "min": 1.0,
             "max": 120.0,
@@ -4280,6 +4280,6 @@
       }
     }
   ],
-  "manifest_hash": "f20a6336e2cb38c6bf7b7ba1eb9747c0d75353f57f9ffc60e87a9def03771af6",
-  "code_hash": "0c5b4554e270c4e83395caef22c5acfabfdb15eb0d8f06ed0992426f482ae874"
+  "manifest_hash": "54a3c07ce97ba1d57b08d4dcc61b2b9af4f4e96176d808cc03c8461a9903d011",
+  "code_hash": "a2b87dae81be97286d2ca1e93ad8207ae538b24f5ad49f30ff0cd9ea5bde9ee2"
 }

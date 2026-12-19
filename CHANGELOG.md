@@ -46,6 +46,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
   after the first.
 - **Empty audio latent** can be wired to other nodes: every workflow that used its latent was refused before.
 - Graft plans memory for models it left out before, such as caption, upscale, depth and CLIP vision models.
+- **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of
+  the part they belong to instead of grey patches. The same seed paints another texture than before. The template and the example
+  use CFG 2 now; saved workflows keep their own value ([#161](https://github.com/afterlab/graft/issues/161)).
+- **Pixal3D's field of view** is explained where you set it: it is the angle of the square around the object, not of the whole photo. The
+  template and the one-picture example use 20 degrees instead of 49; the node's default and saved workflows stay as they were
+  ([#160](https://github.com/afterlab/graft/issues/160)).
+
+### Known limits
+
+- **TRELLIS.2 and fur:** the loose fur, the reddish colour and the cut tail of the fox are the model's own limit: the official code gives
+  the same result on the same noise. The 1024 cascade does much better than the 512 template, and so does another seed at times
+  ([#159](https://github.com/afterlab/graft/issues/159)).
 
 ## [0.1.0-alpha.7] - 2026-12-19
 

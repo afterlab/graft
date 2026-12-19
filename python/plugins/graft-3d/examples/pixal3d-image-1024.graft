@@ -4,7 +4,7 @@
   "id": "0193c6a8-9e41-7c25-b8d2-5a1f7e3c4d61",
   "meta": {
     "title": "Pixal3D image to textured mesh (1024 cascade)",
-    "description": "Prepares an object image (a PNG with a transparent background) as the Pixal3D prompt with the default 49.13 degree field of view, then runs the release 1024 cascade: pixel-aligned sparse structure, 512 shape latent, its cells grown by the TRELLIS.2 shape decoder, 1024 shape latent and texture latent from the all-stages Pixal3D file, decoded by the TRELLIS.2 shape and texture decoders and saved as a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
+    "description": "Prepares an object image (a PNG with a transparent background) as the Pixal3D prompt with a 20 degree field of view, then runs the release 1024 cascade: pixel-aligned sparse structure, 512 shape latent, its cells grown by the TRELLIS.2 shape decoder, 1024 shape latent and texture latent from the all-stages Pixal3D file, decoded by the TRELLIS.2 shape and texture decoders and saved as a GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
     "tags": [
       "3d",
       "pixal3d",
@@ -41,7 +41,7 @@
           "value": "object"
         },
         "fov": {
-          "value": 49.13
+          "value": 20
         }
       }
     },
