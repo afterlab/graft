@@ -3,6 +3,7 @@
     python tools/ci_python.py requirements   third-party requirements of every pack, sample plugin and the worker, one per line,
                                              without torch (installed from the CPU index first) and without Graft's own packages;
                                              the GPU builds of onnxruntime become the CPU one and bitsandbytes is left out
+    python tools/ci_python.py torch          the versions of torch and torchvision that Graft's lock installs, for the CPU index
     python tools/ci_python.py pythonpath     the source folders of the SDK, the worker, the packs and the samples, as a PYTHONPATH
     python tools/ci_python.py plugins        the pack folders, as GRAFT_PLUGIN_DIRS
 
@@ -48,6 +49,13 @@ def requirements() -> list[str]:
     return out
 
 
+def locked_torch() -> list[str]:
+    """The versions users get (the CUDA builds in the core pack's lock), without the build tag: a newer PyTorch is not what Graft runs."""
+    lock = tomllib.loads((ROOT / "python" / "plugins" / "graft-core-nodes" / "uv.lock").read_text(encoding="utf-8"))
+    found = {p["name"]: p["version"].partition("+")[0] for p in lock["package"] if p["name"] in ("torch", "torchvision") and "+cu" in p["version"]}
+    return [f"{name}=={found[name]}" for name in ("torch", "torchvision")]
+
+
 def source_folders() -> list[Path]:
     folders = [SDK / "src", WORKER / "src"]
     for folder in [*PACKS, *SAMPLES]:
@@ -59,6 +67,8 @@ def main(argv: list[str]) -> int:
     what = argv[0] if argv else ""
     if what == "requirements":
         print("\n".join(requirements()))
+    elif what == "torch":
+        print("\n".join(locked_torch()))
     elif what == "pythonpath":
         print(os.pathsep.join(str(p) for p in source_folders()))
     elif what == "plugins":

@@ -27,7 +27,7 @@ Licences: Pixal3D, TRELLIS and TRELLIS.2 are MIT and NAF is Apache-2.0. The DINO
 |---|---|---|
 | Load Pixal3D model | one stage of a file: `ss_flow`, `shape_512`, `shape_1024` or `tex_1024`; pick it for the file with all stages | `auto` precision |
 | Load Pixal3D encoder | the DINOv3 and NAF file | fp32 |
-| Pixal3D image prompt | one picture and its mask (`mask_is` object: from a background-removal node, or Load image with a transparent PNG), cropped to a square around the object (1.1 times its box) on black | field of view 49.13 degrees |
+| Pixal3D image prompt | one picture and its mask (`mask_is` object: from a background-removal node, or Load image with a transparent PNG), cropped to a square around the object (1.1 times its box) on black | field of view 49.13 degrees (of the crop); 20 in the template |
 | Pixal3D multi-view prompt | views of one object, the main one first, with their azimuths and elevations on one orbit; the views are used as they are framed | azimuths 0, 90, 180, 270; field of view 20 degrees; distance 0 = the object fills the frame |
 | Pixal3D sparse structure | which cells of a 32^3 grid the object fills | 12 steps, CFG 7.5, rescale 0.7, interval 0.6-1, time warp 5 |
 | Pixal3D shape latent | the shape on those cells: the 512 stage, and the 1024 stage on the grown cells | 12 steps, CFG 7.5, rescale 0.5, interval 0.6-1, time warp 3 |
@@ -49,9 +49,12 @@ All three save a textured mesh: **TRELLIS.2 textured mesh** cleans the decoder's
 
 ## Limits
 
-- The camera is not estimated (the release uses MoGe-2 for that), so set the field of view: near 49 degrees for a photo, near 20 for a
-  render, a telephoto shot or a product picture. A wrong value can leave loose parts: a tin robot got a clump floating above its head at
-  49.13 degrees and none at 20 ([#160](https://github.com/afterlab/graft/issues/160)).
+- The camera is not estimated, so set the field of view. (The release estimates it with MoGe-2, whose weights are for non-commercial use
+  only.) It is the angle of the square cropped around the object, as in the release, not of the whole photo: 10 to 20 degrees for a render,
+  a telephoto shot or a product picture; for a phone photo about 40 when the object fills half of its width and 25 when it fills a third.
+  The template and the one-picture example use 20; the node's own default stays at the release's 49.13, so saved workflows keep
+  their meaning. Too wide a value bends the object and can leave loose parts: a tin robot got a clump floating above its head at 49.13
+  degrees and none at 20 ([#160](https://github.com/afterlab/graft/issues/160)).
 - A model from one picture stands as the camera saw it: when the photo looks down on the object, the model is tilted.
 - The four-view example has a small cracked patch on one cheek (also in #160).
 - Several views must lie on one orbit around the object, and you give their angles.

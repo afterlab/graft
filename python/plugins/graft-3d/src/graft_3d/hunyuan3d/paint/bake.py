@@ -1,5 +1,5 @@
-"""Bake the generated views into UV textures: unwrap, back-project every view, fill unseen texels from the surface around them,
-pad the seams.
+"""Bake the generated views into UV textures: unwrap, clean the views' outlines, back-project every view, fill unseen texels from
+the surface they are part of, pad the seams.
 
 Uses the in-tree bake module (graft_3d.bake): xatlas unwrap, the torch rasteriser and depth-tested back-projection with
 cos^p view weights. The result is a Mesh with one index buffer, glTF UVs, a base-colour texture and (when the
@@ -12,9 +12,12 @@ from collections.abc import Callable
 
 import torch
 
-from graft_3d.bake import back_project, fill_holes, fill_surface, pad_seams, uv_maps, uv_unwrap
+from graft_3d.bake import back_project, clean_edges, fill_along, fill_holes, fill_surface, pad_seams, render_views, uv_maps, uv_unwrap
 from graft_3d.hunyuan3d.paint.views import PaintViews
 from graft_3d.mesh.mesh import Mesh
+
+OUTLINE = 3  # pixels of a 512 px view on each side of an outline whose colours mix two surfaces, or one with the grey background
+GRAZING = 0.2  # a view counts for a surface turned to it by at least this cosine
 
 
 def _fit(images: torch.Tensor, views: PaintViews, what: str) -> torch.Tensor:
@@ -42,6 +45,8 @@ def bake(mesh: Mesh, views: PaintViews, albedo: torch.Tensor, mr: torch.Tensor |
     maps = uv_maps(v, f, uvs, uv_faces, size)
     cams = views.cameras()
     alpha = views.mask.float().to(device)
+    seen_from = render_views(v, f, cams, views.size)
+    depth = torch.where(seen_from.mask, seen_from.depth, torch.inf)
     weights = [front_weight if k == 0 else 1.0 for k in range(views.count)]
     textures: dict[str, torch.Tensor] = {}
     coverage = 0.0
@@ -50,14 +55,15 @@ def bake(mesh: Mesh, views: PaintViews, albedo: torch.Tensor, mr: torch.Tensor |
             continue
         step(slot)
         imgs = _fit(imgs, views, slot).to(device)
-        # generated views may be upscaled: the alpha follows them
-        a = alpha
+        # generated views may be upscaled: the alpha and the depth follow them
+        a, d, zoom = alpha, depth, max(1, imgs.shape[1] // views.size)
         if imgs.shape[1:3] != alpha.shape[1:]:
-            a = torch.nn.functional.interpolate(alpha.unsqueeze(1), size=imgs.shape[1:3], mode="nearest")[:, 0]
-        tex, weight = back_project(imgs, cams, v, f, maps, view_weights=weights, alpha=a, cos_power=cos_power,
-                                   edge=max(1, imgs.shape[1] // views.size))
+            a, d = (torch.nn.functional.interpolate(x.unsqueeze(1), size=imgs.shape[1:3], mode="nearest")[:, 0] for x in (alpha, depth))
+        imgs = clean_edges(imgs, d, max(1, OUTLINE * views.size // 512), tol=0.05, scale=zoom)
+        tex, weight = back_project(imgs, cams, v, f, maps, view_weights=weights, alpha=a, cos_power=cos_power, min_cos=GRAZING, edge=zoom)
         seen = weight > 0
         coverage = float(seen.sum()) / max(1, int(maps.mask.sum()))
+        tex, seen = fill_along(tex, seen, maps)
         padded, grown = pad_seams(fill_surface(tex, seen, maps), maps.mask, pixels=max(2, size // 256))
         textures[slot] = fill_holes(padded, grown).clamp(0, 1).cpu()
     (positions,) = unwrap.split(src.vertices)

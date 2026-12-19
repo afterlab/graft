@@ -143,10 +143,10 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     small = {"image_size": IMAGE}
     up = {"image_size": IMAGE, "upsample": UPSAMPLE}
 
-    def stages(prompt: str, seed: int, ss: str = "ss_flow", shape: str = "shape_flow", tex: str = "tex_flow") -> list[dict]:
+    def stages(prompt: str, seed: int, ss: str = "ss_flow", shape: str = "shape_flow", tex: str = "tex_flow", grid: int = 8) -> list[dict]:
         return [{"id": "ss", "node": "Pixal3DSparseStructure", "inputs": {"flow": {"$from": f"{ss}.model"}, "decoder": {"$from": "ss_dec.model"},
                                                                           "encoder": {"$from": "enc.encoder"}, "prompt": {"$from": prompt}, "seed": 7,
-                                                                          "steps": 3, "resolution": 8, **small}},
+                                                                          "steps": 3, "resolution": grid, **small}},
                 {"id": "shape", "node": "Pixal3DShapeLatent", "inputs": {"flow": {"$from": f"{shape}.model"}, "encoder": {"$from": "enc.encoder"},
                                                                          "prompt": {"$from": prompt}, "voxels": {"$from": "ss.voxels"}, "seed": seed,
                                                                          "steps": 3, **up}},
@@ -171,10 +171,11 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": step, "node": "LoadTrellis2Model", "inputs": {"file": _file(files[role], "mesh_model", "trellis2"), "dtype": "auto"}}
 
     # The release's cascade: 512 shape -> grown cells (TRELLIS.2 upsample) -> 1024 shape and texture -> TRELLIS.2 decoders.
+    # grid 4, as in TRELLIS.2's: the grown cells stay near a thousand tokens, so the attention cross-check fits in memory.
     image, mask = _images()
     cascade = [*loads, load("hr_shape", "all_stages_single", "shape_1024"), t2("shape_dec", "shape_decoder"), t2("tex_dec", "tex_decoder"),
                {"id": "prompt", "node": "Pixal3DImagePrompt", "inputs": {"image": image, "mask": mask}},
-               *stages("prompt.prompt", 11)[:2],
+               *stages("prompt.prompt", 11, grid=4)[:2],
                {"id": "grow", "node": "Trellis2UpsampleStructure", "inputs": {"decoder": {"$from": "shape_dec.model"}, "latent": {"$from": "shape.latent"},
                                                                                "resolution": 1024}},
                {"id": "shape_hr", "node": "Pixal3DShapeLatent", "inputs": {"flow": {"$from": "hr_shape.model"}, "encoder": {"$from": "enc.encoder"},

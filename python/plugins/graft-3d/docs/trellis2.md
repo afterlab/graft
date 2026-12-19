@@ -71,9 +71,11 @@ the 1024 flow on the 1024 conditioning, texture latent with the 1024 flow, then 
   noise comes in the release's order.
 - Sparse attention is PyTorch SDPA per object (no flash-attention or xformers needed); the 1024 shape stage can reach
   about 50k tokens.
-- Fur is weak: the fox photo came out with the right pose and face, but its fur is many loose sheets, the feet are noisy, the tail end is
-  cut off and the colour is too red ([#159](https://github.com/afterlab/graft/issues/159)). [Pixal3D](pixal3d.md) gave a clearly
-  better fox. Solid objects come out well.
+- Fur is weak, and that is the model's own limit: on the fox photo the official networks and sampler, run on the same noise, give the same
+  loose sheets of fur, the same reddish colour and the same cut tail as Graft does ([#159](https://github.com/afterlab/graft/issues/159)).
+  The 1024 cascade (`trellis2-image-to-glb-1024.graft`), which is also the release's default, gives much better fur and colours than the
+  512 template, and another seed can help as much. The tail is cut where a long object reaches the edge of the model's cube.
+  [Pixal3D](pixal3d.md) gave a clearly better fox. Solid objects come out well.
 - Sides the photo does not show are guessed: a tin robot got a ragged grey box on its back.
 - Watermark: the release applies none, so neither does Graft.
 

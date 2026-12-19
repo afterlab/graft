@@ -8,8 +8,11 @@ and the whole chain against what roundings of that size do to it:
 
 - every call, both kernels against the same call in float64, in units of eps(dtype) * max|V| (attention is a weighted mean of V, so
   its rounding error scales with that). Half types are computed in float32 and rounded once at the end: at most 0.5, measured 0.52;
-  the limit is 1. float32 adds up the roundings of the dot products and of the sum: measured 2.8 over all families; the limit is 8
-  (1e-6 of V);
+  the limit is 1. float32 adds up the roundings of the dot products and of the sum, so the limit grows with the number of keys n:
+  8 (1e-6 of V) up to 64 keys, sqrt(n) above. Most calls measure under 3. The worst are sums of equal terms, whose roundings all go
+  the same way: zeroed image tokens, the negative of TRELLIS.2, are 1029 equal rows, and the weights times V written out in float32
+  is off by 17.9 there, just as the math kernel is (the weights themselves are right to 0.03). A kernel that is wrong is off by
+  thousands: one rounding to bf16 is 65536;
 - every chain output with the math kernel against the default, at most NOISE_FACTOR times what the default run changes by when
   each attention output gets a random error of one rounding (or the float32 tolerance, when that is larger).
 """
@@ -30,7 +33,7 @@ CPU = A.Caps(device="cpu")
 NO_TRITON = A.Caps(device="cuda", capability=(8, 9), sage=True, flash=True, triton=False)
 NOTHING = A.Caps(device="cuda", capability=(8, 9))
 
-HALF_LIMIT, FULL_LIMIT = 1.0, 8.0  # error of one call in eps(dtype) * max|V|
+HALF_LIMIT, FULL_LIMIT = 1.0, 8.0  # error of one call in eps(dtype) * max|V|; see `limit` for float32 over many keys
 NOISE_FACTOR = 4.0
 TOLERANCE = 2e-3  # chain outputs whose attention runs in float32
 
@@ -142,19 +145,25 @@ def call_error(out: torch.Tensor, call, args) -> float:
     return float((out.double() - exact).abs().max()) / (torch.finfo(q.dtype).eps * max(float(v.abs().max()), 1e-30))
 
 
+def limit(dtype: torch.dtype, keys: int) -> float:
+    """The error allowed for one call over `keys` keys, in eps(dtype) * max|V|."""
+    return max(FULL_LIMIT, keys**0.5) if dtype == torch.float32 else HALF_LIMIT
+
+
 def kernel_problems(host, steps) -> tuple[list[str], object]:
     """The chain with the math kernel, every call of it and the default kernel's on the same tensors measured; and the run."""
-    worst: dict[tuple[str, torch.dtype], float] = {}
+    worst: dict[tuple[str, torch.dtype], tuple[float, float]] = {}  # the error nearest to (or farthest over) its limit, and that limit
 
     def measure(out, call, args):
         for kernel, got in (("math", out), ("default", call(*args[:-1], None))):
-            worst[kernel, out.dtype] = max(worst.get((kernel, out.dtype), 0.0), call_error(got, call, args))
+            found = call_error(got, call, args), limit(out.dtype, args[1].shape[-2])
+            worst[kernel, out.dtype] = max(worst.get((kernel, out.dtype), (0.0, 1.0)), found, key=lambda e: e[0] / e[1])
         return out
 
     with _calls(measure), A.using("sdpa_math"):
         other = chain.run(host, steps)
-    return [f"{kernel} kernel in {str(dtype).removeprefix('torch.')}: error {err:.2f} eps * max|V|, limit {limit}"
-            for (kernel, dtype), err in worst.items() if err > (limit := FULL_LIMIT if dtype == torch.float32 else HALF_LIMIT)], other
+    return [f"{kernel} kernel in {str(dtype).removeprefix('torch.')}: error {err:.2f} eps * max|V|, limit {allowed:.1f}"
+            for (kernel, dtype), (err, allowed) in worst.items() if not err <= allowed], other
 
 
 def noisy(host, steps):

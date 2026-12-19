@@ -7,11 +7,15 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
-from graft_3d.mesh.clean import add_at
+from graft_3d.mesh.clean import add_at, connected
 
 from .camera import Camera
 from .raster import interpolate, rasterize
 from .render import vertex_normals
+
+
+FOLD = 25.0  # how hard it is for a colour to cross an inward fold, see fill_along
+CORNERS_27 = torch.tensor([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)])
 
 
 @dataclass
@@ -186,6 +190,140 @@ def fill_surface(texture: torch.Tensor, seen: torch.Tensor, maps: UVMaps, *, cel
         if step >= lag:
             near(cells >> (step - lag), known, missing)
     return out.view_as(texture)
+
+
+def fill_along(texture: torch.Tensor, seen: torch.Tensor, maps: UVMaps, *, cells: int = 128, steps: int = 600) -> tuple[torch.Tensor, torch.Tensor]:
+    """Colour the covered texels no view saw by carrying the seen colours along the surface.
+
+    The surface is taken as small patches: the texels of one cell of a ``cells``^3 grid that face the same way (of six). Patches of
+    neighbouring cells pass colours to each other, freely on flat ground and around an outward edge, hardly across an inward fold,
+    where one part of an object ends and another begins. So the inside of a leg takes the colour of the leg's other sides and
+    not that of the body above or of a foot that is nearer in space. Between the seen patches the colours are the smoothest there
+    are (a harmonic function, at most ``steps`` steps of conjugate gradients).
+
+    Returns the texture and the texels that have a colour now; parts of the surface without any seen texel keep none.
+    """
+    covered = torch.nonzero(maps.mask.reshape(-1)).squeeze(1)
+    known = seen.reshape(-1)[covered]
+    if covered.numel() == 0 or not known.any() or known.all():
+        return texture, seen
+    device, channels = texture.device, texture.shape[-1]
+    out = texture.reshape(-1, channels).clone()
+    position, normal = maps.position.reshape(-1, 3)[covered], maps.normal.reshape(-1, 3)[covered]
+    low = position.amin(0)
+    position = (position - low) / (position.amax(0) - low).max().clamp(min=1e-12) * (cells - 1) + 0.5
+    span = cells + 2
+
+    def keys(cell: torch.Tensor, side: torch.Tensor | int) -> torch.Tensor:
+        return (((cell[:, 2] + 1) * span + cell[:, 1] + 1) * span + cell[:, 0] + 1) * 6 + side
+
+    def find(wanted: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        row = torch.searchsorted(patches, wanted).clamp(max=patches.shape[0] - 1)
+        return row, patches[row] == wanted
+
+    cell, side = position.floor().long(), torch.cat([normal, -normal], dim=1).argmax(dim=1)
+    patches, patch = torch.unique(keys(cell, side), return_inverse=True)
+    one = torch.ones(covered.numel(), 1, device=device)
+    total = add_at(torch.zeros(patches.shape[0], 8 + channels, device=device), patch,
+                   torch.cat([position, normal, one, known[:, None], out[covered].float() * known[:, None]], 1).float())
+    center, facing = total[:, :3] / total[:, 6:7], F.normalize(total[:, 3:6], dim=1)
+    fixed = total[:, 7] >= 0.5 * total[:, 6]
+    if not bool(fixed.any()):
+        return texture, seen
+    free = torch.nonzero(~fixed).squeeze(1)
+    code = patches[free]
+    home = torch.stack([code // 6 % span, code // 6 // span % span, code // 6 // span // span], 1) - 1
+    rows, links, weights = [], [], []
+    for move in CORNERS_27.to(device):
+        for to in range(6):
+            other, there = find(keys(home + move, to))
+            there &= other != free
+            a, b = free[there], other[there]
+            way = center[b] - center[a]
+            far = way.norm(dim=1).clamp(min=1e-3)
+            fold = -((facing[b] - facing[a]) * way).sum(1) / far  # above 0: the surface folds inwards between the two
+            rows.append(a), links.append(b), weights.append(torch.exp(-FOLD * fold.clamp(min=0)) / far.clamp(min=0.25))
+    a, b, near = torch.cat(rows), torch.cat(links), torch.cat(weights)
+
+    part = connected(torch.cat([a, b]), torch.cat([b, a]), patches.shape[0])
+    reached = torch.zeros(patches.shape[0], dtype=torch.bool, device=device)
+    reached[part[fixed]] = True
+    reached = reached[part]
+    loose = (reached & ~fixed)[:, None]
+    diagonal = add_at(torch.zeros(patches.shape[0], 1, device=device), a, near[:, None]).clamp(min=1e-12)
+
+    def around(x: torch.Tensor) -> torch.Tensor:
+        return add_at(torch.zeros_like(x), a, x[b] * near[:, None])
+
+    color = torch.where(fixed[:, None], total[:, 8:] / total[:, 7:8].clamp(min=1.0), 0.0)
+    x = torch.where(loose, color[fixed].mean(0, keepdim=True), color)
+    r = torch.where(loose, around(x) - diagonal * x, 0.0)
+    z = r / diagonal
+    p, rz = z, (r * z).sum(0)
+    goal = rz * 1e-9
+    for step in range(steps):
+        if step % 25 == 0 and bool((rz <= goal).all()):
+            break
+        q = torch.where(loose, diagonal * p - around(p), 0.0)
+        alpha = rz / (p * q).sum(0).clamp(min=1e-30)
+        x, r = x + alpha * p, r - alpha * q
+        z = r / diagonal
+        rz, before = (r * z).sum(0), rz
+        p = z + rz / before.clamp(min=1e-30) * p
+
+    todo = torch.nonzero(~known & reached[patch]).squeeze(1)
+    at = position[todo] - 0.5
+    base = at.floor()
+    blend = torch.cat([x[patch[todo]], torch.ones_like(one[todo])], 1) * 1e-3  # the texel's own patch, where no corner has one
+    for corner in CORNERS_27.to(device)[(CORNERS_27 >= 0).all(1).to(device)]:
+        row, there = find(keys((base + corner).long(), side[todo]))
+        share = torch.where(corner.bool(), at - base, 1 - at + base).prod(1) * (there & reached[row])
+        blend += torch.cat([x[row], torch.ones_like(one[todo])], 1) * share[:, None]
+    out[covered[todo]] = (blend[:, :-1] / blend[:, -1:]).to(out.dtype)
+    filled = seen.reshape(-1).clone()
+    filled[covered[todo]] = True
+    return out.view_as(texture), filled.view_as(seen)
+
+
+def clean_edges(images: torch.Tensor, depth: torch.Tensor, width: int, *, tol: float, scale: int = 1) -> torch.Tensor:
+    """View images whose colours stop mixing at the outlines: along an outline a painted picture blends the surface with what is
+    behind it, and the bake would carry that onto the surface.
+
+    Args:
+        images: [N, H, W, C].
+        depth: [N, H, W] distance along the viewing direction, infinite outside the object.
+        width: pixels on each side of an outline (a step in depth above ``tol``, or the object's end) that are recoloured from
+            the pixels farther in on the same surface; thin parts that have none keep their own colour.
+        scale: pixels of the images per pixel of the width (upscaled images).
+    """
+    n, height, w_px, channels = images.shape
+    out = []
+    moves = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+
+    def shifted(x: torch.Tensor, dy: int, dx: int, by: int) -> torch.Tensor:
+        rows = (torch.arange(height, device=x.device) + dy * by).clamp(0, height - 1)
+        cols = (torch.arange(w_px, device=x.device) + dx * by).clamp(0, w_px - 1)
+        return x[rows][:, cols]
+
+    for image, d in zip(images, depth):
+        inside = torch.isfinite(d)
+        d = torch.where(inside, d, torch.full_like(d, 1e9))
+        inner = inside.clone()
+        for ring in range(1, width + 1):
+            for dy, dx in moves:
+                inner &= (shifted(d, dy, dx, ring * scale) - d).abs() <= tol * ring
+        have, color = inner, image
+        for _ in range(width + 1):
+            total, weight = torch.zeros_like(image), torch.zeros_like(d)
+            for dy, dx in moves:
+                w = (shifted(have, dy, dx, scale) & ((shifted(d, dy, dx, scale) - d).abs() <= tol)).to(image.dtype)
+                total += shifted(color, dy, dx, scale) * w[..., None]
+                weight += w
+            new = inside & ~have & (weight > 0)
+            color = torch.where(new[..., None], total / weight.clamp(min=1.0)[..., None], color)
+            have = have | new
+        out.append(color)
+    return torch.stack(out)
 
 
 def pad_seams(texture: torch.Tensor, mask: torch.Tensor, pixels: int = 8) -> tuple[torch.Tensor, torch.Tensor]:
