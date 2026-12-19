@@ -1,6 +1,7 @@
 //! What loading the plugin folders accepts, disables and says.
 
 use super::*;
+use crate::{NodeQuery, read_manifest};
 use graft_graph::SpecSource;
 use serde_json::{Value, json};
 
@@ -217,4 +218,250 @@ fn a_plugin_a_worker_could_not_load_goes_with_those_that_need_it() {
     // The list of plugins shows each with its folder.
     assert!(left.disabled().iter().all(|d| d.root.is_some()));
     assert_eq!(dir.load().plugins().count(), 4, "read again, they are back");
+}
+
+/// A plugin whose node and ports have other names than its graph file and older documents use.
+fn renamed_nodes(m: &mut Value) {
+    let mut trim = node("TrimAudio", "Int");
+    trim["version"] = json!("1.1");
+    trim["aliases"] = json!(["Trim", "Blur"]);
+    trim["inputs"] = json!([{"name": "frames", "ty": "Int", "default": 1, "aliases": ["length"]}]);
+    trim["outputs"][0]["aliases"] = json!(["clips"]);
+    m["nodes"] = json!([node("Blur", "Image"), trim]);
+    m["subgraph_nodes"] = json!([{"id": "Detail", "version": "1.0", "file": "detail.graft.json", "aliases": ["FaceDetail"]}]);
+}
+
+fn with_graph(dir: &Folder) {
+    let graph = json!({"format": "graft.graph", "version": 1, "id": "g",
+        "nodes": {"n_t": {"type": "acme.names@1.0/Trim", "inputs": {"length": {"value": 4}}}},
+        "interface": {"inputs": [{"name": "n", "type": "Int", "bind": ["n_t:length"]}], "outputs": [{"name": "out", "from": "n_t:clips"}]}});
+    let file = dir.0.join("acme.names/detail.graft.json");
+    std::fs::write(file, graph.to_string()).expect("graph");
+}
+
+#[test]
+fn a_former_id_finds_its_node_and_bundled_graphs_get_current_names() {
+    let dir = Folder::new("names");
+    dir.plugin("acme.names", renamed_nodes);
+    with_graph(&dir);
+    let reg = dir.load();
+    let id = |ty: &str| {
+        reg.resolve(&ty.parse().expect("a type"))
+            .map(|s| s.id.clone())
+    };
+    assert_eq!(id("acme.names@1.0/Trim").as_deref(), Some("TrimAudio"));
+    assert_eq!(
+        id("acme.names@1.0/Blur").as_deref(),
+        Some("Blur"),
+        "a current id wins"
+    );
+    assert_eq!(id("acme.names@2.0/Trim"), None);
+    let now = |ty: &str| graft_graph::current_type(&reg, &ty.parse().expect("a type")).to_string();
+    assert_eq!(now("acme.names@1.0/Trim"), "acme.names@1.1/TrimAudio");
+    assert_eq!(now("acme.names@1.0/FaceDetail"), "acme.names@1.0/Detail");
+    let doc = &reg.subgraph_nodes()[0].doc;
+    assert_eq!(
+        serde_json::to_value(&doc.nodes).expect("json"),
+        json!({"n_t": {"type": "acme.names@1.1/TrimAudio", "inputs": {"frames": {"value": 4}}}})
+    );
+    assert_eq!(doc.interface.inputs[0].bind[0].port.as_str(), "frames");
+    assert_eq!(doc.interface.outputs[0].from.port.as_str(), "value");
+    // Search knows the former ids, and says them.
+    let q = NodeQuery {
+        query: "facedetail".into(),
+        ..NodeQuery::default()
+    };
+    let found = reg.try_search(&q, &NoModels).expect("search");
+    assert_eq!(found[0].ty, "acme.names@1.0/Detail");
+    assert_eq!(found[0].aliases, ["FaceDetail"]);
+    let gone = reg.without(&[(PluginName::new("acme.names"), "x".into())]);
+    assert_eq!(gone.renamed(&PluginName::new("acme.names"), "Trim"), None);
+}
+
+struct NoModels;
+
+impl graft_graph::ModelTypes for NoModels {
+    fn arch_of(&self, _: &ModelRef) -> Option<ArchId> {
+        None
+    }
+}
+
+fn said(reg: &NodeRegistry, severity: Severity) -> Vec<&str> {
+    let all = reg.diagnostics().iter();
+    let of = all.filter(|d| d.severity == severity);
+    of.map(|d| d.message.as_str()).collect()
+}
+
+#[test]
+fn a_manifest_of_a_newer_version_says_so() {
+    let dir = Folder::new("version");
+    dir.plugin("acme.newer", |m| {
+        m["manifest_version"] = json!(2);
+        m["nodes"] = json!({"another": "shape"});
+        m["sdk"] = json!(["another shape"]);
+    })
+    .plugin("acme.good", |_| {});
+    let reg = dir.load();
+    assert_eq!(active(&reg), ["acme.good"]);
+    let why = "it was made for a newer Graft (manifest version 2; this one reads 1)";
+    assert_eq!(reason(&reg, "acme.newer"), why);
+    assert_eq!(said(&reg, Severity::Error), [format!("disabled: {why}")]);
+    let read = read_manifest(&dir.0.join("acme.newer")).expect_err("not for an install either");
+    assert_eq!(read.to_string(), why);
+}
+
+/// What a newer SDK may write costs a control or a node, never the plugin.
+#[test]
+fn an_unknown_value_disables_its_node_and_an_unknown_widget_only_its_control() {
+    let dir = Folder::new("unknown");
+    dir.plugin("acme.ahead", |m| {
+        let changed = |id: &str, key: &str, value: Value| {
+            let mut n = node(id, "Int");
+            n[key] = value;
+            n
+        };
+        let mut dial = node("Dial", "Int");
+        dial["inputs"][0]["widget"] = json!({"dial": {"turns": 3}});
+        m["nodes"] = json!([
+            dial,
+            changed("Cache", "cache", json!("cloud")),
+            changed("Device", "resources", json!({"device": "npu"})),
+            changed("Bind", "type_params", json!([{"name": "A", "kind": {"arch": {}}, "bind": {"from_star": "x"}}])),
+            changed("Step", "migrations", json!([{"from": 1, "ops": [{"op": "split_input"}]}])),
+        ]);
+        m["archs"] = json!([{"id": "acme", "title": "Acme", "latent": {"channels": 4, "downscale": 8}},
+                            {"id": "smell", "title": "Smell", "latent": {"channels": 4, "downscale": 8, "kind": "smell"}}]);
+    });
+    let reg = dir.load();
+    assert_eq!(active(&reg), ["acme.ahead"]);
+    let ids: Vec<&str> = reg.latest_nodes().map(|(_, s)| s.id.as_str()).collect();
+    assert_eq!(ids, ["Dial"]);
+    let (_, dial) = reg.latest_nodes().next().expect("Dial");
+    assert_eq!(dial.inputs[0].widget, None);
+    assert!(reg.arch(&ArchId::new("acme")).is_some());
+    let widget = said(&reg, Severity::Warning);
+    assert!(
+        widget.iter().any(|t| t.starts_with(
+            "Dial@1.0.value gets the default control of its type: unknown variant `dial`"
+        )),
+        "{widget:?}"
+    );
+    let errors = said(&reg, Severity::Error);
+    for (name, value) in [
+        ("node Cache@1.0", "cloud"),
+        ("node Device@1.0", "npu"),
+        ("node Bind@1.0", "from_star"),
+        ("node Step@1.0", "split_input"),
+        ("architecture smell", "smell"),
+    ] {
+        let start = format!(
+            "{name} is disabled, because this Graft cannot read it: unknown variant `{value}`"
+        );
+        assert!(
+            errors.iter().any(|t| t.starts_with(&start)),
+            "{start}: {errors:?}"
+        );
+    }
+    assert_eq!(errors.len(), 5);
+}
+
+#[test]
+fn unknown_fields_are_named_once() {
+    let dir = Folder::new("fields");
+    dir.plugin("acme.fields", |m| {
+        let mut a = node("One", "Int");
+        a["inputs"][0]["shape"] = json!("round");
+        a["colour"] = json!(0);
+        let mut b = node("Two", "Int");
+        b["inputs"][0]["shape"] = json!("square");
+        b["inputs"][0]["widget"] = json!({"slider": {"log": true, "ticks": 5}});
+        m["nodes"] = json!([a, b]);
+        m["homepage"] = json!("x");
+    });
+    let reg = dir.load();
+    assert_eq!(reg.latest_nodes().count(), 2);
+    assert_eq!(
+        said(&reg, Severity::Info),
+        [
+            "its manifest has fields this Graft does not know and ignores: homepage, nodes.colour, nodes.inputs.shape, nodes.inputs.widget.slider.ticks"
+        ]
+    );
+}
+
+#[test]
+fn the_built_in_manifests_have_no_unknown_fields() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let unknown: Vec<&str> = said(&reg, Severity::Info);
+    assert!(unknown.is_empty(), "{unknown:?}");
+}
+
+/// A document with a text encoder loader of alpha.3 (`family` was `krea2` when nothing was stored), wired to
+/// `consumers` (node id, type, input).
+fn text_encoder(stored: Option<&str>, consumers: &[(&str, &str, &str)]) -> graft_graph::GraphDoc {
+    let mut nodes = json!({"n_te": {"type": "graft.core@1.0/LoadTextEncoder", "inputs": {}}});
+    if let Some(family) = stored {
+        nodes["n_te"]["inputs"]["family"] = json!({"value": family});
+    }
+    for (id, ty, input) in consumers {
+        let source = if id.starts_with("n_after") {
+            "n_lora:clip"
+        } else {
+            "n_te:clip"
+        };
+        nodes[*id] =
+            json!({"type": format!("graft.core@1.0/{ty}"), "inputs": {*input: {"from": source}}});
+    }
+    let doc = json!({"format": "graft.graph", "version": 1, "id": "d", "nodes": nodes});
+    graft_graph::GraphDoc::load(&doc.to_string()).expect("a document")
+}
+
+#[test]
+fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let reg = Arc::new(reg);
+    let krea = ("n_pos", "TextEncodeKrea2", "clip");
+    let anima = ("n_neg", "TextEncodeAnima", "clip");
+    let edit = ("n_edit", "TextEncodeKrea2Edit", "clip");
+    let through_a_lora = [
+        ("n_lora", "LoraStack", "clip"),
+        ("n_after", "TextEncodeKrea2", "clip"),
+    ];
+    let refused = |doc: graft_graph::GraphDoc| {
+        // What the app said of such a document before: its type check, without bringing it up to date.
+        let (session, _) = graft_graph::Session::new(doc, reg.clone(), Arc::new(NoModels));
+        let wrong = |d: &graft_graph::Diagnostic| {
+            d.code.starts_with("type.arch") || d.code == "type.mismatch"
+        };
+        session.validate().0.iter().any(wrong)
+    };
+    let cases: [(&str, &[_], Option<&str>); 7] = [
+        ("krea 2", &[krea], Some("krea2")),
+        ("krea 2, two nodes", &[krea, edit], Some("krea2")),
+        ("krea 2 behind a LoRA", &through_a_lora, Some("krea2")),
+        ("the default is right", &[anima], None),
+        ("nothing reads it", &[], None),
+        ("two families", &[krea, anima], None),
+        (
+            "a node that takes any",
+            &[("n_lora", "LoraStack", "clip")],
+            None,
+        ),
+    ];
+    for (what, consumers, wanted) in cases {
+        let mut doc = text_encoder(None, consumers);
+        let migrated = graft_graph::migrate_document(&mut doc, &*reg);
+        assert_eq!(doc, text_encoder(wanted, consumers), "{what}");
+        assert_eq!(migrated.len(), usize::from(wanted.is_some()), "{what}");
+        if wanted.is_some() {
+            assert_eq!(
+                migrated[0].message(),
+                "n_te was brought up to date: family was not saved and is krea2 now, the only one its wires take"
+            );
+            assert!(!refused(doc), "{what}: it runs now");
+            // Stored as the default, so nothing is repaired: the type check refuses it.
+            assert!(refused(text_encoder(Some("anima"), consumers)), "{what}");
+        }
+    }
+    let mut stored = text_encoder(Some("anima"), &[krea]);
+    assert_eq!(graft_graph::migrate_document(&mut stored, &*reg), []);
 }

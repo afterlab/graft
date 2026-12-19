@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::controls::Key;
 use super::labels;
-use super::model::{SeedMode, SEED_MAX};
+use super::model::SeedMode;
 use super::commit::in_ref;
 use super::view::CanvasView;
 
@@ -19,7 +19,7 @@ impl CanvasView {
         if row.seed_mode == mode {
             return;
         }
-        let value = row.value.as_f64().clamp(0.0, SEED_MAX as f64) as u64;
+        let value = row.value.as_seed();
         let to = in_ref(&graph, key.0, key.1);
         let label = format!("Seed mode: {} ({})", mode.label(), labels::edit(&graph, &to));
         drop(graph);

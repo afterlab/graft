@@ -600,9 +600,9 @@ impl CanvasView {
         let name = PortName::new(sockets::port_ident(&label));
         let ty = type_of(n);
         let edit = if input {
-            SocketEdit::AddInput { port: InterfacePort { name, ty, default: None, label: Some(label), widget: None, constraints: Default::default(), group: None }, feeds: None }
+            SocketEdit::AddInput { port: InterfacePort { name, ty, default: None, label: Some(label), widget: None, constraints: Default::default(), group: None, aliases: Default::default(), extra: Default::default() }, feeds: None }
         } else {
-            SocketEdit::AddOutput(SubgraphOutput { name, ty, label: Some(label), from: None })
+            SocketEdit::AddOutput(SubgraphOutput { name, ty, label: Some(label), from: None, extra: Default::default() })
         };
         self.change_socket(&sg, edit, Vec::new(), cx);
     }

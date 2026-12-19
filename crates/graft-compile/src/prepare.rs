@@ -1,9 +1,11 @@
-//! Step 1 (document level): declarative migrations of older majors, interface overrides
+//! Step 1 (document level): migrations and old names (`migrate_document`), interface overrides
 //! (`RunRequest.inputs`) and `node:port` overrides (`RunRequest.set`), applied to a working copy.
 
 use crate::CompileOptions;
 use crate::diags::Diags;
-use graft_graph::{GraphDoc, Input, Scope, Severity, SpecSource, check_const, migrate_document};
+use graft_graph::{
+    GraphDoc, Input, Scope, Severity, SpecSource, check_const, current_input, migrate_document,
+};
 use graft_types::*;
 use serde_json::{Value, json};
 
@@ -13,9 +15,8 @@ pub(crate) fn prepare(
     opts: &CompileOptions<'_>,
     diags: &mut Diags,
 ) {
-    for (scope, node, before) in migrate_document(doc, specs) {
-        let msg = format!("{node} in {scope} was upgraded from {before}");
-        diags.root(Severity::Info, "migration.applied", msg, None);
+    for m in migrate_document(doc, specs) {
+        diags.root(Severity::Info, "migration.applied", m.message(), None);
     }
     for (name, value) in &opts.inputs {
         let Some(input) = doc
@@ -23,6 +24,10 @@ pub(crate) fn prepare(
             .inputs
             .iter()
             .find(|i| &i.port.name == name)
+            .or_else(|| {
+                let mut all = doc.interface.inputs.iter();
+                all.find(|i| i.port.aliases.contains(name))
+            })
             .cloned()
         else {
             diags.root(
@@ -51,15 +56,11 @@ pub(crate) fn prepare(
             "widget": input.port.widget}),
         )
         .expect("an interface port is always a valid port spec");
-        // A bare number for a Seed input (`graft run --input seed=7`) is that seed, fixed.
-        let fixed;
-        let value = match (input.port.ty.concrete(), value.as_u64()) {
-            (Some(Type::Seed), Some(n)) => {
-                fixed = json!({"mode": "fixed", "value": n});
-                &fixed
-            }
-            _ => value,
-        };
+        let value = &input
+            .port
+            .constraints
+            .current_choice(value)
+            .unwrap_or_else(|| value.clone());
         if let Err(e) = check_const(input.port.ty.concrete(), &port, value) {
             diags.root(
                 Severity::Error,
@@ -74,7 +75,7 @@ pub(crate) fn prepare(
         }
     }
     for (to, value) in &opts.set {
-        set(doc, to, value, diags);
+        set(doc, &current_input(doc, specs, to), value, diags);
     }
 }
 

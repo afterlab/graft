@@ -156,6 +156,8 @@ pub(crate) fn node_document(doc: &GraphDoc, id: &SubgraphId) -> Result<GraphDoc,
             name: o.name.clone(),
             from,
             label: o.label.clone(),
+            aliases: Default::default(),
+            extra: Default::default(),
         });
     }
 

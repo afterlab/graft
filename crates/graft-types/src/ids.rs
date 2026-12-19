@@ -80,6 +80,13 @@ impl PortName {
             .split_once('.')
             .map_or(self.as_str(), |(b, _)| b)
     }
+    /// This name (an input or a part of a list input) on the port `base`: `parts.2` for `values.2` and `parts`.
+    pub fn with_base(&self, base: &PortName) -> Self {
+        match self.as_str().split_once('.') {
+            Some((_, i)) => Self::new(format!("{base}.{i}")),
+            None => base.clone(),
+        }
+    }
     /// `2` for `values.2`.
     pub fn variadic_index(&self) -> Option<u32> {
         self.as_str()

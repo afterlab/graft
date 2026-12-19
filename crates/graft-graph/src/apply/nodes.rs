@@ -2,7 +2,7 @@
 
 use super::links::{replace_input, unlink};
 use super::*;
-use crate::migrate::upgrade_node;
+use crate::migrate::{move_inputs, settle_node, upgrade_node};
 use crate::topology::call_cycle;
 use serde_json::Value;
 
@@ -366,6 +366,7 @@ pub(super) fn change_version(
     let undo = w.snapshot(std::slice::from_ref(scope), scope.is_root());
     let plugin = plugin.clone();
     upgrade_node(&mut w.doc, scope, id, &plugin, &spec).map_err(|e| w.bad(e.to_string()))?;
+    settle_node(&mut w.doc, w.specs, scope, id);
     Ok(vec![undo])
 }
 
@@ -456,7 +457,7 @@ pub(super) fn remove_variadic(
         let least = parts.least();
         return Err(w.bad(format!("{title} needs at least {least}")));
     }
-    let undo = w.snapshot(std::slice::from_ref(scope), false);
+    let undo = w.snapshot(std::slice::from_ref(scope), scope.is_root());
     let moved = |name: &PortName| -> Option<PortName> {
         match name.variadic_index().filter(|_| name.base() == base) {
             Some(i) if i == index => None,
@@ -464,41 +465,6 @@ pub(super) fn remove_variadic(
             _ => Some(name.clone()),
         }
     };
-    rename_inputs(w, scope, &to.node, &moved)?;
+    move_inputs(&mut w.doc, scope, &to.node, &moved);
     Ok(vec![undo])
-}
-
-/// Gives every input of a node the name `moved` returns, with its value or wire, its reroutes and the
-/// height of its row; `None` drops it.
-pub(super) fn rename_inputs(
-    w: &mut Work,
-    scope: &Scope,
-    id: &NodeId,
-    moved: &dyn Fn(&PortName) -> Option<PortName>,
-) -> Result<(), EditError> {
-    let node = w.node_mut(scope, id)?;
-    node.inputs = std::mem::take(&mut node.inputs)
-        .into_iter()
-        .filter_map(|(k, v)| Some((moved(&k)?, v)))
-        .collect();
-    let Some(layout) = w.doc.layout.0.get_mut(&scope.layout_key()) else {
-        return Ok(());
-    };
-    if let Some(l) = layout.nodes.get_mut(id) {
-        l.rows = std::mem::take(&mut l.rows)
-            .into_iter()
-            .filter_map(|(k, h)| Some((moved(&k)?, h)))
-            .collect();
-    }
-    layout.routes = std::mem::take(&mut layout.routes)
-        .into_iter()
-        .filter_map(|(key, via)| match key.parse::<InPortRef>() {
-            Ok(to) if to.node == *id => {
-                let port = moved(&to.port)?;
-                Some((InPortRef { port, ..to }.to_string(), via))
-            }
-            _ => Some((key, via)),
-        })
-        .collect();
-    Ok(())
 }

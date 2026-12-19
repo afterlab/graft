@@ -2,7 +2,7 @@
 //! (the runtime, open documents) holds this handle; each call reads the current registry.
 
 use super::NodeRegistry;
-use graft_types::{ArchId, LatentSpec, NodeSpec, NodeTypeRef, PluginName};
+use graft_types::{ArchId, LatentSpec, NodeSpec, NodeTypeRef, PluginName, SubgraphNodeSpec};
 use std::sync::{Arc, RwLock};
 
 #[derive(Debug)]
@@ -53,6 +53,12 @@ impl graft_graph::SpecSource for SharedRegistry {
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         graft_graph::SpecSource::versions(&*self.get(), plugin, name)
+    }
+    fn subgraph_versions(&self, plugin: &PluginName, name: &str) -> Vec<SubgraphNodeSpec> {
+        graft_graph::SpecSource::subgraph_versions(&*self.get(), plugin, name)
+    }
+    fn renamed(&self, plugin: &PluginName, name: &str) -> Option<String> {
+        graft_graph::SpecSource::renamed(&*self.get(), plugin, name)
     }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<graft_graph::GraphDoc>> {
         graft_graph::SpecSource::subgraph_node(&*self.get(), ty)

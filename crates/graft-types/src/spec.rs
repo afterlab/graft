@@ -243,6 +243,11 @@ pub struct SubgraphNodeSpec {
     pub version: NodeVersion,
     /// Relative path of a graph document whose `interface` becomes the node's ports.
     pub file: String,
+    /// Ids this node had before ([`NodeSpec::aliases`]). Old names of its ports are on the document's interface.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<Migration>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -304,6 +309,9 @@ pub struct NodeSpec {
     /// Node search and the palette match them like a title; `comfy.class_type` is searched too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keywords: Vec<String>,
+    /// Ids this node had before. A document, an edit or a search that uses one means this node.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 impl NodeSpec {
@@ -318,6 +326,29 @@ impl NodeSpec {
                 let known = self.type_params.iter().any(|t| &t.name == var);
                 (!known).then_some((name, ty, var))
             })
+    }
+
+    /// The current name of the input (or part of a list input) that `name` used to be; `None` when the name
+    /// is current or was never one of this node's.
+    pub fn renamed_input(&self, name: &PortName) -> Option<PortName> {
+        let base = name.base();
+        if self.inputs.iter().any(|p| p.name.as_str() == base) {
+            return None;
+        }
+        let now = self
+            .inputs
+            .iter()
+            .find(|p| p.aliases.iter().any(|a| a.as_str() == base))?;
+        Some(name.with_base(&now.name))
+    }
+
+    /// The current name of the output that `name` used to be, like [`Self::renamed_input`].
+    pub fn renamed_output(&self, name: &PortName) -> Option<PortName> {
+        if self.outputs.iter().any(|p| &p.name == name) {
+            return None;
+        }
+        let now = self.outputs.iter().find(|p| p.aliases.contains(name))?;
+        Some(now.name.clone())
     }
 
     /// The display label of a category path prefix or segment, when the spec gives one: the whole path
@@ -371,6 +402,9 @@ pub struct PortSpec {
     /// compile time against capabilities propagated from model files (`OutPortSpec.caps_from`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
+    /// Names this input had before: a saved value, link, recipe field or reroute under one moves here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -383,6 +417,9 @@ pub struct OutPortSpec {
     /// (a decoder-only VAE file yields a `Vae` without `encoder`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caps_from: Option<PortName>,
+    /// Names this output had before: links from one read this output.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -402,12 +439,36 @@ pub struct Constraints {
     pub step: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// What a choice was called before → the choice it is now.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub choice_aliases: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub multiline: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extensions: Vec<String>,
+}
+
+impl Constraints {
+    /// `value` with every old choice in it (the text, or texts of a list) under its current name; `None` when
+    /// nothing changes.
+    pub fn current_choice(&self, value: &serde_json::Value) -> Option<serde_json::Value> {
+        use serde_json::Value;
+        match value {
+            Value::String(s) if !self.choices.contains(s) => {
+                self.choice_aliases.get(s).cloned().map(Value::String)
+            }
+            Value::Array(items) if !self.choice_aliases.is_empty() => {
+                let now: Vec<Value> = items
+                    .iter()
+                    .map(|v| self.current_choice(v).unwrap_or_else(|| v.clone()))
+                    .collect();
+                (now != *items).then_some(Value::Array(now))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

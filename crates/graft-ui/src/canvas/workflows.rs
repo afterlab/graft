@@ -347,7 +347,7 @@ impl CanvasView {
 
     /// The state of a workflow that was not on screen yet, at the view its document was saved with.
     pub(super) fn parked(editor: Editor) -> Parked {
-        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
+        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport.clone());
         Parked {
             viewport: saved.map_or_else(Viewport::default, |v| Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(0.1, 4.0) }),
             editor,

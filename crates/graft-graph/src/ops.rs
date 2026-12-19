@@ -1,7 +1,7 @@
 //! Typed edit operations and transactions. JSON shape (MCP `edit_graph`): `{"op": "connect", …}`.
 
 use crate::{
-    Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
+    Bank, Diagnostic, Extra, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
     InterfaceOutput, InterfacePort, Node, NodeLayout, NodeMode, Note, Scope, ScopeLayout,
     SubgraphOutput, Viewport,
 };
@@ -316,6 +316,8 @@ pub struct SubgraphHeader {
     pub title: String,
     pub inputs: Vec<InterfacePort>,
     pub outputs: Vec<SubgraphOutput>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

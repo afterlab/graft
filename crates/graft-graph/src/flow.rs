@@ -244,7 +244,8 @@ pub(crate) fn list_of(ty: &TypeExpr) -> TypeExpr {
 pub fn port(i: &InterfacePort, ty: TypeExpr) -> PortSpec {
     serde_json::from_value(
         json!({"name": i.name, "ty": ty, "label": i.label, "default": i.default,
-        "optional": i.default.is_some(), "constraints": i.constraints, "widget": i.widget}),
+        "optional": i.default.is_some(), "constraints": i.constraints, "widget": i.widget,
+        "aliases": i.aliases}),
     )
     .expect("an interface port is always a valid port spec")
 }
@@ -256,5 +257,6 @@ pub fn out_port(o: &SubgraphOutput, ty: TypeExpr) -> OutPortSpec {
         ty,
         label: o.label.clone(),
         caps_from: None,
+        aliases: Vec::new(),
     }
 }

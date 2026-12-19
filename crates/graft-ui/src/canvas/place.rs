@@ -125,7 +125,7 @@ impl CanvasView {
     /// of the minimap and zoom controls.
     pub(super) fn fit_on_open(&mut self, canvas: Bounds<Pixels>) {
         let Some(content) = self.content_bounds() else { return };
-        let saved = self.editor.doc().scope_layout(self.editor.scope()).and_then(|l| l.viewport).is_some();
+        let saved = self.editor.doc().scope_layout(self.editor.scope()).and_then(|l| l.viewport.clone()).is_some();
         let shown = self.viewport.rect_to_screen(content, canvas);
         let o = self.overlay(canvas);
         let inside = shown.left() >= canvas.left() && shown.top() >= canvas.top() && shown.right() <= canvas.right() && shown.bottom() <= canvas.bottom();
