@@ -2,8 +2,9 @@
 
 ## Prompt scheduling and alternation
 
-The text encode nodes (SD 1.5, SDXL, FLUX.1, FLUX.2, Z-Image, Qwen-Image, Qwen-Image 2.1, Krea 2, Anima, MOSS) take the A1111
-schedule syntax. The prompt changes during sampling:
+The text encode nodes (SD 1.5, SDXL, FLUX.1, FLUX.2, FLUX 3, Z-Image, Qwen-Image, Qwen-Image 2.1, Krea 2, Anima, MOSS, MiniMax H3-Image,
+Wan and HunyuanVideo 1.5) take the A1111 schedule syntax. MiniMax H3 and LTX-2.5 make picture and sound together and cannot change the prompt
+on the way: their nodes read a schedule as words and say so in the log. The prompt changes during sampling:
 
 | Syntax | Meaning |
 |---|---|
@@ -15,12 +16,13 @@ schedule syntax. The prompt changes during sampling:
 - `when` is a step number (`10`) or a fraction of the steps when written with a point (`0.5`, `.25`). `[cat:dog:10]` at
   20 steps uses cat for steps 1 to 10 and dog for 11 to 20, as does `[cat:dog:0.5]`.
 - Schedules nest (`[cat:[dog|fox]:0.5]`) and may hold weights (`[(red:1.2):blue:8]`). A bracket without `|` or a trailing
-  `:number` is the usual weight-down `[word]`; `\[` is a literal bracket.
+  `:number` is the usual weight-down `[word]`; `\[` is a literal bracket. A time code (`[00:05]`, `[00:00-00:02]`) and a
+  JSON list of objects are plain text too.
 - Each different prompt is encoded once, when the encode node runs; the sampler switches between them per step, for the
   positive and the negative prompt alike. The node's output tokens are those of the first step.
 - Steps are those of the sampler run: a Sampler (advanced) that starts at a later step counts from there.
 - Limits: at most 64 different prompts per node. Nodes that change the tokens afterwards (Concat conditioning) turn the
-  schedule off for that entry and keep the first step's prompt.
+  schedule off for that entry, keep the first step's prompt and say so in the log.
 
 ## Variation seed
 

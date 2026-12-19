@@ -1846,7 +1846,7 @@
       "version": "1.0",
       "title": "Concat conditioning",
       "category": "conditioning/combine",
-      "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`.",
+      "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis, with what the family keeps per token (the sound's text of LTX, masks); pooled output and everything else stay those of `to`.",
       "inputs": [
         {
           "name": "to",
@@ -5784,7 +5784,7 @@
       "version": "1.0",
       "title": "Batch latents",
       "category": "latent/batch",
-      "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear).",
+      "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear). A clip's frame rate is the first one's.",
       "inputs": [
         {
           "name": "items",
@@ -5931,7 +5931,7 @@
       "version": "1.0",
       "title": "Upscale latent",
       "category": "latent/upscale",
-      "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it.",
+      "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it. A joint audio-video latent keeps its sound.",
       "inputs": [
         {
           "name": "latent",
@@ -11729,7 +11729,7 @@
       "version": "1.0",
       "title": "Reference latent",
       "category": "conditioning/guidance",
-      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.1 Kontext has its own node, Kontext reference.",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, Kontext reference.",
       "inputs": [
         {
           "name": "conditioning",
@@ -13296,7 +13296,7 @@
       "version": "1.0",
       "title": "Set latent noise mask",
       "category": "latent/inpaint",
-      "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original.",
+      "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. On a joint audio-video latent it is the picture's mask; the sound stays as it is.",
       "inputs": [
         {
           "name": "latent",
@@ -16417,7 +16417,7 @@
           "name": "fps",
           "ty": "Float",
           "label": "FPS",
-          "description": "0 = the latent's fps (else 24).",
+          "description": "0 = the latent's fps (else the model family's).",
           "constraints": {
             "min": 0.0,
             "max": 1000.0,
@@ -24134,6 +24134,6 @@
       }
     }
   ],
-  "manifest_hash": "39df752538f6587aea4236c5dccdf85e2c21874c4665a617b3bab82c96cc7db3",
-  "code_hash": "930c8d238790fba2398f46bcd8b07dc2de37954df61f57f001c2b424fbe59bb2"
+  "manifest_hash": "1ae6dfc7d51a8dbf474a02e025187cc5a6f425d5e2e31b53890474ec99b60cba",
+  "code_hash": "6854b7d24993baf286b827b8bf84325679efad13569290b4815e2918bcaa8329"
 }
