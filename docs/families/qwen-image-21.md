@@ -17,7 +17,8 @@ from diffusers (Apache-2.0); the official repository ships no model code.
 
 - **Load Qwen-Image 2.1 model** (`LoadQwenImage21`): the transformer; `variant` auto (Turbo when the file name says so) / base / turbo
   / 8step / 5step sets the schedule (8step and 5step: the base model with the matching Pruna v0.1 step LoRA); `kv_cache` (on by
-  default) keeps the text and condition-image keys and values of the first step.
+  default) keeps the text and condition-image keys and values of the first step: 0.5 MB per token, 2.1 GB for a picture of 1024x1024.
+  Where that does not fit the card beside the streamed model, the run goes on without it and the log says so.
 - **Load text encoder** with `family: qwen_image21`, **Load VAE** (auto detects the 2.1 VAE).
 - **Text encode (Qwen-Image 2.1)**: the release's raw template with the system turn "Comprehend and analyze the provided prompt.",
   the last decoder layer before the final norm, the system turn's tokens dropped, each prompt at its own length; an empty prompt is a

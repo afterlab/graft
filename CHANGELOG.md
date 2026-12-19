@@ -62,6 +62,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the session in the same way.
 - Graft plans for the pictures and the key and value cache of Qwen-Image 2.1 editing, for the start picture of Wan 2.2 TI2V 5B and for
   int8 layers: these runs ran out of memory once and started again. **VAE decode with alpha** asks other models to make room for it.
+- **Qwen-Image 2.1 editing with several pictures** works on 8 GB cards: the cache of three large pictures takes 6.5 GB, so where it does not
+  fit every step reads the pictures again (about 3.4 s a step instead of 1). A model whose call fills the card by itself is streamed.
 - Wan VAEs (Wan, Qwen-Image, Krea 2 and Anima) encode and decode one latent frame at a time on every card, so the same workflow gives
   the same file however much memory is free. Clips can differ from before by rounding; the memory a large card used fell by half.
 - **Tiled upscale** with the seam fix "band" no longer leaves stripes of coloured noise: each strip is drawn in a crop as large as a tile.

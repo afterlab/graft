@@ -166,6 +166,40 @@ class Estimates(unittest.TestCase):
         self.assertEqual(call, {"prompts": [{"text": 7, "references": [[6, 4]]}, {"text": 7, "references": []}], "masked": False})
         self.assertEqual(len(with_call({}, edit.entries, cond.entries, 1.0, True)["call"]["prompts"]), 1)  # no CFG: one side runs
 
+    def test_the_kv_cache_is_left_out_when_it_does_not_fit(self):
+        """Three pictures of 1024x1024 put 6.5 GB in the KV cache: a small card reads them again in every step instead."""
+        from graft_core.sampling.run import call_bytes, fitting_cache
+
+        family, shape = find_family("qwen_image21"), (1, 64, 64, 64)
+        edit = {"call": {"prompts": [{"text": 3100, "references": [[64, 64]] * 3}]}}
+
+        def run(room: int, retry: bool = False, call: dict = edit) -> dict:
+            ctx = SimpleNamespace(models=SimpleNamespace(fits=lambda n, *_: n <= room), log=mock.Mock(), oom_retry=retry)
+            return fitting_cache(ctx, family, shape, call)
+
+        self.assertIs(run(20 * GB), edit)
+        for small in (run(7 * GB), run(20 * GB, retry=True)):
+            self.assertEqual(small, {**edit, "kv_cache": False})
+        self.assertLess(call_bytes(family, shape, run(7 * GB)), 4 * GB)
+        off = {**edit, "kv_cache": False}
+        self.assertIs(run(1 * GB, call=off), off)
+        sdxl = {"arch": "sdxl"}
+        self.assertIs(fitting_cache(SimpleNamespace(models=SimpleNamespace(fits=lambda *_: False), log=mock.Mock()), find_family("sdxl"), (1, 4, 128, 128), sdxl), sdxl)
+
+    def test_a_network_beside_a_call_that_takes_the_card_streams(self):
+        from graft_core.loading.memory import streamed_when_tight
+
+        def modes(workspace: int, descriptor: dict, mode: str | None = None, task: str = "auto") -> list[str]:
+            seen: list[str] = []
+            models = SimpleNamespace(fits=lambda n, *_: n <= 7 * GB, begin_task=lambda m, escalate=False: seen.append(m))
+            with streamed_when_tight(SimpleNamespace(models=models, memory_mode=task, oom_retry=False), descriptor, mode, workspace):
+                pass
+            return seen
+
+        self.assertEqual(modes(9 * GB, {}), ["sequential_offload", "auto"])
+        for unchanged in (modes(5 * GB, {}), modes(0, {}), modes(9 * GB, {"quantize": "nf4"}), modes(9 * GB, {}, mode="gpu"), modes(9 * GB, {}, task="gpu")):
+            self.assertEqual(unchanged, [])
+
     def test_int8_matmuls_are_planned(self):
         from graft_core.components import quant
 

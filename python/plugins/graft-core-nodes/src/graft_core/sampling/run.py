@@ -239,6 +239,18 @@ def with_call(descriptor: dict, positive: list[Any] | None, negative: list[Any] 
     return {**descriptor, "call": {"prompts": prompts, "masked": bool(masked)}}
 
 
+def fitting_cache(ctx: g.Context, family: Any, shape: tuple[int, ...], descriptor: dict) -> dict:
+    """`descriptor` with its KV cache turned off when a call with the cache does not fit the card beside a streamed model, or ran out of
+    memory before: every step then reads the prompt and its pictures again, which is slower and gives the same picture (48.6 dB apart by rounding)."""
+    fits = getattr(ctx.models, "fits", None)
+    without = {**descriptor, "kv_cache": False}
+    need, least = call_bytes(family, shape, descriptor), call_bytes(family, shape, without)
+    if fits is None or need <= least or (fits(need) and not getattr(ctx, "oom_retry", False)):
+        return descriptor
+    ctx.log.info("the KV cache needs %.1f GB, more than fits beside the model: every step reads the prompt and its pictures again", (need - least) / 1e9)
+    return without
+
+
 def call_bytes(family: Any, shape: tuple[int, ...], descriptor: dict) -> int:
     """The family's estimate of a call with one entry (0 without one), plus what LoRAs take that run beside the layers: a
     quantised layer keeps its output and the LoRA's together (Wan 14B at 832x480x81 took 1.23x its plain call)."""
@@ -348,10 +360,15 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
     models, bounds, cfgs = _experts(guidance, model, model_2, req)
     installed: list[Any] = []
     held = ExitStack()
+    described: dict = {}
+
+    def describe(handle: g.ModelHandle) -> dict:
+        call = with_call(handle.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None)
+        return fitting_cache(ctx, family, shape, call)
 
     def place(i: int) -> Any:
         """Leave the previous expert's use (extensions restored), enter expert i's, install the extensions on it."""
-        nonlocal held
+        nonlocal held, described
         for ext in reversed(installed):
             if hasattr(ext, "restore"):
                 ext.restore()
@@ -360,7 +377,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        described = with_call(handle.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None)
+        described = describe(handle)
         entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, described)))
         idle_models_leave(ctx, family, shape, described, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
@@ -373,11 +390,11 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         if len(models) > 1:
             ctx.log.info("expert %d of %d (%s) from sigma %.4g", i + 1, len(models), handle.descriptor.get("name") or handle.key,
                          float(sigmas[0]) if i == 0 else float(bounds[i - 1]))
-        return adapter_for(spec.kind, entry.module, device, handle.descriptor, guidance=spec.guidance)
+        return adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance)
 
     try:
         network = place(0)
-        max_batch = cfg_batch(family, shape, with_call(model.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None), device)
+        max_batch = cfg_batch(family, shape, described, device)
         if max_batch < 4:
             ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
         guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,

@@ -60,13 +60,14 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     """Peak transient bytes of one call: the joint sequence (the text and the condition pictures, then the image tokens) through
-    the widest intermediate (the fused SwiGLU, 6x the width) and the block's other buffers, bf16; and the KV cache: text and
-    pictures of every prompt stay in it from the first step on, 0.5 MB per token."""
+    the fused SwiGLU (6x the width, then 3x twice) and the block's other buffers (4x), bf16; and the KV cache: text and pictures
+    of every prompt stay in it from the first step on, 0.5 MB per token (6.5 GB for three pictures of 1024x1024)."""
     prompts = (descriptor.get("call") or {}).get("prompts") or [{"text": 300, "references": []}]
-    prefix = [int(p["text"]) + sum(h * w for h, w in p["references"]) for p in prompts]
+    pictures = [sum(h * w for h, w in p["references"]) for p in prompts]
+    prefix = [max(0, int(p["text"]) - n // 4) + n for p, n in zip(prompts, pictures)]  # a picture's tokens replace its slots in the text
     tokens = int(shape[-2]) * int(shape[-1]) + max(300, *prefix)
     cache = sum(prefix) * KV_TOKEN if descriptor.get("kv_cache", True) else 0
-    return rows * tokens * WIDTH * 2 * 12 + cache
+    return rows * tokens * WIDTH * 2 * 16 + cache
 
 
 SPEC = FamilySpec(
