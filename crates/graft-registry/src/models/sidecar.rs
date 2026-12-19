@@ -15,7 +15,7 @@
 //! header adds `modelspec.trigger_phrase`, `ss_output_name`, the top `ss_tag_frequency` tags and
 //! the base model (`modelspec.architecture`, `ss_base_model_version`); weights are never read.
 
-use graft_types::fs_util;
+use graft_types::{ArchId, fs_util};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -50,6 +50,9 @@ pub struct ModelDefaults {
     pub steps: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cfg: Option<f64>,
+    /// `cfg` counts from 1, as [`save_user`] writes it. The alphas did not say; see [`Self::current`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cfg_from_1: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shift: Option<f64>,
 }
@@ -57,6 +60,21 @@ pub struct ModelDefaults {
 impl ModelDefaults {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The defaults of a model of `arch` in the numbers of now: the alphas counted the CFG of Z-Image and Krea 2 from 0,
+    /// one lower than on every other model.
+    pub fn current(mut self, arch: Option<&ArchId>) -> Self {
+        let was_lower = arch.is_some_and(|a| {
+            ["zimage", "krea2"]
+                .iter()
+                .any(|f| a.is_within(&ArchId::new(*f)))
+        });
+        if let Some(cfg) = self.cfg.as_mut().filter(|_| was_lower && !self.cfg_from_1) {
+            *cfg += 1.0;
+            self.cfg_from_1 = true;
+        }
+        self
     }
 }
 
@@ -383,11 +401,14 @@ pub fn save_user(model: &Path, edits: &UserEdits) -> io::Result<PathBuf> {
         .remove("graft")
         .and_then(|g| g.as_object().cloned())
         .unwrap_or_default();
+    let defaults = ModelDefaults {
+        cfg_from_1: edits.defaults.cfg.is_some(),
+        ..edits.defaults.clone()
+    };
     set_or_remove(
         &mut graft,
         "defaults",
-        (!edits.defaults.is_empty())
-            .then(|| serde_json::to_value(&edits.defaults).unwrap_or_default()),
+        (!defaults.is_empty()).then(|| serde_json::to_value(&defaults).unwrap_or_default()),
     );
     if !graft.is_empty() {
         obj.insert("graft".into(), Value::Object(graft));
@@ -784,7 +805,11 @@ mod tests {
         assert_eq!(saved["preferred weight"], 0.8);
         assert_eq!(saved["activation text"], "Stylex, ink");
         assert_eq!(saved["notes"], "fast");
-        assert_eq!(read_defaults(&model), defaults);
+        let saved = ModelDefaults {
+            cfg_from_1: true,
+            ..defaults
+        };
+        assert_eq!(read_defaults(&model), saved);
         assert_eq!(read(&model).notes, "fast");
 
         // Clearing everything removes Graft's keys and leaves the rest.
@@ -802,6 +827,22 @@ mod tests {
             "[1]"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cfg_an_alpha_saved_for_z_image_or_krea_2_is_one_lower() {
+        let cfg = |text: &str, arch: &str| {
+            let d: ModelDefaults = serde_json::from_str(text).unwrap();
+            d.current(Some(&ArchId::new(arch))).cfg
+        };
+        assert_eq!(cfg(r#"{"cfg": 0}"#, "zimage"), Some(1.0));
+        assert_eq!(cfg(r#"{"cfg": 3.5}"#, "krea2"), Some(4.5));
+        assert_eq!(
+            cfg(r#"{"cfg": 3.5, "cfg_from_1": true}"#, "krea2"),
+            Some(3.5)
+        );
+        assert_eq!(cfg(r#"{"cfg": 6}"#, "sdxl"), Some(6.0));
+        assert_eq!(cfg(r#"{"steps": 8}"#, "zimage"), None);
     }
 
     #[test]
