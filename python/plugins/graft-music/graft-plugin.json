@@ -17,6 +17,7 @@
       "indexes": [
         "cu130",
         "cu128",
+        "cu126",
         "cpu"
       ]
     }
@@ -4703,5 +4704,5 @@
     }
   ],
   "manifest_hash": "eb40318eb0dc53da5b240d224b9a50ff5e9347d3ee154817ade06f5637cd1d5c",
-  "code_hash": "70c46e4c54cdb23028015879fc5c6aaef2da6d373f242f767dd171dc5f2290bd"
+  "code_hash": "b35c19d99d6f35e193cbb26d349c11769da03a66529e321e78139b5ba375e9f2"
 }
