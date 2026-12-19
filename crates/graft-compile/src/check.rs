@@ -3,9 +3,9 @@
 //! capabilities (`PortSpec.requires`) checked against what model files carry (`OutPortSpec.caps_from`).
 
 use crate::diags::Diags;
-use crate::flat::{Asked, FIn, Facts, Flat, Idx};
+use crate::flat::{Asked, FIn, FNode, Facts, Flat, Idx};
 use crate::{Ctx, State, modes};
-use graft_graph::{ConstProblem, Loader, NodeMode, Parts, check_const};
+use graft_graph::{ConstProblem, Loader, NodeMode, Parts, check_const, loaders};
 use graft_types::*;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -196,6 +196,14 @@ fn drop_unknown_ports(diags: &mut Diags, flat: &mut Flat, i: Idx) {
     }
 }
 
+/// What a node's inputs hold, as `graft_graph::loaders` reads them.
+fn held(node: &FNode) -> impl Fn(&PortName) -> Option<Value> {
+    |port| match node.inputs.get(port)? {
+        FIn::Const(v) => Some(v.clone()),
+        _ => Some(Value::Null),
+    }
+}
+
 /// The architecture of the model file on input `port` of a loader, which binds its variable `tp`.
 fn file_arch(cx: &Ctx<'_>, flat: &Flat, i: Idx, tp: &TypeParam, port: &PortName) -> Option<ArchId> {
     let node = &flat.nodes[i];
@@ -248,6 +256,11 @@ fn type_one(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> NodeTyping {
                 .filter(|s| ArchId::is_valid(s))
                 .map(ArchId::new),
             Some(BindRule::FromModelFile(port)) => file_arch(cx, flat, i, tp, port),
+            Some(BindRule::FromInputOrModelFile { .. })
+                if loaders::is_auto_family(&node.spec, &held(node)) =>
+            {
+                None // `check_inputs` says what to set
+            }
             Some(BindRule::FromInputOrModelFile { input, file }) => flat
                 .constant(i, input)
                 .and_then(Value::as_str)
@@ -371,6 +384,17 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             match cx.model(&m) {
                 Some(r) => {
                     t.sizes.insert(r.sha256.clone(), r.size);
+                    let types = crate::Types(cx.opts.models);
+                    if let Some(other) =
+                        loaders::other_loader_for(cx.specs, &node.spec, ps, &m, &types)
+                    {
+                        at(diags, "model.wrong_loader", other.message.clone(), port);
+                        if node.origin.exact
+                            && let Some(d) = diags.0.last_mut()
+                        {
+                            d.fix = Some(other.fix(&node.origin.scope, &node.origin.node));
+                        }
+                    }
                 }
                 None => {
                     let how = cx
@@ -388,6 +412,10 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
                 }
             }
         }
+    }
+    let types = crate::Types(cx.opts.models);
+    if let Some((port, why)) = loaders::family_unknown(&node.spec, &held(node), &types) {
+        at(diags, "input.required", why, &port);
     }
     for p in node
         .spec

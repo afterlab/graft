@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 PLUGINS = Path(__file__).parents[2] / "plugins"
 for pack in ("graft-core-nodes", "graft-flux2", "graft-ltx", "graft-hunyuan-video", "graft-music"):
@@ -121,6 +122,20 @@ class Kinds(unittest.TestCase):
                      clip_l="clip_l", t5="umt5_xxl", **flux_args)
         self.refused(text.load_llm_node, "clip_l.safetensors is a CLIP-L text encoder; Load LLM needs a Qwen language model "
                      "(Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)", file="clip_l", weight_dtype="auto", device="auto")
+
+    def test_family_auto_is_the_one_the_file_serves(self):
+        ctx = SimpleNamespace(resolve_model=lambda ref: ref.path)
+        ref = SimpleNamespace(path=self.path("qwen3_4b"), name="qwen3_4b.safetensors")
+        with mock.patch.object(loader, "load_text_encoder", side_effect=lambda _ctx, _file, *, arch, **_: arch):
+            self.assertEqual(text.load_text_encoder(ctx, file=ref, family="auto", weight_dtype="auto", device="auto", vision="auto")["clip"], "zimage")
+        both = SimpleNamespace(id=text.SUBTYPES["h3"], title="Qwen3-VL-32B")
+        with mock.patch.object(text, "encoder_kind", return_value=both):
+            self.refused(text.load_text_encoder, "qwen3_4b.safetensors serves MiniMax H3 and MiniMax H3-Image: set family to h3 or h3_image",
+                         file="qwen3_4b", family="auto", weight_dtype="auto", device="auto", vision="auto")
+        self.refused(text.load_text_encoder, "clip_l.safetensors is a CLIP-L text encoder; set family to the model it is for",
+                     file="clip_l", family="auto", weight_dtype="auto", device="auto", vision="auto")
+        self.refused(wan.load_wan_text_encoder, "umt5_xxl.safetensors serves Wan 2.1 / 2.2 A14B and Wan 2.2 TI2V 5B, and no model is wired to "
+                     "tell which: set family to wan21 or wan22", file="umt5_xxl", family="auto", weight_dtype="auto", device="auto")
 
     def test_the_packs_loaders_name_both(self):
         from graft_flux2 import nodes as flux2

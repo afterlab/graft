@@ -392,9 +392,14 @@
         "type": "String",
         "default": "dpmpp_2m",
         "optional": true,
-        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc"]
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
       },
-      "scheduler": {"type": "String", "default": "karras", "optional": true, "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]},
+      "scheduler": {
+        "type": "String",
+        "default": "karras",
+        "optional": true,
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]
+      },
       "denoise": {"type": "Float", "default": 0.4, "optional": true, "min": 0.0, "max": 1.0},
       "padding": {"type": "Int", "default": 32, "optional": true, "min": 0.0, "max": 1024.0},
       "target_side": {"type": "Int", "default": 1024, "optional": true, "min": 0.0, "max": 4096.0},
@@ -888,8 +893,9 @@
       "widgets": ["ckpt"]
     }
   },
-  "LoadDiffusionModel@1": {
-    "version": "1.0",
+  "LoadFluxModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadDiffusionModel"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn", "fp8_e5m2"]},
@@ -968,8 +974,9 @@
       "count": {"type": "Int"}
     }
   },
-  "LoadKrea2@1": {
-    "version": "1.0",
+  "LoadKrea2Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadKrea2"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "raw"]},
@@ -1020,8 +1027,9 @@
       "widgets": ["lora", "strength_model", "strength_clip"]
     }
   },
-  "LoadMiniMaxH3@1": {
-    "version": "1.0",
+  "LoadMiniMaxH3ImageModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadMiniMaxH3Image"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1037,8 +1045,9 @@
       }
     }
   },
-  "LoadMiniMaxH3Image@1": {
-    "version": "1.0",
+  "LoadMiniMaxH3Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadMiniMaxH3"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1073,27 +1082,9 @@
       }
     }
   },
-  "LoadQwenImage@1": {
-    "version": "1.0",
-    "inputs": {
-      "file": {"type": "ModelFile<diffusion_model>"},
-      "variant": {"type": "String", "default": "auto", "choices": ["auto", "base", "2512", "edit_2509", "edit_2511", "layered"]},
-      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
-      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
-      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
-      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
-    },
-    "outputs": {
-      "model": {"type": "Model<A>"}
-    },
-    "type_params": {
-      "A": {
-        "bind": {"from_model_file": "file"}
-      }
-    }
-  },
-  "LoadQwenImage21@1": {
-    "version": "1.0",
+  "LoadQwenImage21Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadQwenImage21"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "variant": {"type": "String", "default": "auto", "choices": ["auto", "base", "turbo", "8step", "5step"]},
@@ -1111,8 +1102,29 @@
       }
     }
   },
-  "LoadScail@1": {
-    "version": "1.0",
+  "LoadQwenImageModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadQwenImage"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "base", "2512", "edit_2509", "edit_2511", "layered"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadScail2Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadScail"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1129,8 +1141,8 @@
       "file": {"type": "ModelFile<text_encoder>"},
       "family": {
         "type": "String",
-        "default": "anima",
-        "choices": ["anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "zimage"],
+        "default": "auto",
+        "choices": ["auto", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "zimage"],
         "const_only": true
       },
       "mmproj": {"type": "ModelFile<text_encoder>", "optional": true},
@@ -1144,7 +1156,9 @@
     },
     "type_params": {
       "A": {
-        "bind": {"from_input": "family"}
+        "bind": {
+          "from_input_or_model_file": {"input": "family", "file": "file"}
+        }
       }
     },
     "comfy": {
@@ -1200,44 +1214,9 @@
       "widgets": ["vae"]
     }
   },
-  "LoadWan@1": {
+  "LoadWanAnimate2Model@1": {
     "version": "1.1",
-    "inputs": {
-      "file": {"type": "ModelFile<diffusion_model>"},
-      "expert": {"type": "String", "default": "auto", "choices": ["auto", "wan2.1", "wan2.2_high_noise", "wan2.2_low_noise"]},
-      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
-      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
-      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
-      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
-    },
-    "outputs": {
-      "model": {"type": "Model<A>"}
-    },
-    "type_params": {
-      "A": {
-        "bind": {"from_model_file": "file"}
-      }
-    }
-  },
-  "LoadWanAnimate@1": {
-    "version": "1.0",
-    "inputs": {
-      "file": {"type": "ModelFile<diffusion_model>"},
-      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
-      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
-      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
-    },
-    "outputs": {
-      "model": {"type": "Model<A>"}
-    },
-    "type_params": {
-      "A": {
-        "bind": {"from_model_file": "file"}
-      }
-    }
-  },
-  "LoadWanAnimate2@1": {
-    "version": "1.1",
+    "aliases": ["LoadWanAnimate2"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1254,8 +1233,27 @@
       }
     }
   },
-  "LoadWanFun@1": {
-    "version": "1.0",
+  "LoadWanAnimateModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanAnimate"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanFunModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanFun"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "expert": {"type": "String", "default": "auto", "choices": ["auto", "high_noise", "low_noise"]},
@@ -1272,8 +1270,9 @@
       }
     }
   },
-  "LoadWanHuMo@1": {
-    "version": "1.0",
+  "LoadWanHuMoModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanHuMo"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1289,8 +1288,9 @@
       }
     }
   },
-  "LoadWanInfiniteTalk@1": {
-    "version": "1.0",
+  "LoadWanInfiniteTalkModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanInfiniteTalk"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "patch": {"type": "ModelFile<model_patch>", "optional": true},
@@ -1308,8 +1308,29 @@
       }
     }
   },
-  "LoadWanS2V@1": {
-    "version": "1.0",
+  "LoadWanModel@1": {
+    "version": "1.2",
+    "aliases": ["LoadWan"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "expert": {"type": "String", "default": "auto", "choices": ["auto", "wan2.1", "wan2.2_high_noise", "wan2.2_low_noise"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanS2VModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanS2V"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
@@ -1329,7 +1350,7 @@
     "version": "1.1",
     "inputs": {
       "file": {"type": "ModelFile<text_encoder>"},
-      "family": {"type": "String", "default": "wan21", "choices": ["wan21", "wan22"], "const_only": true},
+      "family": {"type": "String", "default": "auto", "choices": ["auto", "wan21", "wan22"], "const_only": true},
       "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
       "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
@@ -1339,12 +1360,15 @@
     },
     "type_params": {
       "A": {
-        "bind": {"from_input": "family"}
+        "bind": {
+          "from_input_or_model_file": {"input": "family", "file": "file"}
+        }
       }
     }
   },
-  "LoadWanVace@1": {
-    "version": "1.0",
+  "LoadWanVaceModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanVace"],
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "expert": {"type": "String", "default": "auto", "choices": ["auto", "wan2.1", "wan2.2_high_noise", "wan2.2_low_noise"]},
@@ -1496,11 +1520,16 @@
     }
   },
   "ModelSamplingOverride@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "model": {"type": "Model<A>"},
       "prediction": {"type": "String", "default": "auto", "choices": ["auto", "eps", "v", "v_ztsnr", "flow"]},
-      "shift_mode": {"type": "String", "default": "auto", "choices": ["auto", "none", "fixed", "dynamic", "shift"]},
+      "shift_mode": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "none", "fixed", "dynamic", "sigma_shift"],
+        "choice_aliases": {"shift": "sigma_shift"}
+      },
       "shift": {"type": "Float", "default": 3.0, "min": -4.0, "max": 100.0},
       "base_shift": {"type": "Float", "default": 0.5, "min": -4.0, "max": 8.0},
       "max_shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 8.0}
@@ -1847,10 +1876,10 @@
     "comfy": {"class_type": "SelfAttentionGuidance", "outputs": ["model"], "widgets": ["scale", "blur_sigma"]}
   },
   "SetFlowShift@1": {
-    "version": "1.1",
+    "version": "1.2",
     "inputs": {
       "model": {"type": "Model<A>"},
-      "mode": {"type": "String", "default": "dynamic", "choices": ["dynamic", "fixed", "sigma_shift"]},
+      "shift_mode": {"type": "String", "default": "dynamic", "choices": ["dynamic", "fixed", "sigma_shift"], "aliases": ["mode"]},
       "base_shift": {"type": "Float", "default": 0.5, "min": -4.0, "max": 8.0},
       "max_shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 8.0},
       "shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 100.0}

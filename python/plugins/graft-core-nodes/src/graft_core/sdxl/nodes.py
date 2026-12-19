@@ -46,9 +46,12 @@ class OneRead:
 @g.node(
     id="LoadCheckpoint",
     version="1.0",
-    title="Load checkpoint",
+    title="Load checkpoint (SD 1.x, SDXL)",
     category="loaders/checkpoint",
-    keywords=["CheckpointLoaderSimple", "CheckpointLoader", "load model", "checkpoint loader", "sdxl checkpoint"],
+    keywords=[
+        "CheckpointLoaderSimple", "CheckpointLoader", "load model", "checkpoint loader", "sdxl checkpoint", "checkpoint",
+        "load diffusion model",
+    ],
     description="Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the "
                 "file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: "
                 "or its sidecar YAML) unless set.",
@@ -61,7 +64,7 @@ class OneRead:
            description="UNet and text encoders (auto: fp16). The VAE runs in bf16 (fp32 without bf16 support)."),
         g.residency_input(),
     ],
-    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="CLIP"), Out("vae", "Vae<A>", label="VAE", caps_from="ckpt")],
+    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="Text encoder"), Out("vae", "Vae<A>", label="VAE", caps_from="ckpt")],
     device="cpu",
     cache="memory",
     comfy=g.comfy("CheckpointLoaderSimple", inputs={"ckpt_name": "ckpt"}, outputs=["model", "clip", "vae"], widgets=["ckpt"]),
@@ -119,7 +122,7 @@ def _shapes(path) -> dict[str, tuple[int, ...]]:
     type_params={"A": g.arch(from_input_or_model_file=("family", "vae"))},
     inputs=[
         In("vae", "ModelFile<vae>", label="VAE", widget=g.w.model("vae")),
-        In("family", "String", default="auto", choices=VAE_FAMILIES, const_only=True,
+        In("family", "String", default="auto", choices=VAE_FAMILIES, arch_choices="vae", const_only=True,
            description="Which model family the VAE serves; auto uses the architecture the registry detected for the file "
                        "(a shared autoencoder, e.g. the FLUX.1 one for Z-Image, needs the family set)."),
         In("dtype", "String", default="auto", choices=["auto", "bf16", "fp32"], advanced=True,
@@ -180,8 +183,8 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
                 "-2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; "
                 "the weights stay shared.",
     type_params={"A": g.arch()},
-    inputs=[In("clip", "Clip<A>", label="CLIP"), In("last_layer", "Int", default=-2, min=-24, max=-1, widget=g.w.slider())],
-    outputs=[Out("clip", "Clip<A>", label="CLIP")],
+    inputs=[In("clip", "Clip<A>", label="Text encoder"), In("last_layer", "Int", default=-2, min=-24, max=-1, widget=g.w.slider())],
+    outputs=[Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     models=["clip"],
     comfy=g.comfy("CLIPSetLastLayer", inputs={"stop_at_clip_layer": "last_layer"}, outputs=["clip"], widgets=["last_layer"]),

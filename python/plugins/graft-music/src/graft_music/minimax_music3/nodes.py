@@ -25,7 +25,7 @@ DIT = "Model<minimax_music3>"
 VAE = "Vae<minimax_music3>"
 FRAMES = f"Opaque<{FRAMES_KIND}>"
 LATENT = "Latent<minimax_music3>"
-CATEGORY = "music/minimax_music3"
+CATEGORY = "music/minimax-music3"
 
 
 @g.opaque(FRAMES_KIND)
@@ -63,7 +63,7 @@ def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dic
 
 @g.node(
     id="LoadMiniMaxMusic3", version="1.0", title="Load MiniMax Music 3", category=CATEGORY,
-    keywords=["minimax", "music 3", "song", "music generation", "lyrics to song"],
+    keywords=["minimax", "music 3", "song", "music generation", "lyrics to song", "load diffusion model", "UNETLoader"],
     description="Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow "
                 "transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are.",
     inputs=[

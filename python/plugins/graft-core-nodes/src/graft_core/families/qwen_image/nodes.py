@@ -1,4 +1,4 @@
-"""Qwen-Image nodes: LoadQwenImage (the transformer: Qwen-Image, 2512, Edit 2509 / 2511, Layered), TextEncodeQwenImage,
+"""Qwen-Image nodes: LoadQwenImageModel (the transformer: Qwen-Image, 2512, Edit 2509 / 2511, Layered), TextEncodeQwenImage,
 TextEncodeQwenImageEdit (the edit prompt with up to three pictures, which also become the reference latents), and the
 Layered pair QwenImageLayeredInput (the input picture as the condition frame, the empty layer latent) and
 QwenImageLayeredDecode (the RGBA layers). The text encoder is LoadTextEncoder (family qwen_image, a Qwen2.5-VL-7B
@@ -36,12 +36,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadQwenImage",
-    version="1.0",
+    id="LoadQwenImageModel",
+    was=["LoadQwenImage"],
+    version="1.1",
     title="Load Qwen-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "qwen image", "qwen-image", "qwen image 2512", "qwen image edit", "2509", "2511", "qwen image layered",
-              "20b", "diffusion model loader", "load unet", "gguf"],
+    keywords=[
+        "UNETLoader", "qwen image", "qwen-image", "qwen image 2512", "qwen image edit", "2509", "2511", "qwen image layered", "20b",
+        "diffusion model loader", "load unet", "gguf", "load diffusion model", "unet",
+    ],
     description="Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or "
                 "Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) "
                 "and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or "
@@ -49,7 +52,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "of it on the card and stream the rest.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", (ARCH, f"{ARCH}.layered"))),
         In("variant", "String", default="auto", choices=VARIANTS,
            description="Which release the file is. Edit and text-to-image files have the same weights: auto reads layered (and a "
                        "2511 marker some conversions carry) from the file, then edit_2511 / edit_2509 (a name with edit and no 2511) "

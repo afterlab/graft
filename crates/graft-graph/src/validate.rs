@@ -217,10 +217,13 @@ fn check_node(
             && t.outputs.iter().any(|(_, ty)| ty.is_none())
             && crate::named::kind(&node.ty).is_none()
         {
+            let why = typer.family_unknown(&spec, node);
             out.push(
                 Severity::Info,
                 "type.unbound",
-                format!("{} has not been given an architecture yet", spec.title),
+                why.unwrap_or_else(|| {
+                    format!("{} has not been given an architecture yet", spec.title)
+                }),
                 scope,
                 Some(id),
                 None,
@@ -288,6 +291,20 @@ fn check_node(
                 let archs = model_archs(&spec, node, ps);
                 let models = typer.models();
                 check_constant(out, scope, id, port, ps, ty.as_ref(), value, &archs, models);
+                if let Ok(m) = serde_json::from_value::<ModelRef>(value.clone())
+                    && let Some(other) =
+                        loaders::other_loader_for(typer.specs(), &spec, ps, &m, models)
+                {
+                    out.push(
+                        Severity::Error,
+                        "model.wrong_loader",
+                        other.message.clone(),
+                        scope,
+                        Some(id),
+                        Some(port),
+                    )
+                    .fix = Some(other.fix(scope, id));
+                }
             }
         }
     }

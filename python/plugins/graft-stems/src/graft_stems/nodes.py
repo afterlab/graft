@@ -57,8 +57,8 @@ def _model_key(prefix: str, model) -> str:
         In("chunk_size", "Int", default=0, min=0, max=4_000_000, advanced=True,
            description="Samples per chunk at 44.1 kHz; 0 uses the checkpoint's default (352,800 for Mel-Band RoFormer)."),
         In("overlap", "Int", default=0, min=0, max=16, advanced=True, description="Chunks overlapping each sample; 0 uses the default (2)."),
-        In("dtype", "String", default="fp32", choices=PRECISIONS, widget=g.w.select(), advanced=True,
-           description="fp32 matches the reference; fp16 and bf16 are faster and use less memory.", was=["precision"]),
+        In("dtype", "String", default="auto", choices=["auto", *PRECISIONS], widget=g.w.select(), advanced=True,
+           description="auto is fp32, which matches the reference; fp16 and bf16 are faster and use less memory.", was=["precision"]),
         g.residency_input(),
     ],
     outputs=[Out("stem", AUDIO), Out("remainder", AUDIO)],
@@ -67,6 +67,7 @@ def _model_key(prefix: str, model) -> str:
     cache="memory",
 )
 def separate_stems(ctx: g.Context, *, audio, model, chunk_size, overlap, dtype, residency: str = "auto") -> dict:
+    dtype = "fp32" if dtype == "auto" else dtype
     from graft_stems.roformer import load
 
     path = Path(model.path)

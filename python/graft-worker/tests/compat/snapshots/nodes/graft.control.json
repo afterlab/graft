@@ -247,7 +247,7 @@
     "version": "1.1",
     "inputs": {
       "file": {"type": "ModelFile<clip_vision>"},
-      "dtype": {"type": "String", "default": "fp16", "choices": ["fp16", "bf16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "bf16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {

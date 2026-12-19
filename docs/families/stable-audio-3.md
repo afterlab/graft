@@ -19,7 +19,7 @@ Example: `python/plugins/graft-music/examples/stable-audio-3-proof.graft`; templ
 
 ## Nodes
 
-- **Stable Audio 3 Generate**: `text2audio` (noise to audio), `audio2audio` (the source noised to `init_noise_level`, then denoised
+- **Stable Audio 3 generate**: `text2audio` (noise to audio), `audio2audio` (the source noised to `init_noise_level`, then denoised
   from there), `inpaint` (`region_start` to `region_end` of the source is regenerated and the rest kept, one region) and
   `continue` (the source kept, written on to `duration`). Inpaint and continue use the model's local condition (mask and
   masked source latent), started from pure noise. Duration is up to 380 s (the duration embedder clamps at 384; small models are

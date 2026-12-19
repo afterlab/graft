@@ -13,4 +13,4 @@ Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadMiniMaxH3Image`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadMiniMaxH3ImageModel`, category `loaders/diffusion-model`.

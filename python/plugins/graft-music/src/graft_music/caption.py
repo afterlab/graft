@@ -80,7 +80,7 @@ def compose(fields: dict[str, str], other: list[str], target: str) -> str:
 
 
 @g.node(
-    id="MusicCaption", version="1.0", title="Music caption", category="music", keywords=["caption", "music prompt", "style", "tags"],
+    id="MusicCaption", version="1.0", title="Build music caption", category="music", keywords=["caption", "music prompt", "style", "tags"],
     description="A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its "
                 "BPM, key, time signature, language and duration as separate values for the model's metas inputs.",
     inputs=[In("caption", "String", default="", widget=g.w.structured_caption()), In("target", "String", default="ace_step", choices=TARGETS)],

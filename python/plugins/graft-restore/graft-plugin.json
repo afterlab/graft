@@ -610,8 +610,10 @@
       "keywords": [
         "2x",
         "4x",
+        "load diffusion model",
         "relayvsr",
         "streaming",
+        "UNETLoader",
         "video super resolution",
         "video upscale",
         "wan"
@@ -700,11 +702,13 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
+        "load diffusion model",
         "one step",
         "restoration",
         "seedvr",
         "seedvr2",
         "super resolution",
+        "UNETLoader",
         "upscale",
         "video upscale"
       ],
@@ -1253,7 +1257,7 @@
     },
     {
       "id": "SeedVR2Upscale",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SeedVR2 upscale image",
       "category": "restore/seedvr2",
       "description": "Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip.",
@@ -1361,7 +1365,7 @@
           "default": 0.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "label": "CFG",
           "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
@@ -1371,6 +1375,9 @@
             "max": 10.0,
             "step": 0.1
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 1.0
         }
       ],
@@ -1420,7 +1427,7 @@
     },
     {
       "id": "SeedVR2UpscaleVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SeedVR2 upscale video",
       "category": "restore/seedvr2",
       "description": "Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept.",
@@ -1528,7 +1535,7 @@
           "default": 0.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "label": "CFG",
           "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
@@ -1538,6 +1545,9 @@
             "max": 10.0,
             "step": 0.1
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 1.0
         },
         {
@@ -2279,6 +2289,6 @@
       }
     }
   ],
-  "manifest_hash": "8969925ca7bb28d851306058ffb7780c3b92b1a642b5453e0dbf30114430ef89",
-  "code_hash": "a04ffabb5da48cb90abaa09af72f3f24f9351f5c1cd0b4b2f9b5a67dfe43ab41"
+  "manifest_hash": "3dc177975820cfc42fef13fb93d04f3b6befae800d41dfbbf030c9023376b36a",
+  "code_hash": "c9963cb955f9a761e5066bf0f3e0cce60c14e510215804ac805547fe962fabfb"
 }

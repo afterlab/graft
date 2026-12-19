@@ -1,4 +1,4 @@
-# FLUX guidance
+# FLUX.1 guidance
 
 Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).
 

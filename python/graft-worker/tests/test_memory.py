@@ -373,7 +373,7 @@ class ModuleDevice(unittest.TestCase):
 
 class HeldCaches(unittest.TestCase):
     """The parsed LoRA files (graft_core.loras.files) stay in the worker between runs: the memory card counts them while they
-    are held, and Unload All Models, Unload Model for their key and Free VRAM release them."""
+    are held, and Unload All Models, Unload model for their key and Free VRAM release them."""
 
     KEY = "loras.files"
 

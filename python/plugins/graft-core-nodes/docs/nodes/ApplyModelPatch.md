@@ -1,4 +1,4 @@
-# Apply Model Patch
+# Apply model patch
 
 Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given.
 

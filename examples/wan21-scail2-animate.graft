@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadScail",
+      "type": "graft.core@1.1/LoadScail2Model",
       "title": "SCAIL-2 model",
       "inputs": {
         "file": {
@@ -34,7 +34,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {

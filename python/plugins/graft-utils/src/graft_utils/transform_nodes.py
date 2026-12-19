@@ -104,7 +104,7 @@ def transform(ctx: g.Context, *, image, mask, angle, scale, translate_x, transla
     return apply_geometry(image, mask, geo)
 
 
-@g.node(id="Translate", version="1.0", title="Translate",
+@g.node(id="Translate", version="1.0", title="Move image",
          category="image/transform",
          keywords=["move", "offset", "shift image", "pan"],
          device="cpu", description="Move the image by (x_offset, y_offset) pixels on a same-size black canvas; "

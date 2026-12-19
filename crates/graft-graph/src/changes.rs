@@ -46,7 +46,11 @@ pub(crate) fn diff(
     for scope in &scopes {
         let (b, a) = (before.scope_nodes(scope), after.scope_nodes(scope));
         for (id, node) in a.into_iter().flat_map(|n| n.iter()) {
-            match b.and_then(|b| b.get(id)) {
+            let was = b.and_then(|b| b.get(id));
+            if was.is_some_and(|old| old.ty != node.ty) {
+                c.types_changed.push((scope.clone(), id.clone()));
+            }
+            match was {
                 None => c.nodes_added.push((scope.clone(), id.clone())),
                 Some(old) if old.inputs != node.inputs => {
                     let ports: std::collections::BTreeSet<&PortName> =
@@ -106,17 +110,20 @@ pub(crate) fn diff(
     if !(c.nodes_added.is_empty()
         && c.nodes_removed.is_empty()
         && c.inputs_changed.is_empty()
+        && c.types_changed.is_empty()
         && c.subgraphs_changed.is_empty())
     {
         let (sb, sa) = (
             signatures(before, specs, models),
             signatures(after, specs, models),
         );
-        c.types_changed = sa
+        let inferred = sa
             .iter()
             .filter(|(k, v)| sb.get(*k).is_some_and(|old| old != *v))
-            .map(|(k, _)| k.clone())
-            .collect();
+            .map(|(k, _)| k.clone());
+        c.types_changed.extend(inferred);
+        c.types_changed.sort();
+        c.types_changed.dedup();
     }
     c
 }

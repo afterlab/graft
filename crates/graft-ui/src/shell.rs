@@ -673,18 +673,9 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
                     match this.panels.selected_loader_kind(cx) {
-                        Some(kind) => {
+                        Some((kind, archs)) => {
                             let at = window.mouse_position();
-                            this.show_model_picker(
-                                kind,
-                                Vec::new(),
-                                false,
-                                None,
-                                at,
-                                None,
-                                window,
-                                cx,
-                            );
+                            this.show_model_picker(&kind, archs, false, None, at, None, window, cx);
                         }
                         None => this.bridge.update(cx, |b, cx| {
                             b.note(

@@ -15,7 +15,7 @@ from diffusers (Apache-2.0); the official repository ships no model code.
 
 ## Nodes
 
-- **Load Qwen-Image 2.1 model** (`LoadQwenImage21`): the transformer; `variant` auto (Turbo when the file name says so) / base / turbo
+- **Load Qwen-Image 2.1 model** (`LoadQwenImage21Model`): the transformer; `variant` auto (Turbo when the file name says so) / base / turbo
   / 8step / 5step sets the schedule (8step and 5step: the base model with the matching Pruna v0.1 step LoRA); `kv_cache` (on by
   default) keeps the text and condition-image keys and values of the first step: 0.5 MB per token, 2.1 GB for a picture of 1024x1024.
   Where that does not fit the card beside the streamed model, the run goes on without it and the log says so.

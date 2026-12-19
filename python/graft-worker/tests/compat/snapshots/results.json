@@ -107,6 +107,7 @@
           "step": {"type": "number | null"},
           "choices": {"type": "list<string>"},
           "choice_aliases": {"type": "map<string>"},
+          "arch_choices": {"type": "string | null"},
           "regex": {"type": "string | null"},
           "multiline": {"type": "boolean"},
           "extensions": {"type": "list<string>"}
@@ -281,6 +282,7 @@
             "id": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
           },
+          "replace_node": {"scope": {"type": "string", "required": true}, "id": {"type": "string", "required": true}, "type": {"type": "string", "required": true}},
           "add_variadic_port": {
             "scope": {"type": "string", "required": true},
             "id": {"type": "string", "required": true},
@@ -1418,6 +1420,7 @@
           "step": {"type": "number | null"},
           "choices": {"type": "list<string>"},
           "choice_aliases": {"type": "map<string>"},
+          "arch_choices": {"type": "string | null"},
           "regex": {"type": "string | null"},
           "multiline": {"type": "boolean"},
           "extensions": {"type": "list<string>"}
@@ -1640,6 +1643,7 @@
             "id": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
           },
+          "replace_node": {"scope": {"type": "string", "required": true}, "id": {"type": "string", "required": true}, "type": {"type": "string", "required": true}},
           "add_variadic_port": {
             "scope": {"type": "string", "required": true},
             "id": {"type": "string", "required": true},

@@ -33,6 +33,11 @@ pub trait SpecSource: Send + Sync {
         let _ = (plugin, name);
         None
     }
+    /// The newest version of every installed node with an input for a file of this kind.
+    fn loaders(&self, kind: &ModelKind) -> Vec<(PluginName, Arc<NodeSpec>)> {
+        let _ = kind;
+        Vec::new()
+    }
     /// The graph document of a subgraph-implemented node type (`subgraph_nodes` in a manifest, e.g.
     /// `FaceDetailer`), same major and the highest installed minor at or above the requested one.
     /// Its root `interface` is the node's ports; the compiler inlines its nodes.
@@ -120,6 +125,12 @@ pub trait ModelTypes: Send + Sync {
     fn status(&self, model: &ModelRef) -> ModelStatus {
         let _ = model;
         ModelStatus::Present
+    }
+    /// Whether the installed file is of an architecture or a detected sub-type (`flux1`, `wan21.animate`, `qwen3_4b`);
+    /// `None` when it is not installed or its architecture is not known.
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        let _ = (model, arch);
+        None
     }
     /// The plugin model a (missing) reference can be downloaded as: by content hash, by install name,
     /// or by a `plugin` source the reference carries.

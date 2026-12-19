@@ -29,14 +29,17 @@ KLEIN = ("klein4b", "klein9b")
     version="1.0",
     title="Load FLUX.2 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "flux2", "flux.2 klein", "klein 4b", "klein 9b", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "flux2", "flux.2 klein", "klein 4b", "klein 9b", "diffusion model loader", "load diffusion model", "load unet",
+        "unet",
+    ],
 description="Load a FLUX.2 transformer (klein 4B / 9B, distilled or base, or dev) from a single file: bf16 / fp8 safetensors or GGUF, "
                 "kept in the file's format. The size is read from the file. Distilled klein samples in 4 steps at CFG 1, the base "
                 "files in about 50 steps at CFG 4 with a negative prompt; dev takes the Mistral text encoder (Load FLUX.2 text "
                 "encoder), a guidance value (FLUX.2 guidance) and about 50 steps.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "flux2")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -131,7 +134,7 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
            description="auto follows the worker's memory mode; stream runs it block by block from RAM; cpu is very slow."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<flux2>")],
+    outputs=[Out("clip", "Clip<flux2>", label="Text encoder")],
     device="cpu",
     cache="memory",
 )

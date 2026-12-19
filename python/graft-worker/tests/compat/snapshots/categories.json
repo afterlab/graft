@@ -70,10 +70,10 @@
   "models": "Models",
   "models/merge": "Merge",
   "music": "Music",
-  "music/ace_flash": "ACE Music Flash",
-  "music/ace_step": "ACE-Step",
-  "music/minimax_music3": "MiniMax Music 3",
-  "music/stable_audio3": "Stable Audio 3",
+  "music/ace-flash": "ACE Music Flash",
+  "music/ace-step": "ACE-Step",
+  "music/minimax-music3": "MiniMax Music 3",
+  "music/stable-audio3": "Stable Audio 3",
   "music/tools": "Tools",
   "music/yue2": "YuE2",
   "preview": "Preview and Compare",
@@ -96,7 +96,6 @@
   "text/combine": "Combine",
   "text/io": "Load and Save",
   "text/llm": "Language Model",
-  "text/load": "Load",
   "text/select": "Select and Random",
   "text/transform": "Transform",
   "utils": "Utilities",
@@ -113,5 +112,5 @@
   "video/parallax": "Parallax",
   "video/reframe": "Reframe",
   "video/subtitles": "Subtitles",
-  "video/text": "Titles and subtitles"
+  "video/text": "Titles"
 }

@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "High-noise expert (Wan 2.2 T2V A14B)",
       "inputs": {
         "file": {
@@ -36,7 +36,7 @@
       }
     },
     "n_model2": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "Low-noise expert (Wan 2.2 T2V A14B)",
       "inputs": {
         "file": {
@@ -52,7 +52,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {

@@ -124,24 +124,24 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "load", "node": "LoadHunyuan3DPaint", "inputs": {"folder": _file(files["paint"], "mesh_model", "hunyuan3d_paint"),
                                                                         "dino": _file(files["dino"], "image_encoder", "dinov2"), "dtype": "auto"}}]
 
-    def full(seed: int, guidance: float = 3.0) -> list[dict]:
+    def full(seed: int, cfg: float = 3.0) -> list[dict]:
         image, mask = _image()
         return [*loads(),
                 {"id": "cond", "node": "Hunyuan3DEncodeImage", "inputs": {"encoder": {"$from": "shape.encoder"}, "image": image, "mask": mask}},
                 {"id": "latent", "node": "Hunyuan3DShapeLatent", "inputs": {"model": {"$from": "shape.model"}, "conditioning": {"$from": "cond.conditioning"},
-                                                                         "seed": 11, "steps": 3, "guidance": 5.0}},
+                                                                         "seed": 11, "steps": 3, "cfg": 5.0}},
                 {"id": "mesh", "node": "Hunyuan3DDecodeShape", "inputs": {"vae": {"$from": "shape.vae"}, "latent": {"$from": "latent.latent"},
                                                                           "resolution": 16, "chunk": 2048}},
                 {"id": "views", "node": "Hunyuan3DPaintViews", "inputs": {"mesh": {"$from": "mesh.mesh"}, "resolution": SIZE}},
                 {"id": "paint", "node": "Hunyuan3DPaint", "inputs": {"paint": {"$from": "load.paint"}, "vae": {"$from": "load.vae"},
                                                                      "encoder": {"$from": "load.encoder"}, "views": {"$from": "views.views"},
-                                                                     "image": image, "mask": mask, "seed": seed, "steps": 2, "guidance": guidance}},
+                                                                     "image": image, "mask": mask, "seed": seed, "steps": 2, "cfg": cfg}},
                 {"id": "bake", "node": "Hunyuan3DBakeTexture", "inputs": {"mesh": {"$from": "mesh.mesh"}, "views": {"$from": "views.views"},
                                                                           "albedo": {"$from": "paint.albedo"},
                                                                           "metallic_roughness": {"$from": "paint.metallic_roughness"},
                                                                           "texture_size": 256}}]
 
-    return {"loaders": loads(), "full": full(21), "full_seed2": full(22), "drop": full(21, guidance=1.0)}
+    return {"loaders": loads(), "full": full(21), "full_seed2": full(22), "drop": full(21, cfg=1.0)}
 
 
 def dry(header: dict):

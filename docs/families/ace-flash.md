@@ -26,7 +26,7 @@ The release folders, as published:
 
 ## Nodes
 
-- **ACE Flash Generate**: the language model writes a plan (BPM, key, time signature, length, language; what you set
+- **ACE Flash generate**: the language model writes a plan (BPM, key, time signature, length, language; what you set
   is kept), an optional ABC score (or uses the one you give), then 25 music tokens per second. The DiT renders 30.72 s
   windows while the tokens arrive: the first covers frames 0 to 256, each next one starts 256 frames back and adds 512,
   with 16 frames of the overlap re-rendered and blended (redo 12, 16 or 32). Each window's finished audio goes to the
@@ -35,7 +35,7 @@ The release folders, as published:
   euler and ab3 take one or three per step), music sampling temperature 1.0, top-k 100, top-p 0.95, repetition
   penalty 1.2 over the last 50 tokens; score temperature 0.7. Outputs the audio, the score, the plan, the song (to
   render again) and the 128-channel, 25 fps latent.
-- **ACE Flash Render**: renders a song's tokens again with another seed, sampler or step count.
+- **ACE Flash render**: renders a song's tokens again with another seed, sampler or step count.
 - **ACE Flash Check Score**: parses an ABC score (key header, complete bars, balanced chord quotes) and reports what is
   wrong.
 

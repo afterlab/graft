@@ -1,4 +1,4 @@
-"""Qwen-Image 2.1 nodes: LoadQwenImage21 (the transformer), TextEncodeQwenImage21 (text to image) and
+"""Qwen-Image 2.1 nodes: LoadQwenImage21Model (the transformer), TextEncodeQwenImage21 (text to image) and
 TextEncodeQwenImage21Edit (a prompt with condition images: edit, multi-reference). The text encoder is LoadTextEncoder
 (family qwen_image21, a Qwen3-VL-8B file), the VAE is LoadVAE (the Qwen-Image 2.1 RGBA VAE); sampling, latents, LoRA and
 VAE encode / decode are the shared nodes."""
@@ -32,11 +32,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadQwenImage21",
-    version="1.0",
+    id="LoadQwenImage21Model",
+    was=["LoadQwenImage21"],
+    version="1.1",
     title="Load Qwen-Image 2.1 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "qwen image 2.1", "qwen-image-2.1", "turbo", "diffusion model loader", "load unet"],
+    keywords=[
+        "UNETLoader", "qwen image 2.1", "qwen-image-2.1", "turbo", "diffusion model loader", "load unet", "load diffusion model",
+        "unet",
+    ],
     description="Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the "
                 "other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the "
                 "release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder "

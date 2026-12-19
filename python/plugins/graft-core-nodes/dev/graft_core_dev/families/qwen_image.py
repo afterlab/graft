@@ -138,7 +138,7 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model") -> list[dict]:
-        return [{"id": "load", "node": "LoadQwenImage", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": "auto",
+        return [{"id": "load", "node": "LoadQwenImageModel", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": "auto",
                                                                    "weight_dtype": "auto", "memory_mode": "auto", "budget_gb": 0.0}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
                                                                    "weight_dtype": "auto", "device": "cpu", "vision": "off"}},
@@ -171,7 +171,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         neg = ({"id": "eneg", "node": "TextEncodeQwenImageEdit", "inputs": {"clip": {"$from": "tev.clip"}, "text": "", **pics,
                                                                              "vae": {"$from": "vae.vae"}}} if negative_pictures else
                {"id": "eneg", "node": "TextEncodeQwenImage", "inputs": {"clip": {"$from": "tev.clip"}, "text": ""}})
-        return [picture, {"id": "eload", "node": "LoadQwenImage", "inputs": {"file": _file(files["model"], "diffusion_model"), "variant": variant,
+        return [picture, {"id": "eload", "node": "LoadQwenImageModel", "inputs": {"file": _file(files["model"], "diffusion_model"), "variant": variant,
                                                                     "weight_dtype": "auto", "memory_mode": "auto", "budget_gb": 0.0}},
                 {"id": "tev", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text_vl"], "text_encoder", "-"), "family": NAME,
                                                                     "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
@@ -184,7 +184,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                 "denoise": 1.0}},
                 decode("edecode", "esample.latent")]
 
-    layered = [picture, {"id": "lload", "node": "LoadQwenImage", "inputs": {"file": _file(files["layered"], "diffusion_model", f"{NAME}.layered"),
+    layered = [picture, {"id": "lload", "node": "LoadQwenImageModel", "inputs": {"file": _file(files["layered"], "diffusion_model", f"{NAME}.layered"),
                                                                     "variant": "auto", "weight_dtype": "auto", "memory_mode": "auto",
                                                                     "budget_gb": 0.0}},
                {"id": "lvae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae_rgba"], "vae", f"{NAME}.layered"), "family": "auto",

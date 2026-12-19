@@ -140,7 +140,7 @@ LYRICS = "[Verse]\nla la la\n\n[Chorus]\nla la"
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def loaders(dit: str):
         return [
-            {"id": "dit", "node": "LoadAceStep", "inputs": {"model": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
+            {"id": "dit", "node": "LoadAceStepModel", "inputs": {"file": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
             {"id": "te", "node": "LoadAceStepTextEncoder", "inputs": {"encoder": {**_file(files["text_encoder"], "text_encoder"),
                                                                                  "folder": True}, "dtype": "fp32"}},
             {"id": "vae", "node": "LoadAceStepVAE", "inputs": {"vae": _file(files["vae"], "vae"), "dtype": "fp32"}},

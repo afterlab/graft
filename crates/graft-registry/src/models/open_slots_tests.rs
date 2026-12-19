@@ -7,7 +7,8 @@ use crate::models::{
     Detected, Header, PluginModelRule, RootLayout, TensorMeta, detect::detect_with,
     hint::folder_hint,
 };
-use graft_types::PluginName;
+use graft_graph::loaders::{loader_of, other_loader};
+use graft_types::{ModelKind, PluginName, PortSpec, Type};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -1455,19 +1456,19 @@ fn a_wan_loader_takes_only_its_own_files() {
             .collect();
         (names[1].clone(), names[0].clone())
     };
-    let (model, lora) = pick(&models, "LoadWan", Some("wan2.2_low_noise"));
+    let (model, lora) = pick(&models, "LoadWanModel", Some("wan2.2_low_noise"));
     assert!(
         expert_of(&model) == Some(Expert::Low) && model.contains("2.2"),
         "{model}"
     );
     assert_eq!(expert_of(&lora), Some(Expert::Low), "{lora}");
-    let (model, lora) = pick(&models, "LoadWan", Some("auto"));
+    let (model, lora) = pick(&models, "LoadWanModel", Some("auto"));
     assert!(!says_a14b(&model) && !says_a14b(&lora), "{model} {lora}");
     for (node, word) in [
-        ("LoadWanHuMo", "humo"),
-        ("LoadScail", "scail"),
-        ("LoadWanVace", "vace"),
-        ("LoadWanS2V", "s2v"),
+        ("LoadWanHuMoModel", "humo"),
+        ("LoadScail2Model", "scail"),
+        ("LoadWanVaceModel", "vace"),
+        ("LoadWanS2VModel", "s2v"),
     ] {
         let (model, _) = pick(&models, node, None);
         assert!(model.to_lowercase().contains(word), "{node} took {model}");
@@ -1478,7 +1479,7 @@ fn a_wan_loader_takes_only_its_own_files() {
         .cloned()
         .collect();
     assert_eq!(
-        pick(&without_low, "LoadWan", Some("wan2.2_low_noise")).0,
+        pick(&without_low, "LoadWanModel", Some("wan2.2_low_noise")).0,
         "*"
     );
 }
@@ -1512,4 +1513,134 @@ fn a_video_lora_is_not_a_flux_lora() {
         assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some(arch), "{key}");
         assert!(d.unsupported.is_none(), "{key}");
     }
+}
+
+/// The built-in packs.
+fn nodes() -> crate::NodeRegistry {
+    crate::NodeRegistry::load(Vec::new(), &[repo().join("python/plugins")]).expect("the packs")
+}
+
+/// Every network Graft reads has a loader that says so, and it is the one a newcomer would name.
+#[test]
+fn every_network_has_the_loader_of_its_family() {
+    let specs = nodes();
+    let mut found = BTreeMap::new();
+    for e in everything(&plugin_rules()) {
+        if !["diffusion_model", "mesh_model"].contains(&e.detected.kind.as_str()) {
+            continue;
+        }
+        let arch = e.exact_arch().expect("a network's architecture");
+        let loader = loader_of(&specs, &e.detected.kind, &|a| e.fits(a));
+        found.insert(arch, loader.map_or("-".into(), |(_, s, _)| s.id.clone()));
+    }
+    for (arch, loader) in [
+        ("flux1.dev", "LoadFluxModel"),
+        ("flux1.kontext", "LoadFluxModel"),
+        ("flux2.dev", "LoadFlux2Model"),
+        ("flux3.klein", "LoadFlux3Model"),
+        ("anima", "LoadAnimaModel"),
+        ("krea2", "LoadKrea2Model"),
+        ("moss", "LoadMossModel"),
+        ("qwen_image", "LoadQwenImageModel"),
+        ("qwen_image.layered", "LoadQwenImageModel"),
+        ("qwen_image21", "LoadQwenImage21Model"),
+        ("zimage", "LoadZImageModel"),
+        ("h3", "LoadMiniMaxH3Model"),
+        ("h3_image", "LoadMiniMaxH3ImageModel"),
+        ("ltx2", "LoadLTXModel"),
+        ("hunyuan_video15", "LoadHunyuanVideo15Model"),
+        ("wan21.t2v1_3b", "LoadWanModel"),
+        ("wan21.i2v14b", "LoadWanModel"),
+        ("wan21.a14b_i2v", "LoadWanModel"),
+        ("wan22.ti2v5b", "LoadWanModel"),
+        ("wan21.vace14b", "LoadWanVaceModel"),
+        ("wan21.vace_a14b", "LoadWanVaceModel"),
+        ("wan21.fun_control_a14b", "LoadWanFunModel"),
+        ("wan22.fun_camera5b", "LoadWanFunModel"),
+        ("wan21.humo17b", "LoadWanHuMoModel"),
+        ("wan21.s2v", "LoadWanS2VModel"),
+        ("wan21.animate", "LoadWanAnimateModel"),
+        ("wan21.animate2", "LoadWanAnimate2Model"),
+        ("wan21.scail2", "LoadScail2Model"),
+        ("wan21.infinitetalk", "LoadWanInfiniteTalkModel"),
+    ] {
+        assert_eq!(found.get(arch).map(String::as_str), Some(loader), "{arch}");
+    }
+    let none: Vec<&String> = found
+        .iter()
+        .filter(|(_, l)| *l == "-")
+        .map(|(a, _)| a)
+        .collect();
+    assert_eq!(none, Vec::<&String>::new(), "no loader");
+}
+
+/// Each network in each loader of a network: it loads, or one sentence names the node that loads it.
+#[test]
+fn a_file_of_another_family_is_told_its_loader() {
+    let specs = nodes();
+    let mut told = 0;
+    let files = everything(&plugin_rules());
+    for e in files
+        .iter()
+        .filter(|e| e.detected.kind.as_str() == "diffusion_model")
+    {
+        for (_, spec) in specs.latest_nodes() {
+            let takes = |p: &&PortSpec| matches!(p.ty.concrete(), Some(Type::ModelFile(k)) if *k == e.detected.kind);
+            let Some(port) = spec.inputs.iter().find(takes) else {
+                continue;
+            };
+            let archs = port
+                .widget
+                .as_ref()
+                .map(|w| w.model_archs(|_| None))
+                .unwrap_or_default();
+            let gives_model = spec
+                .outputs
+                .iter()
+                .any(|o| o.ty.to_string().starts_with("Model<"));
+            let fits = archs.iter().any(|a| e.fits(a) == Some(true));
+            let other = other_loader(&specs, spec, port, "file", &|a| e.fits(a));
+            assert_eq!(
+                other.is_some(),
+                gives_model && !archs.is_empty() && !fits,
+                "{} in {}",
+                e.name,
+                spec.id
+            );
+            if let Some(o) = other {
+                assert_ne!(o.title, spec.title);
+                assert_eq!(
+                    o.message,
+                    format!("file is not for {}: {} loads it", spec.title, o.title)
+                );
+                told += 1;
+            }
+        }
+    }
+    assert!(told > 1000, "{told}");
+}
+
+/// Every node that loads one network says in its manifest which files it takes.
+#[test]
+fn every_network_loader_names_its_files() {
+    let specs = nodes();
+    let silent: Vec<String> = ["diffusion_model", "mesh_model"]
+        .into_iter()
+        .flat_map(|k| graft_graph::SpecSource::loaders(&specs, &ModelKind::new(k)))
+        .filter(|(_, s)| {
+            s.outputs
+                .iter()
+                .any(|o| o.ty.to_string().starts_with("Model<"))
+        })
+        .filter(|(_, s)| {
+            let named = |p: &PortSpec| {
+                p.widget
+                    .as_ref()
+                    .is_some_and(|w| !w.model_archs(|_| None).is_empty())
+            };
+            !s.inputs.iter().any(named)
+        })
+        .map(|(_, s)| s.id.clone())
+        .collect();
+    assert_eq!(silent, Vec::<String>::new());
 }

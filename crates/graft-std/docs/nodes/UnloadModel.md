@@ -1,4 +1,4 @@
-# Unload Model
+# Unload model
 
 Unloads exactly the models wired in (VRAM and RAM) once every other node that uses them has finished, then passes the trigger on. Models kept loaded are unloaded too: this is an explicit request.
 

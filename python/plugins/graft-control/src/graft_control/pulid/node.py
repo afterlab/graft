@@ -40,7 +40,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
 @g.node(
     id="ApplyPuLID",
     version="1.0",
-    title="Apply PuLID",
+    title="Apply PuLID (SDXL, FLUX.1)",
     category="conditioning/identity",
     keywords=["PuLID", "ApplyPulid", "ApplyPulidFlux", "face id", "identity", "pulid flux"],
     description="Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) "

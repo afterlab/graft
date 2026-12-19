@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadQwenImage",
+      "type": "graft.core@1.1/LoadQwenImageModel",
       "title": "Qwen-Image model",
       "inputs": {
         "file": {
@@ -39,7 +39,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen2.5-VL-7B)",
       "inputs": {
         "file": {
@@ -128,13 +128,13 @@
       }
     },
     "n_shift": {
-      "type": "graft.core@1.0/SetFlowShift",
+      "type": "graft.core@1.2/SetFlowShift",
       "title": "Lightning shift (mu = ln 3)",
       "inputs": {
         "model": {
           "from": "n_lora:model"
         },
-        "mode": {
+        "shift_mode": {
           "value": "fixed"
         },
         "base_shift": {

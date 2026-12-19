@@ -118,7 +118,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
             {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "static, blurry"}},
             {"id": "img", "node": "LoadImage", "inputs": {"file": {"path": image}}},
             {"id": "clipv", "node": "VideoFromFrames", "inputs": {"images": fr("img", "image"), "fps": 30.0}}]
-    load = {"id": "load", "node": "LoadWanAnimate", "inputs": {"file": _file(files["model"], "diffusion_model", "wan21.animate"),
+    load = {"id": "load", "node": "LoadWanAnimateModel", "inputs": {"file": _file(files["model"], "diffusion_model", "wan21.animate"),
                                                                "weight_dtype": "auto", "memory_mode": "auto"}}
 
     def segment(step: str, model: str = "load.model", previous: str | None = None, replace: bool = False, index: int = 0,
@@ -145,7 +145,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "lora", "node": "LoadLoRA", "inputs": {"model": fr("load", "model"), "lora": _file(files["lora"], "lora"),
                                                              "strength_model": strength, "strength_clip": 0.0}}
 
-    anim2 = [{"id": "load2", "node": "LoadWanAnimate2", "inputs": {"file": _file(files["model2"], "diffusion_model", "wan21.animate2"),
+    anim2 = [{"id": "load2", "node": "LoadWanAnimate2Model", "inputs": {"file": _file(files["model2"], "diffusion_model", "wan21.animate2"),
                                                                    "weight_dtype": "auto", "memory_mode": "auto", "kv_cache_device": "cpu"}},
              {"id": "refp", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "人物动作的参考视频"}},
              {"id": "a2", "node": "WanAnimate2ToVideo", "inputs": {"positive": fr("cond", "conditioning"), "negative": fr("neg", "conditioning"),

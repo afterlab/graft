@@ -36,13 +36,16 @@ LLM = "Opaque<graft.core.llm>"
     version="1.0",
     title="Load FLUX 3 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "flux3", "flux 3", "flux 3 image klein", "klein", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "flux3", "flux 3", "flux 3 image klein", "klein", "diffusion model loader", "load diffusion model", "load unet",
+        "unet",
+    ],
     description="Load a FLUX 3 Image Klein transformer from a single file (bf16 safetensors or GGUF, kept in the file's format). "
                 "The distilled file (a flow map) samples in 16 Euler steps at CFG 1; the base file in 50 steps at CFG 3.5 with a "
                 "negative prompt. Use the simple scheduler: on a full schedule it is exactly the release's.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "flux3")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -168,7 +171,7 @@ def text_encode_flux3(ctx: g.Context, *, clip: g.ModelHandle, text: str, layout:
 @g.node(
     id="Flux3VAE",
     version="1.0",
-    title="FLUX 3 VAE",
+    title="FLUX.2 VAE for FLUX 3",
     category="loaders/vae",
     keywords=["flux2 vae", "flux 3 vae", "vae for flux 3"],
     description="Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 "
@@ -217,7 +220,7 @@ def empty_flux3_latent(ctx: g.Context, *, width: int, height: int, batch: int) -
                 "reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the "
                 "16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. "
                 "several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then "
-                "VAE encode (FLUX 3 VAE) and Reference latent.",
+                "VAE encode (FLUX.2 VAE for FLUX 3) and Reference latent.",
     inputs=[
         In("image", "Image"),
         In("references", "String", default="one", choices=["one", "several"]),

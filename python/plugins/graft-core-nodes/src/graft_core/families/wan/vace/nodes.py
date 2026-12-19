@@ -54,19 +54,22 @@ def sampling_block(role: str | None) -> dict:
 
 
 @g.node(
-    id="LoadWanVace",
-    version="1.0",
+    id="LoadWanVaceModel",
+    was=["LoadWanVace"],
+    version="1.1",
     title="Load Wan VACE model",
     category="loaders/diffusion-model",
-    keywords=["vace", "wan vace", "wan2.1 vace", "wan2.2 vace fun", "vace fun", "reference to video", "control video", "UNETLoader",
-              "WanVaceToVideo"],
+    keywords=[
+        "vace", "wan vace", "wan2.1 vace", "wan2.2 vace fun", "vace fun", "reference to video", "control video", "UNETLoader",
+        "WanVaceToVideo", "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to "
                 "the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same "
                 "file. Quantised files and GGUF stay as stored. Condition it "
                 "with Wan VACE (reference pictures, a control video).",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.vace1_3b", "wan21.vace14b", "wan21.vace_a14b"))),
         In("expert", "String", default="auto", choices=C.CHOICES,
            description="auto: a Wan 2.2 A14B expert when the file name says high_noise / low_noise (or Wan 2.2), else Wan 2.1."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,

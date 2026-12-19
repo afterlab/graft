@@ -1,4 +1,4 @@
-# ACE Flash Render
+# ACE Flash render
 
 Render a song's music tokens again with the DiT and the decoder (another seed, sampler or number of steps), without the language model.
 

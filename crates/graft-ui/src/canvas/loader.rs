@@ -3,11 +3,12 @@
 //! session (so one undo step), then the node is selected.
 
 use gpui_kit::*;
-use graft_graph::{Item, SelectOp};
-use graft_types::NodeId;
+use graft_graph::{Item, SelectOp, resolve_spec};
+use graft_types::{NodeId, WidgetHint};
 
 use super::view::CanvasView;
-use crate::models::{LoaderRequest, kind_of_loader};
+use crate::editor::DocModels;
+use crate::models::{LoaderRequest, input_of_loader};
 
 impl CanvasView {
     /// Adds the loader for `request` at a window position (the pointer or the canvas centre when
@@ -23,15 +24,19 @@ impl CanvasView {
         Ok(id)
     }
 
-    /// The selected loader node (id and model kind), when exactly one loader is selected.
-    pub fn selected_loader(&self) -> Option<(NodeId, &'static str)> {
+    /// The selected loader node with the kind and the architectures of the files it takes, when exactly one loader is selected.
+    pub fn selected_loader(&self) -> Option<(NodeId, String, Vec<String>)> {
         let scope = self.editor.scope();
         let doc = self.editor.doc();
         let selection = self.editor.selection();
         let mut found = selection.items.iter().filter_map(|item| match item {
             Item::Node(s, id) if s == scope => {
-                let kind = kind_of_loader(&doc.node(scope, id)?.ty.to_string())?;
-                Some((id.clone(), kind))
+                let node = doc.node(scope, id)?;
+                let spec = resolve_spec(&**self.editor.catalog(), &DocModels, &node.ty)?;
+                let port = input_of_loader(&spec)?;
+                let Some(WidgetHint::Model { kind, .. }) = &port.widget else { return None };
+                let archs = graft_graph::model_archs(&spec, node, port).iter().map(ToString::to_string).collect();
+                Some((id.clone(), kind.to_string(), archs))
             }
             _ => None,
         });

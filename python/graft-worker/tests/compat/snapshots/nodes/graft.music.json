@@ -144,7 +144,7 @@
     }
   },
   "AceStepPlan@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "lm": {"type": "Model<ace_step_lm>"},
       "caption": {"type": "String", "default": ""},
@@ -165,7 +165,7 @@
       "cfg": {"type": "Float", "default": 2.0, "min": 1.0, "max": 10.0},
       "top_k": {"type": "Int", "default": 0, "min": 0.0, "max": 1000.0},
       "top_p": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
-      "negative": {"type": "String", "default": "NO USER INPUT"}
+      "negative_prompt": {"type": "String", "default": "NO USER INPUT", "aliases": ["negative"]}
     },
     "outputs": {
       "caption": {"type": "String"},
@@ -221,28 +221,11 @@
       "warnings": {"type": "String"}
     }
   },
-  "LoadAceFlash@1": {
-    "version": "1.0",
-    "inputs": {
-      "model": {"type": "ModelDir<diffusion_model>"},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
-      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
-    },
-    "outputs": {
-      "model": {"type": "Model<A>"}
-    },
-    "type_params": {
-      "A": {
-        "bound": "ace_flash",
-        "bind": {"from_model_file": "model"}
-      }
-    }
-  },
   "LoadAceFlashDecoder@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "decoder": {"type": "ModelFile<vae>"},
-      "dtype": {"type": "String", "default": "fp16", "choices": ["fp16", "fp32", "bf16"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "fp32", "bf16"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -256,23 +239,23 @@
     }
   },
   "LoadAceFlashLM@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "lm": {"type": "ModelDir<llm>"},
       "loop_depth": {"type": "String", "default": "2", "choices": ["1", "2", "3"]},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
       "lm": {"type": "Model<ace_flash_lm>"}
     }
   },
-  "LoadAceStep@1": {
-    "version": "1.0",
+  "LoadAceFlashModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadAceFlash"],
     "inputs": {
-      "model": {"type": "ModelFile<diffusion_model>"},
-      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base", "sft"]},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "folder": {"type": "ModelDir<diffusion_model>", "aliases": ["model"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -280,26 +263,45 @@
     },
     "type_params": {
       "A": {
-        "bind": {"from_model_file": "model"}
+        "bound": "ace_flash",
+        "bind": {"from_model_file": "folder"}
       }
     }
   },
   "LoadAceStepLM@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "lm": {"type": "ModelDir<llm>"},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
       "lm": {"type": "Model<ace_step_lm>"}
     }
   },
+  "LoadAceStepModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadAceStep"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>", "aliases": ["model"]},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base", "sft"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
   "LoadAceStepTextEncoder@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "encoder": {"type": "ModelDir<text_encoder>"},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -307,10 +309,10 @@
     }
   },
   "LoadAceStepVAE@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "vae": {"type": "ModelFile<vae>"},
-      "dtype": {"type": "String", "default": "fp32", "choices": ["fp32", "bf16", "fp16"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp32", "bf16", "fp16"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -332,12 +334,13 @@
       "vae": {"type": "Vae<minimax_music3>", "caps_from": "vae"}
     }
   },
-  "LoadStableAudio3@1": {
-    "version": "1.0",
+  "LoadStableAudio3Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadStableAudio3"],
     "inputs": {
-      "model": {"type": "ModelFile<diffusion_model>"},
+      "file": {"type": "ModelFile<diffusion_model>", "aliases": ["model"]},
       "variant": {"type": "String", "default": "auto", "choices": ["auto", "distilled", "base"]},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -345,7 +348,7 @@
     },
     "type_params": {
       "A": {
-        "bind": {"from_model_file": "model"}
+        "bind": {"from_model_file": "file"}
       }
     }
   },
@@ -361,10 +364,10 @@
     }
   },
   "LoadStableAudio3VAE@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "vae": {"type": "ModelFile<vae>"},
-      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {

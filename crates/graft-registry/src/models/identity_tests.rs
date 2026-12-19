@@ -264,3 +264,24 @@ fn a_later_rule_keeps_what_the_download_was_declared_as() {
     // A declaration that only says less than the rule does changes nothing.
     assert_eq!(arch(&[later], "core"), "core.net");
 }
+
+/// A loader is not the wrong one for a file that its plugin's rule claims beside Graft's.
+#[test]
+fn a_file_fits_the_loader_of_everything_it_is() {
+    let home = Home::new("fits");
+    home.file(
+        "vae/acme.safetensors",
+        &[("decoder.conv_in.weight", &[512, 16, 3, 3])],
+    );
+    let models = home.models(&[rule(
+        "acme.vae",
+        "vae",
+        "acme_vae",
+        &["decoder.conv_in.weight"],
+    )]);
+    let m = json!({"name": "vae/acme.safetensors", "kind": "vae"});
+    let m: ModelRef = serde_json::from_value(m).expect("a reference");
+    for (arch, fits) in [("flux1", true), ("acme_vae", true), ("sdxl", false)] {
+        assert_eq!(models.fits(&m, &ArchId::new(arch)), Some(fits), "{arch}");
+    }
+}

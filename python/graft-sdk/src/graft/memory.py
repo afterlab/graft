@@ -9,7 +9,7 @@ Every loader declares the residency the same way:
 
 - `auto`: the model manager places and evicts the model as it sees fit (the default).
 - `keep_loaded`: stays loaded across runs. It is never dropped from the worker, Free VRAM skips it, it leaves the
-  accelerator only when a call cannot fit otherwise, and its worker skips the idle shutdown. Unload Model and
+  accelerator only when a call cannot fit otherwise, and its worker skips the idle shutdown. Unload model and
   Unload All Models still drop it.
 - `unload_after_use`: the engine unloads it once the last node of the run that uses it has finished.
 
@@ -91,7 +91,7 @@ def hold_cache(key: str, label: str, size: Callable[[], int], release: Callable[
 
     `size()` is the bytes held now; `release()` drops all of it (the next call rebuilds what it needs). The worker lists
     the cache with its models while it holds anything, so the memory card counts it, and releases it on Unload All Models,
-    Unload Model for its key and Free VRAM. Registering a key again replaces it."""
+    Unload model for its key and Free VRAM. Registering a key again replaces it."""
     with _HELD_LOCK:
         _HELD[key] = HeldCache(key, label, size, release)
 

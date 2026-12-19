@@ -42,10 +42,10 @@
       }
     },
     "n_dit": {
-      "type": "graft.music@1.0/LoadAceStep",
+      "type": "graft.music@1.1/LoadAceStepModel",
       "title": "ACE-Step 1.5 turbo",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*turbo*",
             "kind": "diffusion_model",
@@ -209,10 +209,10 @@
       }
     },
     "n_base": {
-      "type": "graft.music@1.0/LoadAceStep",
+      "type": "graft.music@1.1/LoadAceStepModel",
       "title": "ACE-Step 1.5 base",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*base*",
             "kind": "diffusion_model",

@@ -1,5 +1,5 @@
 """Stable Audio 3: arch `stable_audio` (256-channel audio latents, 4096x at 44.1 kHz stereo), its header rules, the SAME
-autoencoder in the core VAE registry and the family spec. Sampling runs in this pack's Stable Audio 3 Generate node (the
+autoencoder in the core VAE registry and the family spec. Sampling runs in this pack's Stable Audio 3 generate node (the
 release's ping-pong sampler and log-SNR schedule); the shared Sampler refuses the arch. LoRA files apply through Load LoRA.
 """
 
@@ -20,7 +20,7 @@ LAYOUT = LatentLayout(kind="audio", channels=vae.CHANNELS, audio_rate=vae.SAMPLE
 
 g.arch_spec(ARCH, "Stable Audio 3", latent={"channels": vae.CHANNELS, "downscale": 1, "kind": "audio",
                                            "audio_rate": vae.SAMPLE_RATE / vae.RATIO, "sample_rate": vae.SAMPLE_RATE})
-g.category_label("music/stable_audio3", "Stable Audio 3")
+g.category_label("music/stable-audio3", "Stable Audio 3")
 
 RULES = [
     g.model_rule("diffusion_model", arch=ARCH, prefixes=list(dit.DIT_PREFIXES), description="Stable Audio 3 DiT (small music, small sfx, medium; distilled or base)",
@@ -37,7 +37,7 @@ RULES = [
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    raise g.Unsupported("Stable Audio 3 samples with its own sampler: use the Stable Audio 3 Generate node")
+    raise g.Unsupported("Stable Audio 3 samples with its own sampler: use the Stable Audio 3 generate node")
 
 
 def _shapes(base: Path) -> dict[str, tuple[int, ...]]:

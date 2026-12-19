@@ -131,7 +131,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         inputs = {"file": _file(files[model], "diffusion_model"), "weight_dtype": "auto", "memory_mode": "auto"}
         if patch:
             inputs["patch"] = _file(files[patch], "model_patch", "wan21.infinitetalk")
-        return {"id": "load", "node": "LoadWanInfiniteTalk", "inputs": inputs}
+        return {"id": "load", "node": "LoadWanInfiniteTalkModel", "inputs": inputs}
 
     common = [{"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
                                                                     "weight_dtype": "auto", "device": "cpu"}},

@@ -195,7 +195,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     image = str(Path(__file__).resolve().parents[6] / "examples/input/source.png")
 
     def load(role: str = "model", family: str = "wan21", expert: str = "auto", vae: str = "vae") -> list[dict]:
-        return [{"id": "load", "node": "LoadWan", "inputs": {"file": _file(files[role], "diffusion_model", family), "expert": expert,
+        return [{"id": "load", "node": "LoadWanModel", "inputs": {"file": _file(files[role], "diffusion_model", family), "expert": expert,
                                                              "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": family,
                                                                       "weight_dtype": "auto", "device": "cpu"}},
@@ -248,7 +248,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                    "height": SIZE, "frames": FRAMES, "batch": 1}}]
 
     i2v_sample = [sample(latent="i2v.latent", pos="i2v.positive", neg="i2v.negative"), decode()]
-    low = {"id": "low", "node": "LoadWan", "inputs": {"file": _file(files["low"], "diffusion_model"), "expert": "auto", "weight_dtype": "auto",
+    low = {"id": "low", "node": "LoadWanModel", "inputs": {"file": _file(files["low"], "diffusion_model"), "expert": "auto", "weight_dtype": "auto",
                                                        "memory_mode": "auto"}}
     return {
         "t2v": [*load(), empty(), sample(), decode()],

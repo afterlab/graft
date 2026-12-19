@@ -1,4 +1,4 @@
-# Apply InstantID
+# Apply InstantID (SDXL)
 
 Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoint_image to place the face like another image; lower both weights for more prompt freedom.
 

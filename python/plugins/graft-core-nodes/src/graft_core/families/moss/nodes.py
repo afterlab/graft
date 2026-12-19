@@ -42,7 +42,10 @@ def _nbytes(path, prefix: str, weight_dtype: str) -> int:
     version="1.0",
     title="Load MOSS-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "LoadMoss", "moss", "moss-image", "moss image", "kromoss", "openmoss", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "LoadMoss", "moss", "moss-image", "moss image", "kromoss", "openmoss", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
     description="Load a MOSS-Image diffusion model (Base, SFT or a fine-tune such as Kromoss; bf16, fp8 or int8 / ConvRot "
                 "safetensors), kept in its storage format. Pair it with Load text encoder (family moss, Qwen3.5-9B) and Load VAE "
                 "(family moss, the FLUX.2 VAE). Defaults: Euler, 50 steps, CFG 3, sigma shift 5, the negative side skipping block "

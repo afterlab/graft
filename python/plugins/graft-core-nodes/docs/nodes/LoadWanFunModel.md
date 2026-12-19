@@ -14,4 +14,4 @@ Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadWanFun`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadWanFunModel`, category `loaders/diffusion-model`.

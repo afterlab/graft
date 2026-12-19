@@ -16,7 +16,7 @@ pub(crate) mod picker;
 mod render;
 mod view;
 
-pub use loader::{LoaderRequest, ModelDrag, kind_of_loader};
+pub use loader::{LoaderRequest, ModelDrag, input_of_loader};
 mod declared;
 mod dialog;
 pub(crate) mod downloads;

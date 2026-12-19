@@ -1,4 +1,4 @@
-"""MiniMax H3 (video with sound) nodes: LoadMiniMaxH3 (the transformer), TextEncodeMiniMaxH3 (T2VA prompt),
+"""MiniMax H3 (video with sound) nodes: LoadMiniMaxH3Model (the transformer), TextEncodeMiniMaxH3 (T2VA prompt),
 TextEncodeMiniMaxH3Keyframes (FL2VA: first and/or last keyframe from Frame guide nodes), MiniMaxH3Reference and
 TextEncodeMiniMaxH3References (Ref2VA: an ordered list of pictures, videos and sound) and EmptyMiniMaxH3Latent (the joint
 latent). The text encoder is LoadTextEncoder (family h3), the VAEs LoadVAE (the H3 video VAE and the audio VAE); sampling,
@@ -50,11 +50,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadMiniMaxH3",
-    version="1.0",
+    id="LoadMiniMaxH3Model",
+    was=["LoadMiniMaxH3"],
+    version="1.1",
     title="Load MiniMax H3 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "minimax", "h3", "t2va", "fl2va", "video with sound", "text to video", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "minimax", "h3", "t2va", "fl2va", "video with sound", "text to video", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
     description="Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one "
                 "(its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 "
                 "and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, "
@@ -109,7 +113,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
                 "template, read at layer 50. H3 is guidance-distilled: there is no negative prompt. Describe the sound in the "
                 "prompt too.",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
     outputs=[Out("conditioning", "Conditioning<h3>")],
@@ -203,7 +207,7 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
                 "and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in "
                 "the prompt if you like; describe the motion and the sound.",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("vae", "Vae<h3>", label="Video VAE", requires=["encoder"]),
         In("latent", "Latent<h3>", description="The latent to sample (its size and frame count place the keyframes)."),
         In("guides", GUIDES_TY, label="Frame guides"),
@@ -312,7 +316,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
                 "all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The "
                 "latent sets the canvas and length (references never do).",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("vae", "Vae<h3>", label="Video VAE", requires=["encoder"]),
         In("audio_vae", "Vae<h3>", label="Audio VAE", requires=["encoder"], description="Used when a reference carries sound."),
         In("latent", "Latent<h3>", description="The latent to sample (Empty MiniMax H3 latent): canvas and frame count."),

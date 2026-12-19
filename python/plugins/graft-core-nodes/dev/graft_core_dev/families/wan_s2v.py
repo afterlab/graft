@@ -103,7 +103,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     image = str(Path(__file__).resolve().parents[6] / "examples/input/source.png")
     fr = lambda step, port: {"$from": f"{step}.{port}"}  # noqa: E731
 
-    base = [{"id": "load", "node": "LoadWanS2V", "inputs": {"file": _file(files["model"], "diffusion_model", "wan21.s2v"), "weight_dtype": "auto",
+    base = [{"id": "load", "node": "LoadWanS2VModel", "inputs": {"file": _file(files["model"], "diffusion_model", "wan21.s2v"), "weight_dtype": "auto",
                                                            "memory_mode": "auto"}},
             {"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
                                                                   "weight_dtype": "auto", "device": "cpu"}},

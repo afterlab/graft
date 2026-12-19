@@ -311,7 +311,7 @@ fn run_section(run: Option<&NodeRun>) -> Div {
     section
 }
 
-/// What a memory node reported: Free VRAM's freed and remaining VRAM, Unload Model's unloaded models.
+/// What a memory node reported: Free VRAM's freed and remaining VRAM, Unload model's unloaded models.
 fn info_section(info: &serde_json::Value) -> Option<Div> {
     let gib = |v: Option<u64>| v.map(|b| format!("{:.1} GB", b as f64 / 1e9));
     let bytes = |key: &str| info.get(key).and_then(serde_json::Value::as_u64);
@@ -349,36 +349,40 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
     }
 }
 
-/// An issue with the actions it offers: Download or Locate for a model that is not installed, Install for
-/// a node of a plugin that is not installed.
+/// An issue with the actions it offers: its one-click fix, Download or Locate for a model that is not installed, Install
+/// for a node of a plugin that is not installed.
 fn issue_block(ix: u32, n: usize, issue: &super::model::Issue, cx: &mut Context<CanvasView>) -> Div {
     use super::controls::RowAct;
     use super::model::IssueKind;
     let key = |k: u64| ElementId::NamedInteger("card-issue".into(), (u64::from(ix) << 16) | ((n as u64) << 4) | k);
-    let button = |id: ElementId, text: &'static str, primary: bool| {
+    let button = |id: ElementId, text: SharedString, primary: bool| {
         let (fill, ink) = if primary { (ColorRole::Accent, ColorRole::OnAccent) } else { (ColorRole::Field, ColorRole::Foreground) };
         div().id(id).h(px_size(Size::Control)).flex_none().flex().items_center().px(px_space(Space::S)).rounded(px_radius(Radius::Small)).bg(theme::color(fill)).text_color(theme::color(ink)).cursor_pointer().type_role(TypeRole::UiSmall).child(text)
     };
     let mut actions = div().flex().gap(px_space(Space::Xs)).pt(px_space(Space::Xxs));
     let mut any = false;
+    if let Some((label, _)) = &issue.fix {
+        any = true;
+        actions = actions.child(button(key(0), label.clone(), true).on_click(cx.listener(move |this, _, _, cx| this.apply_fix(ix, n, cx))));
+    }
     if issue.kind == IssueKind::Unavailable {
         if issue.download.is_some() {
             any = true;
-            actions = actions.child(button(key(1), "Download…", true).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Download(ix, n), window, cx))));
+            actions = actions.child(button(key(1), "Download…".into(), true).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Download(ix, n), window, cx))));
         }
         if issue.locate.is_some() {
             any = true;
-            actions = actions.child(button(key(2), "Locate…", issue.download.is_none()).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Locate(ix, n), window, cx))));
+            actions = actions.child(button(key(2), "Locate…".into(), issue.download.is_none()).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Locate(ix, n), window, cx))));
         }
         if issue.install {
             any = true;
-            actions = actions.child(button(key(3), "Install plugin…", true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins))));
+            actions = actions.child(button(key(3), "Install plugin…".into(), true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins))));
         }
     }
     div().flex().flex_col().child(issue_line(issue)).children(any.then_some(actions))
 }
 
-/// One issue in full: a run failure with "Failed:" (and where its fix is), a missing input calmly.
+/// One issue in full: a run failure with "Failed:", a missing input calmly.
 fn issue_line(issue: &super::model::Issue) -> Div {
     use super::model::IssueKind;
     let (glyph, ink) = match issue.kind {
@@ -390,15 +394,12 @@ fn issue_line(issue: &super::model::Issue) -> Div {
         IssueKind::Runtime => format!("Failed: {}", issue.message),
         _ => issue.message.to_string(),
     };
-    let fix = issue.fix.as_ref().map(|(label, _)| {
-        div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!("Fix in the node menu: {label}"))
-    });
     div()
         .flex()
         .gap(px_space(Space::Xs))
         .type_role(TypeRole::Ui)
         .child(icon(glyph, Size::IconSmall, ink).mt(px_space(Space::Xxs)))
-        .child(div().flex_1().min_w_0().flex().flex_col().child(text).children(fix))
+        .child(div().flex_1().min_w_0().flex().flex_col().child(text))
 }
 
 /// A small card beside the pointer (the wire and missing-input cards).

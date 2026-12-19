@@ -263,7 +263,7 @@
       {
         "name": "clip",
         "type": "Clip<A>",
-        "label": "Clip",
+        "label": "Text encoder",
         "group": "Inputs",
         "bind": [
           "n_map:clip"

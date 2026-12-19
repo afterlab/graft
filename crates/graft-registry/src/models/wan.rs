@@ -12,7 +12,7 @@ pub(super) enum Expert {
     Low,
 }
 
-/// The expert a file name (or a `LoadWan` `expert` choice) says: `high_noise`, `HighNoise`, `-low.`.
+/// The expert a file name (or a `LoadWanModel` `expert` choice) says: `high_noise`, `HighNoise`, `-low.`.
 pub(super) fn expert_of(name: &str) -> Option<Expert> {
     let name = name.to_lowercase();
     let words: Vec<&str> = name

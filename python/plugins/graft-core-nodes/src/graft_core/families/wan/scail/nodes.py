@@ -42,16 +42,20 @@ RULE = R.SCAIL2
 
 
 @g.node(
-    id="LoadScail",
-    version="1.0",
+    id="LoadScail2Model",
+    was=["LoadScail"],
+    version="1.1",
     title="Load SCAIL-2 model",
     category="loaders/diffusion-model",
-    keywords=["scail", "scail-2", "scail2", "character animation", "pose to video", "replace character", "wan animate", "UNETLoader"],
+    keywords=[
+        "scail", "scail-2", "scail2", "character animation", "pose to video", "replace character", "wan animate", "UNETLoader",
+        "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single file: fp16, scaled fp8, int8 / "
                 "ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as stored. Its DPO and relight LoRAs load with Load LoRA. Condition "
                 "it with SCAIL-2 animate.",
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", arch=ARCH)),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", f"{ARCH}.scail2")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True),
         g.residency_input(),

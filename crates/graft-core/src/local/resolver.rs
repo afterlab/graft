@@ -26,6 +26,10 @@ impl ModelResolver for RegistryModels {
         })
     }
 
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        graft_graph::ModelTypes::fits(&*self.0, model, arch)
+    }
+
     fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
         ModelTypes::arch_for(&*self.0, model, loader)
     }

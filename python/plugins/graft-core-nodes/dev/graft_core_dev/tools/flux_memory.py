@@ -1,7 +1,7 @@
 """Peak VRAM per memory mode for the FLUX graph under emulated card sizes (section `memory` of the N6 gate).
 
 Every scenario runs the real nodes on the in-process host with the manager planning for a smaller card
-(`NodeHost.set_vram_budget`) and torch refusing to allocate past it: LoadDiffusionModel (its `memory_mode`),
+(`NodeHost.set_vram_budget`) and torch refusing to allocate past it: LoadFluxModel (its `memory_mode`),
 LoadFluxTextEncoders, TextEncodeFlux, Sampler (4 steps, 1024x1024), VAEDecode. A scenario that does not fit fails
 with the out-of-memory error, which is printed as the result.
 """

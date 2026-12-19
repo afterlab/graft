@@ -4419,7 +4419,7 @@
     {
       "id": "Translate",
       "version": "1.0",
-      "title": "Translate",
+      "title": "Move image",
       "category": "image/transform",
       "description": "Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut.",
       "inputs": [
@@ -4752,12 +4752,12 @@
     "text": "Text and Prompts",
     "text/character": "Character",
     "text/combine": "Combine",
-    "text/load": "Load",
+    "text/io": "Load and Save",
     "text/select": "Select and Random",
     "video/effects": "Effects",
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "ba634a64437579b2c78527b653675fd80a4a2a3be63a070ca316e1ab89fbb4e2",
-  "code_hash": "5973a48bd8fba4d19bd5f9f35349eaad8d39f12b35cd266dfee87b9e352dfed5"
+  "manifest_hash": "c1d07026674c7c7185a38e7e37fa6aa558909be1cec5ae43fc6dce278ee86ce2",
+  "code_hash": "bdd42113af09d2728ace5a288cd654ac95b474ca0f0d0b20ca2465769f8d54c5"
 }
