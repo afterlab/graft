@@ -9,6 +9,8 @@
 //! Updates says they come with the installed app.
 
 mod shell;
+#[cfg(test)]
+mod tests;
 
 use gpui_kit::*;
 use std::sync::Mutex;

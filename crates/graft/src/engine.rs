@@ -79,7 +79,7 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
             Ok(s) => Some(Arc::new(s)),
             Err(e) => {
                 local.shutdown().await;
-                return Err(CliError::failed(format!("cannot start the engine: {e}")));
+                return Err(cannot_serve(&config.data_dir, &e));
             }
         }
     } else {
@@ -92,6 +92,18 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
         server,
         app: false,
         ipc: None,
+    })
+}
+
+/// The engine could not take its data folder: a disk that is full or read-only says so, with what to do.
+pub fn cannot_serve(data_dir: &std::path::Path, e: &std::io::Error) -> CliError {
+    use std::io::ErrorKind as Kind;
+    CliError::failed(match e.kind() {
+        Kind::StorageFull
+        | Kind::QuotaExceeded
+        | Kind::ReadOnlyFilesystem
+        | Kind::PermissionDenied => graft_types::folder::cannot_write(data_dir, e),
+        _ => format!("cannot start the engine: {e}"),
     })
 }
 
