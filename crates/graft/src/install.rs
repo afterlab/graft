@@ -16,6 +16,7 @@ pub fn startup() {
         .on_before_uninstall_fast_callback(|_| filetype::unregister());
     let mut app = app;
     app.run();
+    graft_core::rescue_portable_data();
 }
 
 /// Linux AppImage: the program runs from a mount that moves on every start, but a Python environment installs

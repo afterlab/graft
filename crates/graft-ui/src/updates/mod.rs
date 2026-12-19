@@ -230,7 +230,7 @@ impl Updates {
 
 /// The update manager of a copy Velopack installed; none in a development build or any other copy.
 fn installed_manager() -> Option<UpdateManager> {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || graft_core::update_would_delete_data() {
         return None;
     }
     let prerelease = env!("CARGO_PKG_VERSION").contains('-');
