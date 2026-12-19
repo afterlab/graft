@@ -158,8 +158,19 @@
           ],
           "default": null
         },
+        "text_encoder": {
+          "description": "The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "title": {
           "type": "string"
+        },
+        "vae": {
+          "description": "Its latents are decoded by a shared autoencoder: Load VAE offers the family then.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -238,7 +249,7 @@
           "const": "none"
         },
         {
-          "description": "Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so\nthe nodes downstream keep their cache keys (Free VRAM, Unload Model).",
+          "description": "Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so\nthe nodes downstream keep their cache keys (Free VRAM, Unload model).",
           "type": "string",
           "const": "passthrough"
         }
@@ -296,6 +307,13 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "arch_choices": {
+          "description": "The choices are model families: the registry adds those of the installed plugins to them, with an image or a video\nlatent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "choice_aliases": {
           "description": "What a choice was called before → the choice it is now.",
           "type": "object",

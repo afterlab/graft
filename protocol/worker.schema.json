@@ -1181,7 +1181,7 @@
       ]
     },
     "Residency": {
-      "description": "A model's residency, chosen on its loader (`residency` input). `auto`: the manager places and evicts\nit as it sees fit. `keep_loaded`: stays loaded across runs (never dropped from the worker, skipped by\nFree VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its\nidle shutdown); only an explicit unload (Unload Model, Unload All Models) drops it. `unload_after_use`:\ndropped from the worker when the node that used it ends.",
+      "description": "A model's residency, chosen on its loader (`residency` input). `auto`: the manager places and evicts\nit as it sees fit. `keep_loaded`: stays loaded across runs (never dropped from the worker, skipped by\nFree VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its\nidle shutdown); only an explicit unload (Unload model, Unload All Models) drops it. `unload_after_use`:\ndropped from the worker when the node that used it ends.",
       "type": "string",
       "enum": [
         "auto",
