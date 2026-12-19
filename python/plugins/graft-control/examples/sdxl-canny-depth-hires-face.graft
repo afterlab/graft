@@ -135,7 +135,7 @@
           "from": "n_clip:clip"
         },
         "text": {
-          "value": "portrait photograph of a smiling elderly woman in a white naval officer uniform, peaked cap, round glasses, soft studio light, blue sky background"
+          "value": "studio portrait photograph of a smiling woman with silver hair in a navy blue sweater at a desk, a green garden out of focus behind her, soft daylight, vivid colours"
         },
         "width": {
           "value": 768
@@ -487,7 +487,7 @@
         "widget": {
           "prompt": {}
         },
-        "default": "portrait photograph of a smiling elderly woman in a white naval officer uniform, peaked cap, round glasses, soft studio light, blue sky background"
+        "default": "studio portrait photograph of a smiling woman with silver hair in a navy blue sweater at a desk, a green garden out of focus behind her, soft daylight, vivid colours"
       },
       {
         "name": "seed",
