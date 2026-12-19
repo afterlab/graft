@@ -292,7 +292,7 @@ fn the_new_versions_hook_saves_what_is_in_the_old_folder() {
         "Graft's own file is not the user's"
     );
     assert!(
-        !t.root.join(PREVIOUS).exists(),
+        !t.place.state.join(PREVIOUS).exists(),
         "nothing of the old version is left"
     );
     assert!(t.clean());
@@ -309,10 +309,10 @@ fn a_hook_that_was_cut_off_goes_on_at_the_next_start() {
     put(&t.current("notes.txt"), "notes");
     let old = t.replace();
     // It got as far as the first rename.
-    fs::rename(old, t.root.join(PREVIOUS)).unwrap();
+    fs::rename(old, t.place.state.join(PREVIOUS)).unwrap();
     t.start();
     assert_eq!(read(t.kept("notes.txt")), "notes");
-    assert!(!t.root.join(PREVIOUS).exists());
+    assert!(!t.place.state.join(PREVIOUS).exists());
 }
 
 #[test]
@@ -343,11 +343,11 @@ fn portable_mode_of_an_alpha_goes_on_after_the_update() {
         ..Default::default()
     };
     t.place.at_start(|| layers.clone());
-    let out = t.root.join("data/outputs");
-    assert_eq!(
-        read(config),
-        format!("# mine\noutputs_dir = {:?} # here\n", out)
-    );
+    let text = read(config);
+    assert!(text.starts_with("# mine\n") && text.ends_with(" # here\n"));
+    let config: toml::Value = text.parse().unwrap();
+    let out = config["outputs_dir"].as_str().unwrap();
+    assert_eq!(Path::new(out), t.root.join("data/outputs"));
     // Built at another path: to be set up again.
     assert!(!t.root.join("data/e/abc/graft-env.json").exists());
 }

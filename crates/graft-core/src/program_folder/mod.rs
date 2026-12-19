@@ -40,7 +40,7 @@ pub const KEPT: &str = "My files";
 /// What portable mode keeps together; the marker last, until it has moved the old place counts.
 const PORTABLE: [&str; 4] = ["data", "workflows", "config.toml", PORTABLE_MARKER];
 
-/// The folder of the version before, while the user's files are taken out of it.
+/// The folder of the version before, beside the downloaded packages, while the user's files are taken out of it.
 const PREVIOUS: &str = "previous version";
 
 /// What moved, until the settings follow and the app has said it.
@@ -342,13 +342,19 @@ impl Place {
         known.clean(program)
     }
 
-    /// Folders of earlier versions that an update left, or that were cut off.
+    /// The folders of earlier versions whose update was cut off.
+    fn previous(&self) -> Vec<PathBuf> {
+        let mut dirs = folders(&self.state);
+        dirs.retain(|d| {
+            d.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(PREVIOUS))
+        });
+        dirs
+    }
+
     fn settle_previous(&self) {
-        for dir in folders(&self.home) {
-            let name = dir.file_name().unwrap_or_default().to_string_lossy();
-            if name.starts_with(PREVIOUS) && is_program(&dir) {
-                self.settle_and_remove(&dir, &self.program);
-            }
+        for dir in self.previous() {
+            self.settle_and_remove(&dir, &self.program);
         }
     }
 
@@ -394,7 +400,7 @@ impl Place {
             .filter(|dir| is_program(dir))
             .map(|dir| {
                 // One rename, and the updater has nothing left to delete.
-                let aside = moves::names(&self.home.join(PREVIOUS)).find(|p| !there(p));
+                let aside = moves::names(&self.state.join(PREVIOUS)).find(|p| !there(p));
                 match aside {
                     Some(to) if graft_types::fs_util::rename(&dir, &to).is_ok() => to,
                     _ => dir,
@@ -409,24 +415,16 @@ impl Place {
     fn at_start(&self, layers: impl FnOnce() -> Layers) {
         let outside = outside(&self.home).filter(|o| o.join(RECORD).is_file());
         let record = Record::read(&self.state);
-        let previous = || {
-            folders(&self.home).iter().any(|d| {
-                d.file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with(PREVIOUS))
-            })
-        };
         if !self.portable_in_the_way(&self.program)
             && outside.is_none()
             && record.todo.is_empty()
             && (record.done.is_empty() || record.pointed)
-            && !previous()
+            && self.previous().is_empty()
         {
             return;
         }
         let _lock = self.lock();
-        if install_root(&self.program).is_some() {
-            self.settle_previous();
-        }
+        self.settle_previous();
         let mut record = Record::read(&self.state);
         self.portable_up(&mut record);
         if let Some(outside) = outside {
