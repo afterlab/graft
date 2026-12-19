@@ -114,7 +114,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   read as their makers write them (FLUX.1 dev, TRELLIS.2, LTX-2.5) on templates, in **Models** and on nodes.
 - **Add Node** names each category once; a category of two packs could show its id. An agent's search for "load image" puts that node first.
 - The Log shows the time of day here, as the queue does. Node help, the tour and About close with Escape, and the Plugins window
-  follows a Python setup that ends while it is open.
+  follows a Python setup that ends while it is open. The percentage of that setup no longer says 100% before PyTorch is there.
 - **Pixal3D's field of view** is explained where you set it: it is the angle of the square around the object, not of the whole photo. The
   template and the one-picture example use 20 degrees instead of 49; the node's default and saved workflows stay as they were
   ([#160](https://github.com/afterlab/graft/issues/160)).
