@@ -1,4 +1,4 @@
-# SAG (self-attention guidance)
+# SAG (self-attention guidance, SD 1.x and SDXL)
 
 UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction.
 

@@ -2185,7 +2185,7 @@
     {
       "id": "LoadAceStepLM",
       "version": "1.1",
-      "title": "Load ACE-Step 5 Hz LM",
+      "title": "Load ACE-Step language model",
       "category": "music/ace-step",
       "description": "Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).",
       "inputs": [
@@ -3406,7 +3406,7 @@
     {
       "id": "MusicCaption",
       "version": "1.0",
-      "title": "Music caption",
+      "title": "Build music caption",
       "category": "music",
       "description": "A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its BPM, key, time signature, language and duration as separate values for the model's metas inputs.",
       "inputs": [
@@ -4745,6 +4745,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "c26eab84582912198a824532b142faf0e0f866a9ed74bffdb1e265779923809b",
-  "code_hash": "c276cc92f629ad8baaeb76ef847e4e41ffc0fd72a02903bb7e8fd03c82f73737"
+  "manifest_hash": "580a0046eed50b7b264ac54737ff51b2fdcb5bd46f4c7c7ac27cb33905176b8d",
+  "code_hash": "7a6c4eb833bb9297ac99c6afb81d4fe9cef312221e1df359bc371de29f4b0aa3"
 }

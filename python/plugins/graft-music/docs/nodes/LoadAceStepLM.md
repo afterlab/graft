@@ -1,4 +1,4 @@
-# Load ACE-Step 5 Hz LM
+# Load ACE-Step language model
 
 Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).
 

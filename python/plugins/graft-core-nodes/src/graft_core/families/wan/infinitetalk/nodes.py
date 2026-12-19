@@ -48,7 +48,7 @@ FACE_SCALE = 0.05  # the release's default regions of two people: the left and r
     category="loaders/diffusion-model",
     keywords=[
         "UNETLoader", "wan", "wan 2.1", "infinitetalk", "infinite talk", "multitalk", "multi talk", "talking head", "lip sync",
-        "dubbing", "audio driven", "speech to video", "model patch", "load diffusion model", "diffusion model loader", "load unet",
+        "dubbing", "audio driven", "speech to video", "infinitetalk model patch", "load diffusion model", "diffusion model loader", "load unet",
         "unet",
     ],
     description="Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or "

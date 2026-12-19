@@ -25,7 +25,7 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `colour` | `color` | Join image and alpha |
 | `control_video` | `control_frames` | Wan Fun control, Wan VACE |
 | `precision` | `dtype` | MMAudio (sound for video), Separate stems (RoFormer) |
-| `end` | `end_percent` | Deep shrink, Detail daemon, SLG (skip layer guidance) |
+| `end` | `end_percent` | Deep shrink (SD 1.x, SDXL), Detail daemon, SLG (skip layer guidance) |
 | `model` | `file` | Load ACE-Step 1.5 model, Load Stable Audio 3 model |
 | `filename` | `filename_prefix` | Bake LoRAs into checkpoint, Compress and save, Merge checkpoints, Save layers as PSD |
 | `model` | `folder` | Load ACE Flash model |
@@ -35,8 +35,8 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `picture_1` to `picture_3` | `image_1` to `image_3` | Text encode with pictures (MiniMax H3-Image edit) |
 | `image1` to `image6` | `image_1` to `image_6` | Text encode with images (Qwen-Image 2.1) |
 | `image_b` | `image_2` | Text encode (Krea 2 edit) |
-| `keypoints` | `keypoint_image` | Apply InstantID |
-| `keypoints` | `keypoint_image` | output of Apply InstantID |
+| `keypoints` | `keypoint_image` | Apply InstantID (SDXL) |
+| `keypoints` | `keypoint_image` | output of Apply InstantID (SDXL) |
 | `kv_cache` | `kv_cache_device` | Load Wan Animate-2 model |
 | `negative` | `negative_prompt` | ACE-Step plan and audio codes |
 | `normalise` | `normalize` | Depth map (Depth Anything 3) |
@@ -47,7 +47,7 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `clip` | `segment` | Wan InfiniteTalk to video, Wan sound to video |
 | `clips` | `segments` | output of Wan InfiniteTalk to video, Wan sound to video |
 | `mode` | `shift_mode` | Set flow shift |
-| `start` | `start_percent` | Deep shrink, Detail daemon, SLG (skip layer guidance) |
+| `start` | `start_percent` | Deep shrink (SD 1.x, SDXL), Detail daemon, SLG (skip layer guidance) |
 | `text_colour` | `text_color` | XY grid |
 | `tile` | `tile_size` | Upscale with model |
 | `upsampler` | `upscaler` | Latent upsample (HunyuanVideo 1.5) |

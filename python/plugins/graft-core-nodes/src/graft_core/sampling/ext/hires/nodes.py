@@ -66,7 +66,7 @@ def _unet_only(model: g.ModelHandle, what: str) -> None:
 
 
 @g.node(
-    id="DeepShrink", version="1.1", title="Deep shrink", category=CATEGORY,
+    id="DeepShrink", version="1.1", title="Deep shrink (SD 1.x, SDXL)", category=CATEGORY,
     keywords=["Deep shrink", "kohya", "high resolution fix", "downscale", "PatchModelAddDownscale", "hires", "beyond native"],
     description="Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the "
                 "features after one input block are downscaled, so the deep blocks lay out one subject at the size they "
@@ -95,7 +95,7 @@ def deep_shrink(ctx: g.Context, *, model: g.ModelHandle, block: int, factor: flo
 
 
 @g.node(
-    id="HyperTile", version="1.1", title="HyperTile", category=CATEGORY,
+    id="HyperTile", version="1.1", title="HyperTile (SD 1.x, SDXL)", category=CATEGORY,
     keywords=["HyperTile", "tiled attention", "speed", "high resolution", "self-attention", "beyond native"],
     description="Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet "
                 "levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it "

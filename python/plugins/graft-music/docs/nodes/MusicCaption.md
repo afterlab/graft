@@ -1,4 +1,4 @@
-# Music caption
+# Build music caption
 
 A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its BPM, key, time signature, language and duration as separate values for the model's metas inputs.
 

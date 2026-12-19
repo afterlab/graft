@@ -122,7 +122,7 @@ def load_text_encoder(ctx: g.Context, *, encoder: g.ModelDirRef, dtype: str, res
 
 
 @g.node(
-    id="LoadAceStepLM", version="1.1", title="Load ACE-Step 5 Hz LM", category=CAT, keywords=["ace step lm", "acestep-5Hz-lm", "planner"],
+    id="LoadAceStepLM", version="1.1", title="Load ACE-Step language model", category=CAT, keywords=["ace step lm", "acestep-5Hz-lm", "planner"],
     description="Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).",
     inputs=[In("lm", "ModelDir<llm>", label="Language model", widget=g.w.model("llm", fam.LM_ARCH)), _dtype_input(),
             g.residency_input()],

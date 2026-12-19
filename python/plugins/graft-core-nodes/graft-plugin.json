@@ -2606,7 +2606,7 @@
     {
       "id": "DeepShrink",
       "version": "1.1",
-      "title": "Deep shrink",
+      "title": "Deep shrink (SD 1.x, SDXL)",
       "category": "sampling/resolution",
       "description": "Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the features after one input block are downscaled, so the deep blocks lay out one subject at the size they know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged.",
       "inputs": [
@@ -4389,7 +4389,7 @@
     {
       "id": "FreeU",
       "version": "1.0",
-      "title": "FreeU",
+      "title": "FreeU (SD 1.x, SDXL)",
       "category": "sampling/guidance",
       "description": "UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
       "inputs": [
@@ -4501,7 +4501,7 @@
     {
       "id": "HyperTile",
       "version": "1.1",
-      "title": "HyperTile",
+      "title": "HyperTile (SD 1.x, SDXL)",
       "category": "sampling/resolution",
       "description": "Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it needs max_depth 1 or more. A tile size as large as the picture leaves the model unchanged.",
       "inputs": [
@@ -9320,10 +9320,10 @@
         "dubbing",
         "infinite talk",
         "infinitetalk",
+        "infinitetalk model patch",
         "lip sync",
         "load diffusion model",
         "load unet",
-        "model patch",
         "multi talk",
         "multitalk",
         "speech to video",
@@ -13263,7 +13263,7 @@
     {
       "id": "SelfAttentionGuidance",
       "version": "1.0",
-      "title": "SAG (self-attention guidance)",
+      "title": "SAG (self-attention guidance, SD 1.x and SDXL)",
       "category": "sampling/guidance",
       "description": "UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction.",
       "inputs": [
@@ -24305,6 +24305,6 @@
       }
     }
   ],
-  "manifest_hash": "687071d8b16b490f18a71a01fd2bf88242de8beb789610e3d3b9f976f5f4ae16",
-  "code_hash": "6f2a7acd94a76c4c8cb39754c6701bacf91d950fdbecd741bc02f9148b49a71e"
+  "manifest_hash": "a087c89f45f8a6ae11f23e3c655ddc9e778712f86dec1adc05663f511df6bed0",
+  "code_hash": "d99225b7a4e99561e4f69a716fab879ddf198bc8845b996f6bb876d2765a46a1"
 }

@@ -548,7 +548,7 @@
     {
       "id": "ApplyInstantID",
       "version": "1.1",
-      "title": "Apply InstantID",
+      "title": "Apply InstantID (SDXL)",
       "category": "conditioning/identity",
       "description": "Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoint_image to place the face like another image; lower both weights for more prompt freedom.",
       "inputs": [
@@ -797,7 +797,7 @@
     {
       "id": "ApplyPuLID",
       "version": "1.0",
-      "title": "Apply PuLID",
+      "title": "Apply PuLID (SDXL, FLUX.1)",
       "category": "conditioning/identity",
       "description": "Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) becomes id tokens the network attends to. The PuLID file decides the family. SDXL: fidelity keeps the face closer, style leaves the prompt more room; the release suggests weight 0.8 there, 1.0 on FLUX.",
       "inputs": [
@@ -3701,6 +3701,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "3fb26a7e7c74037c9f16293614b0d32e3be59a32b201091e27fbba68e141304d",
-  "code_hash": "307b89da01905aa30169c979a1fbb190ed0d8ca958ad645992c240410b24f5ca"
+  "manifest_hash": "95bc688b3506f3a2832772f51d44bf704e96e504a6e565701fb0f7fd9915cc05",
+  "code_hash": "bd5dcebbf5b84d6c08c4803734eca53d67818724b178e031b1d6bfb9f0e1e729"
 }

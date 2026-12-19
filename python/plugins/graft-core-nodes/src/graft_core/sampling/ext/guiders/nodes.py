@@ -155,7 +155,7 @@ def slg(ctx: g.Context, *, model, layers, scale, start_percent, end_percent) -> 
 
 
 @g.node(
-    id="SelfAttentionGuidance", version="1.0", title="SAG (self-attention guidance)", category=CATEGORY,
+    id="SelfAttentionGuidance", version="1.0", title="SAG (self-attention guidance, SD 1.x and SDXL)", category=CATEGORY,
     keywords=["SAG", "SelfAttentionGuidance", "self attention guidance", "blur guidance"],
     description="UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the "
                 "result away from that blurred prediction.",
@@ -171,7 +171,7 @@ def sag(ctx: g.Context, *, model, scale, blur_sigma) -> dict:
 
 
 @g.node(
-    id="FreeU", version="1.0", title="FreeU", category=CATEGORY,
+    id="FreeU", version="1.0", title="FreeU (SD 1.x, SDXL)", category=CATEGORY,
     keywords=["FreeU", "FreeU_V2", "free lunch"],
     description="UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip "
                 "features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
