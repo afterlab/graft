@@ -56,11 +56,10 @@ acme.hello/
   uv.lock                 the plugin's locked dependencies (commit it)
   graft-plugin.json       the manifest, generated from the declarations (commit it)
   src/acme_hello/...      node code, loaded by path (the plugin is not pip-installed)
-  tests/                  a test per node, `graft check` as a test, and one for what the code may import
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
   subgraphs/*.graft  optional: node types implemented by a graph
   docs/nodes/<id>.md optional: the help page of node <id> (see Node help pages)
-  tests/             your tests (see Testing a plugin without Graft's window)
+  tests/             a test per node, `graft check` as a test, and one for what the code may import (see Testing a plugin without Graft's window)
   example.graft      example graphs (graft run them)
 ```
 
@@ -78,6 +77,8 @@ acme.hello/
 | `opaque_types` | plugin value kinds that cross processes: `[{ kind, title, description }]` |
 | `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
 | `unprefixed` | names without your prefix that the plugin had before 0.1.0 and keeps: see below |
+| `models` | models Graft offers to download: see [Model folders and declared downloads](#model-folders-and-declared-downloads) |
+| `license` | the licence as people read it, for the code and for weights the plugin brings |
 | `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
 | `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
 
