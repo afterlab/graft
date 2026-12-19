@@ -264,6 +264,7 @@ impl NodeRegistry {
                 format!("architecture refused: {e}"),
             );
         }
+        let labels = category_labels(&active);
         for c in active {
             let impl_hash = match &c.root {
                 Some(root) => match self.hash_plugin(root, &c.manifest) {
@@ -275,7 +276,7 @@ impl NodeRegistry {
                 },
                 None => builtin_impl_hash(&c.manifest),
             };
-            self.add_nodes(&c.manifest);
+            self.add_nodes(&c.manifest, &labels);
             self.add_subgraph_nodes(&c);
             let name = c.manifest.name.clone();
             self.plugins.insert(
@@ -344,7 +345,7 @@ impl NodeRegistry {
         Ok(impl_hash(m, &source, lock.as_deref()))
     }
 
-    fn add_nodes(&mut self, m: &PluginManifest) {
+    fn add_nodes(&mut self, m: &PluginManifest, labels: &BTreeMap<String, String>) {
         for spec in &m.nodes {
             if let Some((port, ty, var)) = spec.undeclared_var() {
                 let msg = format!(
@@ -379,6 +380,14 @@ impl NodeRegistry {
                     message: format!("node {}@{}: view ignored: {problem}", spec.id, spec.version),
                 });
                 spec.view = None;
+            }
+            for (end, _) in format!("{}/", spec.category).match_indices('/') {
+                let path = &spec.category[..end];
+                if spec.category_label(path).is_none()
+                    && let Some(label) = labels.get(path)
+                {
+                    spec.category_labels.insert(path.to_owned(), label.clone());
+                }
             }
             let versions = self
                 .nodes
@@ -477,6 +486,18 @@ fn has_own_dependencies(root: &Path) -> bool {
                 "graft-sdk" | "graft-worker"
             )
         })
+}
+
+/// The label of every category path that some plugin names, Graft's own first: a node whose plugin gives its
+/// category no label (`image/io`) is listed under the one the others use ("Load and Save"), not beside it.
+fn category_labels(active: &[Candidate]) -> BTreeMap<String, String> {
+    let mut plugins: Vec<&PluginManifest> = active.iter().map(|c| &c.manifest).collect();
+    plugins.sort_by_key(|m| !m.name.as_str().starts_with("graft."));
+    let mut labels = BTreeMap::new();
+    for (path, label) in plugins.iter().flat_map(|m| &m.category_labels) {
+        labels.entry(path.clone()).or_insert_with(|| label.clone());
+    }
+    labels
 }
 
 /// Why a node's `view` cannot be drawn: a compare must name two of the node's outputs and, for the

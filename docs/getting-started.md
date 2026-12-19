@@ -16,7 +16,7 @@ You do not need Python. Graft keeps its own and never touches the one on your sy
 ## Install
 
 **Windows.** Run [graft-app-win-Setup.exe](https://github.com/afterlab/graft/releases/latest/download/graft-app-win-Setup.exe).
-It needs no administrator rights, adds a Start menu entry and opens `.graft` files. The alpha is not code-signed yet: when
+It needs no administrator rights, adds a Start menu entry and opens `.graft` files. The app is not code-signed yet: when
 SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Remove it under Settings > Apps >
 Installed apps; your data folder stays.
 

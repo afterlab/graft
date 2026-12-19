@@ -177,7 +177,7 @@ models take many gigabytes. The video workflows are sized for a card with 24 GB;
 large ones [more slowly](#large-models-on-smaller-cards). Video and sound also need ffmpeg: on Windows the setup offers it, on Linux it
 comes from your package manager. Graft keeps itself up to date.
 
-- **Windows:** this alpha is not code-signed yet, so SmartScreen says "Windows protected your PC". Choose **More
+- **Windows:** the app is not code-signed yet, so SmartScreen says "Windows protected your PC". Choose **More
   info**, then **Run anyway**.
 - **Linux:** make the file executable (`chmod +x graft-app.AppImage`) and start it. It needs FUSE 2 and a Vulkan
   driver.

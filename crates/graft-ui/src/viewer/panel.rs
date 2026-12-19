@@ -729,7 +729,8 @@ impl OutputsPanel {
     /// The picture's scale on screen, in percent of its own pixels.
     pub(super) fn zoom_percent(&self) -> Option<u32> {
         let dims = self.pixels_of(self.a)?.rgba.dimensions();
-        Some((Xform::fit_scale(self.bounds.get(), dims) * self.xform.zoom * 100.0).round() as u32)
+        let bounds = Some(self.bounds.get()).filter(|b| !b.is_empty())?;
+        Some((Xform::fit_scale(bounds, dims) * self.xform.zoom * 100.0).round() as u32)
     }
 
     /// The divider was let go: keep where it is.

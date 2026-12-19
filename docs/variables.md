@@ -36,8 +36,8 @@ A name is letters, digits and `_`, not starting with a digit (`API_KEY`, `R2_SEC
 ## Plain and secret
 
 - **Plain**: the value is kept in `variables.toml` in Graft's data folder and comes out of the Variable node as text.
-- **Secret**: the value is kept only in the system keychain (Secret Service on Linux, Credential Manager on Windows,
-  Keychain on macOS). It is never shown again once saved, only replaced. The Variable node gives a Secret, which fits
+- **Secret**: the value is kept only in the system keychain (Secret Service on Linux, Credential Manager on
+  Windows). It is never shown again once saved, only replaced. The Variable node gives a Secret, which fits
   only the Key input of [HTTP request](../crates/graft-std/docs/nodes/HttpRequest.md) and the key inputs of
   [Upload to object storage](../crates/graft-std/docs/nodes/UploadObjectStorage.md): never a text, preview, save or
   prompt input. Its value is read at the moment a request is sent.

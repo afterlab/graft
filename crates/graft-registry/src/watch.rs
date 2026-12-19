@@ -21,7 +21,7 @@ impl FolderWatcher {
     pub fn start(
         paths: &[PathBuf],
         debounce: Duration,
-        filter: fn(&Path) -> bool,
+        filter: impl Fn(&Path) -> bool + Send + 'static,
         mut on_change: impl FnMut(Vec<PathBuf>) + Send + 'static,
     ) -> Result<Self, RegistryError> {
         let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
