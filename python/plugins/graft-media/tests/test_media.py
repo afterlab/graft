@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import graft as g
 
@@ -106,6 +107,12 @@ class Chunks(unittest.TestCase):
 
 
 class Mux(unittest.TestCase):
+    def setUp(self):
+        # The command is built for an ffmpeg that need not be installed here.
+        patch = mock.patch.object(nodes.ff, "find", lambda tool: tool)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_the_container_is_the_choice_or_the_source_s_own(self):
         self.assertEqual(nodes.pick_container("mkv", Path("clip.mp4")), "mkv")
         for name, container in (("a.MP4", "mp4"), ("a.mov", "mp4"), ("a.webm", "webm"), ("a.avi", "mkv")):
