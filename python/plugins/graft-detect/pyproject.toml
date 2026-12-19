@@ -11,6 +11,7 @@ dependencies = [
     "torchvision>=0.24",
     "ultralytics>=8.3",
     "segment-anything>=1.0",
+    "transformers>=5",
     "numpy>=2.2",
 ]
 

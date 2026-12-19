@@ -439,11 +439,17 @@ name = "graft-music-nodes"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "diffusers" },
     { name = "graft-core-nodes" },
     { name = "graft-sdk" },
     { name = "numpy" },
+    { name = "pyyaml" },
+    { name = "regex" },
+    { name = "safetensors" },
+    { name = "tokenizers" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -453,11 +459,17 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "diffusers", specifier = ">=0.43" },
     { name = "graft-core-nodes", editable = "../graft-core-nodes" },
     { name = "graft-sdk", editable = "../../graft-sdk" },
     { name = "numpy", specifier = ">=2.2" },
+    { name = "pyyaml", specifier = ">=6" },
+    { name = "regex", specifier = ">=2025.1" },
+    { name = "safetensors", specifier = ">=0.6" },
+    { name = "tokenizers", specifier = ">=0.22" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "transformers", specifier = ">=5" },
 ]
 
 [package.metadata.requires-dev]

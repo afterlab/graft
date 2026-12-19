@@ -475,6 +475,7 @@ dependencies = [
     { name = "moderngl" },
     { name = "numpy" },
     { name = "pillow" },
+    { name = "safetensors" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
@@ -491,6 +492,7 @@ requires-dist = [
     { name = "moderngl", specifier = ">=5.12" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=11" },
+    { name = "safetensors", specifier = ">=0.6" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
 ]
