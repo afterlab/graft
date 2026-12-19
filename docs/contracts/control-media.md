@@ -494,11 +494,9 @@ resolve through the registry rules of §3 and run through `graft run` headless w
 
 As built:
 
-- **Environment sharing needs matching locks.** The host puts `graft.control` into the core environment only while the locks agree
-  on every shared package. `graft-control/uv.lock` had drifted (two packages newer than the core pack's pins), so the planner gave
-  control its own environment and its own worker, where the core sampler can never see the control extensions. The lock is now
-  resolved with the core pack's versions (`uv lock -P <package>==<core version>`); `graft env status` shows one environment for
-  `graft.core`, `graft.detect` and `graft.control`. Whoever bumps a pin in core or detect must re-lock control the same way.
+- **One environment, one set of versions.** `graft.control` requires `graft.core`, so it always runs in the core environment, where
+  the core sampler sees its extensions. The built-in packs are still locked to the same versions (`uv lock -P <package>==<core
+  version>`), so that each is tested with what it runs with: whoever bumps a pin in core or detect re-locks control the same way.
 - **Emulated cards.** The worker setting `vram_budget_mb` only steers model placement; activations could still use the whole card.
   For the 8 / 12 / 16 GB runs the PyTorch allocator was also capped at the same size (`set_per_process_memory_fraction`),
   so an attempt that would not fit such a card fails with an out-of-memory error as it would there (the CUDA context is not counted).

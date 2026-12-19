@@ -114,15 +114,15 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 
-To use it, list the core pack in the plugin's `[tool.graft]` and join its environment group:
+To use it, require the core pack in the plugin's `[tool.graft]`. The plugin then always runs in the core pack's environment
+([Environments](#environments)):
 
 ```toml
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 ```
 
-A plugin in a group of its own has no `graft_core`: its environment does not hold the core pack. Such a plugin imports only
-`graft`.
+A plugin that does not require `graft.core` cannot count on `graft_core` being there. It imports only `graft`.
 
 Every public name has a docstring and types. In the plugin's environment, `python -m pydoc graft_core.toolkit.weights`
 shows a module; in a Graft checkout `python tools/public_api.py` prints every public name of `graft` and the toolkit with
@@ -368,21 +368,41 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
 ## Environments
 
 Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is
-never used. Plugins with the same `environment.group` share an environment and one worker when their locked
-versions agree; a plugin whose lock disagrees gets an environment of its own (`graft env plan` names the package
-that differs). `graft env status` lists every environment with its id, state, interpreter and the plugins in it.
+never used. Each environment has one worker. `graft env status` lists them with id, state, interpreter and the plugins in
+each, and below them the plugins that are turned off, with the reason.
 
-- `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
-  (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
-  `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`.
+**A plugin that requires another one runs beside it, always.** With `requires = { "graft.core" = "^0.1" }`, or a plugin that
+requires it in turn, yours joins the core pack's environment and takes its Python; its own `group` does not count. The package
+versions there are not only yours to choose:
+
+- **`uv.lock` is what you tested with.** Graft's versions win over it. After them come those of the other plugins, in the order
+  of their names; your lock decides the packages nobody else locks.
+- **`[project].dependencies` is what the plugin needs.** When a version that is there lies outside your range, the plugin is
+  turned off, with the plugins that need it. The rest of Graft runs on. The plugin list says, for example:
+  `it needs torch >=2.7,<2.9, and Graft has torch 2.9.1.`
+- So declare ranges that are as wide as what you know to work: `"torch>=2.9"`, not `"torch==2.9.1"` and not `"torch"`. A later
+  0.1.x ships newer packages, and an exact version then turns your plugin off. `graft check` warns about both.
+- When two plugins lock a package differently, the version that suits both ranges is taken. When a locked version does not go
+  with the others for a reason of its own (it needs an older numpy), uv picks another one within your ranges.
+- A package that Graft locks always comes from where Graft takes it: a fork of it (git, a URL, a folder) cannot run there.
+
+**A plugin that requires no other plugin** shares an environment with those of the same `environment.group` and Python when all
+their locked versions agree. If not, it gets an environment of its own; `graft env status` names the package that differs.
+
+- `group = "torch"` without `requires` joins the built-in packs as long as the versions agree: no second copy of torch, and GPU
+  tensors stay in one process (tensors cannot be shared across processes on Windows). graft-heic does this; it
+  needs no graphics card. If the versions stop agreeing it still runs, in its own environment.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small. Choose it when the plugin's
-  packages would clash with the core pack's pins, or when it should not pull in torch at all (graft-diarize has its own
-  environment of about 3 GB). Such a plugin has no `graft_core`, so it imports only `graft`.
-- Choose `torch` when the plugin imports `graft_core.toolkit`, or passes tensors to and from core nodes on the GPU (graft-heic
-  joins it, and needs no graphics card). Then also write `requires = { "graft.core" = "^0.1" }`.
-- The group is part of `[tool.graft]`'s `environment`; changing it changes the environment's id, so the next `graft env sync`
-  builds it once.
+  packages would clash with the core pack's, or when it should not pull in torch at all. graft-diarize needs another torch
+  than Graft has and gets an environment of about 3 GB. Such a plugin imports only `graft`.
+
+For both:
+
+- With torch, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`, and `torch_indexes`), and lock with
+  the core pack's `uv.lock` as the starting point, so that you test with Graft's versions:
+  `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`.
+- An environment's id comes from the plugins in it, so adding or removing one, or changing `requires` or the group, makes another
+  environment. Going back finds the one before, if its versions are still the same.
 - List what your nodes import, without `graft-sdk` and `graft-worker`: the environment brings them.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
 - Plugin code is loaded by path, so editing it never rebuilds the environment; changing dependencies or the
@@ -426,7 +446,8 @@ on a problem and prints one line each, a plugin that cannot be imported included
 
 Warnings: a GPU node with a model input that `models=` does not name (Graft then plans its memory without that model; leave it
 out only when the node keeps the model on the CPU), an opaque type that is declared but has no class yet, and a category outside [Graft's tree](contracts/plugin-manifest.md#31-category-tree) or another label for a path in it (Add Node then shows your nodes
-in a group of their own). The check does not
+in a group of their own), a dependency with one exact version or without a range, and an import of `graft_core.toolkit` without
+`requires = { "graft.core" = ... }` (both decide where the plugin can run, see [Environments](#environments)). The check does not
 run your nodes and cannot know whether a rename also raised the version.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
@@ -557,8 +578,8 @@ graft run examples/plugins/hello-image/vignette.graft --set 'n_load:file={"path"
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
 because they share types. The plugin asks for the `torch` environment group and its `uv.lock` was made from
 the core pack's lock, so it joins the core environment (`graft env status` lists it beside the built-in packs) and the image
-stays in one worker between the nodes. A plugin whose lock differs gets an environment of its own; re-lock it from the core
-pack's lock, as described in [Environments](#environments), to share.
+stays in one worker between the nodes. It imports only `graft` and requires no other plugin, so with another lock it would run in an
+environment of its own ([Environments](#environments)).
 
 ## Worked example 2: a new model architecture
 

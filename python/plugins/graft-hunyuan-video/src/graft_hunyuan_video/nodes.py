@@ -15,6 +15,8 @@ from graft import In, Out
 from graft_core.toolkit.descriptors import component, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError
 from graft_core.toolkit import sampling as extensions
+from graft_core.toolkit.text import schedulable
+from graft_core.toolkit.video import with_samples
 
 from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
@@ -25,7 +27,7 @@ from graft_hunyuan_video.network import NotHunyuanVideo15, inspect
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 VARIANT_CHOICES = ["auto", *VARIANTS]
-FPS = 24.0
+FPS = family.LATENT.fps
 
 
 @g.node(
@@ -160,6 +162,7 @@ def load_hunyuan_video15_glyph_encoder(ctx: g.Context, *, file: g.ModelFileRef, 
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_hunyuan_video15(ctx: g.Context, *, clip: g.ModelHandle, text: str, glyph: g.ModelHandle | None = None) -> dict:
     from graft_hunyuan_video.text import encode_prompt
 
@@ -339,7 +342,9 @@ def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, up
     with ctx.models.use(entry, device=device):
         out = sr.upsample(entry.module, samples, height // SPATIAL, width // SPATIAL, device)
     ctx.log.info("HunyuanVideo 1.5 latent upsample (%s): %s -> %s", sr.describe(entry.module), tuple(samples.shape), tuple(out.shape))
-    return {"latent": g.LatentValue(samples=out, arch=ARCH, fps=latent.fps or FPS)}
+    if latent.noise_mask is not None:
+        ctx.log.info("the noise mask ends here: super-resolution works on the whole picture")
+    return {"latent": with_samples(latent, out, noise_mask=None, fps=latent.fps or FPS)}
 
 
 @g.node(
@@ -402,4 +407,4 @@ def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.Conditioning
     ctx.log.info("HunyuanVideo 1.5 super-resolution: latent %s, noise augmentation %.2f%s", tuple(samples.shape), noise_augmentation,
                  ", start image" if COND_KEY in extras else "")
     return {"positive": fit(positive), "negative": fit(negative),
-            "latent": g.LatentValue(samples=torch.zeros(b, samples.shape[1], t, h, w), arch=ARCH, fps=latent.fps or FPS)}
+            "latent": with_samples(latent, torch.zeros(b, samples.shape[1], t, h, w), noise_mask=None, fps=latent.fps or FPS)}

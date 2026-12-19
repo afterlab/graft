@@ -67,6 +67,7 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.PIXEL_MULTIPLE),
+    references=True,
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,

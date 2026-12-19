@@ -39,8 +39,10 @@ def _read(ctx: g.Context, a: g.AudioValue) -> tuple:
     return w[0].detach().float().cpu(), int(a.sample_rate)
 
 
-def _out(ctx: g.Context, x, rate: int, **extra) -> dict:
-    return {"audio": g.AudioValue(waveform=x.float().unsqueeze(0).contiguous(), sample_rate=int(rate)), **extra}
+def _out(ctx: g.Context, x, rate: int, like: g.AudioValue | None = None, **extra) -> dict:
+    """The clip as an output; made from `like`, it keeps the names of its channels."""
+    labels = like.labels if like is not None and like.labels and len(like.labels) == x.shape[0] else None
+    return {"audio": g.AudioValue(waveform=x.float().unsqueeze(0).contiguous(), sample_rate=int(rate), labels=labels), **extra}
 
 
 def _align(ctx: g.Context, clips: list) -> tuple[list, int]:
@@ -167,7 +169,7 @@ def compare_audio(ctx: g.Context, *, a, b, match_loudness) -> dict:
 )
 def resample(ctx: g.Context, *, audio, sample_rate) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, _dsp(ops.resample, x, r, int(sample_rate)), int(sample_rate), sample_rate=int(sample_rate))
+    return _out(ctx, _dsp(ops.resample, x, r, int(sample_rate)), int(sample_rate), audio, sample_rate=int(sample_rate))
 
 
 @g.node(
@@ -225,7 +227,7 @@ def trim(ctx: g.Context, *, audio, start, end) -> dict:
     y = _dsp(ops.trim, x, r, float(start), float(end))
     if y.shape[1] == 0:
         raise g.UserError(f"trim leaves nothing: start {start:g} s is past the end of the {x.shape[1] / r:.2f} s clip")
-    return _out(ctx, y, r, duration=y.shape[1] / r)
+    return _out(ctx, y, r, audio, duration=y.shape[1] / r)
 
 
 @g.node(
@@ -236,7 +238,7 @@ def trim(ctx: g.Context, *, audio, start, end) -> dict:
 )
 def pad(ctx: g.Context, *, audio, before, after) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, ops.pad(x, r, float(before), float(after)), r)
+    return _out(ctx, ops.pad(x, r, float(before), float(after)), r, audio)
 
 
 @g.node(
@@ -248,7 +250,7 @@ def pad(ctx: g.Context, *, audio, before, after) -> dict:
 )
 def fit_length(ctx: g.Context, *, audio, seconds, align) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, _dsp(ops.fit_length, x, r, float(seconds), align), r)
+    return _out(ctx, _dsp(ops.fit_length, x, r, float(seconds), align), r, audio)
 
 
 # ---- joining ----
@@ -322,7 +324,7 @@ def mix_list(ctx: g.Context, *, audios, gain_db, stagger, prevent_clip) -> dict:
 )
 def place_at(ctx: g.Context, *, audio, offset, length) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, ops.place_at(x, r, float(offset), float(length)), r)
+    return _out(ctx, ops.place_at(x, r, float(offset), float(length)), r, audio)
 
 
 # ---- level ----
@@ -336,7 +338,7 @@ def place_at(ctx: g.Context, *, audio, offset, length) -> dict:
 )
 def gain(ctx: g.Context, *, audio, gain_db) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, ops.gain(x, float(gain_db)), r)
+    return _out(ctx, ops.gain(x, float(gain_db)), r, audio)
 
 
 @g.node(
@@ -348,7 +350,7 @@ def gain(ctx: g.Context, *, audio, gain_db) -> dict:
 )
 def fade(ctx: g.Context, *, audio, fade_in, fade_out, curve) -> dict:
     x, r = _read(ctx, audio)
-    return _out(ctx, _dsp(ops.fade, x, r, float(fade_in), float(fade_out), curve), r)
+    return _out(ctx, _dsp(ops.fade, x, r, float(fade_in), float(fade_out), curve), r, audio)
 
 
 @g.node(
@@ -363,7 +365,7 @@ def fade(ctx: g.Context, *, audio, fade_in, fade_out, curve) -> dict:
 def normalize(ctx: g.Context, *, audio, mode, target, true_peak_ceiling) -> dict:
     x, r = _read(ctx, audio)
     y, db = _dsp(ops.normalize, x, r, mode, float(target), float(true_peak_ceiling))
-    return _out(ctx, y, r, gain_db=float(db))
+    return _out(ctx, y, r, audio, gain_db=float(db))
 
 
 @g.node(
@@ -443,6 +445,11 @@ def empty_audio_latent(ctx: g.Context, *, arch, seconds, batch, custom_rate, cus
 def audio_latent_mask(ctx: g.Context, *, latent, start, end, custom_rate) -> dict:
     import torch
 
+    from graft_core.toolkit.video import with_samples
+
+    if latent.parts:
+        raise g.UserError("Audio latent mask takes the sound's latent, and this one holds picture and sound: separate them with Split audio-video "
+                          "latent, mask the audio, and put them together again with Join audio-video latent")
     x = latent.samples
     if x.ndim not in (3, 4):
         raise g.UserError(f"an audio latent is [B, C, L] or [B, C, L, F], got {tuple(x.shape)}")
@@ -458,8 +465,7 @@ def audio_latent_mask(ctx: g.Context, *, latent, start, end, custom_rate) -> dic
         raise g.UserError(f"the range {start:g}-{end:g} s covers no latent frame (the latent is {n / fps:.2f} s)")
     m = torch.zeros((x.shape[0], 1, n) + ((1,) if x.ndim == 4 else ()), dtype=torch.float32)
     m[:, :, a:b] = 1.0
-    return {"latent": g.LatentValue(samples=x, arch=latent.arch, noise_mask=m, batch_index=latent.batch_index, parts=latent.parts,
-                                    fps=latent.fps, sample_rate=latent.sample_rate)}
+    return {"latent": with_samples(latent, x, noise_mask=m)}
 
 
 @g.node(

@@ -148,11 +148,13 @@ def pack_chunks(segments: list[Segment], tokenize) -> list[list[tuple[int, float
 # `[from:to:when]` uses `from` up to step `when` and `to` after it, `[to:when]` adds `to` after step `when`, `[from::when]`
 # removes `from` after it; `when` is a step number (an integer) or a fraction of the run's steps (a number with a point,
 # `int(when * steps)`), clamped to the steps. `[a|b|c]` alternates: step k (from 1) uses option (k - 1) % n. Options nest. A
-# bracket with neither a top-level `|` nor a trailing `:number` is the de-emphasis `[text]` and stays as it is; escapes stay
-# for parse_prompt.
+# bracket with neither a top-level `|` nor a trailing `:number` is the de-emphasis `[text]` and stays as it is, and so do a time
+# code (`[00:05]`, `[00:05-00:08]`, which video prompts use) and a JSON list of objects; escapes stay for parse_prompt.
 
 MAX_VARIANTS = 64
 _NUMBER = re.compile(r"^\s*(?:\d+(?:\.\d*)?|\.\d+)\s*$")
+_TIME = r"\d{1,2}(?::\d{2}){1,2}(?:\.\d+)?"
+_PLAIN = re.compile(rf"^\s*(?:{_TIME}(?:\s*(?:-|–|—|to)\s*{_TIME})?|\{{.*\".*\}})\s*$", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -233,6 +235,10 @@ def parse_schedule(text: str) -> tuple:
             i += 1
             continue
         body = text[i + 1 : end]
+        if _PLAIN.match(body):
+            buf.append(text[i : end + 1])
+            i = end + 1
+            continue
         options = _split_top(body, "|")
         parts = _split_top(body, ":")
         if len(options) > 1:

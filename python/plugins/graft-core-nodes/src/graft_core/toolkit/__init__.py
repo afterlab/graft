@@ -12,7 +12,7 @@ A plugin names `graft.core` as a dependency and imports the module it needs; imp
 - `text`: text encoders, image encoders and language models
 - `lora`: which module each name of a LoRA file means, and running a patched model
 - `sampling`: what a network adapter and a sampler extension are written with
-- `video`: frame guides, tiled and chunked VAE runs, the ffmpeg program
+- `video`: frame guides, a latent made from another, tiled and chunked VAE runs, the ffmpeg program
 - `references`: reference images and videos a conditioning carries
 - `onnx`: ONNX graphs as models of the model manager
 

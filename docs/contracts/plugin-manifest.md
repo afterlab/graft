@@ -30,8 +30,8 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `manifest_version` | `1` |
 | `name` | plugin name, the prefix of node type ids (`graft.core`) |
 | `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
-| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
-| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
+| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
+| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
 | `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
 | `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |
 | `nodes` | `NodeSpec`s (§3) |
@@ -155,7 +155,8 @@ exists and otherwise opened with the system default app.
 - **Disabled, never half-working.** A plugin is left out, with a diagnostic and an entry in
   `NodeRegistry::disabled()`, when its manifest version or name is invalid, its `sdk` range excludes the
   build's SDK version (`SDK_VERSION`; a pre-release counts as its release), a `requires` entry is missing or out of
-  range, or a worker could not load it; disabling cascades to dependents. A bad plugin never fails the load.
+  range, its dependency ranges exclude a package version of the environment it has to share, or a worker could not load
+  it; disabling cascades to dependents. A bad plugin never fails the load.
 - **Type variables.** A node with a port whose type holds a variable that `type_params` does not list is disabled
   with the reason; the other nodes of the plugin stay. An unknown type name (a bare `Latent`, a type of a newer Graft)
   reads as a variable too. `graft check` reports it.

@@ -28,6 +28,10 @@ again, also with a card limited to 12 and 8 GB.
 - **A stable base for plugins.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs,
   saving and more. Graft's own packs now use nothing else. The [plugin guide](docs/plugins.md) and
   [Porting a model](docs/porting-a-model.md) are written anew for it.
+- **A plugin that builds on Graft's toolkit always runs beside it.** A different package version in its lock file used to move it into an
+  environment without the toolkit, where it could not load. Now Graft's versions win, and a plugin is turned off only when its
+  own version ranges exclude one of them, with the package and both versions named. Plugin authors: declare ranges, not exact versions
+  ([Environments](docs/plugins.md#environments)).
 - **One broken plugin no longer stops Graft.** It is turned off with the reason, together with the plugins that need it, and everything else
   runs.
 - **Large models on small cards.** Running out of memory is no longer taken for something the card cannot do, and more of what a run needs is
@@ -46,6 +50,9 @@ again, also with a card limited to 12 and 8 GB.
     work one latent frame at a time. The result no longer depends on how much memory is free, and the memory a large card used for the
     VAE fell by half. Small things in a clip can move, such as the steps of an animal.
   - Tiled upscale with a seam fix, Color match with "mkl" and Hunyuan3D paint, because they were wrong (see Fixed).
+  - LTX-2.5 with a keyframe below full strength: its noise changed with every start of Graft and no longer does.
+- **VAE decode video** at fps 0 plays a Wan 2.1 clip at its 16 frames per second instead of 24. A rate you set stays.
+- **Reference latent** refuses a model that does not read it, and **Context windows** one that makes pictures. Both did nothing.
 - **LTX-2.5 picture guides** stop and say so without an ffmpeg that has libx264. Before, the picture was used as it was and gave another
   result. `crf` 0 uses the pictures as they are.
 - **Templates:** the tiled upscales of Krea 2 and Qwen-Image 2.1 use denoise 0.15 instead of 0.35, which redrew each tile in colours of its own;
@@ -62,8 +69,11 @@ again, also with a card limited to 12 and 8 GB.
   Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
 - **`python -m graft check`** finds more before a user does: an import outside `graft` and the toolkit, a former name that is still in use, an
   architecture, model kind, loader or opaque type without the plugin's own name in front, a plugin that cannot be imported (file, line and
-  reason), a model input the node does not list, and a category outside Graft's tree. Graft loads installed plugins as before.
+  reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. Graft loads installed plugins as before.
 - Both sample plugins have tests that need no window and no graphics card.
+- **Prompt schedules** (`[fox:cat:0.5]`, `[fox|cat]`) work with Wan, HunyuanVideo 1.5, FLUX 3 and MiniMax H3-Image. MiniMax H3 and LTX-2.5 cannot
+  change the prompt on the way and say so in the log. Time codes such as `[00:05]` are plain text
+  ([Prompt schedules](docs/prompt-schedules.md)).
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
 - A Run that needs a model says which one in plain words and offers **Download** where Graft can get it.
 
@@ -103,6 +113,13 @@ again, also with a card limited to 12 and 8 GB.
 - **Tiled upscale** with the seam fix "band" no longer leaves stripes of coloured noise, and all seam fixes fade out on both sides of the seam.
   Without a seam fix the result is the same as before.
 - **Color match** with the method "mkl" no longer turns pictures with little colour green and magenta.
+- **Latents with picture and sound** (MiniMax H3, LTX-2.5) keep their sound in Upscale latent and Set latent noise mask, where it was lost. Batch
+  latents and Batch to list say to split them first.
+- Latent, video and audio tools no longer drop the frame rate, the batch numbers or the channel names of what they change; a clip at 29.97 stays
+  exactly that.
+- **Empty audio-video latent** with MiniMax H3 makes whole clips at every length, with the sound as long as the picture, and Latent info counts
+  their frames right.
+- **Concat conditioning** joins all of a prompt for LTX-2.5, MiniMax H3, HunyuanVideo 1.5 and Qwen-Image 2.1, not only its words.
 - **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of the part
   they belong to instead of grey patches ([#161](https://github.com/afterlab/graft/issues/161)).
 - **Pixal3D's field of view** is explained where you set it: it is the angle of the square around the object, not of the whole photo

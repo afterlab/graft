@@ -3,29 +3,26 @@
 from __future__ import annotations
 
 import math
-import re
 
 from graft_core.family.registry import LatentLayout
-
-_RULE = re.compile(r"^(\d+)n\+(\d+)$")
+from graft_core.video import frames as video_frames
 
 
 def frames_to_latents(layout: LatentLayout, frames: int) -> int:
-    """Latent frames for `frames` pixel frames: an "an+b" rule maps a*n+b frames to n+1 latent frames; without a rule
+    """Latent frames for `frames` pixel frames by the layout's rule (`graft_core.video.frames`): "an+b" rounds down to a*n+b
+    frames, n+1 latent frames; "an+b->cn+d" (H3, whose chunks are generated whole) rounds up, c*n+d latent frames; without a rule
     the temporal downscale is applied (rounded up)."""
     if layout.kind not in ("video", "av"):
         return 1
-    m = _RULE.match(layout.frames_rule or "")
-    if m:
-        a, b = int(m[1]), int(m[2])
-        return max(1, (max(frames, b) - b) // a + 1)
-    return max(1, math.ceil(frames / max(1, layout.temporal)))
+    if not layout.frames_rule:
+        return max(1, math.ceil(frames / max(1, layout.temporal)))
+    rule = video_frames.rule_of(layout)
+    return video_frames.latent_frames(layout, video_frames.valid_frames(layout, frames, "down" if rule is None or rule.c == 1 else "up"))
 
 
 def latents_to_frames(layout: LatentLayout, latent_frames: int) -> int:
-    m = _RULE.match(layout.frames_rule or "")
-    if m:
-        return int(m[1]) * (latent_frames - 1) + int(m[2])
+    if layout.frames_rule:
+        return video_frames.pixel_frames(layout, latent_frames)
     return latent_frames * max(1, layout.temporal)
 
 

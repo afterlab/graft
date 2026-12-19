@@ -29,6 +29,7 @@ class LatentLayout:
     temporal: int = 1  # video: frames per latent frame (the exact rule is frames_rule)
     frames_rule: str | None = None  # "4n+1" (Wan, Hunyuan), "8n+1" (LTX), "17n+5->5n+2" (H3); None for images
     pixel_multiple: int = 8  # image sides the family takes: 16 for 2x2-packed DiTs, 32 for some video DiTs
+    fps: float | None = None  # video: the rate the family's clips play at (an empty latent and the decoder take it)
     audio_rate: float | None = None  # audio latent frames per second
     sample_rate: int | None = None  # audio sample rate the VAE decodes to
     parts: dict[str, LatentLayout] | None = None  # kind "av": {"video": ..., "audio": ...}
@@ -105,6 +106,10 @@ class FamilySpec:
     # `sampling.run.with_call`); the sampler halves its CFG batch until 1.5x this fits free VRAM. None: up to
     # 4 entries per call, as before.
     activation: Callable[[tuple[int, ...], int, dict], int] | None = None
+    references: bool | None = None  # the network reads what Reference latent adds; None: not said (the node warns)
+    # Extras with one row per text token (`[L]`, `[1, L]` or `[1, L, D]`), which Concat conditioning joins as it joins the tokens, and
+    # the value of a token whose conditioning has no such extra (None: it adds no rows).
+    token_extras: dict[str, Any] = field(default_factory=dict)
 
     def layout(self, arch: str | None = None) -> LatentLayout:
         return self.latent(arch or self.arch) if callable(self.latent) else self.latent

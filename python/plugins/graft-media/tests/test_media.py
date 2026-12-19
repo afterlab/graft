@@ -130,5 +130,39 @@ class Mux(unittest.TestCase):
         self.assertIn("webvtt", nodes.mux_args("a", "b", "c", "webm", "eng", ""))
 
 
+class Values(unittest.TestCase):
+    """A tool that changes the frames or the sound keeps what it does not change."""
+
+    def clip(self, frames: int = 4) -> g.VideoValue:
+        import torch
+
+        return g.VideoValue(frames=torch.zeros(frames, 8, 8, 3), fps=30000 / 1001, fps_num=30000, fps_den=1001,
+                            audio=g.AudioValue(waveform=torch.zeros(1, 2, 400 * frames), sample_rate=12000, labels=["left", "right"]))
+
+    def test_video_tools_keep_the_exact_rate_and_the_channel_names(self):
+        from graft_media.edit import ops
+
+        video = self.clip()
+        for name, out in (("trim", ops.trim(video, 0, 2, "frames")), ("concat", ops.concat([video, self.clip()], 0, "crop")),
+                          ("reverse", ops.reverse(video)), ("speed", ops.change_speed(video, 2.0, False, "stretch"))):
+            with self.subTest(tool=name):
+                self.assertEqual((out.fps_num, out.fps_den), (30000, 1001))
+                self.assertEqual(out.audio.labels, ["left", "right"])
+
+    def test_a_new_rate_is_not_the_old_fraction(self):
+        from graft_media.edit import ops
+
+        out = ops.with_frames(self.clip(), self.clip().frames, fps=24.0)
+        self.assertEqual((out.fps, out.fps_num, out.fps_den), (24.0, None, None))
+
+    def test_audio_tools_keep_the_channel_names(self):
+        from types import SimpleNamespace
+
+        from graft_media import audio_edit_nodes as audio
+
+        out = audio.gain(SimpleNamespace(), audio=self.clip().audio, gain_db=-6.0)["audio"]
+        self.assertEqual(out.labels, ["left", "right"])
+
+
 if __name__ == "__main__":
     unittest.main()

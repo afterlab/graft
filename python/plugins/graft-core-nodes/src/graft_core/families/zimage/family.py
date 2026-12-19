@@ -88,6 +88,7 @@ SPEC = FamilySpec(
     arch=ARCH,
     title="Z-Image",
     latent=LatentLayout(kind="image", channels=16, spatial=8, pixel_multiple=16),
+    references=False,
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,

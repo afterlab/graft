@@ -43,7 +43,9 @@ def common_dtype(*tensors: torch.Tensor) -> torch.dtype:
 
 
 def with_frames(video: g.VideoValue, frames: torch.Tensor, audio="keep", fps: float | None = None) -> g.VideoValue:
-    return g.VideoValue(frames=frames, fps=float(fps if fps else video.fps), audio=video.audio if audio == "keep" else audio)
+    """`video` with other frames: its rate (the exact one too) and its sound stay, unless given."""
+    return g.VideoValue(frames=frames, fps=float(fps if fps else video.fps), audio=video.audio if audio == "keep" else audio,
+                        fps_num=None if fps else video.fps_num, fps_den=None if fps else video.fps_den)
 
 
 # ---- audio ----
@@ -116,7 +118,8 @@ def join_audio(parts: list[tuple[g.AudioValue | None, float]], overlaps: list[fl
             out = torch.cat([out[..., :-n], mix, w[..., n:]], -1)
         else:
             out = torch.cat([out, w], -1)
-    return g.AudioValue(waveform=out, sample_rate=rate)
+    same = all(a.labels == have[0].labels for a in have) and have[0].waveform.shape[1] == ch
+    return g.AudioValue(waveform=out, sample_rate=rate, labels=have[0].labels if same else None)
 
 
 # ---- trim ----
@@ -208,7 +211,7 @@ def concat(videos: list[g.VideoValue], crossfade: int, fit: str) -> g.VideoValue
             out = torch.cat([out, nxt])
     durs = [clips[i].shape[0] / fps for i in range(len(clips))]
     audio = join_audio([(v.audio, durs[i]) for i, v in enumerate(videos)], [o / fps for o in overlaps])
-    return g.VideoValue(frames=out, fps=fps, audio=audio)
+    return with_frames(base, out, audio)
 
 
 # ---- speed ----
@@ -235,7 +238,7 @@ def change_speed(video: g.VideoValue, factor: float, smooth: bool, audio: str) -
         a = None
     else:
         a = stretch_audio(video.audio, int(round(video.audio.waveform.shape[-1] / factor))) if video.audio is not None else None
-    return g.VideoValue(frames=out, fps=float(video.fps), audio=a)
+    return with_frames(video, out, a)
 
 
 # ---- crop / pad ----

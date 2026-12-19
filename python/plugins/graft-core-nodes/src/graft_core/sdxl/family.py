@@ -40,6 +40,7 @@ SPEC = FamilySpec(
     arch="sdxl",
     title="SDXL",
     latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
+    references=False,
     sampling=lambda arch: SamplingDefaults(kind="discrete", prediction="eps"),
     adapter=_adapter,
     inspect=_inspect,

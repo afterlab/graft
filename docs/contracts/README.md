@@ -24,7 +24,9 @@ one level up, in [docs/](../README.md).
 
 **What stays the same in 0.1.x**
 
-- A plugin built with SDK 0.1.0 that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release.
+- A plugin built with SDK 0.1.0 that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release, unless
+  its own dependency ranges exclude a package version Graft ships. It is then turned off, and Graft names the package and both
+  versions ([how environments are shared](../plugins.md#environments)).
 - We only add names and arguments, and new arguments are optional.
 - A workflow saved by any 0.1 release, alphas included, opens in every later 0.1.x and means the same. A node id, input, output
   or choice is renamed only with an alias. Any other change, a different default included, gets a new major node version and a
@@ -58,7 +60,7 @@ tools with the [snapshots](../../python/graft-worker/tests/compat/snapshots/READ
 
 | | A newer Graft meets something older | An older Graft meets something newer |
 |---|---|---|
-| **A plugin** | an SDK 0.1.0 plugin loads and runs (its `sdk` range `>=0.1, <0.2` fits every 0.1.x, alphas too); a name it uses that has a better one still works and is logged once | a plugin made for a newer SDK, or one that needs a plugin that is missing, is turned off with the reason and the rest runs; in a plugin only the node or control this Graft cannot read is lost |
+| **A plugin** | an SDK 0.1.0 plugin loads and runs (its `sdk` range `>=0.1, <0.2` fits every 0.1.x, alphas too), whatever versions its `uv.lock` has, unless its dependency ranges exclude a package version Graft ships; a name it uses that has a better one still works and is logged once | a plugin made for a newer SDK, or one that needs a plugin that is missing, is turned off with the reason and the rest runs; in a plugin only the node or control this Graft cannot read is lost |
 | **A workflow** | opens and means the same; a node, input, output or choice under an old name gets the current one (`migration.applied`, saved the next time), and an older major of a node is migrated | not promised. A file with a newer graph version is refused with a message; a node version that is not installed shows as `node.unknown` and its node does not run; fields it does not know stay in the file when it saves |
 
 A plugin a workflow uses is recorded in it (source and commit), so opening it where the plugin is missing offers to install it.

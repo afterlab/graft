@@ -16,7 +16,7 @@ from graft_core.toolkit import references
 from graft_core.toolkit.descriptors import component, derive, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
 from graft_core.toolkit import sampling as extensions
-from graft_core.toolkit.text import encode_with, load_text_encoder, encoder_bytes, vision_projector
+from graft_core.toolkit.text import encode_with, load_text_encoder, encoder_bytes, schedulable, vision_projector
 
 from graft_flux2.flux3 import family, rules, upsampler  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.flux3 import text as f3text
@@ -140,6 +140,7 @@ def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f
     chain=True,
     cache="disk",
 )
+@schedulable("text", literal=True)
 def text_encode_flux3(ctx: g.Context, *, clip: g.ModelHandle, text: str, layout: str | None = None, max_length: int = 8192) -> dict:
     prompt = text
     if layout:
