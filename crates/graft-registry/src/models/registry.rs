@@ -525,7 +525,9 @@ impl ModelRegistry {
             .filter(|p| p.is_dir())
             .collect();
         let reg = self.clone();
-        let inner = FolderWatcher::start(&paths, debounce, is_model_path, move |_changed| {
+        let roots = paths.clone();
+        let ours = move |path: &Path| is_model_path(&roots, path);
+        let inner = FolderWatcher::start(&paths, debounce, ours, move |_changed| {
             if let Ok(report) = reg.scan() {
                 drop(reg.start_hashing(2, |_| {}));
                 on_update(report);
@@ -541,14 +543,17 @@ pub struct ModelWatcher {
 }
 
 /// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
-/// tokenizer files or a finished download being moved into place (a folder rename).
-fn is_model_path(path: &Path) -> bool {
-    let hidden = path.components().any(|c| {
-        c.as_os_str()
-            .to_str()
-            .is_some_and(|s| s.starts_with('.') && s.len() > 1)
-    });
-    !hidden
+/// tokenizer files or a finished download being moved into place (a folder rename). Only the part below the
+/// watched folder counts: the default folder itself lies in a hidden one (`~/.local/share`).
+fn is_model_path(roots: &[PathBuf], path: &Path) -> bool {
+    let hidden = |c: std::path::Component| {
+        let name = c.as_os_str().to_str();
+        name.is_some_and(|s| s.starts_with('.') && s.len() > 1)
+    };
+    roots
+        .iter()
+        .filter_map(|root| path.strip_prefix(root).ok())
+        .any(|below| !below.components().any(hidden))
 }
 
 struct Guard<'a>(&'a AtomicBool);
@@ -635,6 +640,34 @@ mod tests {
         reg.save().unwrap();
         assert!(!index.exists());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The default model folder is `~/.local/share/graft/models`: a file that arrives there shows up by itself.
+    #[test]
+    fn a_model_folder_inside_a_hidden_one_is_watched() {
+        let (dir, index) = index_in("watch");
+        let path = dir.join(".local/share/models");
+        std::fs::create_dir_all(&path).unwrap();
+        let root = ModelRoot {
+            path: path.clone(),
+            layout: RootLayout::Flat,
+            read_only: false,
+        };
+        let reg = ModelRegistry::open(vec![root], index).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let quiet = Duration::from_millis(50);
+        let watcher = reg.watch(quiet, move |report| {
+            let _ = tx.send(report.files);
+        });
+        std::fs::write(path.join(".part.safetensors"), b"x").unwrap();
+        std::fs::write(path.join("new.safetensors"), b"x").unwrap();
+        let seen = rx.recv_timeout(Duration::from_secs(20));
+        assert_eq!(seen, Ok(1), "only the file that is not hidden");
+        drop(watcher);
+        reg.close();
+        let roots = [path.clone()];
+        assert!(!is_model_path(&roots, &path.join(".cache/a.safetensors")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
