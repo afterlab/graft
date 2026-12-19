@@ -7,7 +7,7 @@ Looks at README.md, CHANGELOG.md, docs/**/*.md and examples/**/*.md (not docs/no
 - A link `[text](path#anchor)`, a reference definition `[name]: path` or an `<img src>` / `<a href>` to a relative path must name a
   file or folder that exists; an `#anchor` into a Markdown file must be a heading of it (spelled as GitHub does).
 - A code block that follows the comment `<!-- from path/to/file -->` must be a piece of that file: line for line, as written
-  (the block may be indented, and a line that holds only `...` stands for any lines left out). That keeps what the guides show
+  (the block may be indented, or a piece of a longer indented body; a line that holds only `...` stands for any lines left out). That keeps what the guides show
   from drifting away from the sample plugins, which have tests.
 Links to other sites are not followed.
 """
@@ -135,7 +135,8 @@ def check_excerpts(path: Path) -> list[str]:
                 current.append(b.rstrip())
         text = [x.rstrip() for x in source.read_text(encoding="utf-8").splitlines()]
         for piece in pieces:
-            if not any(text[k:k + len(piece)] == piece for k in range(len(text) - len(piece) + 1)):
+            want = textwrap.dedent("\n".join(piece)).splitlines()
+            if not any(textwrap.dedent("\n".join(text[k:k + len(piece)])).splitlines() == want for k in range(len(text) - len(piece) + 1)):
                 problems.append(f"{where}: this is not in {m.group(1)}, line for line: {piece[0].strip()!r}")
     return problems
 

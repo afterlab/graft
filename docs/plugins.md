@@ -27,7 +27,8 @@ graft run acme.hello/example.graft
 graft plugin reload
 ```
 
-`plugin new` writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
+`plugin new` (with `--no-build` it only writes the files and builds nothing, so nothing is downloaded; build the manifest
+with `<env python> -m graft build-manifest <folder>` later) writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
 the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for
 development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
 `--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
@@ -101,7 +102,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 |---|---|
 | `weights` | model files: what they hold (`read_header`), reading them (`read_state_dict`, `open_state_dict`), filling a module built without memory (`empty_module`, `assign_weights`), fp8 and GGUF layers (`load_quantized`), writing safetensors |
 | `descriptors` | the descriptor a loader node returns in its handle (`handle`, `file_identity`, `component`, `derive`) |
-| `attention` | one attention call that picks the fastest kernel the machine has |
+| `attention` | one attention call that picks the fastest kernel the machine has (`attention(q, k, v)`, each `[batch, heads, tokens, dim]`) |
 | `images` | images and masks as tensors, pictures and file bytes (`rgb_of`, `mask_of`, `to_pil`, `load_frames`, `resize_image`, `composite`) |
 | `saving` | where an output node saves its files and what it writes into them (`next_path`, `safe_prefix`, `png_info`) |
 | `audio` | levels, lengths, channels, rates and spectra of audio tensors (`resample`, `mix`, `trim`, `normalize`, `mel_spectrogram`) |
@@ -604,7 +605,20 @@ three files of kind `toy_denoiser` with arch `toydiff`.
        return {"model": descriptors.handle(descriptor)}
    ```
 
-   Its tests run it on the CPU (`tests/test_nodes.py`; see [Testing](#testing-a-plugin-without-grafts-window)).
+   `weights.read_header(path)` returns the tensors of a safetensors or GGUF file as `{name: TensorInfo(dtype, shape)}`, and the file's
+   metadata, without reading any weights. `files.inspect` uses it to tell the storage of the model and to refuse a file that is not a
+   toy denoiser:
+
+   <!-- from examples/plugins/toy-diffusion/src/example_toy/files.py -->
+   ```python
+   tensors, _ = weights.read_header(path)  # a file that is not safetensors or GGUF is a g.ModelLoadError
+   missing = [k for k in REQUIRED if k not in tensors]
+   if missing:
+       raise g.ModelLoadError(f"{path.name}: not a toy denoiser file (missing {', '.join(missing)})")
+   raw = tensors["mix.mid.weight"].dtype.lower()
+   ```
+
+   Its tests run the loader on the CPU (`tests/test_nodes.py`; see [Testing](#testing-a-plugin-without-grafts-window)).
 4. **Model manager** (`ToySample`). `ctx.models.materialize(model)`, then `with ctx.models.use(entry):` around the
    sampling loop; `g.module_device(module)` inside the block says where the inputs go.
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
@@ -696,7 +710,8 @@ column of `graft env status` on the plugin's line; any Python with torch and the
    ```
 
    The `Ctx` beside it gives `log`, `models`, `resolve_model` (the identity: the tests hand over paths), `noise` and
-   `step_callback`, which is all these nodes touch.
+   `step_callback`, which is all these nodes touch. A model file reaches a node as `g.ModelFileRef(path=..., sha256=..., name=...,
+   kind=..., arch=...)`, so a test builds one.
 3. **A test that you import only what stays the same.** It reads your source and fails on an import of `graft_worker` or of
    `graft_core` outside `toolkit`. Both sample plugins carry it as `tests/test_imports.py`; copy it as it is. A test that
    runs `python -m graft check` on the plugin (`tests/test_check.py`) keeps the manifest from going stale unnoticed.

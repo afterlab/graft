@@ -119,6 +119,20 @@ Check: `graft models list --kind <kind>` shows the files (`--folders`: the folde
       `g.with_residency(descriptor, residency)`.
 - [ ] `@g.model_loader("<package>.<what>")` registers `descriptor -> module`: memory-mapped reads, build on
       the meta device and assign weights when the module is large, CPU only (the manager places it).
+- [ ] The loader function builds the module without memory and fills it from the file; on the toolkit that is
+      `weights.empty_module` (parameters on the meta device) and `weights.assign_weights`, with `weights.open_state_dict` reading
+      the file (safetensors, GGUF):
+
+      ```python
+      @g.model_loader("acme_tinynet.net")
+      def build(descriptor: dict) -> TinyNet:
+          dim, depth = dims(Path(descriptor["path"]))                   # from the header: see below
+          module = weights.empty_module(lambda: TinyNet(dim, depth))     # no memory yet
+          weights.assign_weights(module, weights.open_state_dict(descriptor["path"], dtype=torch.float32), device="cpu")
+          return module.eval()
+      ```
+
+      A missing or unexpected key is a `weights.LoadError` that names them.
 - [ ] The node registers the entry lazily: `ctx.models.get(key, load=lambda: build(descriptor),
       bytes_hint=..., label=..., arch=..., residency=residency)` and returns `g.ModelHandle(descriptor, key, arch)`.
 
