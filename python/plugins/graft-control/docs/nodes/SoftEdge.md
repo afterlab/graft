@@ -1,6 +1,6 @@
 # Soft edges (HED)
 
-HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Pickle and safetensors weights both load, with no approval.
+HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. The weights are a safetensors file or a pickle that holds only weights.
 
 ## Inputs
 

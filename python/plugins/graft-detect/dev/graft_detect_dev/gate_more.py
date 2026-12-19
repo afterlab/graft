@@ -21,7 +21,7 @@ CROP = "Opaque<graft.core.crop>"
 
 
 class LoudSiLU(torch.nn.SiLU):
-    """A layer class outside the restricted loader's allowlist, so a file that holds it loads with the full unpickler."""
+    """A layer class outside the restricted loader's allowlist, so a file that holds it is refused."""
 
 
 class MoreSections:
@@ -123,19 +123,16 @@ class MoreSections:
         src = self.det_dir / "bbox" / "face_yolov8n.pt"
         from graft_detect.safe_load import load_checkpoint
 
-        class Ctx:
-            log = __import__("logging").getLogger("n8")
-
-        ckpt = load_checkpoint(Ctx(), g.ModelFileRef(path=src, sha256=None, name=src.name, kind="detector", arch=None), src)
+        ckpt = load_checkpoint(g.ModelFileRef(path=src, sha256=None, name=src.name, kind="detector", arch=None), src)
         net = ckpt.get("ema") or ckpt["model"]
         net.model[0].act = LoudSiLU()
         custom = work / "custom-layer.pt"
         torch.save({"model": net}, custom)
         try:
             o = self.run(self.detect, "Detect", image=self.src(), model=self.model("detector", custom), threshold=0.5, labels="", max_detections=5)
-            print(f"  a layer class outside the allowlist: loaded in full (no approval), {len(o['detections'])} face(s) found")
+            print(f"  a layer class outside the allowlist: LOADED (unexpected), {len(o['detections'])} face(s) found")
         except Exception as exc:  # noqa: BLE001
-            print(f"  a layer class outside the allowlist: FAILED (unexpected): {SinkHost.why(exc)[:230]}")
+            print(f"  a layer class outside the allowlist refused: {SinkHost.why(exc)[:230]}")
 
     def detailer_section(self) -> None:
         print("== FaceDetailer subgraph (the shipped file, node by node)")

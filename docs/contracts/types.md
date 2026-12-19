@@ -211,8 +211,8 @@ The registry reads only headers: safetensors (8-byte little-endian length + JSON
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
 parsed by the registry; their kind comes from the folder (detector, SAM, upscale, annotator and `t2i_adapter`
 folders, files named `EVA02_CLIP_L_*` in `clip_vision`, and `ip-adapter.*` or a name with `instantid` in `identity` or
-`instantid`: kind `identity_adapter`, subtype `instantid`; unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
-model file: no approval is asked in the app, the CLI or MCP. `.onnx` graphs are never parsed either (they run
+`instantid`: kind `identity_adapter`, subtype `instantid`; unsupported elsewhere) and their format is shown as plain information. No approval is
+asked for them in the app, the CLI or MCP: the nodes read them weights-only and refuse a file that holds anything else. `.onnx` graphs are never parsed either (they run
 no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
 Model folders (a folder, not a root, with a `config.json` or `model_index.json` and at least one weights
 file at any depth) are indexed twice: each weights file as before, and the folder as a whole (§6a). Key prefixes

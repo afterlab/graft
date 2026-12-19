@@ -2,14 +2,12 @@
 
 Every preprocessor takes `image` and `resolution` (the short side the annotator runs at; 0 = the input size),
 returns `map` (an RGB image of the input's size and batch) and may run on the CPU or the GPU (`device`).
-Annotator weights are `ModelFile<annotator>` inputs: safetensors, or torch (pickle) files read weights-only when
-they allow it and with the full unpickler otherwise (no approval, one Info line), and the built network
-is a model-manager entry keyed by the file, so it is kept, moved and offloaded like every other model.
+Annotator weights are `ModelFile<annotator>` inputs: safetensors, or torch (pickle) files read weights-only
+(graft_core.loading.pickled), and the built network is a model-manager entry keyed by the file, so it is kept, moved and offloaded like every other model.
 """
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,6 +21,7 @@ from graft import In
 
 from graft_control.loaders.controlnet import file_hash
 from graft_core.image.tensors import rgb_of
+from graft_core.loading.pickled import load_pickled, unreadable
 
 DEVICES = ["auto", "gpu", "cpu"]
 MAX_RESOLUTION = 16384
@@ -118,29 +117,17 @@ def torch_device(ctx: g.Context, choice: str) -> torch.device:
     return torch.device(ctx.device)
 
 
-def load_pickle(path: Path) -> Any:
-    """A torch file: weights-only when it allows that, else the full unpickler (one Info line, no approval)."""
-    try:
-        return torch.load(path, map_location="cpu", weights_only=True)
-    except Exception:  # noqa: BLE001 - torch raises several types when a file holds more than plain weights
-        pass
-    logging.getLogger("graft.node").info("%s holds more than plain weights: loading it as a full pickle", path.name)
-    return torch.load(path, map_location="cpu", weights_only=False)
-
-
 def read_weights(path: Path) -> dict[str, torch.Tensor]:
     """A state dict of tensors from a safetensors or torch (pickle) file."""
-    try:
-        if path.suffix.lower() == ".safetensors":
-            from safetensors.torch import load_file
+    if path.suffix.lower() == ".safetensors":
+        from safetensors.torch import load_file
 
+        try:
             raw: Any = load_file(str(path))
-        else:
-            raw = load_pickle(path)
-    except Exception as exc:  # noqa: BLE001
-        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    if isinstance(raw, torch.nn.Module):
-        raw = raw.state_dict()
+        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
+            raise unreadable(path.name, exc) from exc
+    else:
+        raw = load_pickled(path)
     for key in ("state_dict", "model", "params"):
         if isinstance(raw, dict) and isinstance(raw.get(key), dict):
             raw = raw[key]

@@ -31,6 +31,7 @@ import torch.nn.functional as F
 from PIL import Image, ImageDraw
 
 from graft_core.components.onnx import OnnxModel
+from graft_core.loading.pickled import load_pickled
 
 DET_SIZE = 640
 DET_CONF, DET_IOU, DET_SHAPE_RATIO = 0.05, 0.5, 0.4
@@ -426,7 +427,7 @@ def read_sam(path: Path) -> dict[str, torch.Tensor]:
 
         state = load_file(str(path))
     else:
-        blob = torch.load(path, map_location="cpu", weights_only=True)
+        blob = load_pickled(path)
         state = blob.get("model", blob) if isinstance(blob, dict) else blob
     if not isinstance(state, dict) or not state:
         raise ValueError(f"{path.name} holds no SAM2 weights")

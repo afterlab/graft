@@ -5,7 +5,7 @@ where it can be looked at.
 
 Sections: source (a multi-face SDXL render), detect (box and segmentation detectors, threshold, label filter, limit),
 sam, split, masks (grow, feather), crop (crop, stitch round trip, empty mask), bundle (opaque round trip), safety
-(pickles outside the restricted allowlist load in full, no approval), detailer (the FaceDetailer subgraph file run node by node: before and after).
+(pickles that hold more than weights and network layers are refused), detailer (the FaceDetailer subgraph file run node by node: before and after).
 Run under the GPU lock.
 """
 

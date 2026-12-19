@@ -11,6 +11,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.loading.pickled import load_pickled, unreadable
 from graft_media.interp import film, rife
 
 ARCH = "frame_interp"
@@ -23,12 +24,15 @@ EPS = 1e-4
 
 
 def read_state(path: Path) -> dict[str, torch.Tensor]:
-    try:
+    if path.suffix.lower() == ".safetensors":
         from safetensors.torch import load_file
 
-        raw = load_file(str(path)) if path.suffix.lower() == ".safetensors" else torch.load(path, map_location="cpu", weights_only=True)
-    except Exception as exc:  # noqa: BLE001 - safetensors and torch raise several types
-        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+        try:
+            raw = load_file(str(path))
+        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
+            raise unreadable(path.name, exc) from exc
+    else:
+        raw = load_pickled(path)
     if isinstance(raw, dict) and isinstance(raw.get("state_dict"), dict):
         raw = raw["state_dict"]
     if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
