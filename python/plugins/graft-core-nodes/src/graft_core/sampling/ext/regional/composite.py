@@ -45,6 +45,7 @@ from typing import Any
 
 import graft as g
 import torch
+from graft.memory import is_out_of_memory
 from graft.values import REGIONAL, REGIONAL_MASK
 
 from graft_core.components import attention as call_site
@@ -399,9 +400,9 @@ class Regional:
                     xs = xs[..., crop[0] : crop[1], crop[2] : crop[3]]
                     self.crop_calls += 1
                 parts.append((crop, js, call(xs, ts, sigma, [rows[j] for j in js], extra)))
-        except torch.OutOfMemoryError:
-            raise
         except (RuntimeError, g.UserError) as err:  # a spatial input the crop does not match: run uncropped (a real error raises again)
+            if is_out_of_memory(err):
+                raise
             self.no_crop = True
             self._weights.clear()
             self._crops.clear()

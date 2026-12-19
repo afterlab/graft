@@ -44,6 +44,7 @@ from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
+from graft.memory import is_out_of_memory
 
 log = logging.getLogger("graft.attention")
 _compiling = torch.compiler.is_compiling  # True while torch.compile traces a call (see "Compiled models" in the module docstring)
@@ -310,9 +311,9 @@ def _guarded(backend: str, run, q, k, v, causal, scale) -> torch.Tensor:
     error = None
     try:
         return run(q, k, v, causal, scale)
-    except torch.OutOfMemoryError:
-        raise
     except (RuntimeError, ValueError, TypeError, ImportError, AssertionError) as err:
+        if is_out_of_memory(err):
+            raise
         error = f"{type(err).__name__}: {err}"
     _once((backend, error), f"attention backend {backend} failed ({error}): using sdpa")  # outside the except block: no tensors held
     return _sdpa_call(q, k, v, None, causal, scale, None)

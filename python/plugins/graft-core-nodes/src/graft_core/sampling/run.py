@@ -43,6 +43,7 @@ import torch
 import torch.nn.functional as F
 
 from graft_core.components import attention
+from graft_core.conditioning import references
 from graft_core.family.latent import token_count
 from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
@@ -229,6 +230,15 @@ def _free_vram(device: Any) -> int | None:
     return int(free + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev))
 
 
+def with_call(descriptor: dict, positive: list[Any] | None, negative: list[Any] | None, cfg: float, masked: bool) -> dict:
+    """The descriptor as `FamilySpec.activation` sees it in this run: `call` holds `prompts` (per conditioning entry the network is
+    called with: its `text` tokens and the latent sizes [h, w] of its `references`) and `masked` (the latent has a noise mask)."""
+    entries = [*(positive or []), *((negative or []) if cfg != 1.0 else [])]
+    prompts = [{"text": 0 if e.cross_attn is None else int(e.cross_attn.shape[1]),
+                "references": [[int(n) for n in r.latent.shape[-2:]] for r in references.of(e)]} for e in entries]
+    return {**descriptor, "call": {"prompts": prompts, "masked": bool(masked)}}
+
+
 def call_bytes(family: Any, shape: tuple[int, ...], descriptor: dict) -> int:
     """The family's estimate of a call with one entry (0 without one), plus what LoRAs take that run beside the layers: a
     quantised layer keeps its output and the LoRA's together (Wan 14B at 832x480x81 took 1.23x its plain call)."""
@@ -350,8 +360,9 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         held = ExitStack()
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
-        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, handle.descriptor)))
-        idle_models_leave(ctx, family, shape, handle.descriptor, device)
+        described = with_call(handle.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None)
+        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, described)))
+        idle_models_leave(ctx, family, shape, described, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
         if info is not None:
             info.network = entry.module
@@ -366,7 +377,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
 
     try:
         network = place(0)
-        max_batch = cfg_batch(family, shape, model.descriptor, device)
+        max_batch = cfg_batch(family, shape, with_call(model.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None), device)
         if max_batch < 4:
             ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
         guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,

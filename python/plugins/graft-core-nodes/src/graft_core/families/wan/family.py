@@ -66,13 +66,15 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     """Peak transient bytes of one call: the video tokens through the feed-forward (bf16) and the float32 residual stream
-    and modulation of a block. SCAIL-2 also runs the reference picture (one latent frame) and the driving video at half size."""
+    and modulation of a block. SCAIL-2 also runs the reference picture (one latent frame) and the driving video at half size. TI2V with a
+    start picture has a model time per token: the six modulation rows of a block are then one per token, in float32, twice."""
     frames = int(shape[2])
     if descriptor.get("model_type") == "scail2":
         frames = 1 + frames + frames / 4
     tokens = int(frames * (int(shape[-2]) // 2) * (int(shape[-1]) // 2))
     dim, ffn = int(descriptor.get("dim") or 5120), int(descriptor.get("ffn_dim") or 13824)
-    return rows * tokens * (ffn * 2 * 2 + dim * 4 * 6)
+    per_token = descriptor.get("model_type") == "ti2v" and (descriptor.get("call") or {}).get("masked")
+    return rows * tokens * (ffn * 2 * 2 + dim * 4 * 6 + (2 * 6 * dim * 4 if per_token else 0))
 
 
 def _spec(arch: str, title: str, latent: dict, vae: str) -> FamilySpec:
