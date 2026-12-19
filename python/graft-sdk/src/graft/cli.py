@@ -35,6 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     except manifest.ManifestError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    except Exception as e:
+        if line := manifest.import_failure(e, args.plugin_dir):
+            print(f"error: {line}", file=sys.stderr)
+            return 2
+        raise
     for line in report.warnings:
         print(f"warning: {line}", file=sys.stderr)
     for line in report.problems:

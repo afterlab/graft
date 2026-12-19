@@ -74,23 +74,31 @@ was wrong).
 
 Categories are lowercase paths, shared by every plugin so Add Node reads the same whichever plugin a node comes
 from. Each plugin writes the display labels of the paths it uses in `[tool.graft.category_labels]` (the same label for the
-same path everywhere):
+same path everywhere). The tree is `graft.categories.CATEGORIES`; `python -m graft check` warns about a path outside it and about
+another label for a path in it. `diagnostics` is in development builds only, `examples` holds the sample plugins:
 
-| Top level | Sub-categories |
+| Path and label | Below it |
 |---|---|
-| `loaders` Loaders | `checkpoint`, `diffusion-model`, `text-encoders`, `vae`, `lora`, `upscale-model` |
-| `conditioning` Conditioning | `text-encode`, `combine`, `guidance`, `controlnet`, `ip-adapter` |
-| `sampling` Sampling | `advanced`, `schedulers` |
-| `latent` Latent | `empty`, `vae`, `upscale`, `inpaint`, `batch` |
-| `image` Image | `io` (Load and Save), `transform`, `adjust`, `effects`, `blend`, `batch`, `upscale` |
-| `mask` Mask | |
-| `detail` Detail and Restore | `detect` (Detect and Segment), `crop-stitch` |
-| `control` Control | `preprocessors` |
-| `video`, `audio` | |
-| `text` Text and Prompts | `combine`, `select` (Select and Random), `load` |
-| `preview` Preview and Compare | `compare` |
-| `utils` Utilities | `primitives`, `math`, `logic`, `lists`, `flow`, `memory` |
-| `diagnostics` (development builds) | `models`, `faults`, `probes` |
+| `3d` 3D | `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
+| `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
+| `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
+| `control` Control | `pose` Pose, `preprocessors` Preprocessors |
+| `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
+| `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
+| `examples` Examples | `image` Image, `toy` Toy denoiser |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `size` Size, `transform` Transform, `upscale` Upscale |
+| `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
+| `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
+| `mask` Mask | `info` Info |
+| `models` Models | `merge` Merge |
+| `music` Music | `ace_flash` ACE Music Flash, `ace_step` ACE-Step, `minimax_music3` MiniMax Music 3, `stable_audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
+| `preview` Preview and Compare | `compare` Compare |
+| `publish` Publish and Web |  |
+| `restore` Restoration | `faces` Faces, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
+| `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
+| `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `load` Load, `select` Select and Random, `transform` Transform |
+| `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
+| `video` Video | `effects` Effects, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles and subtitles |
 
 No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
 

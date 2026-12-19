@@ -15,8 +15,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import graft
+from graft.categories import CATEGORIES
 from graft.loaders import loaders
-from graft.manifest import MANIFEST_FILE, ManifestError, collect, read_tool_table
+from graft.manifest import MANIFEST_FILE, ManifestError, collect, import_failure, read_tool_table
 from graft.opaque_registry import opaque_classes
 
 OPAQUE_TY = re.compile(r"Opaque<([^<>]+)>")
@@ -26,6 +27,9 @@ ARCH_TY = re.compile(r"\b(?:Model|Clip|Vae|Latent|Conditioning|ControlNet)<([a-z
 DETECTED_SUBTYPES = frozenset({
     "clip_l", "clip_g", "clip", "t5xxl", "t5", "sdxl_union", "flux_xlabs", "flux_diffusers",
     "vit_h", "vit_l", "vit_g", "vit_b", "depth_anything_v2",
+    # annotators, by file name (hint.rs)
+    "hed", "pidinet", "mlsd", "lineart", "lineart_coarse", "lineart_anime", "upernet", "dwpose_det", "dwpose_pose", "scrfd", "arcface",
+    "bisenet", "yunet",
 })
 # Kinds the registry gives files by their folder (graft-registry models/hint.rs) that no pack declares.
 FOLDER_KINDS = frozenset({"embedding", "vocoder", "audio_vae", "stem_separator", "restoration", "segmenter", "captioner"})
@@ -138,6 +142,17 @@ def _check_names(manifest: dict[str, Any], plugin_dir: Path) -> list[str]:
                 if now not in choices:
                     out.append(f"{n['id']}.{p['name']}: choices_were says {old!r} is now {now!r}, which is not one of its choices")
     return out
+
+
+def _check_categories(manifest: dict[str, Any]) -> list[str]:
+    """Paths outside the shared tree, and other labels for a path in it: the nodes then stand apart in Add Node."""
+    used: dict[str, list[str]] = {}
+    for n in manifest["nodes"]:
+        used.setdefault(n["category"], []).append(n["id"])
+    out = [f"category {c!r} ({', '.join(ids[:3])}{', ...' if len(ids) > 3 else ''}) is not in Graft's category tree (plugin-manifest.md 3.1), so Add Node "
+           "shows it as a group of its own: use a path of the tree where one fits" for c, ids in sorted(used.items()) if c not in CATEGORIES]
+    return out + [f"category {c!r} is labelled {label!r}, but every other plugin calls it {CATEGORIES[c]!r}"
+                  for c, label in manifest.get("category_labels", {}).items() if CATEGORIES.get(c, label) != label]
 
 
 def _check_entry(node: dict[str, Any]) -> list[str]:
@@ -336,6 +351,10 @@ def check(plugin_dir: Path) -> Report:
         current = collect(plugin_dir)
     except ManifestError as e:
         return Report([str(e)], [])
+    except Exception as e:
+        if line := import_failure(e, plugin_dir):
+            return Report([line], [])
+        raise
     problems: list[str] = []
     ids = [n["id"] for n in current["nodes"]]
     problems += [f"duplicate node id {d!r}" for d in _duplicates(ids)]
@@ -361,4 +380,4 @@ def check(plugin_dir: Path) -> Report:
             problems.append(STALE + " (metadata changed)")
     handles = {t["kind"] for m in [current, *installed] for t in m.get("opaque_types", []) if t.get("handle")}
     unlisted = [line for node in current["nodes"] for line in _unlisted_models(node, handles)]
-    return Report(problems, opaque.warnings + archs.warnings + unlisted)
+    return Report(problems, opaque.warnings + archs.warnings + unlisted + _check_categories(current))
