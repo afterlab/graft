@@ -109,7 +109,7 @@ not protocol errors.
 - **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect
   nodes raise an `ApprovalRequest` (side-effect nodes in runs from the app or the command line just run; removing
   unused plugin versions asks nothing). Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
-  annotators) load normally, with no approval, in the app, the CLI and MCP. The policy (`crates/graft-core/src/approvals.rs`), in order:
+  annotators) need no approval in the app, the CLI and MCP: the nodes read them weights-only and refuse a file that holds more. The policy (`crates/graft-core/src/approvals.rs`), in order:
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
      repo, plugin, environment, `node:effect`) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".

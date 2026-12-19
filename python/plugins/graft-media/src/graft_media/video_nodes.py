@@ -46,9 +46,9 @@ SILENT_RATE = 44100
 )
 def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps, load_frames=True) -> dict:
     src = Path(file.path)
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     req = vio.DecodeRequest(int(start_frame), int(frame_count), int(every_nth), resize, int(width), int(height), float(force_fps))
-    lazy = lv.open_clip(src, info, req)
+    lazy = lv.open_clip(src, info, req, ctx)
     if load_frames or lazy is None:
         frames, fps = vio.decode(ctx, info, req)
         if lazy is not None:
@@ -149,7 +149,7 @@ def remux_video(ctx: g.Context, *, file, filename_prefix, folder="", format, sta
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    info = ff.probe(path)
+    info = ff.probe(path, ctx)
     mime = common.video_mime(info)
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime))}
 

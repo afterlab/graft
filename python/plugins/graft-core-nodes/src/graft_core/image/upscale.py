@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -12,36 +11,24 @@ import torch
 from graft import In, Out
 
 from graft_core.image.tensors import check_side, compute_device, rgb_of
+from graft_core.loading.pickled import load_pickled, unreadable
 
 KIND = "graft.core.upscale_model"
 _WRAPPERS = ("params_ema", "params", "state_dict", "model", "net_g", "g_ema")
 MIN_TILE = 64
-_LOG = logging.getLogger("graft.node")
-
-
-def load_pickle(path: Path) -> Any:
-    """A torch file: weights-only when it allows that, else the full unpickler (one Info line, no approval)."""
-    try:
-        return torch.load(path, map_location="cpu", weights_only=True)
-    except Exception:  # noqa: BLE001 - torch raises several types when a file holds more than plain weights
-        pass
-    _LOG.info("%s holds more than plain weights: loading it as a full pickle", path.name)
-    return torch.load(path, map_location="cpu", weights_only=False)
 
 
 def read_state_dict(path: Path) -> dict[str, torch.Tensor]:
     """The state dict of a safetensors or torch (pickle) file."""
-    try:
-        if path.suffix.lower() == ".safetensors":
-            from safetensors.torch import load_file
+    if path.suffix.lower() == ".safetensors":
+        from safetensors.torch import load_file
 
+        try:
             raw: Any = load_file(str(path))
-        else:
-            raw = load_pickle(path)
-    except Exception as exc:  # noqa: BLE001
-        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    if isinstance(raw, torch.nn.Module):
-        raw = raw.state_dict()
+        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
+            raise unreadable(path.name, exc) from exc
+    else:
+        raw = load_pickled(path)
     for key in _WRAPPERS:
         if isinstance(raw, dict) and isinstance(raw.get(key), dict):
             raw = raw[key]
@@ -126,7 +113,7 @@ class UpscaleModel:
     category="loaders/upscale-model",
     keywords=["UpscaleModelLoader", "esrgan", "real-esrgan", "swinir", "upscaler loader"],
     description="Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). "
-                "Safetensors and pickle (.pth, .pt) files both load, with no approval.",
+                "Safetensors files load, and pickle files (.pth, .pt) that hold only weights.",
     inputs=[In("file", "ModelFile<upscale>", widget=g.w.model("upscale")), g.residency_input()],
     outputs=[Out("upscale_model", "Opaque<graft.core.upscale_model>")],
     device="cpu",

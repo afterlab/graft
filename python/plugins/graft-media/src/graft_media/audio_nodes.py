@@ -12,8 +12,8 @@ from graft_media import audio_io, common, sinks
 from graft_media import ffmpeg as ff
 
 
-def _audio_info(path: Path) -> ff.MediaInfo:
-    info = ff.probe(path)
+def _audio_info(path: Path, ctx: g.Context) -> ff.MediaInfo:
+    info = ff.probe(path, ctx)
     if not info.has_audio:
         raise g.UserError(f"{path.name!r} has no audio stream")
     return info
@@ -37,7 +37,7 @@ def _audio_info(path: Path) -> ff.MediaInfo:
 )
 def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
     src = Path(file.path)
-    info = _audio_info(src)
+    info = _audio_info(src, ctx)
     start, duration = float(start), float(duration)
     total = info.audio_duration or info.duration
     if start >= total > 0:
@@ -77,7 +77,7 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, qua
     src = Path(audio.path)
     if format not in audio_io.FORMATS:
         raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
-    _audio_info(src)
+    _audio_info(src, ctx)
     ext, mime = audio_io.FORMATS[format]
     audio_io.encode_args(format, quality)  # refuse a missing encoder before a file is created
     path = sinks.output_path(ctx, "SaveAudio", filename_prefix, ext)
@@ -86,7 +86,7 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, qua
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path), mime))}
+    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path, ctx), mime))}
 
 
 @g.node(
@@ -105,7 +105,7 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, qua
 )
 def preview_audio(ctx: g.Context, *, audio) -> dict:
     src = Path(audio.path)
-    info = _audio_info(src)
+    info = _audio_info(src, ctx)
     suffix = audio_io.viewer_suffix(info) if not info.has_video else None
     path = ctx.temp_path(suffix or ".flac")
     if suffix:
@@ -113,4 +113,4 @@ def preview_audio(ctx: g.Context, *, audio) -> dict:
     else:
         audio_io.extract_flac(ctx, src, path)
     mime = common.audio_mime(path)
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path), mime, role="preview"))}
+    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path, ctx), mime, role="preview"))}

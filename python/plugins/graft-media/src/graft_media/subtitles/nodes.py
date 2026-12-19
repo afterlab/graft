@@ -146,7 +146,7 @@ def mux_subtitles(ctx: g.Context, *, video, cues, filename_prefix, folder="", co
     if not any(c["text"].strip() for c in items):
         raise g.UserError("subtitles: there is no text to add")
     src = Path(video.path)
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     if not info.has_video and not info.has_audio:
         raise g.UserError(f"{src.name!r} has no picture or sound to add subtitles to")
     box = pick_container(container, src)
@@ -162,6 +162,6 @@ def mux_subtitles(ctx: g.Context, *, video, cues, filename_prefix, folder="", co
         raise
     finally:
         subs.unlink(missing_ok=True)
-    out = ff.probe(path)
+    out = ff.probe(path, ctx)
     mime = common.video_mime(out)
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(out, mime))}

@@ -244,7 +244,7 @@ def timecode_node(ctx: g.Context, *, mode, frame, timecode, fps, drop_frame, off
     device="cpu",
 )
 def read_video_timecode(ctx: g.Context, *, file) -> dict:
-    tags = tc.read_tags(Path(file.path))
+    tags = tc.read_tags(Path(file.path), ctx)
     start = 0
     if tags.timecode:
         try:
@@ -277,7 +277,7 @@ def read_video_timecode(ctx: g.Context, *, file) -> dict:
 )
 def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_prefix, folder="") -> dict:
     src = Path(file.path)
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     if not info.has_video:
         raise g.UserError(f"{src.name!r} has no video stream")
     if timecode.strip():
@@ -300,6 +300,6 @@ def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_pr
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    out = ff.probe(path)
+    out = ff.probe(path, ctx)
     mime = common.video_mime(out)
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(out, mime))}

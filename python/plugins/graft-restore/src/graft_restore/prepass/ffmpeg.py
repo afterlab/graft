@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import re
@@ -41,7 +42,7 @@ def find() -> str:
 
 @functools.lru_cache(maxsize=None)
 def has_filter(name: str) -> bool:
-    out = subprocess.run([find(), "-hide_banner", "-filters"], capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+    out = subprocess.run([find(), "-hide_banner", "-filters"], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW).stdout
     return re.search(rf"\s{re.escape(name)}\s", out) is not None
 
 
@@ -63,15 +64,36 @@ def _pump(proc: subprocess.Popen, frames: torch.Tensor) -> None:
             pass
 
 
-def _start(ctx: g.Context, frames: torch.Tensor, vf: str, out: list[str], cwd: str | None, stdout) -> tuple[subprocess.Popen, "tempfile._TemporaryFileWrapper", threading.Thread]:
+@contextlib.contextmanager
+def _running(ctx: g.Context, frames: torch.Tensor, vf: str, out: list[str], cwd: str | None, stdout):
+    """ffmpeg fed with `frames`. A cancel kills it from a thread of its own, so a read that waits for output returns at once; it is
+    also killed when the block is left early, because an ffmpeg whose output nobody reads never ends by itself."""
     n, h, w, _ = frames.shape
     argv = [find(), "-hide_banner", "-nostdin", "-v", "info", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{w}x{h}", "-r", "25", "-i", "pipe:0",
             "-vf", vf, *out]
-    err = tempfile.TemporaryFile()
-    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=stdout, stderr=err, cwd=cwd, creationflags=NO_WINDOW)
-    t = threading.Thread(target=_pump, args=(proc, frames), daemon=True)
-    t.start()
-    return proc, err, t
+    done = threading.Event()
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=stdout, stderr=err, cwd=cwd, creationflags=NO_WINDOW)
+
+        def watch() -> None:
+            while not done.wait(0.1):
+                if ctx.cancelled:
+                    proc.kill()
+                    return
+
+        pump = threading.Thread(target=_pump, args=(proc, frames), daemon=True)
+        pump.start()
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            yield proc, err
+        finally:
+            done.set()
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            pump.join()
+            if proc.stdout:
+                proc.stdout.close()
 
 
 def _stderr(err) -> str:
@@ -84,47 +106,29 @@ def filter_frames(ctx: g.Context, frames: torch.Tensor, vf: str, *, size: tuple[
     """`frames` [N,H,W,3] float through the filter graph `vf`; returns [M,h,w,3] float32 (M may differ from N, size defaults to the input's)."""
     _, h, w, _ = frames.shape
     ow, oh = size or (w, h)
-    proc, err, pump = _start(ctx, frames, vf, ["-f", "rawvideo", "-pix_fmt", "rgb48le", "pipe:1"], cwd, subprocess.PIPE)
     step = ow * oh * 6
     out: list[torch.Tensor] = []
-    try:
+    with _running(ctx, frames, vf, ["-f", "rawvideo", "-pix_fmt", "rgb48le", "pipe:1"], cwd, subprocess.PIPE) as (proc, err):
         while True:
             ctx.check_cancelled()
-            buf = proc.stdout.read(step)  # type: ignore[union-attr]
+            buf = proc.stdout.read(step)
             if len(buf) < step:
                 break
             a = np.frombuffer(buf, dtype="<u2").reshape(oh, ow, 3)
             out.append(torch.from_numpy(a.astype(np.float32) / 65535.0))
-    finally:
-        if proc.poll() is None and not out:
-            proc.kill()
         code = proc.wait()
-        pump.join()
-    if code != 0 or not out:
-        msg = _stderr(err)
-        err.close()
-        raise g.UserError(f"{what} failed (exit {code}): {msg}")
-    err.close()
+        ctx.check_cancelled()
+        if code != 0 or not out:
+            raise g.UserError(f"{what} failed (exit {code}): {_stderr(err)}")
     return torch.stack(out)
 
 
 def run_discard(ctx: g.Context, frames: torch.Tensor, vf: str, *, what: str, cwd: str | None = None) -> str:
     """Run a filter graph for its side effects (analysis passes); returns ffmpeg's log."""
-    proc, err, pump = _start(ctx, frames, vf, ["-f", "null", "-"], cwd, subprocess.DEVNULL)
-    try:
-        while proc.poll() is None:
-            ctx.check_cancelled()
-            try:
-                proc.wait(timeout=0.2)
-            except subprocess.TimeoutExpired:
-                pass
-    finally:
-        if proc.poll() is None:
-            proc.kill()
+    with _running(ctx, frames, vf, ["-f", "null", "-"], cwd, subprocess.DEVNULL) as (proc, err):
         code = proc.wait()
-        pump.join()
-    log = _stderr(err)
-    err.close()
+        ctx.check_cancelled()
+        log = _stderr(err)
     if code != 0:
         raise g.UserError(f"{what} failed (exit {code}): {log}")
     return log

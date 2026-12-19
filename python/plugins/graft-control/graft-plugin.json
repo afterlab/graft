@@ -1687,7 +1687,7 @@
       "version": "1.0",
       "title": "Line art",
       "category": "control/preprocessors",
-      "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Pickle and safetensors weights both load, with no approval.",
+      "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. The weights are a safetensors file or a pickle that holds only weights.",
       "inputs": [
         {
           "name": "image",
@@ -1800,7 +1800,7 @@
       "version": "1.0",
       "title": "Line art (anime)",
       "category": "control/preprocessors",
-      "description": "Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.",
+      "description": "Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights.",
       "inputs": [
         {
           "name": "image",
@@ -3042,7 +3042,7 @@
       "version": "1.0",
       "title": "Soft edges (HED)",
       "category": "control/preprocessors",
-      "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Pickle and safetensors weights both load, with no approval.",
+      "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. The weights are a safetensors file or a pickle that holds only weights.",
       "inputs": [
         {
           "name": "image",
@@ -3525,6 +3525,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "28d983292dd6172103294068b110c05f52b032091bd129aee2f0325f1573c1a4",
-  "code_hash": "740038e0eccbe87084d9bf86c7d01a8db8781301ee76aedc53f7deb677978392"
+  "manifest_hash": "554f59350ff591e1c565264548e56de6025725aa1757674b8939a5884760c6e3",
+  "code_hash": "056e9e210aa5c9941deedc4898cd2acc94e97a448017b6872f9725ac7a499525"
 }

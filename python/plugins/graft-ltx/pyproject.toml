@@ -28,7 +28,8 @@ sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .); the VAEs register themselves on import.
 modules = ["graft_ltx.nodes"]
 # Shares the core pack's environment group.
-requires = { "graft.core" = "^0.1" }
+# graft.media finds and runs ffmpeg, which re-compresses the picture guides.
+requires = { "graft.core" = "^0.1", "graft.media" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 opaque_types = [{ kind = "graft.ltx.dfr_keyframes", title = "DFR keyframes" }]
 

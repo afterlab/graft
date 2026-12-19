@@ -30,6 +30,7 @@ import torch
 
 from graft_control.loaders.controlnet import file_hash, manager_key
 from graft_core.loading.meta import LoadError, assign_weights, empty_module
+from graft_core.loading.pickled import load_pickled
 from graft_core.loading.state_dict import open_state_dict, read_header
 
 LOADER = "graft_control.t2i_adapter"
@@ -55,12 +56,7 @@ def is_pickle(path: str | Path) -> bool:
 def read_pickle(path: str | Path) -> dict[str, torch.Tensor]:
     """A pickled state dict, weights only (tensors and plain containers; anything else refuses to unpickle)."""
     path = Path(path)
-    try:
-        state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
-    except RuntimeError:  # the legacy (non-zip) format cannot be memory-mapped
-        state = torch.load(path, map_location="cpu", weights_only=True)
-    except Exception as err:  # noqa: BLE001  (an unpickling refusal: not a plain state dict)
-        raise g.UserError(f"{path.name}: not a plain state dict ({type(err).__name__}: {str(err).splitlines()[0][:200]})") from err
+    state = load_pickled(path, mmap=True)
     if isinstance(state, dict) and isinstance(state.get("state_dict"), dict):
         state = state["state_dict"]
     if not isinstance(state, dict) or not state or not all(isinstance(k, str) and torch.is_tensor(v) for k, v in state.items()):

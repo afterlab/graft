@@ -16,6 +16,7 @@ from pathlib import Path
 import torch
 
 from graft_core.loading.state_dict import SAFETENSORS_DTYPES, TensorInfo, read_header, write_safetensors
+from graft_utils.merge import prediction
 
 FLOAT_TAGS = ("F32", "F16", "BF16", "F64")
 QUANT_MARKERS = (".weight_scale", ".scale_weight", ".comfy_quant", ".weight_scale_2", ".input_scale")
@@ -30,15 +31,15 @@ class MergeError(ValueError):
     """The inputs cannot be merged (wrong files, other families, unmapped adapters); the message names what."""
 
 
-def check_source(path: Path) -> dict[str, TensorInfo]:
-    """The tensor table of a plain safetensors checkpoint; quantised and pickled files are refused with a reason."""
+def check_source(path: Path) -> tuple[dict[str, TensorInfo], dict[str, object]]:
+    """The tensor table and metadata of a plain safetensors checkpoint; quantised and pickled files are refused with a reason."""
     if path.suffix.lower() != ".safetensors":
         raise MergeError(f"{path.name}: merging reads safetensors files only (pickled and GGUF files are not merged)")
-    table, _ = read_header(path)
+    table, metadata = read_header(path)
     bad = [k for k, i in table.items() if k.endswith(QUANT_MARKERS) or i.dtype.startswith(("F8", "I8"))]
     if bad or "scaled_fp8" in table:
         raise MergeError(f"{path.name}: holds quantised weights ({(bad or ['scaled_fp8'])[0]}); merge needs fp16, bf16 or fp32 checkpoints")
-    return table
+    return table, metadata
 
 
 class Source:
@@ -48,7 +49,8 @@ class Source:
         from safetensors import safe_open
 
         self.path = path
-        self.table = check_source(path)
+        self.table, metadata = check_source(path)
+        self.prediction = prediction.read(path, self.table, metadata)
         self._handle = safe_open(str(path), framework="pt", device="cpu")
 
     def get(self, key: str) -> torch.Tensor:
@@ -117,21 +119,33 @@ def write_plan(path: Path, plan: Plan, value: Callable[[str], torch.Tensor], met
     return write_safetensors(path, plan.specs, produce, metadata=metadata)
 
 
-def meta(info: Mapping[str, object]) -> dict[str, str]:
-    return {"format": "pt", "graft_merge": json.dumps(info, separators=(",", ":"), sort_keys=True)}
+def meta(info: Mapping[str, object], pred: prediction.Prediction) -> dict[str, str]:
+    said = {prediction.METADATA: "epsilon" if pred.kind == "eps" else "v"} if pred.kind in ("eps", "v") and pred.source else {}
+    return {"format": "pt", "graft_merge": json.dumps(info, separators=(",", ":"), sort_keys=True), **said}
+
+
+def keep_prediction(plan: Plan, a: Source, value: Callable[[str], torch.Tensor]) -> Callable[[str], torch.Tensor]:
+    """The new file says A's prediction type with the marker tensors the loaders read, also when A said it another way."""
+    added = {name: torch.zeros(0) for name in prediction.markers(a.prediction, a.table)}
+    plan.specs.update({name: (t.dtype, tuple(t.shape)) for name, t in added.items()})
+    return lambda key: added[key] if key in added else value(key)
 
 
 def check_same_family(a: Source, other: Source, role: str) -> list[str]:
     """Keys of A that `other` lacks; refuses a pair that shares too few keys or disagrees on a shape."""
     float_keys = [k for k, i in a.table.items() if i.dtype in FLOAT_TAGS]
     missing = [k for k in float_keys if k not in other.table]
-    if not float_keys or len(missing) > 0.1 * len(float_keys):
-        raise MergeError(f"{role} ({other.path.name}) is not the same family as {a.path.name}: it lacks {len(missing)} of {len(float_keys)} tensors "
-                         f"(first: {missing[0] if missing else '-'}). Merge checkpoints of one architecture and one key layout.")
+    weights = [k for k in float_keys if 0 not in a.table[k].shape]  # without the empty marker tensors
+    lacks = [k for k in weights if k not in other.table]
+    if not weights or len(lacks) > 0.1 * len(weights):
+        raise MergeError(f"{role} ({other.path.name}) is not the same family as {a.path.name}: it lacks {len(lacks)} of {len(weights)} tensors "
+                         f"(first: {lacks[0] if lacks else '-'}). Merge checkpoints of one architecture and one key layout.")
     bad = [k for k in float_keys if k in other.table and tuple(other.table[k].shape) != tuple(a.table[k].shape)]
     if bad:
         raise MergeError(f"{role} ({other.path.name}) differs in shape from {a.path.name} at {len(bad)} tensors (first: {bad[0]} "
                          f"{tuple(other.table[bad[0]].shape)} vs {tuple(a.table[bad[0]].shape)})")
+    if why := prediction.conflict(a, other, role):
+        raise MergeError(why)
     return missing
 
 

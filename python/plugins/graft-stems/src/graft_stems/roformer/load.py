@@ -10,6 +10,8 @@ import graft as g
 import torch
 import yaml
 
+from graft_core.loading.pickled import load_pickled
+
 from . import model as rm
 
 _CONFIGS = Path(__file__).parent / "configs"
@@ -22,7 +24,7 @@ def read_state(path: Path) -> dict[str, torch.Tensor]:
         from safetensors.torch import load_file
 
         return load_file(str(path))
-    obj = torch.load(str(path), map_location="cpu", weights_only=True)
+    obj = load_pickled(path)
     if isinstance(obj, dict) and isinstance(obj.get("state_dict"), dict):
         obj = obj["state_dict"]
     if not isinstance(obj, dict) or not all(isinstance(v, torch.Tensor) for v in obj.values()):

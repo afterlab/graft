@@ -46,8 +46,8 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
     keywords=["UltralyticsDetectorProvider", "BboxDetectorSEGS", "bbox detector", "yolo", "object detection", "face detect", "detector"],
     description="Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the "
                 "score threshold as detections and the union of their masks (filled boxes for a box detector). "
-                "`labels` keeps only the listed classes (comma separated names). Pickle (.pt) detector files load "
-                "directly, with no approval.",
+                "`labels` keeps only the listed classes (comma separated names). A .pt file may hold weights and "
+                "ultralytics network layers; one that holds anything else is refused.",
     inputs=[
         In("image", "Image"),
         In("model", "ModelFile<detector>", widget=g.w.model("detector")),
@@ -66,7 +66,7 @@ def detect(ctx: g.Context, *, image, model, threshold, labels, max_detections, r
         raise g.UserError(f"Detect takes a single image, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
     path = Path(ctx.resolve_model(model))
     entry = ctx.models.get(_model_key("graft.detect.yolo", model, path), arch="detector", label=model.name or path.name,
-                           load=lambda: yolo.checkpoint_network(load_checkpoint(ctx, model, path)), residency=residency)
+                           load=lambda: yolo.checkpoint_network(load_checkpoint(model, path)), residency=residency)
     device = compute_device(ctx)
     h, w = frames.shape[1:3]
     with ctx.models.use(entry, device=device):
@@ -112,7 +112,7 @@ def sam_segment(ctx: g.Context, *, image, sam, detections, mask_threshold, resid
     path = Path(ctx.resolve_model(sam))
 
     def load() -> torch.nn.Module:
-        return build_sam(load_checkpoint(ctx, sam, path), sam.name or path.name)
+        return build_sam(load_checkpoint(sam, path), sam.name or path.name)
 
     entry = ctx.models.get(_model_key("graft.detect.sam", sam, path), arch="sam", label=sam.name or path.name, load=load, residency=residency)
     device = compute_device(ctx)

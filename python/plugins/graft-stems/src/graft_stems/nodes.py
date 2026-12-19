@@ -49,7 +49,7 @@ def _model_key(prefix: str, model) -> str:
     keywords=["stems", "vocals", "instrumental", "karaoke", "bs-roformer", "mel-band roformer", "separate", "isolate"],
     description="Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from "
                 "the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the "
-                "outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's "
+                "outputs are 44.1 kHz stereo (a mono checkpoint runs on each channel by itself). Settings the file cannot tell (STFT hop, chunk length) come from the architecture's "
                 "defaults or a YAML with the same name next to the weights. Runs offline.",
     inputs=[
         In("audio", AUDIO),
@@ -81,7 +81,8 @@ def separate_stems(ctx: g.Context, *, audio, model, chunk_size, overlap, precisi
     with ctx.models.use(entry, device=device):
         def run(x):
             with torch.no_grad(), _autocast(device, precision):
-                return net(x)
+                # A mono checkpoint runs on each channel by itself ([2, 1, chunk]), so the stem keeps the clip's stereo picture.
+                return net(x) if net.channels == 2 else net(x.transpose(0, 1)).transpose(0, 1)
 
         stem = au.demix(run, mix, chunk=chunk, overlap=ov, device=device, cancel=ctx.check_cancelled,
                         progress=lambda i, n: ctx.progress(i, n, "separate"))

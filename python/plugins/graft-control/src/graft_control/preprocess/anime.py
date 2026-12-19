@@ -87,7 +87,7 @@ def anime_lines(net: torch.nn.Module, frames: np.ndarray, resolution: int, devic
     category="control/preprocessors",
     keywords=["LineartStandardPreprocessor", "AnimeLineArtPreprocessor", "lineart anime", "anime", "anime2sketch", "illustration"],
     description="Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless "
-                "invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.",
+                "invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
         c.model_input("model", "Anime2Sketch generator weights."),

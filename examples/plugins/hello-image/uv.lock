@@ -98,22 +98,15 @@ name = "graft-example-image"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "graft-sdk" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "graft-sdk", editable = "../../../python/graft-sdk" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
 ]
-
-[[package]]
-name = "graft-sdk"
-version = "0.1.0"
-source = { editable = "../../../python/graft-sdk" }
 
 [[package]]
 name = "jinja2"

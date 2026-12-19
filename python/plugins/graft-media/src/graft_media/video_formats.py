@@ -208,7 +208,7 @@ def save(ctx: g.Context, node: str, frames: torch.Tensor, fps: float, audio: Pat
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    info = ff.probe(path)
+    info = ff.probe(path, ctx)
     mime = common.video_mime(info)
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime, codec=chosen.encoder if chosen else info.video_codec))}
 

@@ -270,7 +270,7 @@ def is_lazy(video: Any) -> bool:
     return isinstance(video, LazyVideo) and not video.loaded
 
 
-def open_clip(path: Path, info: ff.MediaInfo, req: vio.DecodeRequest) -> LazyVideo | None:
+def open_clip(path: Path, info: ff.MediaInfo, req: vio.DecodeRequest, ctx: g.Context | None = None) -> LazyVideo | None:
     """The lazy value Load video clip gives for a decode request (range, every nth, resize, forced fps); None when the
     clip's length cannot be known without decoding it."""
     if not info.has_video:
@@ -282,7 +282,7 @@ def open_clip(path: Path, info: ff.MediaInfo, req: vio.DecodeRequest) -> LazyVid
     if req.force_fps:
         total = max(round(info.duration * req.force_fps), 1) if info.duration else 0
     else:
-        total = info.frames if info.frames_exact else (ff.count_frames(path) or info.frames)
+        total = info.frames if info.frames_exact else (ff.count_frames(path, ctx) or info.frames)
     if total <= 0:
         return None  # the length is unknown: the caller decodes into memory instead
     if req.start >= total:

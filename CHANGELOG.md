@@ -5,8 +5,26 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - unreleased
+
+### Changed
+
+- **Pickled model files** (`.pt`, `.pth`, `.ckpt`, `.bin`) are read for their weights only, in every node. A file that holds anything
+  else is refused before any of it runs, with a message that names what it holds; detectors may hold PyTorch and ultralytics network
+  layers. Before, some nodes opened such a file in full. See [Pickle files](docs/models.md#pickle-files).
+- **LTX-2.5 picture guides:** without an ffmpeg that has libx264 the node now stops and says so. Before, it used the picture as it was
+  and gave another result than on a computer with libx264. `crf` 0 uses the pictures as they are.
+
 ### Fixed
 
+- **Merge checkpoints** refuses an eps and a v-pred model and names both files; **Bake LoRAs into checkpoint** and merges keep the
+  prediction type in the new file ([#162](https://github.com/afterlab/graft/issues/162)).
+- Cancelling Deinterlace, Denoise (video), Stabilize or Detect crop bars ends ffmpeg at once; it could hang until the worker was
+  restarted. Reading a video's details and the effect nodes stop at a cancel too.
+- **Separate stems (RoFormer)** works with a mono checkpoint: it runs on each channel, and the stereo picture stays.
+- **Chatterbox speak** says in the log when a text helper for Japanese, Hebrew, Chinese or Russian is missing, and **Perth watermark
+  detect** refuses a batch of clips instead of reading only the first.
+- The example plugins can be copied out of the repository: they no longer point at the SDK in it.
 - **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of
   the part they belong to instead of grey patches. The same seed paints another texture than before. The template and the example
   use CFG 2 now; saved workflows keep their own value ([#161](https://github.com/afterlab/graft/issues/161)).
