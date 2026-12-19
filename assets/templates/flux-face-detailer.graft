@@ -104,10 +104,10 @@
           "from": "n_te:clip"
         },
         "clip_text": {
-          "value": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light, photograph, film grain"
+          "value": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light"
         },
         "t5_text": {
-          "value": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light, photograph, film grain"
+          "value": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light"
         },
         "guidance": {
           "value": 3.5
@@ -299,7 +299,7 @@
           "n_pos:clip_text",
           "n_pos:t5_text"
         ],
-        "default": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light, photograph, film grain",
+        "default": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light",
         "widget": {
           "prompt": {}
         }
