@@ -168,7 +168,7 @@
           "from": "n_decode:video"
         },
         "filename_prefix": {
-          "value": "wan21-t2v"
+          "value": "wan21-v2v"
         },
         "format": {
           "value": "mp4"
