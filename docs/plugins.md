@@ -261,8 +261,8 @@ that differs). `graft env status` lists every environment with its id, state, in
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
   (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
   `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. The
-  `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
+  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. Do not list
+  `graft-sdk` or give it a source: Graft's environment brings the SDK and the worker itself.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small.
 - List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.

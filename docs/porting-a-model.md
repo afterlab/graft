@@ -50,14 +50,14 @@ with code 0.
 
 ## 2. Dependencies and environment
 
-- [ ] List what the nodes import in `[project].dependencies` (`graft-sdk` plus torch, transformers, ...).
+- [ ] List what the nodes import in `[project].dependencies` (torch, transformers, ...). Do not list `graft-sdk`: the environment
+      brings the SDK and the worker, so the plugin folder also locks when it is copied out of the Graft checkout.
 - [ ] Choose the environment group. `group = "torch"` shares the built-in packs' environment and worker
       (no second torch, GPU tensors stay in one process); the plugin's pins must then agree with the core
       pack's. A group of its own isolates a plugin whose pins cannot agree.
 - [ ] For the torch group, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
       and `torch_indexes`), then lock with the core pack's lock as the preference so versions agree:
-      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`. The `graft-sdk` source
-      does not need to match; Graft's environment brings the SDK and the worker.
+      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
 - [ ] After changing the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
       manifest (it notices a `pyproject.toml` saved after the manifest).
