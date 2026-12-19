@@ -126,6 +126,23 @@ an AI Agent shows the configuration to paste.
 - **You decide.** Downloads, plugin installs and runs that act outside Graft wait for your approval.
 - **Your workflows as tools.** Publish one, and an agent sees a tool with your inputs, such as prompt, seed and size.
 
+## Plugins
+
+New nodes install from any git repository: `graft plugin add github.com/owner/repo`, or paste the address in Window > Plugins. Graft
+shows what the plugin can do and asks before it installs an exact commit.
+
+- **A stable SDK.** Graft promises that a plugin that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x
+  release, and that workflows saved with it keep opening: a node, input, output or choice that a plugin renames keeps its old name as an alias, and
+  any other change comes with a migration. [The promise](docs/contracts/README.md#compatibility-in-01x) says what is covered and
+  what is not.
+- **Write your own.** [Plugins](docs/plugins.md) goes from `graft plugin new` to a published plugin, with tests that need no window;
+  [porting a model](docs/porting-a-model.md) is the checklist for a whole model family. `python -m graft check` finds problems before
+  a user does. Two sample plugins are in [examples/plugins](examples/plugins).
+- **Separate plugins.** [graft-heic](https://github.com/afterlab/graft-heic) loads HEIC photos and
+  [graft-diarize](https://github.com/afterlab/graft-diarize) tells speakers apart. They live in repositories of their own, because of
+  their licence terms (graft-heic) and a model you accept and download yourself (graft-diarize); see
+  [Separate plugins](docs/plugins.md#separate-plugins).
+
 ## A look inside
 
 <p align="center">
@@ -176,8 +193,8 @@ comes from your package manager. Graft keeps itself up to date.
 
 ## Good to know
 
-Graft is an **alpha**. Files and the plugin interface may still change, and on Windows this release was tested by automated
-tests only. What the models do less well is listed under [known limits](docs/models.md#known-limits). Found a problem?
+Graft is an **alpha**. What stays the same in 0.1.x, and what does not, is in the [compatibility promise](docs/contracts/README.md#compatibility-in-01x).
+On Windows this release was tested by automated tests only. What the models do less well is listed under [known limits](docs/models.md#known-limits). Found a problem?
 [Tell us](https://github.com/afterlab/graft/issues).
 
 [Documentation](docs/README.md) · [Plugins](docs/plugins.md) · [AI agents](docs/mcp.md) ·

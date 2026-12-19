@@ -1,5 +1,7 @@
 # Contract: plugin manifest
 
+**In 0.1.x:** manifest version 1 stays readable, and a node, input, output or choice that is renamed keeps its old name as an alias. ([the promise](README.md#compatibility-in-01x))
+
 The Python SDK's generator (`manifest.py`) follows this contract. Code: `crates/graft-types/src/spec.rs` (`PluginManifest`,
 `NodeSpec`, …); schema
 `protocol/plugin-manifest.schema.json`; Python generator `python/graft-sdk/src/graft/manifest.py`.
@@ -50,8 +52,9 @@ was wrong).
 |---|---|
 | `id`, `version` | `Sampler`, `"1.0"`; full id `<plugin>@<major>.<minor>/<id>` |
 | `title`, `category`, `description` | palette, inspector, MCP |
-| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
-| `outputs[]` | `{name, ty, label, description?, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
+| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, choice_aliases, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`), `aliases` (former names of this input, §5) |
+| `outputs[]` | `{name, ty, label, description?, caps_from?, aliases?}` (`caps_from`: carry the registry capabilities of that model-file input; `aliases`: former names, §5) |
+| `aliases` | optional: ids this node had before (§5). A subgraph node entry (`subgraph_nodes`) has `aliases` and `migrations` too, and the ports of its graph take `aliases` in the graph's `interface` |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
@@ -119,9 +122,18 @@ number for Int/Float, text for String, toggle for Bool, seed for Seed, model pic
 container format + one of the app's viewers; any node may output `File<mime>`, previewed when a viewer
 exists and otherwise opened with the system default app.
 
-## 5. Versioning and migrations
+## 5. Versioning, aliases and migrations
 
-- Minor bumps may only add optional inputs/outputs or widen types; no migration.
+- **The rule.** Minor: a new optional input or output, a new alias, a wider type, a new choice. Major, with a migration: anything
+  else. A changed default counts as major, because a workflow that does not store the value would change meaning; its migration
+  writes the old default.
+- **Aliases** (`aliases` on a node, input or output; `constraints.choice_aliases` as `{former choice: current choice}`; the SDK
+  words are `was` and `choices_were`) are written only when set, so a manifest without them is unchanged. Wherever a document,
+  an edit command, a paste, `--set` or an MCP call holds a former name, the current one is meant. `migrate_document` rewrites
+  node ids, input keys (`name.0` too), outputs, links, interface binds, layout routes and rows and choice constants, raises the
+  node's version to the installed one and reports `migration.applied`; if both the former and the current input are stored, the
+  current one wins. `graft check` refuses an alias equal to a current name of the same node and an alias claimed twice. A plugin
+  name has no alias.
 - A new major declares `migrations: [{from: <old major>, ops: [...]}]` with declarative ops:
   `rename_input`, `rename_output`, `remove_input`, `add_input {value}`, `map_value {input, map}`,
   `retype {to: "<plugin>@2.0/NewName"}`. Migrations run in Rust on load (no Python), produce an Info

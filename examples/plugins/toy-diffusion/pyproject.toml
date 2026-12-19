@@ -13,6 +13,8 @@ title = "Example toy denoiser"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 modules = ["example_toy.nodes"]
+# files.inspect and the loader use graft_core.toolkit, which is part of the core pack.
+requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 # A new architecture: `Model<toydiff>` values can only reach nodes generic over the arch or bound to it.
 archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]

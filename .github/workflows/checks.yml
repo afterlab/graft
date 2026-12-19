@@ -70,6 +70,11 @@ jobs:
       - name: Tests
         run: python tools/run_python_tests.py
 
+      # Every relative link and anchor of README.md and docs/, and the code the guides quote from the sample plugins (under a second).
+      - name: Docs links and examples
+        if: success() || failure()
+        run: python tools/check_docs.py
+
       - name: graft check, every pack and sample plugin
         if: success() || failure()
         run: |

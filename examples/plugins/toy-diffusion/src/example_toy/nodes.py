@@ -7,6 +7,7 @@ from pathlib import Path
 
 import graft as g
 from graft import In, Out
+from graft_core.toolkit import descriptors
 
 from example_toy import files
 
@@ -19,14 +20,6 @@ def build(descriptor: dict):
     """Descriptor -> module. The model manager calls this through the entry's `load` and again whenever it has
     to rebuild the module: after a worker restart, for a prefetch, or after dropping it to the mmap tier."""
     return files.load(Path(descriptor["path"]))
-
-
-def identity(ref: g.ModelFileRef, path: Path) -> str:
-    """The registry's content hash; a path + size + mtime stand-in while the file is not hashed yet."""
-    if ref.sha256:
-        return ref.sha256
-    st = path.stat()
-    return f"{path}|{st.st_size}|{st.st_mtime_ns}"
 
 
 @g.node(
@@ -47,21 +40,16 @@ def identity(ref: g.ModelFileRef, path: Path) -> str:
 def load_toy_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "auto") -> dict:
     path = ctx.resolve_model(file)
     info = files.inspect(path)  # header only: cheap, and a wrong file fails here with ModelLoadError
-    descriptor = g.with_residency({
-        "loader": LOADER,
-        "key": f"{LOADER}:{identity(file, path)}",
-        "arch": file.arch or "toydiff",
-        "name": file.name or path.name,
-        "bytes": info.nbytes,
-        "path": str(path),
-        "storage": info.storage,
-    }, residency)
+    # The descriptor is plain JSON the worker can rebuild the module from; its key names the weights (file and storage).
+    descriptor = g.with_residency(descriptors.component(
+        LOADER, "denoiser", ref=file, path=path, identity=descriptors.file_identity(file, path), dtype=info.storage,
+        arch=file.arch or "toydiff", nbytes=info.nbytes, storage=info.storage), residency)
     # Register the entry: the manager calls load() now unless the module is resident already (a cached key), and
     # again through the registered loader whenever it has to rebuild it.
     ctx.models.get(descriptor["key"], load=lambda: build(descriptor), bytes_hint=info.nbytes,
                    label=descriptor["name"], arch=descriptor["arch"], residency=residency)
     ctx.log.info("toy denoiser %s: %s, %s weights, hidden %d", descriptor["name"], info.format, info.storage, info.hidden)
-    return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=descriptor["arch"])}
+    return {"model": descriptors.handle(descriptor)}
 
 
 @g.node(
@@ -88,7 +76,7 @@ def load_toy_lora(ctx: g.Context, *, model: g.ModelHandle, lora: g.ModelFileRef,
     hidden = files.inspect(Path(model.descriptor["path"])).hidden
     if down.shape[1] != hidden or up.shape[0] != 3:
         raise g.UserError(f"{lora.name or path.name}: made for hidden size {down.shape[1]}, the model has {hidden}")
-    patch = {"path": str(path), "sha256": identity(lora, path), "strength": float(strength)}
+    patch = {"path": str(path), "sha256": descriptors.file_identity(lora, path), "strength": float(strength)}
     descriptor = {**model.descriptor, "loras": [*model.descriptor.get("loras", []), patch]}
     ctx.log.info("toy LoRA %s, rank %d, strength %g", lora.name or path.name, down.shape[0], strength)
     # Same key: the base entry stays shared by every handle derived from it; only the descriptor differs.
@@ -122,7 +110,7 @@ def toy_sample(ctx: g.Context, *, model: g.ModelHandle, seed: int, steps: int, w
                sigma_max: float, delay_ms: int) -> dict:
     import torch
 
-    from example_toy.model import device_of, loras
+    from example_toy.model import loras
 
     patches = []
     for p in model.descriptor.get("loras", []):
@@ -131,7 +119,7 @@ def toy_sample(ctx: g.Context, *, model: g.ModelHandle, seed: int, steps: int, w
     entry = ctx.models.materialize(model)  # rebuilt through the registered loader if it is not resident
     with ctx.models.use(entry):  # pinned and placed for this call; unpinned again on exit
         module = entry.module
-        dev = device_of(module)
+        dev = g.module_device(module)  # where its inputs go: not read from a parameter (a streamed model's blocks wait on the CPU)
         patches = [(d.to(dev), u.to(dev), s) for d, u, s in patches]
         x = 0.5 + sigma_max * ctx.noise(seed, (1, 3, height, width)).to(dev)
         sigmas = torch.linspace(sigma_max, 0.0, steps + 1).tolist()

@@ -4,7 +4,7 @@ modules of two packs may have the same name).
     python tools/run_python_tests.py [folder-name-part ...]
 
 Needs an environment with PyTorch (the CPU build is enough) and what the packs import; see tools/ci_python.py. No GPU, no model
-file and no network are used. The folders are python/graft-sdk/tests, python/graft-worker/tests and python/plugins/*/tests; with
+file and no network are used. The folders are python/graft-sdk/tests, python/graft-worker/tests, python/plugins/*/tests and examples/plugins/*/tests; with
 arguments only the folders whose path contains one of them are run.
 """
 
@@ -23,7 +23,7 @@ ROOT = ci_python.ROOT
 
 
 def test_folders() -> list[Path]:
-    folders = [ci_python.SDK / "tests", ci_python.WORKER / "tests", *(p / "tests" for p in ci_python.PACKS)]
+    folders = [ci_python.SDK / "tests", ci_python.WORKER / "tests", *(p / "tests" for p in [*ci_python.PACKS, *ci_python.SAMPLES])]
     return [f for f in folders if f.is_dir()]
 
 
