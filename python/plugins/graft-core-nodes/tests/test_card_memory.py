@@ -200,6 +200,15 @@ class Estimates(unittest.TestCase):
         for unchanged in (modes(5 * GB, {}), modes(0, {}), modes(9 * GB, {"quantize": "nf4"}), modes(9 * GB, {}, mode="gpu"), modes(9 * GB, {}, task="gpu")):
             self.assertEqual(unchanged, [])
 
+    def test_a_clip_runs_one_entry_per_call_on_every_card(self):
+        from graft_core.sampling.run import cfg_batch
+
+        wan, net = find_family("wan22"), {"dim": 3072, "ffn_dim": 14336, "model_type": "ti2v"}
+        for free in (6 * GB, 24 * GB, 96 * GB):
+            self.assertEqual(cfg_batch(wan, (1, 48, 21, 44, 80), net, CPU, free), 1)
+        self.assertEqual(cfg_batch(wan, (1, 48, 1, 44, 80), net, CPU, 96 * GB), 4)  # a still picture
+        self.assertEqual(cfg_batch(find_family("sdxl"), (1, 4, 128, 128), {}, CPU, 96 * GB), 4)
+
     def test_int8_matmuls_are_planned(self):
         from graft_core.components import quant
 

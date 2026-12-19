@@ -274,7 +274,11 @@ def idle_models_leave(ctx: Any, family: Any, shape: tuple[int, ...], descriptor:
 
 def cfg_batch(family: Any, shape: tuple[int, ...], descriptor: dict, device: Any, free: int | None = None, top: int = 4) -> int:
     """Entries per network call: `top`, halved until 1.5x the family's activation estimate fits the free VRAM (no
-    estimate, or no accelerator: `top`)."""
+    estimate, or no accelerator: `top`). A clip always runs one entry per call: a batch of two is as fast (Wan 2.2 5B at
+    1280x704: 5.7 against 5.8 s a step, 2.1 1.3B at 832x480: 1.53 against 1.56), but it rounds differently, and over the steps that moves
+    the legs of a walking animal (28 dB): the clip would depend on the memory that is free."""
+    if len(shape) == 5 and shape[2] > 1:
+        return 1
     estimate = getattr(family, "activation", None)
     if estimate is None:
         return top
