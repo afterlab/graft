@@ -9,7 +9,7 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     unprefixed [names without the plugin's prefix that it had before 0.1.0 and keeps, for `graft check`],
     category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
-    the model registry applies to files no built-in rule supports; -1 in a shape is any size; folder = true
+    that tell the model registry which files are the plugin's; -1 in a shape is any size; folder = true
     makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
     models [...] (models Graft downloads for the user: see `graft.model_decl`).
 
@@ -242,7 +242,7 @@ def _models(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
 
 
 def _model_rules(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
-    """`[[tool.graft.model_rules]]`: header rules the registry applies to files no built-in rule recognises."""
+    """`[[tool.graft.model_rules]]`: header rules that tell the registry which files are the plugin's."""
     where = f"{plugin_dir / 'pyproject.toml'}: [[tool.graft.model_rules]]"
     rules = tool.get("model_rules", [])
     if not isinstance(rules, list):

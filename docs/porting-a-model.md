@@ -100,8 +100,7 @@ Check: `describe_node` shows the type parameters; linking an SDXL model into the
 - [ ] Otherwise add `[[tool.graft.model_rules]]` to `pyproject.toml`: `kind` (the `ModelFile<kind>` it
       becomes), `arch`, optional `subtype` / `capabilities` / `prefixes`, and `tensors` with names and
       shapes that only this family has (`-1` = any size; a name ending in `*` is a prefix). GGUF shapes are
-      in torch order. Plugin rules see files no built-in rule supports: unrecognised ones and ones a
-      built-in rule lists unsupported.
+      in torch order. The more specific of two rules goes first.
 - [ ] Run `graft plugin reload` (it rebuilds the manifest); the registry detects the files again with the
       new rules (`graft models list --kind <kind>` shows them).
 

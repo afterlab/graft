@@ -45,10 +45,9 @@ pub struct PluginManifest {
     /// `NodeSpec.category_labels`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub category_labels: BTreeMap<String, String>,
-    /// Header rules this plugin adds to the model registry, for model files no built-in rule supports
-    /// (a new architecture the plugin loads: unrecognised files, or files a built-in rule names but
-    /// lists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds
-    /// and architectures but never relabel a file the built-in nodes load.
+    /// Header rules this plugin adds to the model registry, for the files of an architecture it loads. They
+    /// stand beside what Graft and other plugins call the same file, so a plugin can add kinds and
+    /// architectures but never relabel a file the built-in nodes load.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_rules: Vec<ModelRuleSpec>,
     /// Models this plugin needs or recommends, which Graft can download for the user (with consent:

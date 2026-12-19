@@ -153,7 +153,7 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams |
 | `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
 | `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |
-| `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again |
+| `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again (`<data>/worker/cache/plugins/<plugin>`). Until alpha.7 all plugins shared one folder: a plugin finds a copy of what was there |
 | `resolve_model(ref)` | host-resolved path |
 
 ## 4. Model manager (`ctx.models`)
