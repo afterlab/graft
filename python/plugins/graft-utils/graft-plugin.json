@@ -30,7 +30,7 @@
       "version": "1.0",
       "title": "Bake LoRAs into checkpoint",
       "category": "models/merge",
-      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own (or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen.",
+      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own (or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen. The new file keeps the checkpoint's prediction type (eps or v-pred).",
       "inputs": [
         {
           "name": "model",
@@ -1916,7 +1916,7 @@
       "version": "1.0",
       "title": "Merge checkpoints",
       "category": "models/merge",
-      "description": "Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); `merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and pickled files are not merged.",
+      "description": "Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); `merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) and of another prediction type (eps and v-pred; read from the v_pred marker, the metadata or a YAML beside the file, else SD 1.x and SDXL files count as eps) are refused. When the type cannot be read, the log says so. Quantised and pickled files are not merged.",
       "inputs": [
         {
           "name": "model_a",
@@ -4700,6 +4700,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "645ae36e636d0bd11c6a234ab07cc4756ecc99f331ad1805f5333a3e502746d0",
-  "code_hash": "c30d89affb729bf9d51f55bf909fb8ba0d730e6ca43e006e2294e5236a558784"
+  "manifest_hash": "368315b771f0f6e79fd9e56a334d43b4c40032de2010f8ea44d99668f35ea252",
+  "code_hash": "de94e355a3b200ab8c22857c27e2b09628fb9f1172b9f9c2146ee8fad33be394"
 }

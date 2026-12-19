@@ -69,7 +69,7 @@ def color_ramp(ctx: g.Context, *, image, preset, intensity) -> dict:
         if intensity < 1.0:
             mapped = arr * (1 - intensity) + mapped * intensity
         return Image.fromarray(np.clip(mapped, 0, 255).astype(np.uint8))
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 @g.node(
@@ -94,7 +94,7 @@ def levels(ctx: g.Context, *, image, black_point, white_point, gamma) -> dict:
         if gamma != 1.0:
             arr = np.power(arr, 1.0 / gamma)
         return Image.fromarray((arr * 255).astype(np.uint8))
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 TINTS = {"warm": (255, 200, 150), "cool": (150, 200, 255), "yellow": (255, 255, 0), "blue": (0, 100, 255),
@@ -124,4 +124,4 @@ def split_toning(ctx: g.Context, *, image, highlight_color, shadow_color, intens
         amount = intensity
         tint = np.where(bright, hi, lo)
         return Image.fromarray(np.clip(arr * (1 - amount) + tint * amount, 0, 255).astype(np.uint8))
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
